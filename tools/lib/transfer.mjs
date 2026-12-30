@@ -142,7 +142,7 @@ export async function prepareSource({ file, live, scratch = "source" }, log = ()
   } finally { await pool.end(); }
 }
 
-/** Counts, broken references and sign-in compatibility for one database. */
+/** Counts, broken references and whether each password meets every condition sign-in checks. */
 export async function describeDatabase(pool) {
   return withClient(pool, async client => {
     const counts = {}, groups = {};
@@ -153,7 +153,7 @@ export async function describeDatabase(pool) {
     }
     const orphans = await findOrphans(client, await describeReferences(client));
     const { rows: [credentials] } = await client.query(`select count(*)::int as total,
-      count(*) filter (where password ~ '^[0-9a-f]{32}:[0-9a-f]{128}$')::int as compatible from public.account where provider_id='credential'`);
+      count(*) filter (where password ~ '^[0-9a-f]{32}:[0-9a-f]{128}$' and issuer='local:credential' and account_id=user_id)::int as compatible from public.account where provider_id='credential'`);
     const { rows: [people] } = await client.query(`select count(*)::int as total,
       count(*) filter (where not exists (select 1 from public.account a where a.user_id=u.id and a.password is not null))::int as "withoutPassword",
       count(*) filter (where not exists (select 1 from public.user_role r where r.user_id=u.id))::int as "withoutRole" from public."user" u`);

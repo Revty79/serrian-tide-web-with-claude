@@ -19,7 +19,7 @@ const query = async (url, text, values) => { const pool = await openWritable(url
 const capture = async () => { await engine.backupDatabase(originUrl, file); return engine.prepareSource({ file, scratch: "xfer_scratch" }); };
 async function person(url, id, username, role = "player") {
   await query(url, `insert into "user" (id, name, email, username, display_username) values ($1,$2,$3,$4,$2)`, [id, username, username + "@example.test", username.toLowerCase()]);
-  await query(url, "insert into account (id, issuer, account_id, provider_id, user_id, password, updated_at) values ($1,'local',$1,'credential',$1,$2,now())", [id, PASSWORD]);
+  await query(url, "insert into account (id, issuer, account_id, provider_id, user_id, password, updated_at) values ($1,'local:credential',$1,'credential',$1,$2,now())", [id, PASSWORD]);
   await query(url, "insert into user_role (user_id, role) values ($1,$2)", [id, role]);
 }
 

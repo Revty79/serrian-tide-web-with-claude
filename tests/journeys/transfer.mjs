@@ -16,7 +16,7 @@ const originUrl = await createTestDatabase("journey_origin", base), originDb = a
 const password = "Original-Password-1";
 await originDb.query("drop schema platform cascade; drop table drizzle.__platform_migrations");
 await originDb.query(`insert into "user" (id, name, email, username, display_username) values ('original-owner','Original Owner','original@example.test','originalowner','OriginalOwner')`);
-await originDb.query("insert into account (id, issuer, account_id, provider_id, user_id, password, updated_at) values ('a1','local','original-owner','credential','original-owner',$1,now())", [await hashPassword(password)]);
+await originDb.query("insert into account (id, issuer, account_id, provider_id, user_id, password, updated_at) values ('a1','local:credential','original-owner','credential','original-owner',$1,now())", [await hashPassword(password)]);
 await originDb.query("insert into user_role (user_id, role) values ('original-owner','admin'),('original-owner','god'),('original-owner','player')");
 await originDb.query("insert into skill (name, created_by_user_id) values ('Harborcraft','original-owner')");
 await originDb.end();
