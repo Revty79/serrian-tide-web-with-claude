@@ -1,7 +1,7 @@
 import { getCampaignControlHref } from "@/features/campaigns/campaign-workflow";
 
 export type SerrianAppRole = "admin" | "god" | "player";
-export type AuthenticatedContext = "admin" | "heavens" | "realms" | "worlds" | "convergence" | "shop";
+export type AuthenticatedContext = "admin" | "heavens" | "realms" | "worlds" | "convergence" | "shop" | "commons";
 
 export type AuthenticatedNavigationItem = {
   label: string;
@@ -23,6 +23,11 @@ const CONTEXT_ITEMS: Record<AuthenticatedContext, AuthenticatedNavigationItem[]>
     CROSSROADS_ITEM,
     { label: "Player", href: "/convergence/play" },
     { label: "G.O.D.", href: "/convergence/god" },
+    { label: "Campaign Communication", href: "/convergence/communication" },
+  ],
+  commons: [
+    CROSSROADS_ITEM,
+    { label: "Friends & Privacy", href: "/commons/people" },
     { label: "Campaign Communication", href: "/convergence/communication" },
   ],
   shop: [
@@ -150,7 +155,7 @@ export function isNavigationItemActive(
   ) {
     return true;
   }
-  if (item.href === "/heavens" || item.href === "/realms" || item.href === "/admin" || item.href === "/worlds" || item.href === "/convergence" || item.href === "/shop") {
+  if (item.href === "/heavens" || item.href === "/realms" || item.href === "/admin" || item.href === "/worlds" || item.href === "/convergence" || item.href === "/shop" || item.href === "/commons") {
     return false;
   }
   return pathname.startsWith(`${item.href}/`);
@@ -213,6 +218,8 @@ export function getNavigationBreadcrumbs(
     const section = pathname.split("/")[2];
     if (section && Object.hasOwn(ADMIN_SECTIONS, section)) breadcrumbs.push({ label: ADMIN_SECTIONS[section]!, href: `/admin/${section}` });
     if (section === "users" && pathname.split("/")[3]) breadcrumbs.push({ label: "Account", href: pathname });
+  } else if (context === "commons") {
+    if (pathname === "/commons/people") breadcrumbs.push({ label: "Friends & Privacy", href: pathname });
   } else if (context === "shop") {
     const active = CONTEXT_ITEMS.shop.find(item => item.href !== "/shop" && item.href !== "/commons" && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
     if (active) breadcrumbs.push(active);

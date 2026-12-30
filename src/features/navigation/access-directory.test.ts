@@ -13,9 +13,9 @@ const expectedByRole: Array<{
   role: SerrianAppRole;
   titles: string[];
 }> = [
-  { role: "player", titles: ["THE REALMS", "THE COMMONS", "CONVERGENCE"] },
-  { role: "god", titles: ["THE HEAVENS", "WORLDS", "THE COMMONS", "CONVERGENCE"] },
-  { role: "admin", titles: ["ADMIN", "WORLDS", "THE COMMONS", "CONVERGENCE"] },
+  { role: "player", titles: ["THE REALMS", "THE COMMONS", "CONVERGENCE", "SHOP"] },
+  { role: "god", titles: ["THE HEAVENS", "WORLDS", "THE COMMONS", "CONVERGENCE", "SHOP"] },
+  { role: "admin", titles: ["ADMIN", "WORLDS", "THE COMMONS", "CONVERGENCE", "SHOP"] },
 ];
 
 test("single-role Paths reserves Worlds for G.O.D. and Admin accounts", () => {
@@ -35,6 +35,7 @@ test("multi-role Paths stays ordered and never duplicates the universal destinat
     "WORLDS",
     "THE COMMONS",
     "CONVERGENCE",
+    "SHOP",
   ]);
   assert.equal(cards.filter(({ key }) => key === "crossroads").length, 1);
   assert.equal(new Set(cards.map(({ key }) => key)).size, cards.length);
@@ -44,7 +45,7 @@ test("Crossroads has a stable non-role identity and roleless Users receive no us
   assert.equal(CROSSROADS_ACCESS_CARD.key, "crossroads");
   assert.equal(CROSSROADS_ACCESS_CARD.href, "/commons");
   assert.equal(CROSSROADS_ACCESS_CARD.role, undefined);
-  assert.deepEqual(getAccessDestinationCards([]).map(({ href }) => href), ["/convergence"]);
+  assert.deepEqual(getAccessDestinationCards([]).map(({ href }) => href), ["/convergence", "/shop"]);
 });
 
 test("Paths centers partial rows and scales from four columns down to one", () => {
@@ -58,12 +59,12 @@ test("Paths renders stable card keys and no longer redirects a single-role User"
   const page = readFileSync(join(process.cwd(), "src/app/access/page.tsx"), "utf8");
   assert.match(page, /getAccessDestinationCards/);
   const directory = readFileSync("src/features/navigation/directory/dashboard.tsx", "utf8");
-  assert.ok(page.includes("cards={availableOptions}"));
+  assert.ok(page.includes("cards={cards}"));
   assert.ok(directory.includes("data-card-count={cards.length}"));
   assert.ok(directory.includes("key={card.key}"));
   assert.doesNotMatch(page, /searchParams|NODE_ENV/);
-  assert.doesNotMatch(page, /availableOptions\.length === 1/);
-  assert.doesNotMatch(page, /redirect\(availableOptions\[0\]\.href\)/);
+  assert.doesNotMatch(page, /cards\.length === 1/);
+  assert.doesNotMatch(page, /redirect\(cards\[0\]\.href\)/);
 });
 
 test("Crossroads remains a header destination instead of being embedded in gameplay content", () => {

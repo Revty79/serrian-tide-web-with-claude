@@ -11,7 +11,7 @@ export type GuideStep = {
 
 function findTarget(id: string) {
   // Point to the existing PageGuidance control without adding a second help bar.
-  return id === "page-guidance" ? document.querySelector<HTMLElement>('aside[aria-label="Page guidance"] > button') : document.getElementById(id);
+  return id === "page-guidance" ? [...document.querySelectorAll<HTMLElement>('aside[aria-label="Page guidance"] > button')].find(button => button.getClientRects().length) ?? null : document.getElementById(id);
 }
 
 export function visibleSteps(steps: GuideStep[]) {

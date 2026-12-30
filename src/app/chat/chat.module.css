@@ -16,8 +16,9 @@
   color: var(--chat-text);
 }
 
-:global(body:has(> [data-chat-home="campaign"])) { height: 100dvh; }
-.page[data-chat-home="campaign"] { height: auto; flex: 1 0 0; }
+/* The site navigation sits above, so the conversation fills what is left of the window. */
+:global(body:has(> [data-chat-home])) { height: 100dvh; }
+.page[data-chat-home] { height: auto; flex: 1 0 0; }
 
 .shell {
   display: flex;
@@ -47,8 +48,8 @@
 .hero {
   display: grid;
   flex: none;
-  grid-template-columns: 12.5rem minmax(18rem, 1fr) auto;
-  min-height: 5.4rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 4.2rem;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--st-primary) 14%, transparent);
   border-radius: 1.15rem;
@@ -57,31 +58,10 @@
   backdrop-filter: blur(18px);
 }
 
-.brandBlock,
 .heroCopy,
 .accountBlock { min-width: 0; padding: 0.85rem clamp(1rem, 1.8vw, 1.5rem); }
 
-.brandBlock {
-  display: grid;
-  align-content: center;
-  align-self: stretch;
-  border-right: 1px solid color-mix(in srgb, var(--st-text-strong) 9%, transparent);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface) 48%, transparent), color-mix(in srgb, var(--st-surface) 8%, transparent));
-}
-
-.brand {
-  display: block;
-  background: linear-gradient(100deg, var(--st-primary-soft-text), var(--st-secondary-soft-text) 48%, var(--st-primary-soft-text));
-  background-clip: text;
-  color: transparent;
-  font-size: clamp(1.35rem, 2vw, 1.75rem);
-  line-height: 0.95;
-  letter-spacing: -0.03em;
-  text-shadow: 0 0 1.5rem color-mix(in srgb, var(--st-warning) 16%, transparent);
-}
-
 .eyebrow { margin: 0; color: var(--st-primary-soft-text); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; }
-.brandBlock .eyebrow { margin-top: 0.48rem; color: var(--st-text-soft); letter-spacing: 0.1em; }
 .heroCopy { display: grid; align-content: center; gap: 0.16rem; }
 
 .heroCopy h1,
@@ -109,8 +89,6 @@
   text-align: right;
 }
 
-.identityBlock { display: grid; min-width: 0; }
-.identityBlock strong { max-width: 12rem; overflow: hidden; color: var(--st-secondary-soft-text); font-size: 0.77rem; text-overflow: ellipsis; white-space: nowrap; }
 
 .accountBlock a,
 .noRoomState a {
@@ -337,6 +315,11 @@
 
 .messageActions > button,
 .deleteConfirm button { min-height: 2rem; border-color: color-mix(in srgb, var(--st-danger) 28%, transparent); padding: 0.28rem 0.55rem; background: transparent; color: var(--st-danger); font-size: 0.63rem; }
+.messageActions:has(> .reportButton) { margin: 0.1rem -0.45rem -0.35rem 0; }
+.messageActions > .reportButton { min-height: 1.6rem; border-color: transparent; padding-block: 0.1rem; color: var(--st-text-soft); }
+.messageActions > .reportButton:hover { border-color: var(--st-border-strong); color: var(--st-text-strong); }
+.reportBlock { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: auto; color: var(--st-text); }
+.reportBlock input { width: 1rem; height: 1rem; accent-color: var(--st-primary); }
 .deleteConfirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.42rem; color: var(--st-text-soft); font-size: 0.67rem; }
 .deleteConfirm > strong { margin-right: auto; color: var(--st-text); font-size: 0.69rem; }
 .moderationReason { display: grid; width: 100%; gap: 0.25rem; text-align: left; }
@@ -423,16 +406,12 @@
   .page { min-height: 32rem; padding: max(0.55rem, env(safe-area-inset-top)) max(0.55rem, env(safe-area-inset-right)) max(0.55rem, env(safe-area-inset-bottom)) max(0.55rem, env(safe-area-inset-left)); }
   .shell { gap: 0.55rem; }
   .hero { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; }
-  .brandBlock { min-height: 3.25rem; border-right: 0; padding: 0.62rem 0.8rem; }
-  .brand { font-size: 1.28rem; }
-  .brandBlock .eyebrow { display: none; }
-  .heroCopy { grid-column: 1 / -1; grid-row: 2; min-height: 3.25rem; border-top: 1px solid color-mix(in srgb, var(--st-text-strong) 8%, transparent); padding: 0.55rem 0.8rem 0.62rem; }
+  .heroCopy { min-height: 3.25rem; padding: 0.55rem 0.8rem 0.62rem; }
   .heroCopy .eyebrow,
   .heroCopy > p:last-child { display: none; }
   .heroCopy h1 { font-size: 1.48rem; }
-  .accountBlock { grid-column: 2; grid-row: 1; min-height: 3.25rem; border-left: 1px solid color-mix(in srgb, var(--st-text-strong) 8%, transparent); padding: 0.5rem 0.65rem; }
-  .identityBlock { display: none; }
-  .accountBlock a { min-height: 2.75rem; padding: 0.72rem 0.7rem; }
+  .accountBlock { min-height: 3.25rem; border-left: 1px solid color-mix(in srgb, var(--st-text-strong) 8%, transparent); padding: 0.5rem 0.65rem; }
+    .accountBlock a { min-height: 2.75rem; padding: 0.72rem 0.7rem; }
   .mobileRoomPicker { display: block; }
   .workspace { display: block; }
   .sidebar { display: none; }

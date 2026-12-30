@@ -152,24 +152,24 @@ test("Character sub-tools return to the selected Character context", () => {
 test("role destinations expose only authorized application contexts", () => {
   assert.deepEqual(
     getRoleDestinations(["god", "player"]).map(({ label }) => label),
-    ["Heavens", "Realms", "Worlds", "Convergence"],
+    ["Heavens", "Realms", "Worlds", "Convergence", "Shop"],
   );
   assert.deepEqual(
     getRoleDestinations(["admin", "god", "player"]).map(({ label }) => label),
-    ["Admin", "Heavens", "Realms", "Worlds", "Convergence"],
+    ["Admin", "Heavens", "Realms", "Worlds", "Convergence", "Shop"],
   );
   assert.deepEqual(
     getAlternateRoleDestinations(["admin", "god", "player"], "heavens").map(
       ({ label }) => label,
     ),
-    ["Admin", "Realms", "Worlds", "Convergence"],
+    ["Admin", "Realms", "Worlds", "Convergence", "Shop"],
   );
-  assert.deepEqual(getAlternateRoleDestinations(["god"], "heavens"), [{ label: "Worlds", href: "/worlds" }, { label: "Convergence", href: "/convergence" }]);
-  assert.deepEqual(getRoleDestinations([]), [{ label: "Convergence", href: "/convergence" }]);
-  assert.deepEqual(getRoleDestinations(["player"]).map(({ href }) => href), ["/realms", "/convergence"]);
-  assert.deepEqual(getRoleDestinations(["admin"]).map(({ href }) => href), ["/admin", "/worlds", "/convergence"]);
-  assert.deepEqual(getRoleDestinations(["god"]).map(({ href }) => href), ["/heavens", "/worlds", "/convergence"]);
-  assert.deepEqual(getAlternateRoleDestinations(["god"], "worlds"), [{ role: "god", label: "Heavens", href: "/heavens" }, { label: "Convergence", href: "/convergence" }]);
+  assert.deepEqual(getAlternateRoleDestinations(["god"], "heavens"), [{ label: "Worlds", href: "/worlds" }, { label: "Convergence", href: "/convergence" }, { label: "Shop", href: "/shop" }]);
+  assert.deepEqual(getRoleDestinations([]), [{ label: "Convergence", href: "/convergence" }, { label: "Shop", href: "/shop" }]);
+  assert.deepEqual(getRoleDestinations(["player"]).map(({ href }) => href), ["/realms", "/convergence", "/shop"]);
+  assert.deepEqual(getRoleDestinations(["admin"]).map(({ href }) => href), ["/admin", "/worlds", "/convergence", "/shop"]);
+  assert.deepEqual(getRoleDestinations(["god"]).map(({ href }) => href), ["/heavens", "/worlds", "/convergence", "/shop"]);
+  assert.deepEqual(getAlternateRoleDestinations(["god"], "worlds"), [{ role: "god", label: "Heavens", href: "/heavens" }, { label: "Convergence", href: "/convergence" }, { label: "Shop", href: "/shop" }]);
   assert.equal(getContextHomeHref("worlds"), "/worlds");
   assert.deepEqual(getNavigationBreadcrumbs("/worlds", "worlds"), [{ label: "Worlds", href: "/worlds", current: true }]);
   assert.equal(
@@ -254,4 +254,13 @@ test("Campaign NPCs live in Worlds for facilitators, never for invitation-only p
   assert.equal(getGodCharacterReturnHref({source:"npcs", campaignId:7}), "/worlds/npcs?campaign=7");
   assert.deepEqual(getNavigationBreadcrumbs("/worlds/npcs/45", "worlds", null, 7).map(item => item.href),
     ["/worlds", "/worlds/npcs?campaign=7", "/worlds/npcs/45"]);
+});
+
+test("The Commons and the Shop have their own navigation", () => {
+  assert.deepEqual(getContextNavigationItems("commons", "/commons").map(({ href }) => href), ["/commons", "/commons/people", "/convergence/communication"]);
+  assert.deepEqual(getNavigationBreadcrumbs("/commons/people", "commons").map(({ label }) => label), ["The Commons", "Friends & Privacy"]);
+  assert.equal(isNavigationItemActive("/commons/people", { label: "The Commons", href: "/commons" }), false);
+  assert.deepEqual(getNavigationBreadcrumbs("/shop/orders/ST-1", "shop").map(({ label }) => label), ["Shop", "Orders", "Order"]);
+  // Staff who aren't administrators don't get a link that would send them away.
+  assert.equal(getContextNavigationItems("admin", "/admin", ["player"]).some(({ href }) => href === "/admin/users"), false);
 });

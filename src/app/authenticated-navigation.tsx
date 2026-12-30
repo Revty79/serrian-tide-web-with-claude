@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 
+import { PageGuidance } from "@/components/page-guidance";
 import styles from "./authenticated-navigation.module.css";
 
 import { authClient } from "@/lib/auth-client";
@@ -25,6 +26,7 @@ const contextNames: Record<AuthenticatedContext, string> = {
   worlds: "Worlds",
   convergence: "Convergence",
   shop: "The Shop",
+  commons: "The Commons",
 };
 
 export function AuthenticatedNavigation({
@@ -202,7 +204,7 @@ export function AuthenticatedNavigation({
         </div>
       </div>
 
-      <nav className={`${styles.breadcrumbs} mx-auto flex w-full max-w-[1500px] items-center gap-2 overflow-x-auto border-t border-white/5 px-4 py-2 text-xs sm:px-6`} aria-label="Breadcrumb">
+      <div className={`${styles.trail} mx-auto flex w-full max-w-[1500px] items-center gap-3 border-t border-white/5 px-4 sm:px-6`}><nav className={`${styles.breadcrumbs} flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-2 text-xs`} aria-label="Breadcrumb">
         {breadcrumbs.map((breadcrumb, index) => (
           <span key={`${breadcrumb.href}-${index}`} className="flex shrink-0 items-center gap-2">
             {index > 0 ? <span className="text-slate-700">→</span> : null}
@@ -213,7 +215,7 @@ export function AuthenticatedNavigation({
             )}
           </span>
         ))}
-      </nav>
+      </nav><PageGuidance inline /></div>
     </div>
   );
 }

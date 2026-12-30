@@ -13,8 +13,11 @@ if (/^serrian_tide(_dev|_prod(uction)?|_live)?$/.test(databaseName)) {
   throw new Error(`DATABASE_URL points at "${databaseName}", which belongs to the original site. Use serrian_tide_claude.`);
 }
 
+// Most times are stored without a time zone and read back as UTC, so the connection must write them
+// as UTC too. Otherwise they are hours off on any computer whose own clock isn't set to UTC.
 const pool = new Pool({
   connectionString,
+  options: "-c timezone=UTC",
 });
 
 // A database restart, restore or completed transfer closes idle connections. The

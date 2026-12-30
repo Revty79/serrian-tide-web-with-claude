@@ -6,20 +6,21 @@ import { useId, useRef, useState } from "react";
 import { getPageHelp, pageHelpTopics } from "@/features/guidance/page-help";
 import styles from "./page-guidance.module.css";
 
-export function PageGuidance() {
+/** `inline` is the copy inside the site navigation. The full-width bar hides itself on pages that have one. */
+export function PageGuidance({ inline = false }: { inline?: boolean }) {
   const pathname = usePathname();
   // Remount on navigation so an open guide cannot describe the previous page.
-  return <PageGuide key={pathname} pathname={pathname} />;
+  return <PageGuide key={pathname} pathname={pathname} inline={inline} />;
 }
 
-function PageGuide({ pathname }: { pathname: string }) {
+function PageGuide({ pathname, inline }: { pathname: string; inline: boolean }) {
   const guide = getPageHelp(pathname);
   const dialog = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState("");
   const id = useId();
   const query = search.trim().toLocaleLowerCase();
   const topics = pageHelpTopics(guide).filter(([name, text]) => !query || `${name} ${text}`.toLocaleLowerCase().includes(query));
-  return <aside className={styles.bar} aria-label="Page guidance">
+  return <aside className={inline ? styles.inline : styles.bar} aria-label="Page guidance">
     {["/login", "/register", "/forgot-password", "/reset-password"].includes(pathname) && (
       <Link className={styles.home} href="/">← Back to Home</Link>
     )}

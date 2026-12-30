@@ -10,7 +10,7 @@ export const communityPreference = platform.table("community_preference", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   directMessages: text("direct_messages").$type<"everyone" | "friends" | "nobody">().notNull().default("everyone"),
   friendRequests: boolean("friend_requests").notNull().default(true),
-  publicProfile: boolean("public_profile").notNull().default(false),
+  searchable: boolean("searchable").notNull().default(true),
 }, t => [check("community_preference_messages", sql`${t.directMessages} in ('everyone','friends','nobody')`)]);
 
 /** One row per pair, lowest account ID first. */

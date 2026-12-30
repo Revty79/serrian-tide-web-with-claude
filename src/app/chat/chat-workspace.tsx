@@ -46,6 +46,7 @@ import {
 import { ChatLiveConnection } from "@/features/chat/chat-live-connection";
 
 import { TourButton } from "@/features/navigation/directory/entrance";
+import { ReportMessage } from "./report-message";
 import styles from "./chat.module.css";
 import { globalChatRoomLabel } from "@/features/chat/chat-routes";
 
@@ -583,6 +584,13 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
     setModerationReason("");
   }
 
+  async function finishReport(notice: string, blocked: boolean) {
+    const roomSlug = activeRoomSlugRef.current;
+    // A new block hides messages that are already on screen, so load the room again.
+    if (blocked && roomSlug) await openRoom(roomSlug);
+    setWorkspaceNotice(notice);
+  }
+
   function openDirectPanel(event: MouseEvent<HTMLButtonElement>) {
     directTriggerRef.current = event.currentTarget;
     setDirectPanelOpen(true);
@@ -718,12 +726,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
     <main className={styles.page} data-chat-workspace data-chat-home={home.kind}>
       <div className={styles.shell}>
         <header className={styles.hero}>
-          <div className={styles.brandBlock}>
-            <span className={`${styles.brand} font-evanescent`}>SERRIAN TIDE</span>
-            <span className={styles.eyebrow}>Communication Center</span>
-          </div>
           <div className={styles.heroCopy}>
-
             <div className={styles.roomTitle}>
               <h1>{heading}</h1>
               <TourButton steps={[
@@ -738,12 +741,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
             <p>{campaignHome ? "Talk with your Campaign. An active gameplay Session is not required." : "Connect with the Serrian Tide community."}</p>
           </div>
           <div className={styles.accountBlock}>
-            <span className={styles.identityBlock}>
-              <span>Signed in as</span>
-              <strong title={initialBootstrap.displayName}>{initialBootstrap.displayName}</strong>
-            </span>
-            {campaignHome ? <Link href="/convergence/communication">Choose another Campaign</Link> : <Link href="/convergence/communication">Campaign Communication</Link>}
-            <Link href="/access">Return to Paths</Link>
+            {campaignHome ? <><Link href="/convergence/communication">Choose another Campaign</Link><Link href="/commons">The Commons</Link></> : <Link href="/commons/people">Friends &amp; Privacy</Link>}
           </div>
         </header>
 
@@ -887,6 +885,11 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
                                     {message.isOwn ? "Delete" : "Remove"}
                                   </button>
                                 )}
+                              </div>
+                            ) : null}
+                            {!message.isOwn && !message.deleted && confirmDeleteId !== message.id ? (
+                              <div className={styles.messageActions}>
+                                <ReportMessage messageId={message.id} roomSlug={activeRoom.slug} author={message.authorName} onDone={(notice, blocked) => void finishReport(notice, blocked)} />
                               </div>
                             ) : null}
                           </li>

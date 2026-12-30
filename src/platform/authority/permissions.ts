@@ -15,6 +15,7 @@ export const PERMISSIONS = {
   "store.promotions": { group: "Shop", label: "Manage promotions", detail: "Create discounts and codes." },
   "community.moderate": { group: "Community", label: "Handle reports", detail: "Review reports and remove public messages." },
   "community.restrict": { group: "Community", label: "Pause posting", detail: "Stop a member from posting for a time." },
+  "community.rooms": { group: "Community", label: "Manage rooms", detail: "Add, rename and archive the shared rooms in The Commons." },
 } as const;
 
 /** Never part of a staff role. Only the Website Owner holds these. */

@@ -12,7 +12,9 @@ export async function register(page, name) {
   await page.waitForLoadState("networkidle");
   for (const field of ["name", "username", "email", "password"]) await page.fill("#" + field, account[field]);
   await page.fill("#confirmPassword", account.password);
-  await page.locator("form[method=post] button[type=submit]").click();
+  const submit = async () => (await Promise.all([page.waitForResponse(/\/api\/auth\/sign-up/), page.locator("form[method=post] button[type=submit]").click()]))[0];
+  // Sign-ups are limited to a few at a time from one address. Wait, then try again as a person would.
+  if ((await submit()).status() === 429) { await page.waitForTimeout(11_000); await submit(); }
   await page.waitForURL(url => !/register|login/.test(url.pathname), { timeout: 60000 });
   return account;
 }

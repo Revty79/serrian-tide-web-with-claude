@@ -49,6 +49,7 @@ import {
   publishChatDirectoryInvalidationInTransaction,
   publishChatMessageInvalidationInTransaction,
 } from "./chat-live-events";
+import { assertMayPost, assertMayStart, authorIsShown, canBeFound } from "@/platform/community/rules";
 
 export type ChatTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -378,6 +379,7 @@ export async function getOrCreateDirectConversationInTransaction(
   }).from(chatRoom).where(eq(chatRoom.slug, slug)).limit(1).for("update", { of: chatRoom });
   const created = !room;
   if (!room) {
+    await assertMayStart(tx, actorUserId, targetUserId);
     [room] = await tx.insert(chatRoom).values({
       slug,
       name: DIRECT_CHAT_ROOM_NAME,
@@ -439,6 +441,7 @@ export async function searchDirectMessageUsersInTransaction(
     .where(and(
       ne(user.id, actorUserId),
       sql`exists (select 1 from ${userRole} where ${userRole.userId} = ${user.id})`,
+      canBeFound(actorUserId),
       or(
         sql`position(lower(${search}) in lower(coalesce(${user.displayUsername}, ''))) > 0`,
         sql`position(lower(${search}) in lower(coalesce(${user.username}, ''))) > 0`,
@@ -565,7 +568,7 @@ export async function loadChatHistoryInTransaction(
     .select(messageSelection())
     .from(chatMessage)
     .innerJoin(user, eq(user.id, chatMessage.authorUserId))
-    .where(and(eq(chatMessage.roomId, room.id), cursorCondition))
+    .where(and(eq(chatMessage.roomId, room.id), cursorCondition, authorIsShown(actor.userId, room.scope, chatMessage.authorUserId)))
     .orderBy(desc(chatMessage.createdAt), desc(chatMessage.id))
     .limit(CHAT_HISTORY_LIMIT + 1);
   const hasOlder = rows.length > CHAT_HISTORY_LIMIT;
@@ -613,7 +616,7 @@ export async function loadChatMessageInTransaction(
     .select(messageSelection())
     .from(chatMessage)
     .innerJoin(user, eq(user.id, chatMessage.authorUserId))
-    .where(and(eq(chatMessage.id, messageId), eq(chatMessage.roomId, room.id)))
+    .where(and(eq(chatMessage.id, messageId), eq(chatMessage.roomId, room.id), authorIsShown(actor.userId, room.scope, chatMessage.authorUserId)))
     .limit(1);
   if (!message) unavailableMessage();
   return toMessageDto(message, actor, room);
@@ -635,6 +638,7 @@ export async function postChatMessageInTransaction(
   if (room.isArchived) {
     throw new ChatError("ROOM_ARCHIVED", "That Chat room is archived and cannot receive new messages.");
   }
+  await assertMayPost(tx, actor.userId, room);
   await enforcePostRateLimit(tx, actor.userId);
 
   const [inserted] = await tx

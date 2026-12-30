@@ -43,7 +43,7 @@ export function assertAllowed(name, { testOnly = false } = {}) {
 /** Connect for writing. The server, not the URL, confirms which database this is. */
 export async function openWritable(connectionString, options = {}) {
   assertAllowed(databaseNameOf(connectionString), options);
-  const pool = new pg.Pool({ connectionString, max: 4 });
+  const pool = new pg.Pool({ connectionString, max: 4, options: "-c timezone=UTC" });
   try {
     const { rows } = await pool.query("select current_database() as name");
     assertAllowed(rows[0].name, options);
@@ -56,7 +56,7 @@ export async function openWritable(connectionString, options = {}) {
 
 /** Connect to any database without the ability to write to it. */
 export async function openReadOnly(connectionString) {
-  const pool = new pg.Pool({ connectionString, max: 2, options: "-c default_transaction_read_only=on" });
+  const pool = new pg.Pool({ connectionString, max: 2, options: "-c default_transaction_read_only=on -c timezone=UTC" });
   const { rows } = await pool.query("show default_transaction_read_only");
   if (rows[0].default_transaction_read_only !== "on") {
     await pool.end();

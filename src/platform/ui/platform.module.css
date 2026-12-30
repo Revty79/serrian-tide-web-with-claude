@@ -100,3 +100,4 @@
 
 @media (max-width: 60rem) { .split { grid-template-columns: minmax(0, 1fr); } .sticky { position: static; } }
 @media (max-width: 34rem) { .table :is(th, td) { padding: .5rem .6rem; } }
+.quote { margin: 0; padding: .7rem 1rem; border-left: 3px solid var(--st-secondary-border); border-radius: .3rem .7rem .7rem .3rem; background: var(--st-surface-soft); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }

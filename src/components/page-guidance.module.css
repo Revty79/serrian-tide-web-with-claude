@@ -1,4 +1,9 @@
 .bar { position: relative; z-index: 1; display: flex; justify-content: flex-end; flex: 0 0 auto; padding: .3rem max(.75rem, calc((100vw - 1500px) / 2)); background: var(--st-surface-soft); border-bottom: 1px solid var(--st-border); color: var(--st-text); }
+:global(body:has(> .authenticated-navigation, > * > .authenticated-navigation)) > .bar { display: none; }
+.inline { flex: none; color: var(--st-text-soft); }
+.inline .open { min-height: 2rem; padding: .1rem .5rem; font-size: .76rem; }
+.inline .open span { width: 1.3rem; height: 1.3rem; }
+@media (max-width: 767px) { .inline .open { min-height: 2.75rem; } }
 .open { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .35rem .65rem; font-size: .8rem; border-radius: .4rem; cursor: pointer; }
 .open span { display: grid; place-items: center; border: 1px solid var(--st-border-strong); border-radius: 50%; width: 1.5rem; height: 1.5rem; font-weight: 700; }
 .open:hover { background: var(--st-surface-raised); }
