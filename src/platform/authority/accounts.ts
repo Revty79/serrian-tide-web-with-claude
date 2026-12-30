@@ -6,7 +6,7 @@ import { userRole, type SerrianRole } from "@/db/authorization-schema";
 import { memberProfile, staffAssignment, staffRole, websiteOwner } from "@/db/platform/authority";
 import { lockAdministratorRosterInTransaction } from "@/features/authorization/admin-roster-lock";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
-import { authorityOf, confirmPermission, ensureProfile, Refused, type Transaction } from "./access";
+import { authorityOf, confirmPermission, ensureProfile, Refused, type Transaction } from "./core";
 import { recordEvent } from "./history";
 import { isAssignable } from "./permissions";
 

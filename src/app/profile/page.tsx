@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { AuthenticatedNavigation } from "@/app/authenticated-navigation";
@@ -33,6 +34,10 @@ export default async function ProfilePage() {
           <div><dt>Username</dt><dd>{session.user.displayUsername || session.user.username || "Not set"}</dd></div>
           <div><dt>Email</dt><dd>{session.user.email}</dd></div>
         </dl>
+      </section>
+      <section className={styles.section} aria-labelledby="profile-membership">
+        <h2 id="profile-membership">Membership</h2>
+        <p>See your plan, how much hosting you use and your renewals. <Link href="/profile/membership">Open Membership</Link></p>
       </section>
       <section className={styles.section} aria-labelledby="profile-recovery">
         <h2 id="profile-recovery">Password recovery</h2>

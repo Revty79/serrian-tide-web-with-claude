@@ -7,7 +7,7 @@ import path from "node:path";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { transferConflict, transferRun } from "@/db/platform/transfer";
-import { Refused } from "../authority/access";
+import { Refused } from "../authority/core";
 import type { TransferCommand, TransferJob, TransferStatus } from "./model";
 
 const root = process.cwd();

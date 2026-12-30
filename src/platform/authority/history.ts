@@ -4,7 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { adminEvent } from "@/db/platform/authority";
-import type { Connection } from "./access";
+import type { Connection } from "./core";
 
 export type HistoryEntry = {
   actorId: string | null; targetId?: string | null; action: string; subject?: string; reason?: string;
@@ -17,7 +17,7 @@ export async function recordEvent(tx: Connection, { actorId, targetId = null, ac
 }
 
 export const HISTORY_AREAS = {
-  account: "Accounts", staff: "Staff", owner: "Owner", membership: "Memberships", store: "Shop", community: "Community", transfer: "Transfers", setting: "Settings",
+  account: "Accounts", staff: "Staff", owner: "Owner", membership: "Memberships", store: "Shop", community: "Community", transfer: "Transfers", setting: "Settings", system: "System",
 } as const;
 
 export async function readHistory({ area, search, before, targetId, limit = 50 }: { area?: string; search?: string; before?: number; targetId?: string; limit?: number }) {

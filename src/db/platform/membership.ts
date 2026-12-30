@@ -52,6 +52,10 @@ export const subscription = platform.table("subscription", {
   periodStart: moment("period_start").notNull(),
   periodEnd: moment("period_end").notNull(),
   cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  // A plan change starts with the next period, so no part of a paid period is lost.
+  nextPlanId: text("next_plan_id").references(() => membershipPlan.id, { onDelete: "restrict" }),
+  nextInterval: text("next_interval").$type<"month" | "year">(),
+  nextPriceCents: integer("next_price_cents"),
   provider: text("provider").notNull(),
   providerReference: text("provider_reference").notNull(),
   createdAt: moment("created_at").notNull().defaultNow(),
@@ -62,6 +66,7 @@ export const subscription = platform.table("subscription", {
   index("subscription_user").on(t.userId, t.createdAt),
   check("subscription_kind", sql`(${t.kind} = 'plan' and ${t.planId} is not null and ${t.resource} is null and ${t.quantity} = 1) or (${t.kind} = 'hosting' and ${t.planId} is null and ${t.resource} is not null and ${t.quantity} between 1 and 1000)`),
   check("subscription_status", sql`${t.status} in ('active','past_due','ended') and (${t.status} = 'ended') = (${t.endedAt} is not null)`),
+  check("subscription_next", sql`num_nonnulls(${t.nextPlanId}, ${t.nextInterval}, ${t.nextPriceCents}) in (0, 3) and (${t.nextPlanId} is null or ${t.kind} = 'plan')`),
   check("subscription_period", sql`${t.periodEnd} > ${t.periodStart} and ${t.interval} in ('month','year')`),
 ]);
 

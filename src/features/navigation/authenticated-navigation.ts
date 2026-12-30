@@ -150,7 +150,7 @@ export function isNavigationItemActive(
   ) {
     return true;
   }
-  if (item.href === "/heavens" || item.href === "/realms" || item.href === "/admin" || item.href === "/worlds" || item.href === "/convergence") {
+  if (item.href === "/heavens" || item.href === "/realms" || item.href === "/admin" || item.href === "/worlds" || item.href === "/convergence" || item.href === "/shop") {
     return false;
   }
   return pathname.startsWith(`${item.href}/`);

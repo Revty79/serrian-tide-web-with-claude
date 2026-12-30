@@ -2,7 +2,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { setting } from "@/db/platform/authority";
-import type { Connection, Transaction } from "./access";
+import type { Connection, Transaction } from "./core";
 import { recordEvent } from "./history";
 
 /** Null means the Website Owner has not decided. Nothing here is guessed. */

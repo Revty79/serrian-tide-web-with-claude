@@ -15,6 +15,20 @@
       "when": 1798661781780,
       "tag": "0001_platform_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798663460359,
+      "tag": "0002_product_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798664027126,
+      "tag": "0003_order_subscription",
+      "breakpoints": true
     }
   ]
 }

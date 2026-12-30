@@ -10,15 +10,16 @@ export const FOLDERS = [
   { name: "atlas-assets", label: "artwork", setting: "SERRIAN_ASSET_ROOT" },
   { name: "world-terrain", label: "terrain", setting: "SERRIAN_TERRAIN_ROOT" },
   { name: "world-raster", label: "height data", setting: "SERRIAN_RASTER_ROOT" },
+  { name: "store-files", label: "Shop files", setting: "SERRIAN_STORE_ROOT" },
 ];
 export const folderPath = folder => path.resolve(root, process.env[folder.setting]?.trim() || path.join("storage", folder.name));
 
-async function digest(file) {
+export async function digest(file) {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest("hex");
 }
-function* walk(directory, base = directory) {
+export function* walk(directory, base = directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const full = path.join(directory, entry.name);
     if (entry.isDirectory()) { if (!(directory === base && entry.name === "staging")) yield* walk(full, base); }
@@ -66,12 +67,13 @@ export async function copyFiles(source, log = () => {}) {
 /** Which stored files the database expects, and how many are missing here. */
 export async function checkFiles(pool) {
   const object = (base, hash, extension = "") => path.join(base, "objects", hash.slice(0, 2), hash + extension);
-  const [assets, terrain, raster] = FOLDERS.map(folderPath);
+  const [assets, terrain, raster, store] = FOLDERS.map(folderPath);
   const list = async text => (await pool.query({ text, rowMode: "array" })).rows;
   const wanted = {
     artwork: (await list("select distinct o->>'sha256' from atlas_asset_version v, jsonb_array_elements(v.objects) o")).map(([hash]) => object(assets, hash)),
     terrain: (await list("select sha256 from world_terrain_tile union select sha256 from world_terrain_refinement_tile")).map(([hash]) => object(terrain, hash, ".i16")),
     "height data": (await list("select distinct v.bundle, a.key from world_raster_asset a join world_raster_version v on v.id=a.version_id")).map(([bundle, key]) => path.join(raster, bundle, key)),
+    ...((await list("select to_regclass('platform.product_file') is not null"))[0][0] ? { "Shop files": (await list("select distinct sha256 from platform.product_file")).map(([hash]) => object(store, hash)) } : {}),
   };
   return Object.entries(wanted).map(([label, files]) => ({ label, needed: files.length, missing: files.filter(file => !existsSync(file)).length }));
 }

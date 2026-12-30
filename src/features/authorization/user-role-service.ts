@@ -7,7 +7,7 @@ import { serrianRole, userRole, type SerrianRole } from "@/db/authorization-sche
 import { lockAdministratorRosterInTransaction } from "@/features/authorization/admin-roster-lock";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { publishChatDirectoryInvalidationInTransaction } from "@/features/chat/chat-live-events";
-import { confirmPermission } from "@/platform/authority/access";
+import { confirmPermission } from "@/platform/authority/core";
 import { guardRoleChange } from "@/platform/authority/accounts";
 import { recordEvent } from "@/platform/authority/history";
 

@@ -61,7 +61,8 @@ export function AuthenticatedNavigation({
     searchParams.get("player"),
   ) : [
     { label: "Choose Your Path", href: "/access", current: false },
-    { label: "Profile", href: "/profile", current: true },
+    { label: "Profile", href: "/profile", current: pathname === "/profile" },
+    ...(pathname === "/profile/membership" ? [{ label: "Membership", href: pathname, current: true }] : []),
   ];
 
   useEffect(() => {

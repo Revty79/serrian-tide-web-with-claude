@@ -30,6 +30,7 @@ import {
   campaignRace,
 } from "@/db/realm-schema";
 import { auth } from "@/lib/auth";
+import { requireRoom } from "@/platform/membership/service";
 import { worldContinuityOperation } from "@/db/world-continuity-schema";
 import { continuityInitializeSchema } from "@/features/worlds/world-continuity";
 import { worldContentHash } from "@/features/worlds/world-continuity-codec";
@@ -421,6 +422,7 @@ export async function createCampaign(formData: FormData) {
   }
 
   const createdCampaignId = await db.transaction(async (tx) => {
+    await requireRoom(tx, session.user.id, "campaigns");
     await assertNewCatalogReferences(tx, { userId: session.user.id, roles: ["god"] }, "race", campaignRaceIds);
     await assertNewCatalogReferences(tx, { userId: session.user.id, roles: ["god"] }, "item", explicitInventoryItemIds);
     const [createdCampaign] = await tx

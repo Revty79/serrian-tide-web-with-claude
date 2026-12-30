@@ -17,6 +17,8 @@ import { entryDraftSchema, eraDraftSchema, worldDraftSchema, type EntryRecord, t
 import { worldCreationSchema } from "./campaign-associations";
 import { initialCampaignAssociations, lockCreationCampaigns } from "./campaign-association-service";
 import { WorldError } from "./world-errors";
+import { Refused } from "@/platform/authority/core";
+import { requireRoom } from "@/platform/membership/service";
 import { worldScopeAllowed, authorizeWorldRead, authorizedWorldWrite, lockWorldForWrite, requireWorldCreator, worldActor, type AuthorizedWorld } from "./world-access-service";
 import { worldRequestAuthority } from "./world-authorization-context";
 import { hasWorldScope, type WorldOperationScope } from "./world-permissions";
@@ -120,11 +122,15 @@ export async function primaryHistoryRows(tx:Tx,worldId:string,timelineId:string)
   const sources=new Map(dates.map(date=>[date.entryId,date.source]));
   return {eras:eras.map(eraDto),entries:entries.map(entry=>entryDto(entry,links.get(entry.id)??[],sources.get(entry.id)??null)),inheritanceReview:[] as InheritanceReview[]};
 }
+/** Membership hosting limits, when the Website Owner has turned them on. */
+async function requireHostingRoom(tx: Tx, userId: string, resource: "worlds") {
+  try { await requireRoom(tx, userId, resource); } catch (error) { if (error instanceof Refused) throw new WorldError(error.message, 409); throw error; }
+}
 export async function createWorld(userId: string, input: unknown) {
   await requireWorldCreator(userId);
   const { tagIds, associatedCampaigns, ...draft } = worldCreationSchema.parse(input);
   const id = randomUUID();
-  await db.transaction(async (tx) => { await lockCreationCampaigns(tx,userId,associatedCampaigns); await tx.insert(world).values({ id, ownerId: userId, ...draft }); await tags(tx, userId, id, tagIds); await initialCampaignAssociations(tx,userId,id,associatedCampaigns); });
+  await db.transaction(async (tx) => { await requireHostingRoom(tx,userId,"worlds"); await lockCreationCampaigns(tx,userId,associatedCampaigns); await tx.insert(world).values({ id, ownerId: userId, ...draft }); await tags(tx, userId, id, tagIds); await initialCampaignAssociations(tx,userId,id,associatedCampaigns); });
   return id;
 }
 export async function changeWorld(userId: string, worldId: string, input: unknown) {

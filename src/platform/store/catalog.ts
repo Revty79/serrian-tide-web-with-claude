@@ -1,0 +1,372 @@
+import "server-only";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { link, mkdir, open, unlink } from "node:fs/promises";
+import path from "node:path";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import sharp from "sharp";
+import { db } from "@/db";
+import { artworkCollection, artworkCollectionVersion } from "@/db/artwork-library-schema";
+import { user } from "@/db/auth-schema";
+import { entitlement, ledgerEntry, orderLine, product, productCategory, productFile, productVersion, promotion, refund, storeOrder, type Deliverable, type Listing } from "@/db/platform/store";
+import { world } from "@/db/world-schema";
+import { authorityOf, confirmPermission, Refused, type Member, type Transaction } from "../authority/core";
+import { recordEvent } from "../authority/history";
+import { readSettings } from "../authority/settings";
+import { membershipOf, requireRoom } from "../membership/service";
+import { deliverUpdate, ownedVersions, validateContents } from "./fulfillment";
+
+export type Product = typeof product.$inferSelect;
+export type Version = typeof productVersion.$inferSelect;
+const RESERVED = new Set(["cart", "orders", "library", "sell", "pay", "categories", "new"]);
+export const SCENES = ["shop", "worlds", "heavens", "realms", "convergence", "commons", "office-artwork", "office-equipment", "office-inventory", "office-creatures", "office-races", "office-skills", "office-derived-abilities", "office-campaigns", "office-overview"] as const;
+
+/* ---------- Browsing ---------- */
+
+export const listCategories = (all = false) => db.select().from(productCategory).where(all ? undefined : eq(productCategory.active, true)).orderBy(asc(productCategory.position), asc(productCategory.name));
+
+export async function browse({ category, search = "", sort = "newest", seller, page = 1, size = 24 }: { category?: string; search?: string; sort?: string; seller?: string; page?: number; size?: number }) {
+  const pattern = "%" + search.trim().replace(/[\\%_]/g, "\\$&") + "%";
+  const where = and(eq(product.status, "published"), category ? eq(product.categoryId, category) : undefined, seller ? eq(product.sellerId, seller) : undefined,
+    search.trim() ? or(ilike(product.title, pattern), ilike(product.summary, pattern), ilike(product.description, pattern)) : undefined);
+  const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(product).where(where);
+  const pages = Math.max(1, Math.ceil(total / size)), current = Math.min(Math.max(1, page), pages);
+  const order = sort === "price-low" ? [asc(product.priceCents)] : sort === "price-high" ? [desc(product.priceCents)] : sort === "name" ? [asc(sql`lower(${product.title})`)] : [desc(product.createdAt)];
+  const rows = await db.select({ product, category: productCategory.name, seller: user.name }).from(product).innerJoin(productCategory, eq(productCategory.id, product.categoryId)).innerJoin(user, eq(user.id, product.sellerId)).where(where).orderBy(...order, asc(product.id)).limit(size).offset((current - 1) * size);
+  return { rows, total, pages, page: current };
+}
+
+export async function readProduct(filter: { slug?: string; id?: string }) {
+  const [row] = await db.select({ product, category: productCategory.name, seller: user.name }).from(product).innerJoin(productCategory, eq(productCategory.id, product.categoryId)).innerJoin(user, eq(user.id, product.sellerId))
+    .where(filter.id ? eq(product.id, filter.id) : eq(product.slug, filter.slug ?? ""));
+  if (!row) return null;
+  const versions = await db.select().from(productVersion).where(eq(productVersion.productId, row.product.id)).orderBy(desc(productVersion.number));
+  return { ...row, versions, live: versions.find(version => version.id === row.product.liveVersionId) ?? null, open: versions.find(version => version.status !== "approved") ?? null };
+}
+
+/** Names of what a product includes, for people deciding whether to buy it. */
+export async function describeContents(contents: Deliverable[]) {
+  const pick = <T extends Deliverable["type"]>(type: T) => contents.filter((item): item is Extract<Deliverable, { type: T }> => item.type === type);
+  const [worlds, files, products, art] = await Promise.all([
+    pick("world").length ? db.select({ id: world.id, name: world.name }).from(world).where(inArray(world.id, pick("world").map(item => item.worldId))) : [],
+    pick("file").length ? db.select().from(productFile).where(inArray(productFile.id, pick("file").map(item => item.fileId))) : [],
+    pick("product").length ? db.select({ id: product.id, title: product.title, slug: product.slug }).from(product).where(inArray(product.id, pick("product").map(item => item.productId))) : [],
+    pick("artwork").length ? db.select({ id: artworkCollectionVersion.collectionId, version: artworkCollectionVersion.version, manifest: artworkCollectionVersion.manifest }).from(artworkCollectionVersion).where(inArray(artworkCollectionVersion.collectionId, pick("artwork").map(item => item.collectionId))) : [],
+  ]);
+  return contents.map(item => {
+    if (item.type === "world") return { item, kind: "World", name: worlds.find(row => row.id === item.worldId)?.name ?? "World", detail: "Use it in your own Campaigns" };
+    if (item.type === "file") { const file = files.find(row => row.id === item.fileId); return { item, kind: "File", name: file?.name ?? "File", detail: "Download", bytes: file?.bytes }; }
+    if (item.type === "product") { const part = products.find(row => row.id === item.productId); return { item, kind: "Product", name: part?.title ?? "Product", detail: "Included in this set", slug: part?.slug }; }
+    const found = art.find(row => row.id === item.collectionId && row.version === item.version);
+    return { item, kind: "Artwork", name: found?.manifest.collection.name ?? "Artwork", detail: found ? `${found.manifest.assets.length} images for your maps` : "Images for your maps" };
+  });
+}
+
+/* ---------- Making products ---------- */
+
+export async function canPublish(member: Member) { return member.permissions.has("store.products") || (await membershipOf(member.id)).publishing; }
+
+async function slugFor(tx: Transaction, title: string) {
+  const base = title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "") || "product";
+  for (let n = 1; ; n++) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    if (!RESERVED.has(slug) && !(await tx.select({ id: product.id }).from(product).where(eq(product.slug, slug))).length) return slug;
+  }
+}
+/** Lock a product its seller, or staff for official ones, is allowed to change. */
+async function ownProduct(tx: Transaction, actorId: string, productId: string) {
+  const [item] = await tx.select().from(product).where(eq(product.id, productId)).for("update");
+  if (!item) throw new Refused("That product no longer exists.");
+  if (item.official ? !(await authorityOf(tx, actorId)).permissions.has("store.products") : item.sellerId !== actorId) throw new Refused("You can’t change this product.");
+  return item;
+}
+
+export async function createProduct(actorId: string, input: { title: string; categoryId: string; official: boolean }) {
+  return db.transaction(async tx => {
+    const authority = await authorityOf(tx, actorId);
+    if (input.official ? !authority.permissions.has("store.products") : !(await membershipOf(actorId, tx)).publishing) throw new Refused(input.official ? "Your account can’t create official products." : "Publishing needs the Creator membership.");
+    const title = input.title.trim().slice(0, 120);
+    if (!title) throw new Refused("Give your product a title.");
+    const [category] = await tx.select().from(productCategory).where(and(eq(productCategory.id, input.categoryId), eq(productCategory.active, true)));
+    if (!category) throw new Refused("Choose a category.");
+    const [made] = await tx.insert(product).values({ slug: await slugFor(tx, title), sellerId: actorId, official: input.official, categoryId: category.id, title }).returning();
+    await tx.insert(productVersion).values({ productId: made.id, number: 1, contents: [], listing: listingOf(made), createdBy: actorId });
+    return made.id;
+  });
+}
+const listingOf = (item: Product): Listing => ({ title: item.title, summary: item.summary, description: item.description, categoryId: item.categoryId, scene: item.scene, coverFileId: item.coverFileId });
+
+/** The version being worked on. A published product gets a new one, so the live listing stays as reviewed. */
+async function openVersion(tx: Transaction, item: Product, actorId: string) {
+  const [current] = await tx.select().from(productVersion).where(and(eq(productVersion.productId, item.id), sql`${productVersion.status} <> 'approved'`)).for("update");
+  if (current?.status === "in-review") throw new Refused("This version is being reviewed. Withdraw it to make changes.");
+  if (current) return current;
+  const [latest] = await tx.select().from(productVersion).where(eq(productVersion.productId, item.id)).orderBy(desc(productVersion.number)).limit(1);
+  return (await tx.insert(productVersion).values({ productId: item.id, number: latest.number + 1, contents: latest.contents, listing: listingOf(item), createdBy: actorId }).returning())[0];
+}
+
+export async function saveListing(actorId: string, productId: string, input: Omit<Listing, "coverFileId">) {
+  await db.transaction(async tx => {
+    const item = await ownProduct(tx, actorId, productId), version = await openVersion(tx, item, actorId);
+    if (!input.title.trim()) throw new Refused("Give your product a title.");
+    if (!(await tx.select({ id: productCategory.id }).from(productCategory).where(eq(productCategory.id, input.categoryId))).length) throw new Refused("Choose a category.");
+    if (!SCENES.includes(input.scene as never)) throw new Refused("Choose one of the scenes.");
+    const listing: Listing = { ...input, title: input.title.trim(), coverFileId: version.listing.coverFileId };
+    await tx.update(productVersion).set({ listing }).where(eq(productVersion.id, version.id));
+    // Until it is first published, the product shows its draft title in the seller's own lists.
+    if (!item.liveVersionId) await tx.update(product).set({ ...listing, updatedAt: new Date() }).where(eq(product.id, productId));
+  });
+}
+export async function savePrice(actorId: string, productId: string, priceCents: number | null) {
+  await db.transaction(async tx => {
+    const item = await ownProduct(tx, actorId, productId);
+    if (priceCents === null && item.status === "published") throw new Refused("A published product needs a price. Enter 0 to make it free.");
+    if (item.status === "published" && !item.official && priceCents && (await readSettings(tx))["store.commissionBps"] === null) throw new Refused("Paid products can’t be sold until the Website Owner sets the Shop’s commission.");
+    await tx.update(product).set({ priceCents, updatedAt: new Date() }).where(eq(product.id, productId));
+    if (item.official) await recordEvent(tx, { actorId, action: "store.price-changed", subject: item.title, previous: { cents: item.priceCents }, resulting: { cents: priceCents } });
+  });
+}
+export async function changeContents(actorId: string, productId: string, change: { add?: Deliverable; remove?: number; notes?: string }) {
+  await db.transaction(async tx => {
+    const item = await ownProduct(tx, actorId, productId), version = await openVersion(tx, item, actorId);
+    let contents = version.contents;
+    if (change.add) {
+      contents = [...contents, change.add];
+      if (contents.length > 50) throw new Refused("A product can include up to 50 things.");
+      await validateContents(tx, { id: item.sellerId }, productId, contents);
+    }
+    if (change.remove !== undefined) contents = contents.filter((_, index) => index !== change.remove);
+    await tx.update(productVersion).set({ contents, notes: change.notes ?? version.notes }).where(eq(productVersion.id, version.id));
+  });
+}
+
+export async function submitProduct(actorId: string, productId: string) {
+  return db.transaction(async tx => {
+    const item = await ownProduct(tx, actorId, productId);
+    if (["retired", "suspended"].includes(item.status)) throw new Refused(item.status === "retired" ? "Put this product back on sale first." : "This product was suspended. Contact the Shop’s staff.");
+    const version = await openVersion(tx, item, actorId);
+    if (item.priceCents === null) throw new Refused("Set a price first. Enter 0 to make it free.");
+    if (!version.listing.summary.trim()) throw new Refused("Add a short summary for the Shop.");
+    await validateContents(tx, { id: item.sellerId }, productId, version.contents);
+    if (item.official) {
+      await tx.update(productVersion).set({ status: "in-review", submittedAt: new Date() }).where(eq(productVersion.id, version.id));
+      await approve(tx, actorId, item, { ...version, status: "in-review" });
+      return "Published. It is now in the Shop.";
+    }
+    if (!(await membershipOf(actorId, tx)).publishing) throw new Refused("Publishing needs the Creator membership.");
+    await tx.update(productVersion).set({ status: "in-review", submittedAt: new Date(), reviewNote: "" }).where(eq(productVersion.id, version.id));
+    if (!item.liveVersionId) await tx.update(product).set({ status: "in-review", updatedAt: new Date() }).where(eq(product.id, productId));
+    return "Sent for review. You’ll see the decision here.";
+  });
+}
+export async function withdrawSubmission(actorId: string, productId: string) {
+  await db.transaction(async tx => {
+    const item = await ownProduct(tx, actorId, productId);
+    const changed = await tx.update(productVersion).set({ status: "draft", submittedAt: null }).where(and(eq(productVersion.productId, productId), eq(productVersion.status, "in-review"))).returning();
+    if (!changed.length) throw new Refused("This version was already decided.");
+    if (!item.liveVersionId) await tx.update(product).set({ status: "draft" }).where(eq(product.id, productId));
+  });
+}
+export async function setOnSale(actorId: string, productId: string, onSale: boolean) {
+  await db.transaction(async tx => {
+    const item = await ownProduct(tx, actorId, productId);
+    if (!item.liveVersionId || !["published", "retired"].includes(item.status)) throw new Refused("Only a published product can be taken off sale.");
+    await tx.update(product).set({ status: onSale ? "published" : "retired", updatedAt: new Date() }).where(eq(product.id, productId));
+  });
+}
+
+/* ---------- Review ---------- */
+
+async function approve(tx: Transaction, actorId: string, item: Product, version: Version) {
+  if (item.priceCents === null) throw new Refused("This product has no price.");
+  if (!item.official && item.priceCents > 0 && (await readSettings(tx))["store.commissionBps"] === null) throw new Refused("Set the Shop’s commission before approving paid creator products. The Website Owner does this in Shop rules.");
+  await validateContents(tx, { id: item.sellerId }, item.id, version.contents);
+  await tx.update(productVersion).set({ status: "approved", decidedBy: actorId, decidedAt: new Date() }).where(eq(productVersion.id, version.id));
+  await tx.update(product).set({ ...version.listing, status: "published", liveVersionId: version.id, reviewNote: "", updatedAt: new Date(), revision: item.revision + 1 }).where(eq(product.id, item.id));
+  const owners = await deliverUpdate(tx, item.id, `${version.listing.title}, version ${version.number}`);
+  await recordEvent(tx, { actorId, targetId: item.official ? null : item.sellerId, action: "store.published", subject: version.listing.title, resulting: { version: version.number, owners } });
+}
+
+export async function decideProduct(actorId: string, versionId: string, approved: boolean, note: string) {
+  await db.transaction(async tx => {
+    await confirmPermission(tx, actorId, "store.review");
+    const [found] = await tx.select({ id: productVersion.productId }).from(productVersion).where(eq(productVersion.id, versionId));
+    const [item] = await tx.select().from(product).where(eq(product.id, found?.id ?? randomUUID())).for("update");
+    const [version] = await tx.select().from(productVersion).where(eq(productVersion.id, versionId)).for("update");
+    if (!item || version?.status !== "in-review") throw new Refused("This version was already decided or withdrawn.");
+    if (item.sellerId === actorId && !item.official) throw new Refused("Someone else needs to review your own product.");
+    if (approved) return approve(tx, actorId, item, version);
+    if (note.length < 3) throw new Refused("Tell the creator what to change.");
+    await tx.update(productVersion).set({ status: "returned", reviewNote: note, decidedBy: actorId, decidedAt: new Date() }).where(eq(productVersion.id, versionId));
+    if (!item.liveVersionId) await tx.update(product).set({ status: "changes-requested", reviewNote: note }).where(eq(product.id, item.id));
+    await recordEvent(tx, { actorId, targetId: item.sellerId, action: "store.returned", subject: version.listing.title, reason: note });
+  });
+}
+export async function suspendProduct(actorId: string, productId: string, suspended: boolean, reason: string) {
+  await db.transaction(async tx => {
+    await confirmPermission(tx, actorId, "store.review");
+    const [item] = await tx.select().from(product).where(eq(product.id, productId)).for("update");
+    if (!item?.liveVersionId || (suspended ? item.status === "suspended" : item.status !== "suspended")) throw new Refused("This product’s status already changed.");
+    await tx.update(product).set({ status: suspended ? "suspended" : "published", reviewNote: suspended ? reason : "" }).where(eq(product.id, productId));
+    await recordEvent(tx, { actorId, targetId: item.sellerId, action: suspended ? "store.suspended" : "store.restored", subject: item.title, reason });
+  });
+}
+export const reviewQueue = () => db.select({ version: productVersion, product, seller: user.name }).from(productVersion).innerJoin(product, eq(product.id, productVersion.productId)).innerJoin(user, eq(user.id, product.sellerId)).where(eq(productVersion.status, "in-review")).orderBy(asc(productVersion.submittedAt));
+
+/* ---------- Files ---------- */
+
+const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", zip: "application/zip", txt: "text/plain", md: "text/markdown", csv: "text/csv", json: "application/json", mp3: "audio/mpeg", ogg: "audio/ogg" };
+export const FILE_LIMIT = 200_000_000;
+export const ACCEPTED_FILES = Object.keys(FILE_TYPES).map(name => "." + name).join(",");
+const storeRoot = () => path.resolve(/* turbopackIgnore: true */ process.env.SERRIAN_STORE_ROOT?.trim() || "storage/store-files");
+export const storedFile = (hash: string) => { if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid file."); return path.join(/* turbopackIgnore: true */ storeRoot(), "objects", hash.slice(0, 2), hash); };
+
+async function publishBytes(temporary: string, hash: string) {
+  const target = storedFile(hash);
+  await mkdir(path.dirname(target), { recursive: true });
+  if (!existsSync(target)) await link(temporary, target).catch(error => { if (error.code !== "EEXIST") throw error; });
+}
+
+/** Streams to disk while hashing. The product only refers to it once it is complete. */
+export async function receiveFile(actorId: string, productId: string, rawName: string, purpose: "content" | "cover", body: ReadableStream<Uint8Array>) {
+  const name = rawName.replace(/[\\/\u0000-\u001f]/g, "").trim().slice(-120), extension = name.split(".").pop()?.toLowerCase() ?? "";
+  if (!FILE_TYPES[extension] || (purpose === "cover" && !["png", "jpg", "jpeg", "webp"].includes(extension))) throw new Refused(purpose === "cover" ? "Choose a PNG, JPEG or WebP image." : "This kind of file can’t be sold here. Use PDF, images, audio, text or ZIP.");
+  await db.transaction(async tx => { await ownProduct(tx, actorId, productId); });
+  const staging = path.join(/* turbopackIgnore: true */ storeRoot(), "staging"), temporary = path.join(/* turbopackIgnore: true */ staging, randomUUID());
+  await mkdir(staging, { recursive: true });
+  const file = await open(temporary, "wx"), limit = purpose === "cover" ? 15_000_000 : FILE_LIMIT;
+  try {
+    let hash = createHash("sha256"), size = 0;
+    for (const reader = body.getReader(); ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) { await reader.cancel(); throw new Refused(`Files can be up to ${Math.round(limit / 1_000_000)} MB.`); }
+      hash.update(value); await file.write(value);
+    }
+    await file.close();
+    if (!size) throw new Refused("This file is empty.");
+    let source = temporary, mediaType = FILE_TYPES[extension]!, digest: string;
+    if (purpose === "cover") {
+      // Redraw the picture so nothing hidden in the original file is ever served.
+      source = temporary + ".webp"; mediaType = "image/webp";
+      const picture = await sharp(temporary, { limitInputPixels: 40_000_000 }).rotate().resize(1200, 675, { fit: "cover", withoutEnlargement: true }).webp({ quality: 84 }).toBuffer().catch(() => { throw new Refused("This image couldn’t be read."); });
+      const out = await open(source, "wx"); try { await out.writeFile(picture); } finally { await out.close(); }
+      hash = createHash("sha256").update(picture); size = picture.length;
+    }
+    digest = hash.digest("hex");
+    try { await publishBytes(source, digest); } finally { if (source !== temporary) await unlink(source).catch(() => {}); }
+    return await db.transaction(async tx => {
+      const item = await ownProduct(tx, actorId, productId), version = await openVersion(tx, item, actorId);
+      await requireRoom(tx, item.sellerId, "storage", size);
+      const [saved] = await tx.insert(productFile).values({ ownerId: item.sellerId, productId, name, mediaType, bytes: size, sha256: digest }).returning();
+      if (purpose === "cover") {
+        await tx.update(productVersion).set({ listing: { ...version.listing, coverFileId: saved.id } }).where(eq(productVersion.id, version.id));
+        if (!item.liveVersionId) await tx.update(product).set({ coverFileId: saved.id }).where(eq(product.id, productId));
+      } else {
+        if (version.contents.length >= 50) throw new Refused("A product can include up to 50 things.");
+        await tx.update(productVersion).set({ contents: [...version.contents, { type: "file", fileId: saved.id }] }).where(eq(productVersion.id, version.id));
+      }
+      return saved.id;
+    });
+  } finally { await file.close().catch(() => {}); await unlink(temporary).catch(() => {}); }
+}
+
+/** Covers of published products are public. Everything else needs ownership, the seller, or a reviewer. */
+export async function fileFor(member: Member | null, fileId: string) {
+  const [found] = await db.select({ file: productFile, product }).from(productFile).innerJoin(product, eq(product.id, productFile.productId)).where(eq(productFile.id, fileId));
+  if (!found) return null;
+  if (found.product.coverFileId === fileId && ["published", "retired"].includes(found.product.status)) return { ...found.file, cover: true };
+  if (!member) return null;
+  if (found.product.official ? member.permissions.has("store.products") : found.product.sellerId === member.id) return { ...found.file, cover: false };
+  if (member.permissions.has("store.review")) return { ...found.file, cover: false };
+  const owned = await db.select().from(entitlement).where(and(eq(entitlement.userId, member.id), eq(entitlement.productId, found.product.id), isNull(entitlement.revokedAt)));
+  for (const row of owned) for (const version of await ownedVersions(db as unknown as Transaction, row)) {
+    if (version.contents.some(item => item.type === "file" && item.fileId === fileId) || version.listing.coverFileId === fileId) return { ...found.file, cover: false };
+  }
+  return null;
+}
+
+/* ---------- Library, seller and staff views ---------- */
+
+export async function readLibrary(userId: string) {
+  const rows = await db.select({ entitlement, product, seller: user.name }).from(entitlement).innerJoin(product, eq(product.id, entitlement.productId)).innerJoin(user, eq(user.id, product.sellerId)).where(and(eq(entitlement.userId, userId), isNull(entitlement.revokedAt))).orderBy(desc(entitlement.grantedAt));
+  return Promise.all(rows.map(async row => {
+    const versions = await ownedVersions(db as unknown as Transaction, row.entitlement);
+    const contents = [...new Map(versions.toReversed().flatMap(version => version.contents.map(item => [JSON.stringify(item), item]))).values()];
+    const { rows: ready } = await db.execute<{ id: string }>(sql`select world_id as id from world_usage_grant where recipient_id=${userId} and state='active' union select id from world where owner_id=${userId} union select collection_id||':'||version from artwork_grant where recipient_id=${userId} and access in ('use','use-and-export') union select c.id||':'||v.version from artwork_collection c join artwork_collection_version v on v.collection_id=c.id where c.owner_id=${userId}`);
+    const available = new Set(ready.map(entry => entry.id));
+    return { ...row, latest: versions.at(-1)?.number ?? 1, contents: (await describeContents(contents)).map(entry => ({ ...entry, ready: entry.item.type === "world" ? available.has(entry.item.worldId) : entry.item.type === "artwork" ? available.has(`${entry.item.collectionId}:${entry.item.version}`) : true })) };
+  }));
+}
+
+export async function sellerProducts(member: Member, official: boolean) {
+  return db.select({ product, category: productCategory.name, sales: sql<number>`(select count(*)::int from ${orderLine} l join ${storeOrder} o on o.id = l.order_id where l.product_id = ${product.id} and o.status in ('paid','partially-refunded','refunded'))`, reviewing: sql<boolean>`exists (select 1 from ${productVersion} v where v.product_id = ${product.id} and v.status = 'in-review')` })
+    .from(product).innerJoin(productCategory, eq(productCategory.id, product.categoryId)).where(official ? eq(product.official, true) : and(eq(product.official, false), eq(product.sellerId, member.id))).orderBy(desc(product.updatedAt));
+}
+/** Worlds with a published release, and artwork collections, that this seller could offer. */
+export async function offerable(sellerId: string) {
+  const [worlds, collections, products] = await Promise.all([
+    db.select({ id: world.id, name: world.name, ready: sql<boolean>`exists (select 1 from world_source_release r where r.world_id = world.id and r.published and r.scope = 'ordinary')` }).from(world).where(and(eq(world.ownerId, sellerId), isNull(world.archivedAt), sql`not exists (select 1 from world_campaign_continuity c where c.world_id = ${world.id})`)).orderBy(asc(world.name)),
+    db.select({ id: artworkCollection.id, version: artworkCollection.headVersion, name: sql<string>`${artworkCollectionVersion.manifest}->'collection'->>'name'` }).from(artworkCollection).innerJoin(artworkCollectionVersion, and(eq(artworkCollectionVersion.collectionId, artworkCollection.id), eq(artworkCollectionVersion.version, artworkCollection.headVersion))).where(and(eq(artworkCollection.ownerId, sellerId), eq(artworkCollection.archived, false))),
+    db.select({ id: product.id, title: product.title }).from(product).where(and(eq(product.sellerId, sellerId), eq(product.status, "published"))).orderBy(asc(product.title)),
+  ]);
+  return { worlds, collections, products };
+}
+export async function earnings(sellerId: string) {
+  const [entries, [{ balance }]] = await Promise.all([
+    db.select({ entry: ledgerEntry, title: orderLine.title }).from(ledgerEntry).leftJoin(orderLine, eq(orderLine.id, ledgerEntry.lineId)).where(eq(ledgerEntry.sellerId, sellerId)).orderBy(desc(ledgerEntry.id)).limit(100),
+    db.select({ balance: sql<number>`coalesce(sum(${ledgerEntry.amountCents}), 0)::int` }).from(ledgerEntry).where(eq(ledgerEntry.sellerId, sellerId)),
+  ]);
+  return { entries, balance };
+}
+export async function creatorBalances() {
+  return db.select({ id: user.id, name: user.name, username: user.username, sales: sql<number>`coalesce(sum(${ledgerEntry.amountCents}) filter (where ${ledgerEntry.kind} = 'sale'), 0)::int`, commission: sql<number>`coalesce(-sum(${ledgerEntry.amountCents}) filter (where ${ledgerEntry.kind} in ('commission','commission-return')), 0)::int`, paid: sql<number>`coalesce(-sum(${ledgerEntry.amountCents}) filter (where ${ledgerEntry.kind} = 'payout'), 0)::int`, balance: sql<number>`sum(${ledgerEntry.amountCents})::int`, currency: sql<string>`min(${ledgerEntry.currency})` })
+    .from(ledgerEntry).innerJoin(user, eq(user.id, ledgerEntry.sellerId)).groupBy(user.id).orderBy(asc(user.name));
+}
+/** Records money already sent to a creator outside this site. It doesn't move any. */
+export async function recordPayout(actorId: string, sellerId: string, cents: number, note: string) {
+  await db.transaction(async tx => {
+    await confirmPermission(tx, actorId, "store.rules");
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, sellerId)).for("update");
+    const [{ balance }] = await tx.select({ balance: sql<number>`coalesce(sum(${ledgerEntry.amountCents}), 0)::int` }).from(ledgerEntry).where(eq(ledgerEntry.sellerId, sellerId));
+    if (!Number.isInteger(cents) || cents < 1 || cents > balance) throw new Refused("Enter an amount up to the creator’s balance.");
+    await tx.insert(ledgerEntry).values({ sellerId, kind: "payout", amountCents: -cents, currency: (await readSettings(tx))["store.currency"], note, createdBy: actorId });
+    await recordEvent(tx, { actorId, targetId: sellerId, action: "store.payout-recorded", subject: note, resulting: { cents } });
+  });
+}
+
+export async function savePromotion(actorId: string, id: string | null, input: { name: string; code: string | null; percent: number; productId: string | null; startsAt: Date; endsAt: Date | null; maximumUses: number | null; active: boolean }) {
+  if (!input.name) throw new Refused("Name this promotion.");
+  if (!Number.isInteger(input.percent) || input.percent < 1 || input.percent > 100) throw new Refused("Enter a discount from 1 to 100 percent.");
+  if (input.code && !/^[A-Z0-9-]{3,30}$/.test(input.code)) throw new Refused("Codes use 3 to 30 letters, numbers or dashes.");
+  if (input.endsAt && input.endsAt <= input.startsAt) throw new Refused("The end must be after the start.");
+  await db.transaction(async tx => {
+    await confirmPermission(tx, actorId, "store.promotions");
+    if (input.code) { const [taken] = await tx.select({ id: promotion.id }).from(promotion).where(sql`upper(${promotion.code}) = ${input.code}`); if (taken && taken.id !== id) throw new Refused("Another promotion uses this code."); }
+    const [previous] = id ? await tx.select().from(promotion).where(eq(promotion.id, id)).for("update") : [];
+    const [saved] = id ? await tx.update(promotion).set(input).where(eq(promotion.id, id)).returning() : await tx.insert(promotion).values({ ...input, createdBy: actorId }).returning();
+    await recordEvent(tx, { actorId, action: "store.promotion-saved", subject: input.name, previous, resulting: saved });
+  });
+}
+export const listPromotions = () => db.select({ promotion, product: product.title, uses: sql<number>`(select count(*)::int from ${storeOrder} o where o.promotion_id = ${promotion.id} and o.status in ('paid','partially-refunded','refunded'))` }).from(promotion).leftJoin(product, eq(product.id, promotion.productId)).orderBy(desc(promotion.createdAt));
+export const openRefunds = () => db.select({ refund, line: orderLine, order: storeOrder, customer: user.name }).from(refund).innerJoin(orderLine, eq(orderLine.id, refund.lineId)).innerJoin(storeOrder, eq(storeOrder.id, refund.orderId)).innerJoin(user, eq(user.id, storeOrder.userId)).where(eq(refund.status, "requested")).orderBy(asc(refund.createdAt));
+export async function saveCategory(actorId: string, id: string | null, name: string, active: boolean) {
+  if (!name) throw new Refused("Name this category.");
+  await db.transaction(async tx => {
+    await confirmPermission(tx, actorId, "store.products");
+    if (id) await tx.update(productCategory).set({ name, active }).where(eq(productCategory.id, id));
+    else {
+      const key = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+      const made = await tx.insert(productCategory).values({ id: key, name, position: 1000 }).onConflictDoNothing().returning();
+      if (!key || !made.length) throw new Refused("A category like this already exists.");
+    }
+    await recordEvent(tx, { actorId, action: "store.category-saved", subject: name });
+  });
+}
+/** Products that have been published at least once, whatever their status is now. */
+export async function browseForStaff(search = "") {
+  const pattern = "%" + search.trim().replace(/[\\%_]/g, "\\$&") + "%";
+  return db.select({ product, seller: user.name }).from(product).innerJoin(user, eq(user.id, product.sellerId))
+    .where(and(sql`${product.liveVersionId} is not null`, search.trim() ? or(ilike(product.title, pattern), ilike(user.name, pattern), ilike(user.username, pattern)) : undefined)).orderBy(desc(product.updatedAt)).limit(50);
+}

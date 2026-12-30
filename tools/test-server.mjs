@@ -21,6 +21,8 @@ const child = spawn(process.execPath,
       SERRIAN_TERRAIN_ROOT: path.join(root, ".local/test-storage/terrain"),
       SERRIAN_RASTER_ROOT: path.join(root, ".local/test-storage/raster"),
       SERRIAN_ASSET_ROOT: path.join(root, ".local/test-storage/assets"),
+      SERRIAN_STORE_ROOT: path.join(root, ".local/test-storage/store"),
+      SERRIAN_PAYMENTS: "sandbox",
       SERRIAN_TEST_NEXT_DIST_DIR: mode === "dev" ? ".next-test" : "",
     },
   });

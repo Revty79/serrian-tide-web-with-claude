@@ -4,15 +4,21 @@ import { db } from "@/db";
 import { memberProfile } from "@/db/platform/authority";
 import type { Member } from "@/platform/authority/access";
 import { readHistory } from "@/platform/authority/history";
+import { amountOf } from "@/platform/membership/labels";
+import { listPlans, membershipOf, membershipRecords, usageOf } from "@/platform/membership/service";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
-import { Badge, moment, Panel, styles } from "@/platform/ui/parts";
+import { EndGrant, GiveHosting, GivePlan } from "@/platform/ui/membership-forms";
+import { Badge, bytes, day, Meter, moment, Panel, styles } from "@/platform/ui/parts";
 import { changeStatus, signOutMember } from "../actions";
 
 export async function AccountControls({ member, userId }: { member: Member; userId: string }) {
-  const [[profile], history] = await Promise.all([
+  const memberships = member.permissions.has("memberships.manage");
+  const [[profile], history, membership] = await Promise.all([
     db.select().from(memberProfile).where(eq(memberProfile.userId, userId)),
     member.permissions.has("history.read") ? readHistory({ targetId: userId, limit: 6 }) : null,
+    memberships ? Promise.all([membershipOf(userId), usageOf(userId), membershipRecords(userId), listPlans()]) : null,
   ]);
+  const now = new Date();
   const suspended = !!profile && profile.status !== "active";
   return <div className={styles.page} style={{ padding: "2rem 0 0", maxWidth: "none" }}><div className={styles.columns}>
     <Panel title="Sign-in" actions={suspended ? <Badge tone="bad">Suspended</Badge> : <Badge tone="good">Active</Badge>}>
@@ -31,5 +37,14 @@ export async function AccountControls({ member, userId }: { member: Member; user
     {history && <Panel title="Recent changes" actions={<Link href="/admin/history">All history</Link>}>
       {history.rows.length ? <ul className={styles.lines}>{history.rows.map(row => <li key={row.id}><span>{row.action.split(".")[1].replaceAll("-", " ")} {row.subject}<small className={styles.quiet} style={{ display: "block" }}>{row.reason}</small></span><span className={styles.quiet}>{moment(row.occurredAt)}</span></li>)}</ul> : <p className={styles.quiet}>No changes recorded for this account.</p>}
     </Panel>}
+    {membership && (([held, usage, records, plans]) => <Panel title="Membership" actions={<Badge tone="gold">{held.plan.name}</Badge>}><div className={styles.stack}>
+      <Meter label="Campaigns" used={usage.campaigns} limit={held.limits.campaigns} show={String} /><Meter label="Worlds" used={usage.worlds} limit={held.limits.worlds} show={String} /><Meter label="Storage" used={usage.storage} limit={held.limits.storage} show={bytes} />
+      <ul className={styles.lines}>
+        {records.terms.filter(({ term }) => !term.closedAt && !(term.endsAt && term.endsAt < now)).map(({ term, plan }) => <li key={term.id}><span>{plan}, {term.endsAt ? `until ${day(term.endsAt)}` : "no end"}<span className={styles.quiet} style={{ display: "block" }}>{term.reason}</span></span>{!term.subscriptionId && <EndGrant id={term.id} kind="plan" />}</li>)}
+        {records.extras.filter(entry => !entry.closedAt && !(entry.endsAt && entry.endsAt < now)).map(entry => <li key={entry.id}><span>{amountOf(entry.resource, entry.amount)} extra, {entry.endsAt ? `until ${day(entry.endsAt)}` : "no end"}<span className={styles.quiet} style={{ display: "block" }}>{entry.reason}</span></span>{!entry.subscriptionId && <EndGrant id={entry.id} kind="hosting" />}</li>)}
+      </ul>
+      <details className={styles.details}><summary>Give a membership</summary><GivePlan userId={userId} plans={plans.filter(plan => plan.id !== "player" && (plan.subscribable || member.permissions.has("store.rules")))} /></details>
+      <details className={styles.details}><summary>Give extra hosting</summary><GiveHosting userId={userId} /></details>
+    </div></Panel>)(membership)}
   </div></div>;
 }

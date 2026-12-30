@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, index, integer, jsonb, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "../auth-schema";
+import { subscription } from "./membership";
 import { platform } from "./schema";
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -14,6 +15,9 @@ export type Deliverable =
   | { type: "artwork"; collectionId: string; version: number }
   | { type: "file"; fileId: string }
   | { type: "product"; productId: string };
+
+/** What a customer sees. Reviewed together with the contents, then copied to the product. */
+export type Listing = { title: string; summary: string; description: string; categoryId: string; scene: string; coverFileId: string | null };
 
 export const productCategory = platform.table("product_category", {
   id: text("id").primaryKey(),
@@ -32,6 +36,7 @@ export const product = platform.table("product", {
   summary: text("summary").notNull().default(""),
   description: text("description").notNull().default(""),
   scene: text("scene").notNull().default("shop"),
+  coverFileId: uuid("cover_file_id").references((): AnyPgColumn => productFile.id, { onDelete: "restrict" }),
   // Null until someone sets it. A product without a price cannot be published.
   priceCents: integer("price_cents"),
   status: text("status").$type<ProductStatus>().notNull().default("draft"),
@@ -61,18 +66,30 @@ export const productFile = platform.table("product_file", {
   createdAt: moment("created_at").notNull().defaultNow(),
 }, t => [index("product_file_product").on(t.productId), check("product_file_hash", sql`${t.sha256} ~ '^[a-f0-9]{64}$' and ${t.bytes} > 0`)]);
 
-/** Immutable once submitted. Customers keep the version they bought and later updates. */
+/**
+ * Contents and listing are reviewed as one version. Editable while a draft, fixed once
+ * submitted. Customers keep every approved version from the one they bought onward.
+ */
 export const productVersion = platform.table("product_version", {
   id: uuid("id").primaryKey().defaultRandom(),
   productId: uuid("product_id").notNull().references(() => product.id, { onDelete: "restrict" }),
   number: integer("number").notNull(),
   notes: text("notes").notNull().default(""),
   contents: jsonb("contents").$type<Deliverable[]>().notNull(),
+  listing: jsonb("listing").$type<Listing>().notNull(),
+  status: text("status").$type<"draft" | "in-review" | "approved" | "returned">().notNull().default("draft"),
+  reviewNote: text("review_note").notNull().default(""),
+  decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+  decidedAt: moment("decided_at"),
+  submittedAt: moment("submitted_at"),
   createdBy: text("created_by").notNull().references(() => user.id, { onDelete: "restrict" }),
   createdAt: moment("created_at").notNull().defaultNow(),
 }, t => [
   uniqueIndex("product_version_number").on(t.productId, t.number),
-  check("product_version_contents", sql`jsonb_typeof(${t.contents}) = 'array' and jsonb_array_length(${t.contents}) between 1 and 50`),
+  uniqueIndex("product_version_open").on(t.productId).where(sql`${t.status} in ('draft','in-review','returned')`),
+  index("product_version_review").on(t.submittedAt).where(sql`${t.status} = 'in-review'`),
+  check("product_version_contents", sql`jsonb_typeof(${t.contents}) = 'array' and jsonb_array_length(${t.contents}) <= 50 and (${t.status} in ('draft','returned') or jsonb_array_length(${t.contents}) >= 1)`),
+  check("product_version_status", sql`${t.status} in ('draft','in-review','approved','returned')`),
 ]);
 
 export const promotion = platform.table("promotion", {
@@ -108,6 +125,8 @@ export const storeOrder = platform.table("store_order", {
   kind: text("kind").$type<"products" | "subscription">().notNull().default("products"),
   // The subscription being bought, kept until payment succeeds.
   subscriptionRequest: jsonb("subscription_request").$type<{ kind: "plan" | "hosting"; planId?: string; resource?: string; quantity: number; interval: "month" | "year" }>(),
+  // The subscription this order started or renewed.
+  subscriptionId: uuid("subscription_id").references(() => subscription.id, { onDelete: "restrict" }),
   status: text("status").$type<"pending" | "paid" | "failed" | "canceled" | "partially-refunded" | "refunded">().notNull().default("pending"),
   currency: text("currency").notNull(),
   subtotalCents: integer("subtotal_cents").notNull(),

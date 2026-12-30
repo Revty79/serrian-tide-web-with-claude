@@ -24,7 +24,7 @@ export const importFolder = path.join(root, ".local/import");
 export const backupFolder = path.join(root, ".local/backups");
 /** New records created here start above this, so they never clash with ones still being created on the original site. */
 export const FIRST_LOCAL_ID = 1_000_000;
-const stamp = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+export const stamp = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 
 export class TransferRefused extends Error {}
 
@@ -38,10 +38,10 @@ function run(tool, args, env) {
   });
 }
 
-export async function backupDatabase(connectionString, file) {
+export async function backupDatabase(connectionString, file, { snapshot } = {}) {
   mkdirSync(path.dirname(file), { recursive: true });
   const { args, database, env } = toolConnection(connectionString);
-  await run("pg_dump", [...args, "-Fc", "-f", file, database], env);
+  await run("pg_dump", [...args, "-Fc", ...(snapshot ? [`--snapshot=${snapshot}`] : []), "-f", file, database], env);
   return { file, bytes: statSync(file).size, sha256: await hashFile(file) };
 }
 
@@ -51,7 +51,7 @@ export async function restoreDatabase(file, connectionString) {
   await run("pg_restore", [...args, "--no-owner", "--no-privileges", "--exit-on-error", "-d", database, file], env);
 }
 
-async function hashFile(file) {
+export async function hashFile(file) {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest("hex");
@@ -217,7 +217,7 @@ async function recordRun(client, run) {
 }
 
 /** Only one transfer at a time, across the website and the command line. */
-async function exclusively(base, work) {
+export async function exclusively(base, work) {
   return withMaintenance(base, async client => {
     const { rows } = await client.query("select pg_try_advisory_lock(hashtext('serrian-tide-transfer')) as ok");
     if (!rows[0].ok) throw new TransferRefused("Another transfer is already running.");
@@ -226,7 +226,7 @@ async function exclusively(base, work) {
 }
 
 /** Swap a finished database into place. Both renames happen together or not at all. */
-async function swapIntoPlace(client, live, incoming, previous) {
+export async function swapIntoPlace(client, live, incoming, previous) {
   assertAllowed(live);
   assertAllowed(incoming, { testOnly: true });
   assertAllowed(previous, { testOnly: true });
