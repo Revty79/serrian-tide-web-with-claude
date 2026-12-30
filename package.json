@@ -139,6 +139,7 @@
     "transfer": "node tools/transfer.mjs",
     "test:platform": "node --conditions=react-server --import tsx --test --test-concurrency=1 tests/platform/*.test.mjs tests/platform/*.test.mts",
     "backup": "node tools/backup.mjs",
+    "upstream": "node tools/upstream.mjs",
     "check:original": "node tools/original-check.mjs",
     "owner": "node tools/owner.mjs",
     "test:journeys": "node tests/journeys/all.mjs"
