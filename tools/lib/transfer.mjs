@@ -314,7 +314,7 @@ export async function replaceAll(source, { actor, owner, leaveBehind = false, lo
       if (verified.differences.length || verified.orphans.length) {
         throw new Error("The copy did not match the source. The website was not changed. Tables: " + verified.differences.join(", "));
       }
-      previous = workName(base, "previous", stamp());
+      previous = workName(base, "previous", stamp(17));
       result = { records: verified.records, headline: source.headline, groups: source.groups, carried, leftBehind: local.map(a => a.username ?? a.email), upgrade: source.upgrade, sha256: source.sha256 };
       await withClient(sourcePool, client => recordRun(client, { id, mode: "replace", source: source.origin, status: "completed", actor, started, recovery: previous, report: result }));
     } finally { await sourcePool.end(); await targetPool.end(); }
@@ -762,7 +762,7 @@ async function startFromChoices(source, picks, { actor, leaveBehind = false, log
           for (const [key, checksum] of then) if (now.get(key) !== checksum) throw new Error(`${name} ${key} changed while finishing. The website was not changed.`);
         }
       });
-      previous = workName(base, "previous", stamp());
+      previous = workName(base, "previous", stamp(17));
       const { left, ...told } = report;
       result = { ...told, leftOut: Object.fromEntries(AREAS.map(area => [area.label, left[area.id].length]).filter(([, count]) => count)), carried, sameAccounts: same.size, upgrade: source.upgrade, sha256: source.sha256 };
       await withClient(sourcePool, client => recordRun(client, { id, mode: "replace", source: source.origin, status: "completed", actor: same.get(actor) ?? actor, started, recovery: previous, report: result }));
@@ -796,11 +796,11 @@ export async function undo(runId, { log = () => {} } = {}) {
     let incoming = run.recovery;
     if (run.mode === "update") {
       log("Restoring the backup");
-      incoming = workName(base, "restored", stamp());
+      incoming = workName(base, "restored", stamp(17));
       await createDatabase(base, incoming);
       await restoreDatabase(assertBackupFile(run.recovery), withDatabase(base, incoming));
     }
-    const kept = workName(base, "undone", stamp());
+    const kept = workName(base, "undone", stamp(17));
     log("Switching the website back");
     await swapIntoPlace(maintenance, databaseNameOf(base), incoming, kept);
     return { kept };

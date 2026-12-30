@@ -138,7 +138,7 @@ export async function restoreBackup(name, { replace = false, log = () => {} } = 
         const target = path.join(folderPath(store), relative);
         if (!existsSync(target)) { copyOnce(path.join(backupRoot(), "files", store.name, relative), target); restored++; }
       }
-      const previous = workName(base, "previous", stamp());
+      const previous = workName(base, "previous", stamp(17));
       log("Switching the website to the restored copy");
       await swapIntoPlace(maintenance, databaseNameOf(base), scratch, previous);
       return { ...result, replaced: true, previous, restored };

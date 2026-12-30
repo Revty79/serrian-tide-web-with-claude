@@ -17,16 +17,35 @@ You need two things from the computer that runs the original site.
 
 ## In the website
 
-Sign in as an administrator and open **Admin → Migration Center**.
+Sign in as the Website Owner and open **Admin → Migration Center**.
 
 1. Select the backup. If you didn't save it in `.local\import`, choose **Add a backup file**.
 2. Choose **Check this copy**. The site restores the backup into a scratch database, brings it up to date and reports what it holds: accounts, Characters, Campaigns, library records, passwords that keep working, and anything that needs attention. The website doesn't change.
-3. Choose **Copy everything** the first time. Pick your own administrator account; it becomes the Website Owner. Type `COPY EVERYTHING`.
-4. Sign in again with your original username and password.
-5. Under **Uploaded artwork and map files**, enter the path of the original `storage` folder and choose **Copy files**.
-6. Open **Admin → System** and choose **Mark as official**. Library records that match the official release then become visible to every account.
+3. Decide how much to bring: [only what you choose](#bring-only-what-you-choose), or [everything](#copy-everything).
+4. Under **Uploaded artwork and map files**, enter the path of the original `storage` folder and choose **Copy files**.
+5. Open **Admin → System** and choose **Mark as official**. Library records that match the official release then become visible to every account.
 
 What was here before step 3 moves to a recovery copy. **Undo** under Past transfers brings it back.
+
+### Bring only what you choose
+
+1. Select **Choose what to bring**. Tick a whole row, such as Races, or choose **Pick** to search it and tick single records.
+2. Choose **See what this brings**. The table shows what you ticked, what comes along because something needs it, and what stays out. Nothing has changed yet.
+3. Type `BRING THESE` and choose **Bring these**.
+4. To bring more later, check the copy again and tick the rest. Records you already brought say **here already**.
+
+What to expect:
+
+- **The first time, the site starts over from your choices.** The libraries here before, including the starter set, move to the recovery copy, because both sites use the same record numbers for different things. Areas you leave out start empty until you bring them.
+- **Accounts here stay**, with their password, access, settings, Shop records and open sign-ins. If the same username and email exist on both sites, they count as one person: the original's records, this site's password.
+- **A Campaign comes whole**, with its Characters, NPCs, Sessions, towns, in-game shops, its own copy of a World, and the accounts of the people in it.
+- **Library records whose maker stays behind** go to the Website Owner's name.
+- **Later choices are added** to what is here. Your edits here stay.
+- **What you leave out stays out.** *Bring in changes* skips it until you tick it.
+
+### Copy everything
+
+Pick your own administrator account from the original; it becomes the Website Owner. Type `COPY EVERYTHING`, then sign in again with your original username and password. This site becomes an exact copy, and its own accounts move to the recovery copy.
 
 ## Later updates
 
@@ -51,12 +70,16 @@ You can keep using the original and bring its newer work over again. Make a new 
 
 ```
 npm run transfer -- rehearse
+npm run transfer -- review --choices <file.json>
+npm run transfer -- choose --choices <file.json>
 npm run transfer -- replace --owner <username>
 npm run transfer -- update
 npm run transfer -- compare
 npm run transfer -- files --from <storage folder>
 npm run transfer -- undo
 ```
+
+A choices file maps areas to `true` or to a list of record numbers, for example `{"races": true, "campaign": ["[\"3\"]"]}`. The areas are `skill`, `races`, `creatures`, `items`, `derived_ability`, `campaign`, `world`, `user` and `chat_room`.
 
 The newest `.dump` in `.local/import` is used unless you add `--file <backup.dump>`.
 

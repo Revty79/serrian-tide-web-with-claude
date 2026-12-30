@@ -6,7 +6,7 @@ This is an independent project. It combines the working game systems of the orig
 
 | | |
 |---|---|
-| Game systems from | `serrian-tide-website` at `4a2ad13` |
+| Game systems from | `serrian-tide-website` at `61add47` |
 | Look from | `Serrian-tide-web-final` at `3428b1d` |
 | Address | http://localhost:3200 |
 | Database | `serrian_tide_claude`, and no other |

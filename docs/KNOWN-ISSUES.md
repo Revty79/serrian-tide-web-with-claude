@@ -2,7 +2,7 @@
 
 ## Needs something from the owner
 
-- **The original data isn't here yet.** `serrian_tide_dev` needs a password this project doesn't have. The Migration Center is ready for a backup file. See the [migration guide](MIGRATION-GUIDE.md).
+- **The original data arrives when the owner chooses it.** Their backup passed the check and a full rehearsal on copies. Moving it into the real site is their step. See the [migration guide](MIGRATION-GUIDE.md).
 - **Business decisions are open:** payment provider, commission, refund rules, payouts, tax. See [COMMERCIAL-SYSTEMS.md](COMMERCIAL-SYSTEMS.md).
 - **Five later Skills aren't on the official list.** Firearm, Handgun, Rifle, Shotgun Mastery and Automatic Fire Control were added to the original after its official list was written. Players can't see them until you decide. Admin → System has a separate checkbox for them.
 - **Email.** Password recovery uses the original's mail settings. Without them, nobody receives a recovery message.
