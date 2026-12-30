@@ -4,7 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "node tools/serve.mjs dev",
-    "build": "next build",
+    "build": "node tools/site.mjs build",
+    "setup": "node tools/site.mjs setup",
+    "doctor": "node tools/site.mjs doctor",
+    "site": "node tools/site.mjs",
+    "update": "node tools/site.mjs update",
     "start": "node tools/serve.mjs start",
     "lint": "eslint",
     "typecheck": "node scripts/typecheck.mjs",

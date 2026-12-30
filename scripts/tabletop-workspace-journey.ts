@@ -235,7 +235,7 @@ export async function themeJourney(h:RestorationHarness, sessionId:number) {
     await admin.goto(h.base+"/admin/appearance");
     await button(admin,"Classic").waitFor();
     for(const preset of ["serrian-tide","classic"] as const) {
-      if(preset==="classic") await publish("Classic");
+      await publish(preset==="classic"?"Classic":"Serrian Tide"); // This project starts on Classic, so choose both.
       const primary=APPEARANCE_PRESETS[preset].primaryAccent;
       for(const [label,url] of [["pathways",h.base+"/access"],["convergence",h.base+"/convergence"],["prepare",prepare],
         ["run",prepare.replace("/prepare","/run-active")],["play",`${h.base}/convergence/play?campaign=${h.fixture.campaignId}&character=${h.fixture.heroId}`]]) {

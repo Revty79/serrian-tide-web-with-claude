@@ -1,9 +1,11 @@
 // npm run dev / npm start. Always uses the same address so sign-in cookies,
 // recovery links and bookmarks keep working. Default port 3200.
 import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { databaseNameOf, loadEnvironment, root } from "./lib/database.mjs";
+import { currentBuild, endProcess, stateFile, watchForStop } from "./lib/site.mjs";
 
 const mode = process.argv[2] === "start" ? "start" : "dev";
 const databaseUrl = loadEnvironment();
@@ -20,9 +22,18 @@ if (!free) {
   console.error("Otherwise set PORT in .env.local, and change BETTER_AUTH_URL to match.");
   process.exit(1);
 }
+const folder = mode === "start" ? currentBuild() : null;
+if (mode === "start" && !folder) { console.error("Nothing is built yet. Run npm run build first."); process.exit(1); }
 console.log(`Serrian Tide (${mode}) on http://localhost:${port}, database ${databaseNameOf(databaseUrl)}`);
 const child = spawn(process.execPath,
   [path.join(root, "node_modules/next/dist/bin/next"), mode, "-p", String(port), "-H", host],
-  { cwd: root, stdio: "inherit", env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" } });
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
-child.on("exit", code => process.exit(code ?? 0));
+  { cwd: root, stdio: "inherit", windowsHide: true, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", ...(folder ? { SERRIAN_NEXT_DIR: folder } : {}) } });
+const end = () => endProcess(child);
+if (mode === "start") {
+  // Lets npm run site -- stop, and updates, reach exactly this site.
+  mkdirSync(path.dirname(stateFile), { recursive: true });
+  writeFileSync(stateFile, JSON.stringify({ port, build: folder, startedAt: new Date().toISOString() }));
+  watchForStop(end);
+}
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, end);
+child.on("exit", code => { if (mode === "start") rmSync(stateFile, { force: true }); process.exit(code ?? 0); });

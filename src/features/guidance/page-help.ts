@@ -1,3 +1,5 @@
+import { platformHelp } from "@/platform/guidance";
+
 import { FIELD_HELP } from "./field-help";
 
 export type PageHelp = { title: string; introduction: string; steps: string[]; topics: Record<string, string>; fields?: string[] };
@@ -177,6 +179,8 @@ const guides: Record<string, PageHelp> = {
 };
 
 export function getPageHelp(pathname: string): PageHelp {
+  const added = platformHelp(pathname);
+  if (added) return added;
   let key = "dashboard";
   if (pathname === "/profile") key = "profile";
   else if (/\/(login|register|access|forgot-password|reset-password)(\/|$)/.test(pathname)) key = "account";
