@@ -6,12 +6,14 @@ import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { chatMessage, chatRoom } from "@/db/chat-schema";
 import { memberProfile } from "@/db/platform/authority";
-import { communityPreference, friendship, memberBlock, memberRestriction, messageReport } from "@/db/platform/community";
+import { announcementRoom, communityPreference, friendship, memberBlock, memberRestriction, messageReport } from "@/db/platform/community";
 import { getOrCreateDirectConversationInTransaction, loadChatMessageInTransaction } from "@/features/chat/chat-service";
 import { globalChatRoomLabel } from "@/features/chat/chat-routes";
 import { publishChatDirectoryInvalidationInTransaction, publishChatMessageInvalidationInTransaction } from "@/features/chat/chat-live-events";
 import { authorityOf, confirmPermission, Refused, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";
+import { tell, untell } from "./notices";
+import { showConversation } from "./reading";
 import { blockBetween, canBeFound, friendshipOf, preferenceOf, restrictionIsActive } from "./rules";
 
 const shownName = sql<string>`coalesce(nullif(btrim(${sql.raw(`"user"."display_username"`)}), ''), nullif(btrim(${sql.raw(`"user"."username"`)}), ''), ${sql.raw(`"user"."name"`)})`;
@@ -55,6 +57,8 @@ export function askFriend(userId: string, otherId: string) {
     if (existing?.acceptedAt) throw new Refused(`You and ${other.name} are already friends.`);
     if (existing && existing.requestedBy !== userId) {
       await tx.update(friendship).set({ acceptedAt: new Date() }).where(samePair(userId, otherId));
+      await untell(tx, { userId, actorId: otherId, kind: "friend-request" });
+      await tell(tx, { userId: otherId, kind: "friend-accepted", actorId: userId });
       return `You and ${other.name} are now friends.`;
     }
     if (existing) throw new Refused(`Your request to ${other.name} is still waiting.`);
@@ -65,6 +69,7 @@ export function askFriend(userId: string, otherId: string) {
     // The table orders pairs by plain character code, whatever the database language is.
     const [firstId, secondId] = [userId, otherId].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
     await tx.insert(friendship).values({ firstId, secondId, requestedBy: userId });
+    await tell(tx, { userId: otherId, kind: "friend-request", actorId: userId });
     return `Your request was sent to ${other.name}.`;
   });
 }
@@ -74,6 +79,8 @@ export function answerFriend(userId: string, otherId: string, accept: boolean) {
     const where = and(samePair(userId, otherId), eq(friendship.requestedBy, otherId), isNull(friendship.acceptedAt));
     const changed = accept ? await tx.update(friendship).set({ acceptedAt: new Date() }).where(where).returning() : await tx.delete(friendship).where(where).returning();
     if (!changed.length) throw new Refused("That request is no longer waiting.");
+    await untell(tx, { userId, actorId: otherId, kind: "friend-request" });
+    if (accept) await tell(tx, { userId: otherId, kind: "friend-accepted", actorId: userId });
     return accept ? `You and ${other.name} are now friends.` : "Request declined. They aren’t told.";
   });
 }
@@ -83,6 +90,7 @@ export function removeFriend(userId: string, otherId: string) {
     const other = await bothMembers(tx, userId, otherId);
     const [gone] = await tx.delete(friendship).where(and(samePair(userId, otherId), or(isNotNull(friendship.acceptedAt), eq(friendship.requestedBy, userId)))).returning();
     if (!gone) throw new Refused("There is nothing to remove.");
+    if (!gone.acceptedAt) await untell(tx, { userId: otherId, actorId: userId, kind: "friend-request" });
     return gone.acceptedAt ? `${other.name} is no longer in your friends.` : "Request withdrawn.";
   });
 }
@@ -100,12 +108,16 @@ export async function unblockMember(userId: string, otherId: string) {
   const gone = await db.delete(memberBlock).where(and(eq(memberBlock.userId, userId), eq(memberBlock.blockedId, otherId))).returning();
   if (!gone.length) throw new Refused("That person isn’t blocked.");
 }
-const preferences = z.object({ directMessages: z.enum(["everyone", "friends", "nobody"], "Choose who can write to you."), friendRequests: z.boolean(), searchable: z.boolean() });
+const preferences = z.object({ directMessages: z.enum(["everyone", "friends", "nobody"], "Choose who can write to you."), friendRequests: z.boolean(), searchable: z.boolean(), presence: z.enum(["everyone", "friends", "nobody"], "Choose who can see that you’re online.").optional(), mentions: z.boolean().optional() });
 export async function savePreference(userId: string, input: unknown) {
   const values = preferences.parse(input);
   await db.insert(communityPreference).values({ userId, ...values }).onConflictDoUpdate({ target: communityPreference.userId, set: values });
 }
-export const openConversation = (userId: string, otherId: string) => db.transaction(tx => getOrCreateDirectConversationInTransaction(tx, userId, otherId));
+export const openConversation = (userId: string, otherId: string) => db.transaction(async tx => {
+  const room = await getOrCreateDirectConversationInTransaction(tx, userId, otherId);
+  await showConversation(tx, userId, room.slug);
+  return room;
+});
 
 /** The text is copied into the report, so removing the message later doesn't remove the evidence. */
 export function reportMessage(userId: string, { roomSlug, messageId, reason, block }: { roomSlug: string; messageId: number; reason: string; block: boolean }) {
@@ -160,6 +172,7 @@ export function decideReport(staffId: string, reportId: number, { remove, note, 
       if (message.scope !== "global") throw new Refused("Only messages in shared rooms can be removed here.");
       if (message.status === "active") {
         await tx.update(chatMessage).set({ status: "deleted", deletedAt: sql`clock_timestamp()`, deletedByUserId: staffId, deletionReason: words }).where(eq(chatMessage.id, message.id));
+        await tell(tx, { userId: report.subjectId, kind: "message-removed", messageId: message.id, detail: words });
         await publishChatMessageInvalidationInTransaction(tx, message.slug, message.id);
       }
     }
@@ -183,6 +196,7 @@ async function restrictWithin(tx: Transaction, staffId: string, userId: string, 
   if (theirs.permissions.size && !staff.owner && !staff.roles.includes("admin")) throw new Refused("Only an administrator can pause another staff member.");
   await tx.update(memberRestriction).set({ liftedAt: new Date(), liftedBy: staffId }).where(and(eq(memberRestriction.userId, userId), restrictionIsActive()));
   await tx.insert(memberRestriction).values({ userId, reason: reason.trim(), createdBy: staffId, expiresAt: days === null ? null : new Date(Date.now() + days * 86_400_000) });
+  await tell(tx, { userId, kind: "posting-paused", detail: reason.trim() });
   await recordEvent(tx, { actorId: staffId, targetId: userId, action: "community.posting-paused", subject: person.name, reason: reason.trim(), resulting: { days: days ?? "until lifted" } });
   return person;
 }
@@ -211,7 +225,7 @@ export async function memberByUsername(search: string) {
 
 // --------------------------------------------------------------------- rooms
 
-export const listRooms = () => db.select({ id: chatRoom.id, slug: chatRoom.slug, name: chatRoom.name, archived: chatRoom.isArchived, messages: sql<number>`(select count(*)::int from chat_message where chat_message.room_id = "chat_room"."id")` })
+export const listRooms = () => db.select({ id: chatRoom.id, slug: chatRoom.slug, name: chatRoom.name, archived: chatRoom.isArchived, staffOnly: sql<boolean>`exists (select 1 from platform.announcement_room a where a.room_id = "chat_room"."id")`, messages: sql<number>`(select count(*)::int from chat_message where chat_message.room_id = "chat_room"."id")` })
   .from(chatRoom).where(eq(chatRoom.scope, "global")).orderBy(asc(chatRoom.isArchived), asc(chatRoom.id));
 const roomName = (value: string) => {
   const name = value.trim().replace(/\s+/g, " ");
@@ -237,7 +251,7 @@ export function addRoom(staffId: string, value: string) {
     return slug;
   });
 }
-export function changeRoom(staffId: string, id: number, change: { name: string } | { archived: boolean }) {
+export function changeRoom(staffId: string, id: number, change: { name: string } | { archived: boolean } | { staffOnly: boolean }) {
   return db.transaction(async tx => {
     await confirmPermission(tx, staffId, "community.rooms");
     const [room] = await tx.select().from(chatRoom).where(and(eq(chatRoom.id, id), eq(chatRoom.scope, "global"))).for("update");
@@ -246,6 +260,10 @@ export function changeRoom(staffId: string, id: number, change: { name: string }
       const name = roomName(change.name); await nameIsFree(tx, name, id);
       await tx.update(chatRoom).set({ name, updatedAt: new Date() }).where(eq(chatRoom.id, id));
       await recordEvent(tx, { actorId: staffId, action: "community.room-renamed", subject: name, previous: { name: room.name }, resulting: { name } });
+    } else if ("staffOnly" in change) {
+      if (change.staffOnly) await tx.insert(announcementRoom).values({ roomId: id }).onConflictDoNothing();
+      else await tx.delete(announcementRoom).where(eq(announcementRoom.roomId, id));
+      await recordEvent(tx, { actorId: staffId, action: change.staffOnly ? "community.room-staff-only" : "community.room-open-to-all", subject: room.name });
     } else {
       await tx.update(chatRoom).set({ isArchived: change.archived, updatedAt: new Date() }).where(eq(chatRoom.id, id));
       await recordEvent(tx, { actorId: staffId, action: change.archived ? "community.room-archived" : "community.room-reopened", subject: room.name });

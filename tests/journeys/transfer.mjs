@@ -46,7 +46,7 @@ try {
   await page.getByRole("button", { name: "Pick from Races" }).click();
   await page.getByRole("searchbox", { name: "Search Races" }).fill("harbor");
   await page.getByRole("checkbox", { name: "Harborfolk" }).check();
-  await page.getByText("1 Races").waitFor();
+  await page.getByText("Races: 1").waitFor();
   await shot(page, "transfer-choosing", { fullPage: true });
   await page.getByRole("button", { name: "See what this brings" }).click();
   await page.getByText("What comes along, and why").click({ timeout: 120000 });

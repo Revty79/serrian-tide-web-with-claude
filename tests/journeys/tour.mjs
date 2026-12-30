@@ -11,7 +11,7 @@ if (!existsSync(file)) { console.error("Run the play journey first. This one loo
 const state = JSON.parse(readFileSync(file, "utf8")), campaign = `campaignId=${state.campaign}`;
 const pages = {
   guest: ["/", "/login", "/register", "/forgot-password"],
-  wren: ["/access", "/realms", `/realms/characters/${state.characters.wren}`, "/convergence", "/convergence/play", "/commons", "/commons/people",
+  wren: ["/access", "/realms", `/realms/characters/${state.characters.wren}`, "/convergence", "/convergence/play", "/commons", "/commons/people", "/commons/notices", "/profile/settings",
     "/worlds", "/profile", "/profile/membership", "/shop", "/shop/cart", "/shop/library", "/shop/orders", "/shop/sell"],
   god: ["/access", "/heavens", "/heavens/campaigns", "/heavens/campaigns/new", "/heavens/races", "/heavens/skills", "/heavens/creatures", "/heavens/equipment",
     "/heavens/inventory", "/heavens/npcs", "/heavens/derived-abilities", `/heavens/characters/${state.characters.wren}`,

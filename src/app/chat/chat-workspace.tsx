@@ -48,6 +48,8 @@ import { ChatLiveConnection } from "@/features/chat/chat-live-connection";
 import { TourButton } from "@/features/navigation/directory/entrance";
 import { ReportMessage } from "./report-message";
 import styles from "./chat.module.css";
+import { ConversationTools, JumpToLatest, MessageText, PresenceDot, presenceLabel, RoomMarks, roomNote, usePulse } from "@/platform/ui/commons-extras";
+import type { Pulse, RoomState } from "@/platform/community/pulse";
 import { globalChatRoomLabel } from "@/features/chat/chat-routes";
 
 import { chatHomeHref, type ChatHome } from "@/features/chat/chat-home";
@@ -100,12 +102,14 @@ function RoomButton({
   archived,
   label,
   detail,
+  state,
   onSelect,
 }: {
   active: boolean;
   archived: boolean;
   label: string;
   detail?: string;
+  state?: RoomState;
   onSelect: () => void;
 }) {
   return (
@@ -116,11 +120,12 @@ function RoomButton({
       className={`${styles.roomButton} ${active ? styles.roomButtonActive : ""}`}
     >
       <span className={styles.roomButtonText}>
-        <strong>{label}</strong>
+        <strong><PresenceDot presence={state?.presence} />{label}</strong>
         {detail ? <small>{detail}</small> : null}
       </span>
-      {active || archived ? (
+      {active || archived || state?.unread || state?.muted ? (
         <span className={styles.roomBadges}>
+          <RoomMarks state={state} />
           {active ? <span className={styles.currentBadge}>Current</span> : null}
           {archived ? <span className={styles.archivedBadge}>Archived</span> : null}
         </span>
@@ -133,7 +138,7 @@ function EmptyRoomGroup({ children }: { children: React.ReactNode }) {
   return <p className={styles.roomGroupEmpty}>{children}</p>;
 }
 
-export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: ChatWorkspaceBootstrap; home: ChatHome }) {
+export function ChatWorkspace({ initialBootstrap, initialPulse, home }: { initialBootstrap: ChatWorkspaceBootstrap; initialPulse: Pulse; home: ChatHome }) {
   const campaignHome = home.kind === "campaign";
   const heading = campaignHome ? "Campaign Communication" : "The Commons";
   const deleteChatMessageAction = scopedActions.deleteChatMessageAction.bind(null, home);
@@ -188,6 +193,9 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
   const draftRef = useRef("");
   const submissionIdentityRef = useRef<ChatSubmissionIdentity | null>(null);
   const followNewestRef = useRef(true);
+  const draftsRef = useRef(new Map<string, string>());
+  const [atNewest, setAtNewest] = useState(true);
+  const { pulse, change: changeConversation } = usePulse(home, initialPulse, { roomSlug: activeRoomSlug, newestId: roomLoadState === "ready" ? messages.at(-1)?.id ?? 0 : 0, atNewest });
 
   const activeRoom = useMemo(
     () => findChatDirectoryRoom(directory, activeRoomSlug),
@@ -204,6 +212,53 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
   function updateHistoryFollowState() {
     const viewport = historyViewportRef.current;
     if (viewport) followNewestRef.current = isChatViewportNearNewest(viewport);
+    setAtNewest(followNewestRef.current);
+  }
+
+  function jumpToLatest() {
+    const viewport = historyViewportRef.current;
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
+    updateHistoryFollowState();
+  }
+
+  /** Unsent words stay with the conversation they were written in. */
+  function changeDraftRoom(roomSlug: string) {
+    const previous = activeRoomSlugRef.current;
+    if (previous === roomSlug) return;
+    if (previous) draftsRef.current.set(previous, draftRef.current);
+    draftRef.current = draftsRef.current.get(roomSlug) ?? "";
+    submissionIdentityRef.current = null;
+    setDraft(draftRef.current);
+  }
+
+  /** Loads older messages until the one that was searched for is on screen. */
+  async function showMessage(messageId: number): Promise<string | null> {
+    const roomSlug = activeRoomSlugRef.current;
+    const element = () => historyViewportRef.current?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+    let cursor = olderCursor;
+    for (let page = 0; roomSlug && !element() && cursor && page < 20; page += 1) {
+      const result = await loadOlderChatMessagesAction({ roomSlug, cursor });
+      if (!result.ok && handleTerminalAuthorizationError(result.error)) return null;
+      if (activeRoomSlugRef.current !== roomSlug) return null;
+      if (!result.ok) return actionErrorMessage(result.error);
+      followNewestRef.current = false;
+      setMessages((current) => prependOlderChatMessages(current, result.data));
+      setHasOlder(result.data.hasOlder);
+      setOlderCursor(result.data.olderCursor);
+      cursor = result.data.olderCursor;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    const message = element();
+    if (!message) return "That message is further back. Load older messages to reach it.";
+    followNewestRef.current = false;
+    message.scrollIntoView({ block: "center" });
+    message.animate?.([{ outline: "2px solid var(--st-secondary)" }, { outline: "2px solid transparent" }], { duration: 2_400 });
+    return null;
+  }
+
+  function leaveHiddenConversation() {
+    const next = directory.globalRooms[0] ?? directory.directConversations.find((room) => room.slug !== activeRoomSlugRef.current);
+    if (next) void openRoom(next.slug);
   }
 
   function clearChatStateForTerminalAuthorization(destination: "/login" | "/access") {
@@ -212,6 +267,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
     activeLoadTokenRef.current = { roomSlug: "", sequence };
     sendingRef.current = false;
     draftRef.current = "";
+    draftsRef.current.clear();
     submissionIdentityRef.current = null;
     setDirectory({ globalRooms: [], campaignRooms: [], directConversations: [] });
     setActiveRoomSlug(null);
@@ -255,6 +311,8 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
   async function openRoom(roomSlug: string, focusComposer = false) {
     const authorizedRoom = findChatDirectoryRoom(directory, roomSlug);
     if (!authorizedRoom) return;
+    changeDraftRoom(roomSlug);
+    setAtNewest(true);
     const token = { roomSlug, sequence: ++loadSequenceRef.current };
     activeLoadTokenRef.current = token;
     activeRoomSlugRef.current = roomSlug;
@@ -363,6 +421,8 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
   ) {
     const authorizedRoom = findChatDirectoryRoom(currentDirectory, roomSlug);
     if (!authorizedRoom) return;
+    changeDraftRoom(roomSlug);
+    setAtNewest(true);
     setDirectory(currentDirectory);
     const token = { roomSlug, sequence: ++loadSequenceRef.current };
     activeLoadTokenRef.current = token;
@@ -515,7 +575,11 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
         clientRequestId: identity.clientRequestId,
       });
       if (!result.ok && handleTerminalAuthorizationError(result.error)) return;
-      if (activeRoomSlugRef.current !== roomSlug) return;
+      if (activeRoomSlugRef.current !== roomSlug) {
+        // It was sent while another conversation was opening, so it is no longer unsent.
+        if (result.ok && draftsRef.current.get(roomSlug) === content) draftsRef.current.delete(roomSlug);
+        return;
+      }
       if (!result.ok) {
         setComposerError(actionErrorMessage(result.error));
         if (result.error.code === "ROOM_UNAVAILABLE" || result.error.code === "ROOM_ARCHIVED") {
@@ -653,6 +717,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
     setDirectResults(null);
     setDirectSearch("");
     setWorkspaceNotice(null);
+    if (pulse.rooms[conversation.data.slug]?.hidden) void changeConversation(conversation.data.slug, { hidden: false });
     await openAuthorizedRoomFromDirectory(conversation.data.slug, refreshed.data, true);
   }
 
@@ -674,6 +739,9 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
     );
   }
 
+  const activeState = activeRoom ? pulse.rooms[activeRoom.slug] : undefined;
+  const directRooms = directory.directConversations.filter((room) => room.slug === activeRoomSlug || !pulse.rooms[room.slug]?.hidden);
+
   const roomGroups = (
     <>
       {!campaignHome ? <section className={styles.roomGroup} aria-labelledby="chat-global-rooms">
@@ -684,6 +752,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
             active={activeRoomSlug === room.slug}
             archived={room.archived}
             label={globalChatRoomLabel(room)}
+            state={pulse.rooms[room.slug]}
             onSelect={() => void openRoom(room.slug)}
           />
         )) : <EmptyRoomGroup>No global rooms are available.</EmptyRoomGroup>}
@@ -698,6 +767,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
             archived={room.archived}
             label={room.campaignName}
             detail={room.name}
+            state={pulse.rooms[room.slug]}
             onSelect={() => void openRoom(room.slug)}
           />
         )) : <EmptyRoomGroup>No Campaign Chats are available.</EmptyRoomGroup>}
@@ -708,13 +778,14 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
           <h2 id="chat-direct-rooms">Direct Messages</h2>
           <button type="button" className={styles.smallAction} onClick={openDirectPanel}>New Message</button>
         </div>
-        {directory.directConversations.length ? directory.directConversations.map((room) => (
+        {directRooms.length ? directRooms.map((room) => (
           <RoomButton
             key={room.slug}
             active={activeRoomSlug === room.slug}
             archived={room.archived}
             label={room.partnerName}
-            detail="Private conversation"
+            detail={presenceLabel(pulse.rooms[room.slug]) ?? "Private conversation"}
+            state={pulse.rooms[room.slug]}
             onSelect={() => void openRoom(room.slug)}
           />
         )) : <EmptyRoomGroup>No direct conversations yet.</EmptyRoomGroup>}
@@ -741,7 +812,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
             <p>{campaignHome ? "Talk with your Campaign. An active gameplay Session is not required." : "Connect with the Serrian Tide community."}</p>
           </div>
           <div className={styles.accountBlock}>
-            {campaignHome ? <><Link href="/convergence/communication">Choose another Campaign</Link><Link href="/commons">The Commons</Link></> : <Link href="/commons/people">Friends &amp; Privacy</Link>}
+            {campaignHome ? <><Link href="/convergence/communication">Choose another Campaign</Link><Link href="/commons">The Commons</Link></> : <><Link href="/commons/notices">Notices{pulse.notices ? <> <RoomMarks state={{ unread: pulse.notices, muted: false, hidden: false, staffOnly: false, presence: null }} /></> : null}</Link><Link href="/commons/people">Friends &amp; Privacy</Link></>}
           </div>
         </header>
 
@@ -755,18 +826,18 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
             >
               {!activeRoomSlug ? <option value="">No room available</option> : null}
               {!campaignHome ? <optgroup label="The Commons">
-                {directory.globalRooms.map((room) => <option key={room.slug} value={room.slug}>{globalChatRoomLabel(room)}{room.archived ? " (Archived)" : ""}</option>)}
+                {directory.globalRooms.map((room) => <option key={room.slug} value={room.slug}>{globalChatRoomLabel(room)}{room.archived ? " (Archived)" : ""}{roomNote(pulse.rooms[room.slug])}</option>)}
               </optgroup> : null}
               {campaignHome ? <optgroup label="Campaign Channels">
-                {directory.campaignRooms.map((room) => <option key={room.slug} value={room.slug}>{room.campaignName} · {room.name}{room.archived ? " (Archived)" : ""}</option>)}
+                {directory.campaignRooms.map((room) => <option key={room.slug} value={room.slug}>{room.campaignName} · {room.name}{room.archived ? " (Archived)" : ""}{roomNote(pulse.rooms[room.slug])}</option>)}
               </optgroup> : null}
               {!campaignHome ? <optgroup label="Direct Messages">
-                {directory.directConversations.map((room) => <option key={room.slug} value={room.slug}>{room.partnerName}{room.archived ? " (Archived)" : ""}</option>)}
+                {directRooms.map((room) => <option key={room.slug} value={room.slug}>{room.partnerName}{room.archived ? " (Archived)" : ""}{roomNote(pulse.rooms[room.slug])}</option>)}
               </optgroup> : null}
             </select>
             {!campaignHome ? <button type="button" onClick={openDirectPanel}>New Message</button> : null}
           </div>
-          {!campaignHome && directory.directConversations.length === 0 ? <p className={styles.mobileEmptyHints}>No direct conversations yet.</p> : null}
+          {!campaignHome && directRooms.length === 0 ? <p className={styles.mobileEmptyHints}>No direct conversations yet.</p> : null}
         </div>
 
         {workspaceNotice ? <p className={styles.workspaceNotice} role="status">{workspaceNotice}</p> : null}
@@ -801,6 +872,17 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
                     </button>
                   </div>
                 </header>
+
+                <ConversationTools
+                  key={`tools-${activeRoom.slug}`}
+                  home={home}
+                  roomSlug={activeRoom.slug}
+                  state={activeState}
+                  direct={directory.directConversations.some((room) => room.slug === activeRoom.slug)}
+                  change={changeConversation}
+                  onHidden={leaveHiddenConversation}
+                  onShow={showMessage}
+                />
 
                 {roomError ? <p className={styles.errorNotice} role="alert">{roomError}</p> : null}
 
@@ -845,7 +927,7 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
                             {message.deleted ? (
                               <p className={styles.removedText}>Message removed</p>
                             ) : (
-                              <p className={styles.messageContent}>{message.content}</p>
+                              <p className={styles.messageContent}><MessageText>{message.content}</MessageText></p>
                             )}
                             {message.canDelete && !message.deleted ? (
                               <div className={styles.messageActions}>
@@ -899,11 +981,17 @@ export function ChatWorkspace({ initialBootstrap, home }: { initialBootstrap: Ch
                   )}
                 </div>
 
+                <JumpToLatest show={!atNewest && messages.length > 0} onJump={jumpToLatest} />
                 {messageError ? <p className={styles.errorNotice} role="alert">{messageError}</p> : null}
                 {activeRoom.archived ? (
                   <div className={styles.archivedComposerNotice} role="status">
                     <strong>Archived conversation</strong>
                     <span>History remains available, but this room no longer accepts new messages.</span>
+                  </div>
+                ) : activeState?.staffOnly ? (
+                  <div className={styles.archivedComposerNotice} role="status">
+                    <strong>Announcements</strong>
+                    <span>Only staff write in this room. Everyone can read it.</span>
                   </div>
                 ) : roomLoadState !== "empty" ? (
                   <form className={styles.composer} onSubmit={submitComposer}>

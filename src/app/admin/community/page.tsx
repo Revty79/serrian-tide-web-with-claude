@@ -7,7 +7,7 @@ import type { Permission } from "@/platform/authority/permissions";
 import { listReports, listRestrictions, listRooms, openReportCount } from "@/platform/community/service";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { Badge, Empty, Facts, moment, Page, Panel, styles, Table } from "@/platform/ui/parts";
-import { archiveRoom, decide, lift, newRoom, renameRoom, restrict } from "./actions";
+import { archiveRoom, decide, lift, newRoom, renameRoom, restrict, roomWriters } from "./actions";
 
 export const metadata: Metadata = { title: "Community | Serrian Tide" };
 const PAGE = "/admin/community";
@@ -69,8 +69,9 @@ async function Paused({ staffId }: { staffId: string }) {
 async function Rooms() {
   const rooms = await listRooms();
   return <Panel title="Shared rooms" note="Everyone with a Player or G.O.D. role can use these." actions={<Link className={`${styles.button} ${styles.small}`} href="/commons">Open The Commons</Link>}><div className={styles.stack}>
-    <Table label="Shared rooms" head={["Room", { label: "Messages", right: true }, "Status", ""]}>{rooms.map(room => { const shown = globalChatRoomLabel({ ...room, scope: "global" }); return <tr key={room.id}><td>{shown}</td><td data-align="right">{room.messages}</td><td>{room.archived ? <Badge>Archived</Badge> : <Badge tone="good">Open</Badge>}</td>
+    <Table label="Shared rooms" head={["Room", { label: "Messages", right: true }, "Status", ""]}>{rooms.map(room => { const shown = globalChatRoomLabel({ ...room, scope: "global" }); return <tr key={room.id}><td>{shown}</td><td data-align="right">{room.messages}</td><td>{room.archived ? <Badge>Archived</Badge> : <Badge tone="good">Open</Badge>}{room.staffOnly && <> <Badge tone="gold">Announcements</Badge></>}</td>
       <td><div className={styles.row}><details className={styles.details}><summary>Rename</summary><ActionForm action={renameRoom}><input type="hidden" name="id" value={room.id} /><label className={styles.field}>New name<input name="name" required minLength={2} maxLength={60} defaultValue={shown} /></label><div><Submit small>Save name</Submit></div></ActionForm></details>
+        <ActionForm action={roomWriters} className={styles.row}><input type="hidden" name="id" value={room.id} /><input type="hidden" name="staffOnly" value={String(!room.staffOnly)} /><Submit small>{room.staffOnly ? "Let everyone write" : "Only staff write"}</Submit></ActionForm>
         <ActionForm action={archiveRoom} className={styles.row}><input type="hidden" name="id" value={room.id} /><input type="hidden" name="archived" value={String(!room.archived)} />{room.archived ? <Submit small>Reopen</Submit> : <Submit small confirm="Stop new messages?">Archive</Submit>}</ActionForm></div></td></tr>; })}</Table>
     <ActionForm action={newRoom} className={styles.toolbar} reset><label className={styles.field}>New room<input name="name" required minLength={2} maxLength={60} placeholder="Looking for a table" /></label><Submit tone="primary">Add room</Submit></ActionForm>
   </div></Panel>;

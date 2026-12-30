@@ -27,6 +27,12 @@ const guides: [RegExp, PageHelp][] = [
     "Blocking": "You stop seeing the other person's messages in shared rooms, and neither of you can write to the other. They aren't told. Campaign rooms keep working, so a game isn't interrupted.",
     "Reporting": "Use Report beside a message in chat. Moderators see that message and what you wrote about it.",
     "Existing conversations": "These choices decide who can start a conversation. Block someone to end one that's already open.",
+    "Online status": "People see that you're online while you have The Commons or a Campaign conversation open. Do not disturb also turns off your new-message counts. Invisible shows you as away from the site.",
+    "Mentions": "Writing @ and someone's username in a shared or Campaign room sends them a notice. They only get it if they can read that room.",
+  } }],
+  [/^\/commons\/notices(?:\/|$)/, { title: "Notices", introduction: "See who mentioned you, who wants to be friends, and what moderators did with your messages.", steps: ["Open a mention to go to its conversation.", "Answer friend requests under Friends & Privacy."], topics: {
+    "Turning mentions off": "Clear “Tell me when someone mentions me” under Friends & Privacy.",
+    "What's kept": "Notices you've read are removed after 90 days. The messages themselves stay.",
   } }],
   [/^\/admin\/transfer(?:\/|$)/, { title: "Migration Center", introduction: "Bring accounts, Worlds, Campaigns, Characters and libraries here from the original site. The original is only read.", steps: ["Choose a backup file made with pg_dump, or upload one.", "Read the comparison. Nothing changes until you confirm.", "Choose Copy everything the first time. Later, bring in only what changed.", "Copy the original's storage folder too. Pictures and maps aren't part of a database backup."], topics: {
     "Copy everything": "Replaces this site's content with an exact copy of the original's, then compares every record. This site's previous database is kept.",

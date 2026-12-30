@@ -8,6 +8,7 @@ import { convergenceSelectionId } from "@/features/convergence/foundation";
 import { getChatWorkspaceBootstrap, listAccessibleChatRooms } from "@/features/chat/chat-service";
 import { ChatError } from "@/features/chat/chat";
 import { commonsHref } from "@/features/chat/chat-routes";
+import { currentPulse } from "@/platform/community/reading";
 import styles from "../convergence.module.css";
 
 export const metadata = { title: "Campaign Communication | Convergence | Serrian Tide" };
@@ -36,5 +37,5 @@ export default async function CampaignCommunication({ searchParams }: { searchPa
   if (requestedRoomSlug && !directory.campaignRooms.some((room) => room.campaignId === campaignId && room.slug === requestedRoomSlug)) notFound();
   const home = { kind: "campaign" as const, campaignId };
   const bootstrap = await getChatWorkspaceBootstrap(session.user.id, requestedRoomSlug, home);
-  return <ChatWorkspace key={campaignId} initialBootstrap={bootstrap} home={home} />;
+  return <ChatWorkspace key={campaignId} initialBootstrap={bootstrap} initialPulse={await currentPulse(session.user.id)} home={home} />;
 }

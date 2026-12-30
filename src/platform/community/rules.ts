@@ -1,15 +1,15 @@
 import "server-only";
 import { and, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { communityPreference, friendship, memberBlock, memberRestriction } from "@/db/platform/community";
+import { announcementRoom, communityPreference, friendship, memberBlock, memberRestriction } from "@/db/platform/community";
 import { memberProfile } from "@/db/platform/authority";
 import { ChatError } from "@/features/chat/chat";
-import type { Connection } from "../authority/core";
+import { authorityOf, type Connection } from "../authority/core";
 
 // What the chat service asks before it lets something through. Campaign rooms are left alone on purpose:
 // a block or a pause must never stop a table from playing. The G.O.D. of the Campaign moderates those.
 
-export const DEFAULT_PREFERENCE = { directMessages: "everyone" as const, friendRequests: true, searchable: true };
+export const DEFAULT_PREFERENCE = { directMessages: "everyone" as const, friendRequests: true, searchable: true, presence: "friends" as const, mentions: true };
 
 export async function preferenceOf(tx: Connection, userId: string) {
   const [row] = await tx.select().from(communityPreference).where(eq(communityPreference.userId, userId));
@@ -41,6 +41,10 @@ export async function assertMayPost(tx: Connection, userId: string, room: Room) 
   if (pause) {
     const until = pause.expiresAt ? ` until ${pause.expiresAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" })} UTC` : "";
     throw new ChatError("MODERATION_DENIED", `Your posting is paused${until}. Reason: ${pause.reason}`);
+  }
+  if (room.scope === "global") {
+    const [staffOnly] = await tx.select().from(announcementRoom).where(eq(announcementRoom.roomId, room.id));
+    if (staffOnly && !(await authorityOf(tx, userId)).permissions.has("community.announce")) throw new ChatError("MODERATION_DENIED", "Only staff write in this room.");
   }
   if (room.scope !== "direct") return;
   const { rows: [other] } = await tx.execute<{ user_id: string }>(sql`select user_id from chat_room_member where room_id = ${room.id} and user_id <> ${userId}`);

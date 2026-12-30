@@ -27,6 +27,7 @@ const CONTEXT_ITEMS: Record<AuthenticatedContext, AuthenticatedNavigationItem[]>
   ],
   commons: [
     CROSSROADS_ITEM,
+    { label: "Notices", href: "/commons/notices" },
     { label: "Friends & Privacy", href: "/commons/people" },
     { label: "Campaign Communication", href: "/convergence/communication" },
   ],
@@ -220,6 +221,7 @@ export function getNavigationBreadcrumbs(
     if (section === "users" && pathname.split("/")[3]) breadcrumbs.push({ label: "Account", href: pathname });
   } else if (context === "commons") {
     if (pathname === "/commons/people") breadcrumbs.push({ label: "Friends & Privacy", href: pathname });
+    if (pathname === "/commons/notices") breadcrumbs.push({ label: "Notices", href: pathname });
   } else if (context === "shop") {
     const active = CONTEXT_ITEMS.shop.find(item => item.href !== "/shop" && item.href !== "/commons" && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
     if (active) breadcrumbs.push(active);

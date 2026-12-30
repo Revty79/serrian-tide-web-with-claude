@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { act, text, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
 import { answerFriend, askFriend, blockMember, openConversation, removeFriend, reportMessage, savePreference, unblockMember } from "@/platform/community/service";
+import { saveStatus } from "@/platform/community/reading";
 import { ChatError } from "@/features/chat/chat";
 import { commonsHref } from "@/features/chat/chat-routes";
 
@@ -22,9 +23,12 @@ export async function block(_: ActionResult | null, form: FormData) { return cha
 export async function unblock(_: ActionResult | null, form: FormData) { return change(async (me, other) => { await unblockMember(me, other); return "Unblocked."; }, form); }
 export async function privacy(_: ActionResult | null, form: FormData) {
   return act(async () => {
-    await savePreference((await requireMember()).id, { directMessages: text(form, "messages"), friendRequests: form.get("requests") === "on", searchable: form.get("searchable") === "on" });
+    await savePreference((await requireMember()).id, { directMessages: text(form, "messages"), friendRequests: form.get("requests") === "on", searchable: form.get("searchable") === "on", presence: text(form, "presence"), mentions: form.get("mentions") === "on" });
     return "Your privacy choices are saved.";
   }, PEOPLE);
+}
+export async function status(_: ActionResult | null, form: FormData) {
+  return act(async () => { await saveStatus((await requireMember()).id, text(form, "status")); return "Your status is saved."; }, PEOPLE);
 }
 export async function write(_: ActionResult | null, form: FormData) {
   let next = "";

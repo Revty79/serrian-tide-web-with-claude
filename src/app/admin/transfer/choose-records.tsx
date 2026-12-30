@@ -61,7 +61,7 @@ export function ChooseRecords({ report, review, busy, begin }: {
     <div className={styles.row}>
       <button type="button" className={`${styles.button} ${answer ? "" : styles.primary}`} disabled={!chosen.length || busy} onClick={() => { setAsked(signature); setTyped(""); begin("review", { picks }); }}>
         {current?.state === "running" ? "Working it out…" : "See what this brings"}</button>
-      <span className={styles.quiet} role="status">{chosen.length ? chosen.map(area => `${number(ticked[area.id].size)} ${area.label}`).join(", ") : "Nothing ticked yet."}</span>
+      <span className={styles.quiet} role="status">{chosen.length ? chosen.map(area => `${area.label}: ${number(ticked[area.id].size)}`).join(", ") : "Nothing ticked yet."}</span>
     </div>
     {current?.state === "failed" && <Notice tone="bad"><p style={{ whiteSpace: "pre-line" }}>{current.message}</p></Notice>}
 
@@ -89,7 +89,7 @@ function Records({ area, ticked, busy, tick }: { area: ChoiceArea; ticked?: Set<
   return <div className={own.picker}>
     <div className={own.find}>
       <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by name" aria-label={`Search ${area.label}`} />
-      <button type="button" className={`${styles.button} ${styles.small}`} disabled={!found.length || busy} onClick={() => tick(keys, !every)}>{every ? "Untick" : "Tick"} {wanted ? `these ${number(found.length)}` : "all"}</button>
+      <button type="button" className={`${styles.button} ${styles.small}`} disabled={!found.length || busy} onClick={() => tick(keys, !every)}>{every ? "Untick" : "Tick"} {!wanted ? "all" : found.length === 1 ? "this one" : `these ${number(found.length)}`}</button>
     </div>
     {found.length ? <ul className={own.records} aria-label={area.label}>
       {found.map(record => <li key={record.key}><label>

@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/server-access";
 import { ChatWorkspace } from "@/app/chat/chat-workspace";
 import { getChatWorkspaceBootstrap, listAccessibleChatRooms } from "@/features/chat/chat-service";
 import { chatHomeHref } from "@/features/chat/chat-home";
+import { currentPulse } from "@/platform/community/reading";
 
 export const metadata: Metadata = {
   title: "The Commons | Serrian Tide",
@@ -35,5 +36,5 @@ export default async function ChatPage({
     throw error;
   }
 
-  return <ChatWorkspace initialBootstrap={bootstrap} home={{ kind: "commons" }} />;
+  return <ChatWorkspace initialBootstrap={bootstrap} initialPulse={await currentPulse(session.user.id)} home={{ kind: "commons" }} />;
 }

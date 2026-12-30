@@ -6,6 +6,7 @@ import type { Transaction } from "./core";
 const NAMES: Record<string, string> = {
   website_owner: "Website ownership", member_profile: "Account status", member_portrait: "Portrait", staff_assignment: "Staff roles", admin_event: "Administrative history",
   community_preference: "Privacy choices", friendship: "Friends", member_block: "Blocked members",
+  conversation_reader: "Read and muted conversations", member_presence: "Online status", member_notice: "Notices",
   message_report: "Community reports", member_restriction: "Community pauses",
   subscription: "Membership and hosting subscriptions", membership_term: "Membership", allowance: "Extra room",
   product: "Products they sell", product_file: "Files in the Shop", product_version: "Product versions", cart_item: "Shopping cart",

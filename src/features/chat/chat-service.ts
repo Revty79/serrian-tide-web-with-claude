@@ -50,6 +50,7 @@ import {
   publishChatMessageInvalidationInTransaction,
 } from "./chat-live-events";
 import { assertMayPost, assertMayStart, authorIsShown, canBeFound } from "@/platform/community/rules";
+import { tell, tellMentioned } from "@/platform/community/notices";
 
 export type ChatTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -659,6 +660,7 @@ export async function postChatMessageInTransaction(
       status: chatMessage.status,
       createdAt: chatMessage.createdAt,
     });
+  await tellMentioned(tx, actor.userId, room, inserted);
   await publishChatMessageInvalidationInTransaction(tx, room.slug, inserted.id);
   return {
     message: toMessageDto({
@@ -715,6 +717,7 @@ export async function deleteChatMessageInTransaction(
       status: chatMessage.status,
       createdAt: chatMessage.createdAt,
     });
+  if (actor.userId !== message.authorUserId) await tell(tx, { userId: message.authorUserId, kind: "message-removed", messageId: deleted.id, detail: reason });
   await publishChatMessageInvalidationInTransaction(tx, room.slug, deleted.id);
   return toMessageDto({
     ...deleted,

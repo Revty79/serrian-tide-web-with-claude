@@ -33,6 +33,10 @@ export async function newRoom(_: ActionResult | null, form: FormData) {
 export async function renameRoom(_: ActionResult | null, form: FormData) {
   return act(async () => { await changeRoom((await requireMember("community.rooms")).id, Number(form.get("id")), { name: text(form, "name") }); return "Room renamed."; }, PAGE, "/commons");
 }
+export async function roomWriters(_: ActionResult | null, form: FormData) {
+  const staffOnly = form.get("staffOnly") === "true";
+  return act(async () => { await changeRoom((await requireMember("community.rooms")).id, Number(form.get("id")), { staffOnly }); return staffOnly ? "Only staff can write there now. Everyone can read it." : "Everyone can write there."; }, PAGE, "/commons");
+}
 export async function archiveRoom(_: ActionResult | null, form: FormData) {
   const archived = form.get("archived") === "true";
   return act(async () => { await changeRoom((await requireMember("community.rooms")).id, Number(form.get("id")), { archived }); return archived ? "The room is archived. People can still read it." : "The room is open again."; }, PAGE, "/commons");
