@@ -28,10 +28,10 @@ export function acceptedHashes(raw, tag) {
   return [...new Set(hashes)];
 }
 
-export async function readLedger(pool) {
-  const { rows } = await pool.query("select to_regclass('drizzle.__drizzle_migrations') is not null as present");
+export async function readLedger(pool, table = "__drizzle_migrations") {
+  const { rows } = await pool.query("select to_regclass($1) is not null as present", [`drizzle.${table}`]);
   if (!rows[0].present) return [];
-  return (await pool.query("select hash, created_at::text as created_at from drizzle.__drizzle_migrations order by created_at, id")).rows;
+  return (await pool.query(`select hash, created_at::text as created_at from drizzle."${table}" order by created_at, id`)).rows;
 }
 
 export function compareLedger(journal, ledger) {
