@@ -1,0 +1,57 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    ".next-crossroads-navigation-browser/types/**/*.ts",
+    ".next-crossroads-navigation-browser/dev/types/**/*.ts",
+    ".next-weapon-governance-browser/types/**/*.ts",
+    ".next-weapon-governance-browser/dev/types/**/*.ts",
+    ".next-action-declaration-browser/types/**/*.ts",
+    ".next-action-declaration-browser/dev/types/**/*.ts",
+    "**/*.mts",
+    ".next-firearm-readiness-browser/types/**/*.ts",
+    ".next-firearm-readiness-browser/dev/types/**/*.ts",
+    ".next-combat-screens-browser/types/**/*.ts",
+    ".next-combat-screens-browser/dev/types/**/*.ts",
+    ".next-player-tabletop-tabs-browser/types/**/*.ts",
+    ".next-player-tabletop-tabs-browser/dev/types/**/*.ts",
+    ".next-realms-campaign-browser/types/**/*.ts",
+    ".next-realms-campaign-browser/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "artifacts"
+  ]
+}

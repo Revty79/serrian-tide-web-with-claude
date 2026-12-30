@@ -1,0 +1,49 @@
+name: Environment disaster recovery
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ["Dockerfile", ".dockerignore", ".github/workflows/**", "ops/**", "scripts/**", "src/**", "data/**", "public/**", "drizzle/**", "package*.json", "*config*", "next-env.d.ts"]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exact release and owned PG18 recovery image
+        run: docker build --target recovery-test --build-arg SERRIAN_BUILD_COMMIT="$(git rev-parse HEAD)" -t serrian-recovery .
+      - name: Real database plus all storage roots, offline runtime
+        run: docker run --network none --env SERRIAN_INFRA_LARGE_CATALOG=1 --name serrian-owned-recovery serrian-recovery
+      - name: Signature, transfer, permission and corruption regressions
+        run: |
+          docker run --network none --name serrian-owned-integrity serrian-recovery node --conditions=react-server --import tsx --test scripts/environment.test.ts
+          docker run --network none --name serrian-owned-private-io serrian-recovery node --conditions=react-server --import tsx --test scripts/environment/private-files-disposable.test.ts
+      - name: Source licensing, immutable provenance, copies and migration rollback
+        run: docker run --network none --name serrian-owned-source-rights serrian-recovery node --conditions=react-server --import tsx scripts/worlds-source-rights-disposable.test.ts
+      - name: Actual PostgreSQL writer diagnostics, observer exclusion and restricted metadata
+        run: docker run --network none --name serrian-owned-writer-visibility serrian-recovery node --conditions=react-server --import tsx scripts/deployment-writer-disposable.test.ts
+      - name: Atlas V2 usage authority and populated continuity migration integrity
+        run: |
+          docker run --network none --name serrian-owned-atlas-usage serrian-recovery node --conditions=react-server --import tsx scripts/atlas-v2-usage-disposable.test.ts
+          docker run --network none --name serrian-owned-atlas-continuity serrian-recovery node --conditions=react-server --import tsx scripts/atlas-v2-continuity-disposable.test.ts
+          docker run --network none --name serrian-owned-atlas-upgrade serrian-recovery node --conditions=react-server --import tsx scripts/atlas-v2-upgrade-recovery-disposable.test.ts
+          docker run --network none --name serrian-owned-atlas-capacity serrian-recovery node --conditions=react-server --import tsx scripts/atlas-v2-capacity-disposable.test.ts
+      - name: Historical 0172 mixed checksum and read-only schema refusals
+        run: docker run --network none --env GITHUB_ACTIONS=true --env RUNNER_ENVIRONMENT=github-hosted --name serrian-owned-0172-compat serrian-recovery node --conditions=react-server --import tsx scripts/migration-0172-compat-disposable.test.ts --application
+      - name: Pixel map fresh and populated migration, immutable history and Campaign isolation
+        run: |
+          docker run --network none --name serrian-owned-pixel-map-fresh serrian-recovery node --conditions=react-server --import tsx scripts/atlas-v2-map-disposable.test.ts --fresh
+          docker run --network none --name serrian-owned-pixel-map-upgrade serrian-recovery node --conditions=react-server --import tsx scripts/atlas-v2-map-disposable.test.ts
+      - name: Atomic private artwork, exact-version rights and portable package integrity
+        run: docker run --network none --name serrian-owned-artwork-library serrian-recovery node --conditions=react-server --import tsx scripts/atlas-v2-artwork-disposable.test.ts
+      - name: Exact historical artwork draft and populated canonical forward repair
+        run: docker run --network none --name serrian-owned-artwork-draft-repair serrian-recovery node --conditions=react-server --import tsx scripts/artwork-draft-repair-disposable.test.ts
+      - name: Guided independent prefix schema, transactional populated upgrades and exact rollback
+        run: |
+          docker run --network none --name serrian-owned-guided-prefix serrian-recovery node --conditions=react-server --import tsx scripts/guided-schema-disposable.test.ts
+          docker run --network none --name serrian-owned-guided-173 serrian-recovery node --conditions=react-server --import tsx scripts/guided-transaction-disposable.test.ts
+          docker run --network none --name serrian-owned-guided-168 serrian-recovery node --conditions=react-server --import tsx scripts/guided-transaction-disposable.test.ts --older-prefix
+      # No backup, keys, source data or database files are uploaded as CI artifacts.

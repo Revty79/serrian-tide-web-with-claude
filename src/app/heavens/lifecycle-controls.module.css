@@ -1,0 +1,203 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.controls button,
+.dialog button,
+.dialog textarea,
+.dialog input {
+  font: inherit;
+}
+
+.action,
+.danger,
+.cancel,
+.confirm {
+  min-height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--st-muted) 30%, transparent);
+  padding: 0.55rem 1rem;
+  color: var(--st-text);
+  background: color-mix(in srgb, var(--st-surface) 78%, transparent);
+  cursor: pointer;
+}
+
+.action:hover,
+.cancel:hover {
+  border-color: color-mix(in srgb, var(--st-secondary) 55%, transparent);
+  background: color-mix(in srgb, var(--st-surface-raised) 82%, transparent);
+}
+
+.danger {
+  margin-left: auto;
+  border-color: color-mix(in srgb, var(--st-danger) 45%, transparent);
+  color: var(--st-danger);
+  background: color-mix(in srgb, var(--st-danger) 18%, transparent);
+}
+
+.danger:hover,
+.confirm:hover {
+  background: color-mix(in srgb, var(--st-danger) 36%, transparent);
+}
+
+.action:disabled,
+.danger:disabled,
+.cancel:disabled,
+.confirm:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.dialog {
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: min(48rem, calc(100dvh - 2rem));
+  margin: auto;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--st-secondary) 35%, transparent);
+  border-radius: 1rem;
+  padding: 0;
+  color: var(--st-text);
+  background: var(--st-surface);
+  box-shadow: 0 1.5rem 5rem color-mix(in srgb, var(--st-page) 60%, transparent);
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--st-surface) 78%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.body {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 1.6rem);
+}
+
+.heading p,
+.heading h2,
+.heading span,
+.body p {
+  margin: 0;
+}
+
+.heading p {
+  color: var(--st-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.heading h2 {
+  margin-top: 0.25rem;
+  font-size: clamp(1.25rem, 3vw, 1.8rem);
+}
+
+.heading span,
+.context,
+.empty {
+  color: var(--st-muted);
+  line-height: 1.55;
+}
+
+.summary {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.summary li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--st-muted) 16%, transparent);
+  padding-bottom: 0.45rem;
+}
+
+.summary strong {
+  color: var(--st-text);
+}
+
+.blocking {
+  color: var(--st-danger);
+}
+
+.notice,
+.error {
+  border-radius: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  line-height: 1.5;
+}
+
+.notice {
+  border: 1px solid color-mix(in srgb, var(--st-secondary) 30%, transparent);
+  color: var(--st-secondary);
+  background: color-mix(in srgb, var(--st-warning) 20%, transparent);
+}
+
+.error {
+  border: 1px solid color-mix(in srgb, var(--st-danger) 38%, transparent);
+  color: var(--st-danger);
+  background: color-mix(in srgb, var(--st-danger) 22%, transparent);
+}
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--st-text-soft);
+  font-size: 0.9rem;
+}
+
+.field textarea,
+.field input {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--st-muted) 32%, transparent);
+  border-radius: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  color: var(--st-text);
+  background: color-mix(in srgb, var(--st-surface) 55%, transparent);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  border-top: 1px solid color-mix(in srgb, var(--st-muted) 18%, transparent);
+  padding-top: 1rem;
+}
+
+.confirm {
+  border-color: color-mix(in srgb, var(--st-danger) 60%, transparent);
+  color: var(--st-text-strong);
+  background: color-mix(in srgb, var(--st-danger) 48%, transparent);
+}
+
+@media (max-width: 42rem) {
+  .controls {
+    align-items: stretch;
+  }
+
+  .controls > button {
+    flex: 1 1 100%;
+  }
+
+  .danger {
+    margin-left: 0;
+  }
+
+  .dialog {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .summary li,
+  .footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

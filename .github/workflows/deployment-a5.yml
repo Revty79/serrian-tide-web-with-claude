@@ -1,0 +1,299 @@
+name: Ubuntu website deployment regression
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ["Dockerfile", ".dockerignore", ".github/workflows/**", "ops/**", "scripts/**", "src/**", "data/**", "public/**", "drizzle/**", "package*.json", "*config*", "next-env.d.ts"]
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+      attestations: read
+    env:
+      SERRIAN_A5_OWNED_DOCKER: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fast root-launcher safety and owned Ubuntu permission fixture
+        run: python3 ops/integration_update_launcher.py
+      - name: Actual Linux website socket ownership and supervisor permissions
+        run: python3 ops/integration_socket_ownership.py
+      - name: Genuine signed Next.js and authenticated PostgreSQL writer ownership before build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/integration_writer_preflight.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Isolated Git, configuration, identity and rollback regressions
+        run: node scripts/run-deployment-tests.mjs
+      - name: Native PG18 tools for the independently owned Ubuntu restore cluster
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          if [ ! -x /usr/lib/postgresql/18/bin/initdb ]; then
+            python3 ops/ci_ubuntu_postgres_dependency.py
+            curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg-bootstrap.asc"
+            test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/pgdg-bootstrap.asc" | awk -F: '$1=="fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg-bootstrap.asc" /usr/share/keyrings/pgdg-bootstrap.asc
+            printf '%s\n' 'deb [signed-by=/usr/share/keyrings/pgdg-bootstrap.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg-bootstrap.list >/dev/null
+            printf '%s\n' 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+            sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/pgdg-bootstrap.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false update
+            VERIFIED_LIBURING=$(python3 -c 'import json,os,pathlib;print(json.loads((pathlib.Path(os.environ["RUNNER_TEMP"])/"serrian-native-dependency.json").read_text())["cachePath"])')
+            sudo apt-get install -y --no-install-recommends postgresql-18 "$VERIFIED_LIBURING"
+          fi
+          /usr/lib/postgresql/18/bin/initdb --version
+      - name: Bounded exact-source website build (4 GiB, one CPU, 3328 MiB Node heap)
+        timeout-minutes: 20
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, sys, subprocess, threading
+          sys.path.insert(0, 'ops')
+          from ubuntu_deploy import Operator
+          os.umask(0o077)
+          commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          operator = Operator(pathlib.Path.cwd(), commit)
+          operator.output = pathlib.Path('artifacts/deployment-a5/ci').resolve()
+          operator.output.mkdir(parents=True, mode=0o700)
+          # This file contains only the public Git archive's isolated build,
+          # never live configuration or deployment evidence. Retain progress
+          # even when a hosted runner cancels before failure diagnostics run.
+          stopped = threading.Event()
+          def public_build_progress():
+              offset = 0
+              while not stopped.wait(5):
+                  log = operator.output / 'build.log'
+                  if log.is_file():
+                      with log.open('rb') as stream:
+                          stream.seek(offset)
+                          chunk = stream.read()
+                          offset = stream.tell()
+                      if chunk:
+                          print(chunk.decode('utf-8', errors='replace'), end='', flush=True)
+          threading.Thread(target=public_build_progress, daemon=True).start()
+          archive, source = operator.expected_source()
+          try:
+              operator.build(archive, 'serriantide:' + commit)
+          finally:
+              stopped.set()
+          operator.checked_image('serriantide:' + commit, source)
+          print((operator.output / 'build-resources.json').read_text())
+          metadata = operator.docker('run', '--rm', '--network', 'none', '--read-only', 'serriantide:' + commit, 'node', '--input-type=module', '-e', "import fs from 'node:fs';console.log(JSON.stringify({receipt:JSON.parse(fs.readFileSync('.serrian-build.json')),metrics:JSON.parse(fs.readFileSync('.serrian-build-metrics.json'))}));")
+          print(metadata.stdout.decode())
+          PY
+      - name: Browser dependencies for the exact production image
+        run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Atlas V2 Campaign Builder and selective authoring in the exact production image
+        env:
+          SERRIAN_TEST_POSTGRES_BIN: /usr/lib/postgresql/18/bin
+          SERRIAN_ATLAS_V2_TEST_IMAGE: serriantide:${{ github.sha }}
+        run: |
+          node --conditions=react-server --import tsx scripts/atlas-v2-continuity-disposable.test.ts --browser
+          node --conditions=react-server --import tsx scripts/atlas-v2-authoring-disposable.test.ts --updates --deep-updates --browser
+          node --conditions=react-server --import tsx scripts/atlas-v2-map-browser.test.ts --advanced
+          node --import tsx scripts/atlas-v2-renderer-browser.ts --drafts-only
+      - name: Real PG18, actual Next.js, authentication, cutover and rollback
+        run: python3 ops/integration_deployment_a5.py
+      - name: Installed one-command updater against two real releases and populated PG18
+        run: python3 ops/integration_update_a5.py
+      - name: Same-image trusted-origin addition, real TLS login and preserved sessions
+        # Configuration-only changes retain the deployed image and still require
+        # actual TLS/session preservation and frozen-state rollback evidence.
+        run: python3 ops/integration_trusted_origin_a5.py
+      - name: Actual legacy public-HTTP auth transition, verified TLS proxies and recovery
+        run: python3 ops/integration_bootstrap_a5.py --legacy-auth
+      - name: Actual no-mount first-time bootstrap and independent source restoration
+        run: python3 ops/integration_bootstrap_a5.py
+      - name: Package the exact tested public-code image (main pushes only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python3 ops/ci_prebuilt_release.py export
+      - name: Short-lived transport for the independently gated registry publisher
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: website-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/prebuilt-public-image/
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+      - name: Public-source build diagnostics only
+        if: failure()
+        run: |
+          tail -n 100 artifacts/deployment-a5/ci/build.log || true
+          cat artifacts/deployment-a5/ci/build-resources.json || true
+      # No host credential, private fixture, environment, snapshot or key is uploaded.
+  artwork-and-guided:
+    # Reuse the website job's exact public image. Do not repeat its build or
+    # unchanged operator suites to accommodate the additional acceptance work.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      SERRIAN_A5_OWNED_DOCKER: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      SERRIAN_TEST_POSTGRES_BIN: /usr/lib/postgresql/18/bin
+      SERRIAN_ATLAS_V2_TEST_IMAGE: serriantide:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download only this run's exact tested public image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: website-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/prebuilt-public-image/
+      - name: Verify transport, immutable build and source before reusing image
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          sys.path.insert(0, 'ops')
+          from ci_prebuilt_release import load_image
+          commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          operator, metadata = load_image(commit, pathlib.Path('artifacts/prebuilt-public-image').resolve())
+          operator.docker('tag', metadata['imageId'], 'serriantide:' + commit)
+          PY
+      - name: Native PG18 tools for independently owned artwork and migration fixtures
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          if [ ! -x /usr/lib/postgresql/18/bin/initdb ]; then
+            python3 ops/ci_ubuntu_postgres_dependency.py
+            curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg-bootstrap.asc"
+            test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/pgdg-bootstrap.asc" | awk -F: '$1=="fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg-bootstrap.asc" /usr/share/keyrings/pgdg-bootstrap.asc
+            printf '%s\n' 'deb [signed-by=/usr/share/keyrings/pgdg-bootstrap.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg-bootstrap.list >/dev/null
+            printf '%s\n' 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+            sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/pgdg-bootstrap.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false update
+            VERIFIED_LIBURING=$(python3 -c 'import json,os,pathlib;print(json.loads((pathlib.Path(os.environ["RUNNER_TEMP"])/"serrian-native-dependency.json").read_text())["cachePath"])')
+            sudo apt-get install -y --no-install-recommends postgresql-18 "$VERIFIED_LIBURING"
+          fi
+          /usr/lib/postgresql/18/bin/initdb --version
+      - name: Actual-image guided observer, offline rehearsal and committed interruption
+        run: node --conditions=react-server --import tsx scripts/guided-runtime-image.test.ts
+      - name: Browser dependencies for the same production image
+        run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Native Admin individual, sheet, ZIP, historical-map and measured village workflow
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-artwork-browser.test.ts --village --scalability
+      - name: Official artwork inspection, safe archive and 2,048-item gallery
+        run: node --conditions=react-server --import tsx scripts/official-artwork-browser.test.ts
+      - name: Direct Atlas artwork intake and library reuse with the production image
+        run: node --conditions=react-server --import tsx scripts/unified-atlas-artwork-browser.test.ts
+      - name: Renderer loading, unavailable-image refusal, StrictMode and cleanup
+        run: node --import tsx scripts/atlas-v2-renderer-browser.ts --lifecycle-only
+      - name: Native expanded workspace, gesture interruptions and both fallback modes
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-workspace-browser.test.ts
+      - name: Native IndexedDB partial-base recovery and unknown-reference refusal
+        run: node --import tsx scripts/atlas-v2-renderer-browser.ts --drafts-only
+      - name: Populated large-map windows and preserved hydration refusal
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-large-map-disposable.test.ts
+      - name: Actual-image populated family targets and unchanged resource gates
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-large-map-browser.test.ts
+      - name: Geographic overlay persistence, ordinary projection and typed source references
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-construction-disposable.test.ts
+      - name: Actual-image native planetary construction and retained-outline recovery
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-construction-browser.test.ts
+      - name: Actual-image illustrated terrain and polygon-linked map hierarchy
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-geographic-browser.test.ts
+      - name: Actual-image regional waterways, connected junctions and bridge layers
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-networks-browser.test.ts
+      - name: Settlement references, permissions and independent Campaign copies
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-structures-disposable.test.ts
+      - name: Actual-image native settlement placement and construction
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-structures-browser.test.ts
+      - name: Native Atlas floor plans and world layer controls
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-floor-plans-browser.test.ts
+      - name: Atlas entrances, historical integrity and Campaign isolation
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-transitions-disposable.test.ts
+      - name: Native Atlas map appearances and independent Campaigns
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-appearances-disposable.test.ts --browser
+      - name: Native Atlas image export and scale-correct print download
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-print-disposable.test.ts --browser
+      - name: Native Atlas first map, group editing and three-account collaboration
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-collaboration-browser.test.ts
+      - name: Native private artwork upload, map visibility, sharing and revocation
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-private-artwork-browser.test.ts
+      - name: Actual-image built-in environments, connected maps and resource gates
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-environments-browser.test.ts
+      - name: Connected-map concurrency, source updates and construction permissions
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-connections-disposable.test.ts
+      - name: Actual-image native hierarchy, kit/template management and navigation recovery
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-connections-browser.test.ts --genres
+      - name: Interrupted first-map creation, reload discovery and exact retained retry
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-creation-recovery-browser.test.ts
+      - name: Independent portable hosts and full artwork/construction paired restoration
+        run: node --conditions=react-server --import tsx scripts/atlas-v2-artwork-portable-disposable.test.ts --provided-observer --constructions
+      # This job is mandatory in exact main release qualification. It uploads
+      # no database, private image, source fixture, key or environment archive.
+  sprite-appearances:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SERRIAN_A5_OWNED_DOCKER: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      SERRIAN_TEST_POSTGRES_BIN: /usr/lib/postgresql/18/bin
+      SERRIAN_ATLAS_V2_TEST_IMAGE: serriantide:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download only this run's exact tested public image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: website-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/prebuilt-public-image/
+      - name: Verify transport, immutable build and source before reusing image
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          sys.path.insert(0, 'ops')
+          from ci_prebuilt_release import load_image
+          commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          operator, metadata = load_image(commit, pathlib.Path('artifacts/prebuilt-public-image').resolve())
+          operator.docker('tag', metadata['imageId'], 'serriantide:' + commit)
+          PY
+      - name: Native PG18 tools for independently owned sprite and migration fixtures
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          if [ ! -x /usr/lib/postgresql/18/bin/initdb ]; then
+            python3 ops/ci_ubuntu_postgres_dependency.py
+            curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$RUNNER_TEMP/pgdg-bootstrap.asc"
+            test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/pgdg-bootstrap.asc" | awk -F: '$1=="fpr" {print $10; exit}')" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+            sudo install -m 0644 "$RUNNER_TEMP/pgdg-bootstrap.asc" /usr/share/keyrings/pgdg-bootstrap.asc
+            printf '%s\n' 'deb [signed-by=/usr/share/keyrings/pgdg-bootstrap.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg-bootstrap.list >/dev/null
+            printf '%s\n' 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+            sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/pgdg-bootstrap.list -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false update
+            VERIFIED_LIBURING=$(python3 -c 'import json,os,pathlib;print(json.loads((pathlib.Path(os.environ["RUNNER_TEMP"])/"serrian-native-dependency.json").read_text())["cachePath"])')
+            sudo apt-get install -y --no-install-recommends postgresql-18 "$VERIFIED_LIBURING"
+          fi
+          /usr/lib/postgresql/18/bin/initdb --version
+      - name: Browser dependencies for the same production image
+        run: node node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Native race, player, NPC and creature appearances with sprite rights
+        run: node --conditions=react-server --import tsx scripts/sprite-appearances-browser.test.ts
+      - name: Independent portable sprite reimport and paired restoration
+        run: node --conditions=react-server --import tsx scripts/sprite-appearances-restore.test.ts

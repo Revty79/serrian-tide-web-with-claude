@@ -1,0 +1,62 @@
+.control {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--st-border);
+  border-radius: 0.85rem;
+  padding: 0.75rem 1rem;
+  background: var(--st-surface);
+}
+.control legend { padding-inline: 0.35rem; color: var(--st-text-strong); font-weight: 600; }
+.description { margin: 0 0 0.75rem; color: var(--st-muted); font-size: 0.875rem; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.adminChoices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.adminFilters { display: grid; gap: 0.5rem; min-width: 0; border: 0; padding: 0; margin: 0.75rem 0; }
+.adminFilters select { width: 100%; min-width: 0; }
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.65rem 0.5rem;
+  border: 1px solid var(--st-border-strong);
+  border-radius: 0.5rem;
+  background: var(--st-input);
+  color: var(--st-text-secondary);
+  cursor: pointer;
+  font-size: 0.875rem;
+  text-align: center;
+}
+.option input { flex-shrink: 0; width: 1rem; height: 1rem; accent-color: var(--st-primary); }
+.option:has(input:checked) { border-color: var(--st-primary); background: var(--st-selection); color: var(--st-text-strong); }
+.option:has(input:focus-visible) { outline: 2px solid var(--st-focus); outline-offset: 3px; }
+.control:disabled .option { cursor: wait; opacity: 0.7; }
+.feedback { min-height: 1.5rem; margin-top: 0.5rem; color: var(--st-muted); font-size: 0.8rem; }
+.feedback p { margin: 0; }
+.feedback .error { color: var(--st-danger); }
+@media (max-width: 480px) {
+  .control { padding-inline: 0.75rem; }
+  .choices { gap: 0.35rem; }
+  .option { flex-direction: column; gap: 0.35rem; padding-inline: 0.25rem; }
+}
+.sourceBadge {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--st-muted);
+  overflow-wrap: anywhere;
+}
+.canonControl { display: grid; gap: 0.3rem; max-width: 22rem; min-width: 0; font-size: 0.75rem; color: var(--st-muted); }
+.canonControl button { white-space: normal; }
+.canonError { color: var(--st-danger); }
+.browseControl { margin-top: 0.75rem; }
+.browseControl .control { padding: 0.5rem 0.65rem; }
+.browseControl .description { margin-bottom: 0.5rem; font-size: 0.75rem; line-height: 1.4; }
+.browseControl .option { min-height: 44px; padding: 0.4rem 0.2rem; font-size: 0.75rem; gap: 0.25rem; }
+.browseControl .option input { width: 1rem; min-height: 1rem; height: 1rem; padding: 0; box-shadow: none; }
+.browseControl .feedback:empty { min-height: 0; margin: 0; }
+.browseControl .canonControl { margin-top: 0.5rem; max-width: none; }
+.browseControl summary { cursor: pointer; }
+.browseControl details p { margin: 0.35rem 0; line-height: 1.4; }

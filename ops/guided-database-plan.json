@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "purpose": "Explicitly reviewed additive Atlas migration sequence; hashes never grant live approval or replace backup, independent schema comparison and rehearsal. Unknown migrations refuse.",
+  "migrations": [
+    {
+      "idx": 168,
+      "tag": "0168_world_usage_entitlements",
+      "when": 1796224219371,
+      "sha256": "ac793345ea47b18a89d7ddc26a15ea5a4c536008795545d3e3d1e445ddf6cd75"
+    },
+    {
+      "idx": 169,
+      "tag": "0169_campaign_world_continuities",
+      "when": 1796225654360,
+      "sha256": "b5384f0dfba0200be4b36c544eb701dcd912488fba06da6cfbde88ece927490a"
+    },
+    {
+      "idx": 170,
+      "tag": "0170_world_gameplay_bridges",
+      "when": 1796232355553,
+      "sha256": "907f796b272ee842f8ad8848fb2e4201e5d4e215bd939f0efb267bd76e145112"
+    },
+    {
+      "idx": 171,
+      "tag": "0171_continuity_entrance_places",
+      "when": 1796233408322,
+      "sha256": "10c3732e1210191529fc614653de21a1e250f057328e06eacf1b226f23f57bc6"
+    },
+    {
+      "idx": 172,
+      "tag": "0172_world_continuity_unit_updates",
+      "when": 1796238296085,
+      "sha256": "56b78b1389735f0fb07633b6d048266537898a6a2421e17103ae15bc37c2043c"
+    },
+    {
+      "idx": 173,
+      "tag": "0173_world_pixel_maps",
+      "when": 1796266000000,
+      "sha256": "e36d430c830299435fbc7ed628a310d578b679b7cf6f77d7d538d3d49fc638f6"
+    },
+    {
+      "idx": 174,
+      "tag": "0174_artwork_library",
+      "when": 1796270593422,
+      "sha256": "8becf58319ed2d04cc4935ce77dbdab2185eb543824b420d4e48a65ba18cecc5"
+    },
+    {
+      "idx": 175,
+      "tag": "0175_artwork_draft_forward_repair",
+      "when": 1796303849141,
+      "sha256": "1a12d1bf9c6f95f915a99cd2d2ca8abeac9bde86318846f4764a16f5269d71f1"
+    },
+    {
+      "idx": 176,
+      "tag": "0176_large_map_windows",
+      "when": 1796320000000,
+      "sha256": "1e796ac3e4b3fe20b03893aa52dc56fbb28ed986826e93ac5a9c2cec6aee1130"
+    },
+    {
+      "idx": 177,
+      "tag": "0177_map_geographic_construction",
+      "when": 1796321000000,
+      "sha256": "abb5844f8257c818e13775d560a0da2944b5ff6955b6d740788768fa5ad2822a"
+    },
+    {
+      "idx": 178,
+      "tag": "0178_map_settlement_structures",
+      "when": 1796322000000,
+      "sha256": "3dda61b76a6447c25d459bb2580f089281acadac61d6cd3a4f6f7ffdd0114443"
+    },
+    {
+      "idx": 179,
+      "tag": "0179_connected_maps_and_construction",
+      "when": 1796323000000,
+      "sha256": "18d64f2b934d5f849be1e1ce380152303d71838b22c7b158e60f4e6505959bb7"
+    },
+    {
+      "idx": 180,
+      "tag": "0180_map_floor_plans",
+      "when": 1796324000000,
+      "sha256": "4ebe44643bc414426e5e165483b53344ac54a767d19fd58151454d9dafe4abbe"
+    },
+    {
+      "idx": 181,
+      "tag": "0181_map_levels",
+      "when": 1796325000000,
+      "sha256": "fba035799be846d0f64215ac50bfaccd79504317aab34921efe5362b54762cf0"
+    },
+    {
+      "idx": 182,
+      "tag": "0182_map_transitions",
+      "when": 1796326000000,
+      "sha256": "5ef3c24e4ff2d8451c2925331aea8fc742df52b94c8339dc9bc4e02275fb6928"
+    },
+    {
+      "idx": 183,
+      "tag": "0183_celestial_map_families",
+      "when": 1796327000000,
+      "sha256": "8fd218e47bcf225170fb2f0b1852c757136ad85590d0affa010ed44147cc3a85"
+    },
+    {
+      "idx": 184,
+      "tag": "0184_pixel_map_appearances",
+      "when": 1796419214425,
+      "sha256": "36aaecf7a2dd3dca863a3ce655863b8541edad3283e607a754ee9ec27a873066"
+    },
+    {
+      "idx": 185,
+      "tag": "0185_artwork_source_export_sharing",
+      "when": 1796420651685,
+      "sha256": "31a6ec8c330951bd4ea80e233f50855dbb2ddfe5673b1dc038bb79376f4094b8"
+    },
+    {
+      "idx": 186,
+      "tag": "0186_atlas_joined_fence_artwork",
+      "when": 1796448000000,
+      "sha256": "423ff1e2d845788ee928c5058c7ea9642477c85d22fab82d8a470fe8415491ee"
+    },
+    {
+      "idx": 187,
+      "tag": "0187_atlas_household_fixtures",
+      "when": 1796472600000,
+      "sha256": "b8406f8383ad39d93a504222b4d2de26d69acbbd958bb18cfb66f8c1336503f7"
+    },
+    {
+      "idx": 188,
+      "tag": "0188_sprite_appearances",
+      "when": 1796577600000,
+      "sha256": "361bda411b01b6b5d57794b8bf23a515a8da1a195cf5e9321d204fac3c3ae6ca"
+    },
+    {
+      "idx": 189,
+      "tag": "0189_sprite_collection_integrity",
+      "when": 1796577600001,
+      "sha256": "64bc006fa4c8fd0c49bb96afec1375e66bc4c0fdb17bed918495be7b5eaebee0"
+    },
+    {
+      "idx": 190,
+      "tag": "0190_equipment_sprite_appearances",
+      "when": 1796596386555,
+      "sha256": "c1276110ff96ac244589aafc7ccef473c62233db254180135eb2546920e5383b"
+    },
+    {
+      "idx": 191,
+      "tag": "0191_directional_sprite_artwork",
+      "when": 1796597652781,
+      "sha256": "9da862acbc10256f63c1d116aabe538f5a567e752e6ab8b533e9045e9107277d"
+    },
+    {
+      "idx": 192,
+      "tag": "0192_tabletop_preparation",
+      "when": 1798517634931,
+      "sha256": "fda1847b037608a3a6883707e02763fe0aa3bf52b12cf3e7809197182c24690a"
+    },
+    {
+      "idx": 193,
+      "tag": "0193_tabletop_live_decisions",
+      "when": 1798531867301,
+      "sha256": "b08f3b8197376656612f3cb19e9da7e1a57362de49023cb6c587a8438df22e36"
+    },
+    {
+      "idx": 194,
+      "tag": "0194_tabletop_map_state",
+      "when": 1798562119712,
+      "sha256": "6b4e0ce7e576ee2ef4787d21e1bdf8caecee191ac4254b7ce25be266dea6ea3b"
+    },
+    {
+      "idx": 195,
+      "tag": "0195_campaign_creatures",
+      "when": 1798570156767,
+      "sha256": "473a6b6682c7d8d60583e38a8d5d1d298a4eed5f9350503799c19a6e426da180"
+    }
+  ]
+}

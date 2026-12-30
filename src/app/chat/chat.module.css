@@ -1,0 +1,503 @@
+.page {
+  --chat-gold: var(--st-secondary);
+  --chat-gold-bright: var(--st-secondary-soft-text);
+  --chat-violet: var(--st-primary-soft-text);
+  --chat-teal: var(--st-primary);
+  --chat-text: var(--st-text);
+  --chat-muted: var(--st-muted);
+  --chat-dim: var(--st-text-dim);
+  position: relative;
+  z-index: 1;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 36rem;
+  overflow: hidden;
+  padding: clamp(0.65rem, 1.4vw, 1.15rem);
+  color: var(--chat-text);
+}
+
+:global(body:has(> [data-chat-home="campaign"])) { height: 100dvh; }
+.page[data-chat-home="campaign"] { height: auto; flex: 1 0 0; }
+
+.shell {
+  display: flex;
+  width: min(100%, 100rem);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.authorizationLoss {
+  width: min(100%, 38rem);
+  margin: clamp(5rem, 18vh, 11rem) auto 0;
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  border: 1px solid color-mix(in srgb, var(--st-primary) 24%, transparent);
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--st-page) 92%, transparent);
+  box-shadow: 0 1.5rem 4rem color-mix(in srgb, var(--st-page) 34%, transparent);
+  text-align: center;
+  backdrop-filter: blur(18px);
+}
+
+.authorizationLoss h1 { margin: 0.5rem 0; color: var(--st-text); font-size: clamp(1.6rem, 4vw, 2.4rem); font-weight: 500; }
+.authorizationLoss > p:last-child { margin: 0; color: var(--st-text); line-height: 1.55; }
+
+.hero {
+  display: grid;
+  flex: none;
+  grid-template-columns: 12.5rem minmax(18rem, 1fr) auto;
+  min-height: 5.4rem;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--st-primary) 14%, transparent);
+  border-radius: 1.15rem;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--st-surface) 66%, transparent), color-mix(in srgb, var(--st-surface) 89%, transparent) 36%, color-mix(in srgb, var(--st-surface) 92%, transparent));
+  box-shadow: 0 1rem 3rem color-mix(in srgb, var(--st-page) 30%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+.brandBlock,
+.heroCopy,
+.accountBlock { min-width: 0; padding: 0.85rem clamp(1rem, 1.8vw, 1.5rem); }
+
+.brandBlock {
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  border-right: 1px solid color-mix(in srgb, var(--st-text-strong) 9%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface) 48%, transparent), color-mix(in srgb, var(--st-surface) 8%, transparent));
+}
+
+.brand {
+  display: block;
+  background: linear-gradient(100deg, var(--st-primary-soft-text), var(--st-secondary-soft-text) 48%, var(--st-primary-soft-text));
+  background-clip: text;
+  color: transparent;
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  text-shadow: 0 0 1.5rem color-mix(in srgb, var(--st-warning) 16%, transparent);
+}
+
+.eyebrow { margin: 0; color: var(--st-primary-soft-text); font-size: 0.64rem; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; }
+.brandBlock .eyebrow { margin-top: 0.48rem; color: var(--st-text-soft); letter-spacing: 0.1em; }
+.heroCopy { display: grid; align-content: center; gap: 0.16rem; }
+
+.heroCopy h1,
+.conversationHeader h2,
+.directPanelHeader h2,
+.noRoomState h2 {
+  margin: 0;
+  color: var(--st-text);
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+  font-weight: 470;
+  letter-spacing: -0.035em;
+}
+
+.heroCopy h1 { font-size: clamp(1.55rem, 2.5vw, 2.15rem); }
+.heroCopy > p:last-child { max-width: 40rem; margin: 0; color: var(--st-text-soft); font-size: 0.76rem; }
+
+.accountBlock {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.8rem;
+  border-left: 1px solid color-mix(in srgb, var(--st-text-strong) 7%, transparent);
+  color: var(--st-text-soft);
+  font-size: 0.7rem;
+  text-align: right;
+}
+
+.identityBlock { display: grid; min-width: 0; }
+.identityBlock strong { max-width: 12rem; overflow: hidden; color: var(--st-secondary-soft-text); font-size: 0.77rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.accountBlock a,
+.noRoomState a {
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--st-secondary) 38%, transparent);
+  border-radius: 999px;
+  padding: 0.58rem 0.82rem;
+  background: color-mix(in srgb, var(--st-secondary) 8%, transparent);
+  color: var(--st-secondary-soft-text);
+  text-decoration: none;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.accountBlock a:hover,
+.accountBlock a:focus-visible,
+.noRoomState a:hover,
+.noRoomState a:focus-visible { border-color: color-mix(in srgb, var(--st-secondary) 75%, transparent); background: color-mix(in srgb, var(--st-secondary) 14%, transparent); color: var(--st-text-strong); }
+
+.workspaceNotice {
+  flex: none;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--st-primary) 30%, transparent);
+  border-radius: 0.75rem;
+  padding: 0.52rem 0.8rem;
+  background: color-mix(in srgb, var(--st-primary) 12%, transparent);
+  color: var(--st-primary-soft-text);
+  font-size: 0.74rem;
+}
+
+.workspace {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(15.5rem, 18rem) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--st-primary) 14%, transparent);
+  border-radius: 1.15rem;
+  background: color-mix(in srgb, var(--st-page) 88%, transparent);
+  box-shadow: 0 1.25rem 4rem color-mix(in srgb, var(--st-page) 36%, transparent);
+  backdrop-filter: blur(20px);
+}
+
+.sidebar {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0.9rem;
+  border-right: 1px solid color-mix(in srgb, var(--st-text-strong) 9%, transparent);
+  background: radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--st-primary) 20%, transparent), transparent 30%), color-mix(in srgb, var(--st-surface) 82%, transparent);
+  scrollbar-color: color-mix(in srgb, var(--st-primary) 55%, transparent) color-mix(in srgb, var(--st-page) 20%, transparent);
+  overscroll-behavior: contain;
+}
+
+.roomGroup { position: relative; padding: 0.78rem; border: 1px solid color-mix(in srgb, var(--st-text-strong) 5.5%, transparent); border-radius: 0.9rem; background: color-mix(in srgb, var(--st-surface) 48%, transparent); }
+.roomGroup:nth-child(2) { background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface) 13%, transparent), color-mix(in srgb, var(--st-surface) 48%, transparent)); }
+.roomGroup:nth-child(3) { background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface) 13%, transparent), color-mix(in srgb, var(--st-surface) 48%, transparent)); }
+.roomGroup + .roomGroup { margin-top: 0.7rem; }
+
+.roomGroup h2 { margin: 0 0 0.48rem; color: var(--st-primary-soft-text); font-size: 0.64rem; font-weight: 750; letter-spacing: 0.15em; text-transform: uppercase; }
+.roomGroup:nth-child(2) h2 { color: var(--st-secondary-soft-text); }
+.roomGroup:nth-child(3) h2 { color: var(--st-primary-soft-text); }
+.roomGroupHeading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.48rem; }
+.roomGroupHeading h2 { margin: 0; }
+
+.smallAction { min-height: 2rem; border: 0; border-radius: 0.5rem; padding: 0.25rem 0.35rem; background: transparent; color: var(--st-secondary-soft-text); font-size: 0.69rem; cursor: pointer; }
+.smallAction:hover,
+.smallAction:focus-visible { background: color-mix(in srgb, var(--st-secondary) 8%, transparent); color: var(--st-text-strong); }
+
+.roomButton {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.8rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-top: 0.28rem;
+  border: 1px solid transparent;
+  border-radius: 0.72rem;
+  padding: 0.56rem 0.58rem;
+  background: transparent;
+  color: var(--st-text-soft);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.roomButton:hover,
+.roomButton:focus-visible { border-color: color-mix(in srgb, var(--st-text-strong) 13%, transparent); background: color-mix(in srgb, var(--st-text-strong) 5%, transparent); color: var(--st-text); }
+.roomButtonActive { border-color: color-mix(in srgb, var(--st-secondary) 42%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--st-secondary) 15%, transparent), color-mix(in srgb, var(--st-primary) 12%, transparent)); color: var(--st-secondary-soft-text); box-shadow: inset 3px 0 var(--st-secondary), 0 0.4rem 1.2rem color-mix(in srgb, var(--st-page) 12%, transparent); }
+.roomButtonText { display: grid; min-width: 0; gap: 0.08rem; }
+.roomButtonText strong,
+.roomButtonText small { overflow-wrap: anywhere; }
+.roomButtonText strong { font-size: 0.78rem; font-weight: 650; line-height: 1.25; }
+.roomButtonText small { color: var(--st-text-soft); font-size: 0.64rem; line-height: 1.25; }
+.roomBadges { display: grid; flex: none; justify-items: end; gap: 0.22rem; }
+
+.currentBadge,
+.archivedBadge { display: inline-flex; flex: none; align-items: center; border-radius: 999px; padding: 0.18rem 0.38rem; font-size: 0.56rem; font-weight: 750; line-height: 1; letter-spacing: 0.045em; text-transform: uppercase; }
+.currentBadge { border: 1px solid color-mix(in srgb, var(--st-secondary) 38%, transparent); background: color-mix(in srgb, var(--st-secondary) 14%, transparent); color: var(--st-secondary-soft-text); }
+.archivedBadge { border: 1px solid color-mix(in srgb, var(--st-muted) 26%, transparent); background: color-mix(in srgb, var(--st-text-dim) 13%, transparent); color: var(--st-text); }
+.roomGroupEmpty { margin: 0.55rem 0 0; color: var(--st-text-soft); font-size: 0.67rem; line-height: 1.4; }
+
+.conversation {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+  background: radial-gradient(circle at 78% 18%, color-mix(in srgb, var(--st-primary) 13%, transparent), transparent 35%), color-mix(in srgb, var(--st-page) 40%, transparent);
+}
+
+.conversationHeader {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem clamp(0.9rem, 2vw, 1.35rem);
+  border-bottom: 1px solid color-mix(in srgb, var(--st-text-strong) 9%, transparent);
+  background: color-mix(in srgb, var(--st-surface) 91%, transparent);
+  box-shadow: 0 0.55rem 1.5rem color-mix(in srgb, var(--st-page) 13%, transparent);
+}
+
+.conversationHeader > div:first-child { min-width: 0; }
+.scopeLine { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.15rem; color: var(--st-primary-soft-text); font-size: 0.61rem; font-weight: 750; letter-spacing: 0.13em; text-transform: uppercase; }
+.conversationHeader h2 { outline: none; font-size: clamp(1.15rem, 1.8vw, 1.55rem); line-height: 1.15; overflow-wrap: anywhere; }
+.conversationHeader h2:focus-visible { box-shadow: 0 2px var(--st-secondary); }
+.conversationHeader p { margin: 0.14rem 0 0; color: var(--st-text-soft); font-size: 0.7rem; overflow-wrap: anywhere; }
+.conversationControls { display: flex; flex: none; align-items: center; gap: 0.6rem; }
+
+.liveStatus { display: inline-flex; align-items: center; gap: 0.34rem; color: var(--st-text-soft); font-size: 0.62rem; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; }
+.liveStatus > span { width: 0.44rem; height: 0.44rem; border-radius: 999px; background: var(--st-secondary); box-shadow: 0 0 0.65rem color-mix(in srgb, var(--st-secondary) 42%, transparent); }
+.liveStatus[data-live-status="live"] > span { background: var(--st-primary); box-shadow: 0 0 0.65rem color-mix(in srgb, var(--st-primary) 48%, transparent); }
+.liveStatus[data-live-status="reconnecting"] > span { background: var(--st-danger); box-shadow: 0 0 0.65rem color-mix(in srgb, var(--st-danger) 45%, transparent); }
+
+.conversationHeader button,
+.olderControl button,
+.composer button,
+.messageActions button,
+.directPanel button,
+.mobileRoomControls button {
+  min-height: 2.35rem;
+  border: 1px solid color-mix(in srgb, var(--st-secondary) 34%, transparent);
+  border-radius: 999px;
+  padding: 0.48rem 0.76rem;
+  background: color-mix(in srgb, var(--st-secondary) 8%, transparent);
+  color: var(--st-secondary-soft-text);
+  font-size: 0.69rem;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.conversationHeader button:hover,
+.conversationHeader button:focus-visible,
+.olderControl button:hover,
+.olderControl button:focus-visible,
+.composer button:hover,
+.composer button:focus-visible,
+.messageActions button:hover,
+.messageActions button:focus-visible,
+.directPanel button:hover,
+.directPanel button:focus-visible,
+.mobileRoomControls button:hover,
+.mobileRoomControls button:focus-visible { border-color: color-mix(in srgb, var(--st-secondary) 72%, transparent); background: color-mix(in srgb, var(--st-secondary) 15%, transparent); color: var(--st-text-strong); }
+
+.conversationHeader button:disabled,
+.olderControl button:disabled,
+.composer button:disabled,
+.messageActions button:disabled,
+.directPanel button:disabled,
+.mobileRoomControls button:disabled { opacity: 0.48; cursor: not-allowed; }
+
+.errorNotice { flex: none; margin: 0; padding: 0.62rem 1rem; border-bottom: 1px solid color-mix(in srgb, var(--st-text-strong) 7%, transparent); background: color-mix(in srgb, var(--st-danger) 14%, transparent); color: var(--st-text-strong); font-size: 0.72rem; }
+
+.history {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0.9rem clamp(0.75rem, 2vw, 1.45rem) 1.1rem;
+  scrollbar-color: color-mix(in srgb, var(--st-primary) 55%, transparent) color-mix(in srgb, var(--st-page) 20%, transparent);
+  overscroll-behavior: contain;
+}
+
+.centerState,
+.noRoomState { display: grid; min-height: 100%; place-content: center; justify-items: center; gap: 0.45rem; padding: 2rem; color: var(--st-text-soft); font-size: 0.82rem; text-align: center; }
+.centerState strong { color: var(--st-text-soft); font-size: 1rem; }
+.loadingMark { width: 1rem; height: 1rem; border: 2px solid color-mix(in srgb, var(--st-primary) 25%, transparent); border-top-color: var(--st-primary-soft-text); border-radius: 50%; animation: chat-spin 800ms linear infinite; }
+@keyframes chat-spin { to { transform: rotate(360deg); } }
+.olderControl { display: flex; justify-content: center; padding: 0.15rem 0 0.85rem; }
+
+.messageList { display: flex; margin: 0; padding: 0; flex-direction: column; gap: 0.62rem; list-style: none; }
+
+.message {
+  width: fit-content;
+  min-width: min(13rem, 80%);
+  max-width: min(78%, 46rem);
+  align-self: flex-start;
+  border: 1px solid color-mix(in srgb, var(--st-primary) 17%, transparent);
+  border-radius: 0.35rem 1rem 1rem 1rem;
+  padding: 0.68rem 0.82rem;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface) 86%, transparent), color-mix(in srgb, var(--st-surface) 86%, transparent));
+  box-shadow: 0 0.45rem 1.25rem color-mix(in srgb, var(--st-page) 15%, transparent);
+}
+
+.ownMessage { align-self: flex-end; border-color: color-mix(in srgb, var(--st-secondary) 22%, transparent); border-radius: 1rem 0.35rem 1rem 1rem; background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface) 84%, transparent), color-mix(in srgb, var(--st-surface) 88%, transparent)); }
+.deletedMessage { border-color: color-mix(in srgb, var(--st-muted) 18%, transparent); background: color-mix(in srgb, var(--st-surface) 55%, transparent); box-shadow: none; }
+.messageConfirming { width: min(100%, 34rem); max-width: min(94%, 34rem); }
+.messageMeta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; color: var(--st-text-soft); font-size: 0.63rem; }
+.messageMeta strong { color: var(--st-primary-soft-text); font-size: 0.74rem; font-weight: 650; overflow-wrap: anywhere; }
+.ownMessage .messageMeta strong { color: var(--st-secondary-soft-text); }
+.messageContent,
+.removedText { margin: 0.38rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.messageContent { color: var(--st-text); font-size: 0.84rem; line-height: 1.46; }
+.removedText { color: var(--st-text-soft); font-size: 0.78rem; font-style: italic; }
+.messageActions { margin-top: 0.42rem; text-align: right; }
+
+.messageActions > button,
+.deleteConfirm button { min-height: 2rem; border-color: color-mix(in srgb, var(--st-danger) 28%, transparent); padding: 0.28rem 0.55rem; background: transparent; color: var(--st-danger); font-size: 0.63rem; }
+.deleteConfirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.42rem; color: var(--st-text-soft); font-size: 0.67rem; }
+.deleteConfirm > strong { margin-right: auto; color: var(--st-text); font-size: 0.69rem; }
+.moderationReason { display: grid; width: 100%; gap: 0.25rem; text-align: left; }
+.moderationReason > span { color: var(--st-primary-soft-text); font-size: 0.59rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.moderationReason input { width: 100%; min-height: 2.35rem; border: 1px solid color-mix(in srgb, var(--st-danger) 30%, transparent); border-radius: 0.55rem; outline: none; padding: 0.42rem 0.55rem; background: color-mix(in srgb, var(--st-page) 92%, transparent); color: var(--st-text); }
+.moderationReason input:focus { border-color: color-mix(in srgb, var(--st-secondary) 68%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-secondary) 8%, transparent); }
+.moderationReason small { color: var(--st-text-soft); }
+.deleteConfirmButtons { display: inline-flex; gap: 0.4rem; }
+
+.composer {
+  display: grid;
+  flex: none;
+  gap: 0.38rem;
+  padding: 0.72rem clamp(0.75rem, 2vw, 1.35rem) 0.62rem;
+  border-top: 1px solid color-mix(in srgb, var(--st-text-strong) 10%, transparent);
+  background: color-mix(in srgb, var(--st-page) 94%, transparent);
+  box-shadow: 0 -0.75rem 2rem color-mix(in srgb, var(--st-page) 16%, transparent);
+}
+
+.composer label,
+.directSearchForm label,
+.mobileRoomPicker > label { color: var(--st-primary-soft-text); font-size: 0.62rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; }
+.composerInputRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 0.55rem; }
+
+.composer textarea,
+.directSearchForm input,
+.mobileRoomControls select { width: 100%; border: 1px solid color-mix(in srgb, var(--st-primary) 30%, transparent); border-radius: 0.72rem; outline: none; background: color-mix(in srgb, var(--st-page) 92%, transparent); color: var(--st-text); }
+
+.composer textarea { min-height: 4rem; max-height: 10rem; resize: vertical; padding: 0.66rem 0.76rem; font-size: 0.83rem; line-height: 1.4; }
+.composerInputRow > button { min-width: 5.25rem; border-color: color-mix(in srgb, var(--st-primary) 40%, transparent); border-radius: 0.72rem; background: linear-gradient(180deg, color-mix(in srgb, var(--st-primary) 18%, transparent), color-mix(in srgb, var(--st-primary) 9%, transparent)); color: var(--st-primary-soft-text); }
+
+.composer textarea:focus,
+.directSearchForm input:focus,
+.mobileRoomControls select:focus { border-color: color-mix(in srgb, var(--st-secondary) 68%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-secondary) 8%, transparent); }
+.composer textarea::placeholder,
+.directSearchForm input::placeholder { color: var(--st-muted); }
+.composerFooter { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; color: var(--st-text-soft); font-size: 0.62rem; }
+.counterLimit { color: var(--st-secondary-soft-text); }
+.inlineError { min-height: 0.8rem; margin: 0; color: var(--st-danger); font-size: 0.66rem; }
+
+.archivedComposerNotice { display: grid; flex: none; gap: 0.2rem; padding: 0.85rem clamp(0.9rem, 2vw, 1.35rem); border-top: 1px solid color-mix(in srgb, var(--st-muted) 15%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--st-surface-raised) 18%, transparent), color-mix(in srgb, var(--st-surface) 92%, transparent)); color: var(--st-text-soft); font-size: 0.7rem; }
+.archivedComposerNotice strong { color: var(--st-text-soft); font-size: 0.78rem; }
+.noRoomState { flex: 1; }
+.noRoomState h2 { font-size: 2rem; }
+.noRoomState p:not(.eyebrow) { margin: 0 0 0.75rem; color: var(--st-text-soft); }
+
+.mobileRoomPicker { display: none; flex: none; border: 1px solid color-mix(in srgb, var(--st-text-strong) 11%, transparent); border-radius: 0.9rem; padding: 0.68rem; background: color-mix(in srgb, var(--st-page) 91%, transparent); backdrop-filter: blur(16px); }
+.mobileRoomControls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; margin-top: 0.32rem; }
+.mobileRoomControls select { min-width: 0; min-height: 2.75rem; padding: 0.58rem 0.66rem; font-size: 0.76rem; }
+.mobileEmptyHints { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0.48rem 0 0; color: var(--st-text-soft); font-size: 0.64rem; }
+
+.modalBackdrop { position: fixed; z-index: 80; inset: 0; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--st-page) 80%, transparent); backdrop-filter: blur(8px); }
+.directPanel { width: min(100%, 34rem); max-height: min(42rem, calc(100dvh - 2rem)); overflow-y: auto; border: 1px solid color-mix(in srgb, var(--st-primary) 30%, transparent); border-radius: 1.2rem; padding: clamp(1rem, 3vw, 1.4rem); background: radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--st-primary) 22%, transparent), transparent 38%), var(--st-surface); box-shadow: 0 2rem 6rem color-mix(in srgb, var(--st-page) 64%, transparent); }
+.directPanelHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.directPanelHeader h2 { margin-top: 0.2rem; font-size: 1.55rem; }
+.directIntro { max-width: 27rem; margin: 0.8rem 0 0; color: var(--st-text-soft); font-size: 0.76rem; line-height: 1.45; }
+.directSearchForm { display: grid; gap: 0.42rem; margin-top: 1rem; }
+.directSearchForm > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.55rem; }
+.directSearchForm input { min-width: 0; min-height: 2.65rem; padding: 0.62rem 0.72rem; }
+.directSearchForm p,
+.directResults > p { margin: 0; color: var(--st-text-soft); font-size: 0.7rem; }
+.directResults { min-height: 7rem; margin-top: 0.8rem; }
+.directResults > p { display: grid; min-height: 7rem; place-items: center; text-align: center; }
+.directResults ul { display: grid; gap: 0.45rem; margin: 0; padding: 0; list-style: none; }
+.directResults li button { display: flex; width: 100%; min-height: 2.8rem; align-items: center; justify-content: space-between; gap: 1rem; border-radius: 0.8rem; padding: 0.72rem 0.82rem; text-align: left; }
+.directResults li button span:first-child { color: var(--st-text); font-size: 0.82rem; overflow-wrap: anywhere; }
+.directResults li button span:last-child { flex: none; color: var(--st-primary-soft-text); font-size: 0.65rem; }
+
+.page button:focus-visible,
+.page a:focus-visible,
+.page select:focus-visible,
+.page textarea:focus-visible,
+.page input:focus-visible { outline: 2px solid var(--st-secondary-soft-text); outline-offset: 2px; }
+
+@media (max-width: 1024px) {
+  .hero { grid-template-columns: 11rem minmax(15rem, 1fr) auto; }
+  .heroCopy > p:last-child { display: none; }
+  .workspace { grid-template-columns: 14rem minmax(0, 1fr); }
+  .message { max-width: 84%; }
+}
+
+@media (max-width: 760px) {
+  .page { min-height: 32rem; padding: max(0.55rem, env(safe-area-inset-top)) max(0.55rem, env(safe-area-inset-right)) max(0.55rem, env(safe-area-inset-bottom)) max(0.55rem, env(safe-area-inset-left)); }
+  .shell { gap: 0.55rem; }
+  .hero { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; }
+  .brandBlock { min-height: 3.25rem; border-right: 0; padding: 0.62rem 0.8rem; }
+  .brand { font-size: 1.28rem; }
+  .brandBlock .eyebrow { display: none; }
+  .heroCopy { grid-column: 1 / -1; grid-row: 2; min-height: 3.25rem; border-top: 1px solid color-mix(in srgb, var(--st-text-strong) 8%, transparent); padding: 0.55rem 0.8rem 0.62rem; }
+  .heroCopy .eyebrow,
+  .heroCopy > p:last-child { display: none; }
+  .heroCopy h1 { font-size: 1.48rem; }
+  .accountBlock { grid-column: 2; grid-row: 1; min-height: 3.25rem; border-left: 1px solid color-mix(in srgb, var(--st-text-strong) 8%, transparent); padding: 0.5rem 0.65rem; }
+  .identityBlock { display: none; }
+  .accountBlock a { min-height: 2.75rem; padding: 0.72rem 0.7rem; }
+  .mobileRoomPicker { display: block; }
+  .workspace { display: block; }
+  .sidebar { display: none; }
+  .conversation { width: 100%; height: 100%; }
+  .conversationHeader { padding: 0.68rem 0.78rem; }
+  .conversationHeader button,
+  .olderControl button,
+  .mobileRoomControls button,
+  .composer button,
+  .messageActions button,
+  .directPanel button { min-height: 2.75rem; }
+  .history { padding: 0.75rem 0.68rem 0.9rem; }
+  .message { min-width: min(11rem, 82%); max-width: 91%; }
+  .messageConfirming { max-width: 96%; }
+  .moderationReason input,
+  .directSearchForm input { min-height: 2.75rem; }
+  .composer { padding: 0.64rem 0.68rem max(0.55rem, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 460px) {
+  .page { padding-inline: max(0.42rem, env(safe-area-inset-left)) max(0.42rem, env(safe-area-inset-right)); }
+  .hero,
+  .workspace,
+  .mobileRoomPicker { border-radius: 0.85rem; }
+  .mobileRoomPicker { padding: 0.58rem; }
+  .mobileRoomControls { grid-template-columns: minmax(0, 1fr) auto; }
+  .mobileRoomControls button { padding-inline: 0.64rem; }
+  .conversationHeader { align-items: flex-start; gap: 0.55rem; }
+  .conversationControls { align-items: flex-end; flex-direction: column; gap: 0.25rem; }
+  .conversationHeader button { min-height: 2.75rem; padding: 0.42rem 0.62rem; }
+  .liveStatus { align-self: flex-end; }
+  .composerInputRow { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+  .composerInputRow > button { min-width: 0; padding-inline: 0.5rem; }
+  .composerFooter { align-items: flex-end; flex-direction: column; gap: 0.15rem; }
+  .deleteConfirm { align-items: stretch; flex-direction: column; }
+  .deleteConfirmButtons { justify-content: flex-end; }
+  .directSearchForm > div { grid-template-columns: 1fr; }
+  .directSearchForm button { min-height: 2.75rem; }
+  .directResults li button { align-items: flex-start; flex-direction: column; }
+}
+
+@media (max-height: 650px) {
+  .page { min-height: 38rem; overflow-y: auto; }
+  .shell { min-height: 36.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingMark { animation: none; }
+  .roomButton,
+  .accountBlock a,
+  .conversationHeader button,
+  .olderControl button,
+  .composer button,
+  .messageActions button,
+  .directPanel button,
+  .mobileRoomControls button { transition: none; }
+}
+
+.roomTitle { display: flex; align-items: center; gap: .45rem 1rem; flex-wrap: wrap; }
+.hero, .conversationHeader {
+  border-color: var(--st-primary-border);
+  background: linear-gradient(112deg, var(--st-surface-raised), color-mix(in srgb, var(--st-surface) 91%, transparent));
+}
+.hero a:focus-visible, .page button:focus-visible { outline: 3px solid var(--st-focus); outline-offset: 2px; }
+@media (max-width: 32rem) {
+  .roomTitle { justify-content: space-between; }
+  .roomTitle button[aria-haspopup="dialog"] { font-size: .82rem; padding-inline: .7rem; }
+}

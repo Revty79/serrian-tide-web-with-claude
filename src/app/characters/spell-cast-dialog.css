@@ -1,0 +1,231 @@
+.spell-cast-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--st-page) 82%, transparent);
+  overflow-y: auto;
+}
+
+.spell-cast-dialog__surface {
+  width: min(960px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid color-mix(in srgb, var(--st-primary) 52%, transparent);
+  background: var(--st-surface);
+  color: var(--st-text);
+  box-shadow: 0 24px 80px color-mix(in srgb, var(--st-page) 55%, transparent);
+}
+
+.spell-cast-dialog__header,
+.spell-cast-dialog__actions,
+.spell-cast-dialog__status,
+.spell-cast-dialog__applications li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.spell-cast-dialog__header p,
+.spell-cast-dialog__result > p {
+  margin: 0 0 .35rem;
+  color: var(--st-primary-soft-text);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+
+.spell-cast-dialog__header h2,
+.spell-cast-dialog__result h3 {
+  margin: 0;
+}
+
+.spell-cast-dialog button,
+.spell-cast-dialog select {
+  font: inherit;
+}
+
+.spell-cast-dialog button {
+  border: 1px solid var(--st-muted);
+  padding: .65rem .9rem;
+  background: var(--st-surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+.spell-cast-dialog button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.spell-cast-dialog__primary {
+  border-color: var(--st-secondary) !important;
+  background: var(--st-secondary) !important;
+  color: var(--st-text-strong) !important;
+  font-weight: 800 !important;
+}
+
+.spell-cast-dialog__loading,
+.spell-cast-dialog__error,
+.spell-cast-dialog__status,
+.spell-cast-dialog__section {
+  margin: 1rem 0 0;
+  padding: .9rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--st-primary) 25%, transparent);
+  background: color-mix(in srgb, var(--st-text-strong) 3%, transparent);
+}
+
+.spell-cast-dialog__error,
+.spell-cast-dialog__section.is-error,
+.spell-cast-dialog__status.is-invalid,
+.spell-cast-dialog__status.is-insufficient-mana {
+  border-color: var(--st-danger);
+  background: color-mix(in srgb, var(--st-danger) 18%, transparent);
+}
+
+.spell-cast-dialog__section.is-warning,
+.spell-cast-dialog__status.is-needs-selection {
+  border-color: var(--st-secondary);
+  background: color-mix(in srgb, var(--st-secondary) 16%, transparent);
+}
+
+.spell-cast-dialog__section.is-manual {
+  border-color: var(--st-text-soft);
+  background: color-mix(in srgb, var(--st-primary) 15%, transparent);
+}
+
+.spell-cast-dialog__status.is-ready {
+  border-color: var(--st-primary);
+  background: color-mix(in srgb, var(--st-primary) 16%, transparent);
+}
+
+.spell-cast-dialog__status span,
+.spell-cast-dialog__target-group small,
+.spell-cast-dialog__applications small {
+  color: var(--st-text);
+  font-size: .8rem;
+}
+
+.spell-cast-dialog__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: .65rem;
+  margin: 1rem 0 0;
+}
+
+.spell-cast-dialog__facts div {
+  padding: .7rem;
+  background: color-mix(in srgb, var(--st-text-strong) 4%, transparent);
+}
+
+.spell-cast-dialog__facts dt {
+  color: var(--st-text-soft);
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.spell-cast-dialog__facts dd {
+  margin: .3rem 0 0;
+  font-weight: 800;
+}
+
+.spell-cast-dialog__section h3,
+.spell-cast-dialog__section h4,
+.spell-cast-dialog__section ul,
+.spell-cast-dialog__section ol,
+.spell-cast-dialog__section p {
+  margin-top: 0;
+}
+
+.spell-cast-dialog__section article p {
+  margin: .35rem 0 1rem;
+  white-space: pre-wrap;
+}
+
+.spell-cast-dialog__target-group {
+  margin: .8rem 0;
+  padding: .8rem;
+  border: 1px solid color-mix(in srgb, var(--st-primary) 32%, transparent);
+}
+
+.spell-cast-dialog__target-group p {
+  margin-bottom: .25rem;
+}
+
+.spell-cast-dialog__target-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: .4rem;
+  margin-top: .7rem;
+}
+
+.spell-cast-dialog__target-options label {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  padding: .45rem;
+  background: color-mix(in srgb, var(--st-text-strong) 4%, transparent);
+}
+
+.spell-cast-dialog__applications {
+  display: grid;
+  gap: .65rem;
+  padding-left: 1.4rem;
+}
+
+.spell-cast-dialog__applications li {
+  padding: .7rem;
+  background: color-mix(in srgb, var(--st-text-strong) 4%, transparent);
+}
+
+.spell-cast-dialog__applications li > div span {
+  color: var(--st-text);
+}
+
+.spell-cast-dialog__applications label {
+  display: grid;
+  gap: .35rem;
+  margin-top: .6rem;
+  font-size: .8rem;
+}
+
+.spell-cast-dialog__applications select {
+  width: 100%;
+  padding: .55rem;
+  border: 1px solid var(--st-muted);
+  background: var(--st-surface);
+  color: var(--st-text);
+}
+
+.spell-cast-dialog__actions {
+  position: sticky;
+  bottom: -2rem;
+  margin: 1.25rem -2rem -2rem;
+  padding: 1rem 2rem;
+  justify-content: flex-end;
+  background: var(--st-surface);
+  border-top: 1px solid color-mix(in srgb, var(--st-primary) 35%, transparent);
+}
+
+.spell-cast-dialog__result {
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .spell-cast-dialog__header,
+  .spell-cast-dialog__actions,
+  .spell-cast-dialog__status {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .spell-cast-dialog__actions {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+  }
+}

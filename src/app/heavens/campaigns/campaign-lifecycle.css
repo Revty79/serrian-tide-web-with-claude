@@ -1,0 +1,107 @@
+.campaign-library > header {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.campaign-library-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.campaign-library-filters button {
+  min-height: 34px;
+  border: 1px solid color-mix(in srgb, var(--st-text-strong) 12%, transparent);
+  border-radius: 999px;
+  color: var(--st-muted);
+  background: color-mix(in srgb, var(--st-page) 52%, transparent);
+}
+
+.campaign-library-filters button.is-active {
+  border-color: color-mix(in srgb, var(--st-secondary) 72%, transparent);
+  color: var(--st-secondary-soft-text);
+  background: color-mix(in srgb, var(--st-secondary) 24%, transparent);
+}
+
+.campaign-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+}
+
+.campaign-discard-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  margin: auto;
+  border: 1px solid color-mix(in srgb, var(--st-secondary) 35%, transparent);
+  border-radius: 1rem;
+  padding: 0;
+  color: var(--st-text);
+  background: var(--st-surface);
+}
+
+.campaign-discard-dialog::backdrop {
+  background: color-mix(in srgb, var(--st-surface) 78%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.campaign-discard-dialog > section {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1.25rem;
+}
+
+.campaign-discard-dialog p,
+.campaign-discard-dialog h2,
+.campaign-discard-dialog span {
+  margin: 0;
+}
+
+.campaign-discard-dialog p {
+  color: var(--st-primary-soft-text);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+}
+
+.campaign-discard-dialog span {
+  color: var(--st-muted);
+  line-height: 1.5;
+}
+
+.campaign-discard-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+
+.campaign-discard-dialog button {
+  min-height: 38px;
+  border: 1px solid color-mix(in srgb, var(--st-secondary) 30%, transparent);
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+  color: var(--st-secondary-soft-text);
+  background: color-mix(in srgb, var(--st-secondary) 8%, transparent);
+}
+
+.campaign-discard-dialog button.is-danger {
+  border-color: color-mix(in srgb, var(--st-danger) 45%, transparent);
+  color: var(--st-danger);
+  background: color-mix(in srgb, var(--st-danger) 20%, transparent);
+}
+
+@media (max-width: 650px) {
+  .campaign-editor-header,
+  .campaign-editor-actions,
+  .campaign-discard-dialog footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .campaign-editor-actions > button,
+  .campaign-editor-actions > div,
+  .campaign-discard-dialog button {
+    width: 100%;
+  }
+}

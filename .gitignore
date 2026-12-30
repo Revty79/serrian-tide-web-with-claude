@@ -1,0 +1,182 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+/artifacts/atlas-keyboard-1/
+/artifacts/atlas-graphics-a2/
+/artifacts/keyboard-editor-index.txt
+
+# Owner-authorized clean DEV recovery: private data and recovery receipts.
+/artifacts/project-earth-clean-dev-recovery-1/
+/storage/project-earth-dev-clean-1/
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/artifacts/tabletop-retirement-01/
+/artifacts/phase0-convergence/
+
+# next.js
+/.next/
+/.next-*/
+/artifacts/npc-simple-editor/
+/artifacts/player-tabletop-tabs/
+/artifacts/race-skill-cleanup/
+/artifacts/combat-screens/loaded-ready/
+/artifacts/combat-audit-2026-09-19/
+/artifacts/combat-screens/audit*-2026-09-19/
+/artifacts/combat-screens/**/*.log
+/artifacts/combat-screens/**/failure-*
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+/artifacts/companion-*.log
+/artifacts/creature-authoring/
+/artifacts/creature-authoring-*.log
+/artifacts/race-authoring/
+/artifacts/character-sheet-pass-one/
+/artifacts/guidance/
+/artifacts/container-pass-two/
+/artifacts/container-pass-three/
+/artifacts/container-pass-three-*.log
+/artifacts/container-pass-four/
+/artifacts/container-pass-four-*.log
+/artifacts/combat-screens/attack-location-2026-09-21/
+/artifacts/combat-screens/item-flow-2026-09-21/
+/artifacts/combat-screens/defeat-fame-2026-09-21/
+
+
+/storage/world-raster/
+/artifacts/campaign-skills-ui/
+/artifacts/campaign-skill-*-tests.log
+/artifacts/worlds-atlas-refinement/
+/artifacts/worlds-atlas-removal/
+/artifacts/atlas-removal-*.log
+
+/artifacts/worlds-terrain-pass1/
+/artifacts/worlds-terrain-pass1-*.log
+/storage/world-terrain/
+/artifacts/worlds-atlas-pass2/
+/artifacts/worlds-atlas-pass3/
+/artifacts/worlds-atlas-pass4/
+/artifacts/worlds-atlas-pass5/
+/artifacts/worlds-atlas-pass6/
+/artifacts/worlds-atlas-pass7/
+/artifacts/worlds-terrain-pass2-*.log
+
+/artifacts/worlds-terrain-pass2-eslint.json
+
+/artifacts/worlds-atlas-pass8/
+/artifacts/pass8-*.log
+/artifacts/worlds-atlas-s31/
+/artifacts/s31-*.log
+/artifacts/worlds-atlas-s32/
+/artifacts/s32-*.log
+/artifacts/hydrology-*
+/artifacts/worlds-atlas-s33/
+/artifacts/climate-4-*
+/artifacts/style-5a-*
+
+/artifacts/artwork-5b-*
+/artifacts/labels-5c-*
+
+/artifacts/engraved-5d-*
+/artifacts/regions-s41-*
+/artifacts/regions-s42-*
+/artifacts/regions-s43-*
+
+/artifacts/regions-s4c-*
+/artifacts/regions-s44-*
+/artifacts/regions-s45-*
+# Town / city builder captures, profiles, disposable data and local build receipts.
+/artifacts/towns-s5a-*/
+# Stage 5B disposable interiors, private backups, captures and build receipts.
+/artifacts/interiors-s5b-*/
+/artifacts/character-spreadsheet-print/
+/artifacts/character-creation-autosave/
+/artifacts/underground-s5c-*/
+/artifacts/atlas-s6a-*/
+/storage/atlas-assets/
+
+/artifacts/crafts-s6b-*/
+
+/artifacts/templates-s6c-*/
+
+# Stage 6D task-owned evidence and validation services
+/artifacts/terrain-s6d-*/
+
+# Stage 7A task-owned validation, private fixtures and retained diagnostics.
+/artifacts/history-s7a-*/
+/artifacts/collaboration-s7b-*/
+/artifacts/canon-geography-s7b-schema-*/
+
+# Owned Atlas Stage 8 export/print fixtures and generated output
+/artifacts/exports-s8-*/
+
+# Owned pre-Earth infrastructure rehearsal, private archives and generated evidence
+/artifacts/infrastructure-*
+/.serrian-build.json
+
+# Project Earth private readiness receipts and editor evidence (never World content in Git).
+/artifacts/project-earth-*
+
+# Inactive, owner-protected DEV storage copies for Project Earth readiness.
+/storage/project-earth-dev-overnight-1/
+
+# Local Playwright MCP browser snapshots, logs and downloads.
+/.playwright-mcp/
+
+# Owned Stage A4 resolution fixtures, build copies and private validation evidence.
+/artifacts/atlas-resolution-a4/
+
+# Owned A5 deployment fixtures, private diagnostics and build measurements.
+/artifacts/deployment-a5/
+/ops/**/__pycache__/
+# Private first-time Ubuntu bootstrap validation receipts.
+/artifacts/deployment-a5-bootstrap/
+# Private A5 LAN-origin correction test receipts.
+/artifacts/deployment-a5-origins/
+/artifacts/deployment-a5-auth-transition/
+/artifacts/deployment-a5-update/
+/artifacts/deployment-a5-trusted-origin/
+/artifacts/prebuilt-public-image/
+/artifacts/deployment-a5-prebuilt/
+artifacts/atlas-source-a3/
+/artifacts/atlas-guidance-a6/
+/artifacts/atlas-convergence-restoration/
+/artifacts/atlas-v2/
+/artifacts/atlas-v2-major-pass-3/
+/artifacts/atlas-v2-major-pass-4/
+/artifacts/atlas-v2-major-pass-5/
+/artifacts/atlas-v2-geographic-correction/
+/artifacts/sprite-appearances/
