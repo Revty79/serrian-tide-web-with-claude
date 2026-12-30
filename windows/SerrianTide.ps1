@@ -48,7 +48,7 @@ try {
     'Backup' { Invoke-Step 'node' @('tools/backup.mjs') }
     'Restore' {
       if (-not $Name) { Invoke-Step 'node' @('tools/backup.mjs', 'list'); throw 'Choose one of these with -Name.' }
-      if ((Read-Host "Replace the current site with $Name? The current database is kept. Type RESTORE BACKUP to continue") -cne 'RESTORE BACKUP') { throw 'Nothing was changed.' }
+      if ((Read-Host "Replace the current site with ${Name}? The current database is kept. Type RESTORE BACKUP to continue") -cne 'RESTORE BACKUP') { throw 'Nothing was changed.' }
       Invoke-Step 'node' @('tools/site.mjs', 'stop')
       Invoke-Step 'node' @('tools/backup.mjs', 'restore', $Name, '--confirm', 'RESTORE BACKUP')
       Invoke-Step 'node' @('tools/site.mjs', 'start')

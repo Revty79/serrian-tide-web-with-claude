@@ -52,7 +52,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
             {choices.art.length > 0 && <optgroup label="Artwork">{choices.art.map(entry => <option key={entry.id} value={`artwork|${entry.id}|${entry.version}`}>{entry.name}, version {entry.version}</option>)}</optgroup>}
             {choices.products.length > 0 && <optgroup label="Published products, to make a set">{choices.products.map(entry => <option key={entry.id} value={`product|${entry.id}`}>{entry.title}</option>)}</optgroup>}
           </select></label><Submit>Add</Submit></ActionForm>
-          <FileUpload product={product.id} purpose="content" accept={ACCEPTED_FILES} label="Or upload a file" note={`PDF, images, audio, text or ZIP, up to ${bytes(FILE_LIMIT)}. Only customers can download it.`} />
+          <FileUpload to={`/api/store/files?product=${product.id}&purpose=content`} accept={ACCEPTED_FILES} label="Or upload a file" note={`PDF, images, audio, text or ZIP, up to ${bytes(FILE_LIMIT)}. Only customers can download it.`} />
         </div></Panel>
         <Panel title="Shop listing"><ActionForm action={editListing} key={version.id}>{id}
           <div className={styles.fields}><label className={styles.field}>Title<input name="title" required maxLength={120} defaultValue={listing.title} /></label>
@@ -74,7 +74,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
           {product.status === "published" && <ActionForm action={sellProduct}>{id}<input type="hidden" name="on" value="false" /><Submit confirm="New customers won’t see it.">Take off sale</Submit></ActionForm>}
           {product.status === "retired" && <ActionForm action={sellProduct}>{id}<input type="hidden" name="on" value="true" /><Submit tone="primary">Put back on sale</Submit></ActionForm>}
         </div></Panel>
-        {!reviewing && <Panel title="Cover picture"><FileUpload product={product.id} purpose="cover" accept=".png,.jpg,.jpeg,.webp" label="Choose a picture" note="PNG, JPEG or WebP. It’s cropped to a wide shape." /></Panel>}
+        {!reviewing && <Panel title="Cover picture"><FileUpload to={`/api/store/files?product=${product.id}&purpose=cover`} accept=".png,.jpg,.jpeg,.webp" label="Choose a picture" note="PNG, JPEG or WebP. It’s cropped to a wide shape." /></Panel>}
         {found.versions.some(entry => entry.status === "approved") && <Panel title="Versions"><ul className={styles.lines}>{found.versions.filter(entry => entry.status === "approved").map(entry => <li key={entry.id}><span>Version {entry.number}</span><span className={styles.quiet}>{day(entry.decidedAt)}</span></li>)}</ul></Panel>}
       </div>
     </div>

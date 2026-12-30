@@ -23,7 +23,7 @@ export function currentBuild() {
   const chosen = existsSync(choice) ? readFileSync(choice, "utf8").trim() : "";
   return slots.includes(chosen) && complete(chosen) ? chosen : null;
 }
-export function useBuild(folder) {
+export function switchBuild(folder) {
   if (!complete(folder)) throw new Error(`${folder} isn't a finished build.`);
   mkdirSync(local, { recursive: true });
   writeFileSync(choice + ".new", folder + "\n");
@@ -35,13 +35,24 @@ const next = path.join(root, "node_modules/next/dist/bin/next");
 export function build() {
   const folder = slots.find(slot => slot !== currentBuild());
   rmSync(path.join(root, folder), { recursive: true, force: true });
-  // The compiler adds its folder to this file. Put the file back afterwards so updates stay clean.
-  const settings = path.join(root, "tsconfig.json"), before = readFileSync(settings);
+  // Compile, then check types in a second program, as the original's own release build does.
+  // One program for both needs more memory than Node allows by default.
+  const environment = { ...process.env, SERRIAN_NEXT_DIR: folder, SERRIAN_BUILD_SEQUENTIAL_CHECKS: "1", NEXT_TELEMETRY_DISABLED: "1" };
+  const phase = (title, program, ...options) => {
+    console.log("\n" + title);
+    try { execFileSync(process.execPath, [program, ...options], { cwd: root, stdio: "inherit", windowsHide: true, env: environment }); }
+    catch { rmSync(path.join(root, folder, "BUILD_ID"), { force: true }); throw new Error(`The build stopped while ${title.toLowerCase()}. The version in use hasn't changed.`); }
+  };
+  // Next.js edits these files while it builds. Put them back afterwards so updates stay clean.
+  const settings = ["tsconfig.json", "tsconfig.website.json", "next-env.d.ts"].map(name => path.join(root, name)).filter(file => existsSync(file)).map(file => [file, readFileSync(file)]);
+  const website = path.join(root, "tsconfig.website.json");
   try {
-    execFileSync(process.execPath, [next, "build"], { cwd: root, stdio: "inherit", windowsHide: true,
-      env: { ...process.env, SERRIAN_NEXT_DIR: folder, NEXT_TELEMETRY_DISABLED: "1" } });
-  } finally { writeFileSync(settings, before); }
-  useBuild(folder);
+    phase("Compiling", next, "build");
+    phase("Describing the pages", next, "typegen");
+    writeFileSync(website, settings.find(([file]) => file === website)[1].toString("utf8").replace(".next/types/", folder + "/types/"));
+    phase("Checking types", path.join(root, "ops/typecheck-website.mjs"), "--project", "tsconfig.website.json", "--noEmit", "--incremental", "false");
+  } finally { for (const [file, before] of settings) writeFileSync(file, before); }
+  switchBuild(folder);
   return folder;
 }
 
@@ -174,7 +185,7 @@ export async function update(target, log = console.log) {
     if (readState()) await stopSite();
     project.text("reset", "--hard", "--quiet", before);
     if (packages) install();
-    if (oldBuild) useBuild(oldBuild);
+    if (oldBuild) switchBuild(oldBuild);
     if (migrated) await restoreBackup(backup.name, { replace: true, log: message => log("  " + message) });
     if (wasRunning) await startSite();
   };

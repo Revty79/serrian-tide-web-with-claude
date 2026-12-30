@@ -83,6 +83,13 @@ export async function createDatabase(connectionString, name) {
     client.query(`create database ${pg.escapeIdentifier(name)} template template0 encoding 'UTF8'`));
 }
 
+/**
+ * Names for scratch and recovery copies. A test site's copies say so in their name, so a test that tidies up
+ * can never remove the recovery copy of the real website.
+ */
+export const workName = (connectionString, kind, time) =>
+  TEST_PREFIX + (databaseNameOf(connectionString) === APPLICATION_DATABASE ? "" : "t_") + kind + (time ? "_" + time : "");
+
 export async function dropTestDatabase(connectionString, name) {
   assertAllowed(name, { testOnly: true });
   await withMaintenance(connectionString, client =>

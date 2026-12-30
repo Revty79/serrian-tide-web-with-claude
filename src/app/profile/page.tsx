@@ -34,6 +34,7 @@ export default async function ProfilePage() {
           <div><dt>Username</dt><dd>{session.user.displayUsername || session.user.username || "Not set"}</dd></div>
           <div><dt>Email</dt><dd>{session.user.email}</dd></div>
         </dl>
+        <p>Change your name, portrait, password or motion. <Link href="/profile/settings">Open Account Settings</Link></p>
       </section>
       <section className={styles.section} aria-labelledby="profile-membership">
         <h2 id="profile-membership">Membership</h2>

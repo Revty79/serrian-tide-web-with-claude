@@ -4,7 +4,7 @@ import type { Transaction } from "./core";
 
 /** What each added table means to an administrator who is about to delete an account. */
 const NAMES: Record<string, string> = {
-  website_owner: "Website ownership", member_profile: "Account status", staff_assignment: "Staff roles", admin_event: "Administrative history",
+  website_owner: "Website ownership", member_profile: "Account status", member_portrait: "Portrait", staff_assignment: "Staff roles", admin_event: "Administrative history",
   community_preference: "Privacy choices", friendship: "Friends", member_block: "Blocked members",
   message_report: "Community reports", member_restriction: "Community pauses",
   subscription: "Membership and hosting subscriptions", membership_term: "Membership", allowance: "Extra room",

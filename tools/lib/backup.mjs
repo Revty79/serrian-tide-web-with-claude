@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { TEST_PREFIX, createDatabase, databaseNameOf, dropTestDatabase, loadEnvironment, openWritable, root, withDatabase } from "./database.mjs";
+import { TEST_PREFIX, createDatabase, databaseNameOf, dropTestDatabase, loadEnvironment, openWritable, root, withDatabase, workName } from "./database.mjs";
 import { digest, folderPath, FOLDERS, walk } from "./files.mjs";
 import { applyTracks, inspectTracks } from "./migrations.mjs";
 import { describeTables, tableName } from "./records.mjs";
@@ -138,7 +138,7 @@ export async function restoreBackup(name, { replace = false, log = () => {} } = 
         const target = path.join(folderPath(store), relative);
         if (!existsSync(target)) { copyOnce(path.join(backupRoot(), "files", store.name, relative), target); restored++; }
       }
-      const previous = `${TEST_PREFIX}previous_${stamp()}`;
+      const previous = workName(base, "previous", stamp());
       log("Switching the website to the restored copy");
       await swapIntoPlace(maintenance, databaseNameOf(base), scratch, previous);
       return { ...result, replaced: true, previous, restored };

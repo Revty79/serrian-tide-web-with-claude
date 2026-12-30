@@ -22,7 +22,7 @@ export async function setUserRole(_: ActionResult | null, formData: FormData): P
     const input = { targetUserId: formData.get("userId"), requestedRole: formData.get("role"), enabled: formData.get("enabled") };
     const result = await db.transaction((tx) => setUserRoleInTransaction(tx, member.id, input));
     return result.enabled ? "Access given." : "Access removed.";
-  }, "/admin/users", "/access");
+  }, "/admin/users", "/admin/users/[userId]", "/access");
 }
 
 export async function changeStatus(_: ActionResult | null, formData: FormData) {

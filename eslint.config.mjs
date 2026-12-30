@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Private working files and read-only copies of the original sites.
+    ".local/**",
+    ".reference/**",
   ]),
 ]);
 

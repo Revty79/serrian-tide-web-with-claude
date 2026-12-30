@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { databaseNameOf, loadEnvironment, root } from "./lib/database.mjs";
+import { startOwnPostgres } from "./lib/own-postgres.mjs";
 import { build, examine, health, port, readState, startSite, stopSite, update } from "./lib/site.mjs";
 
 const [command, ...rest] = process.argv.slice(2), address = () => `http://localhost:${port()}`;
@@ -17,7 +18,7 @@ async function report() {
   return found;
 }
 const commands = {
-  async doctor() { if ((await report()).some(item => item.state === "problem")) process.exitCode = 1; },
+  async doctor() { await startOwnPostgres(loadEnvironment()).catch(error => console.error(error.message)); if ((await report()).some(item => item.state === "problem")) process.exitCode = 1; },
   async build() { loadEnvironment(); console.log(`Built in ${build()}. Restart the site to use it.`); },
   async start() { loadEnvironment(); const { already } = await startSite(); console.log(`Serrian Tide is ${already ? "already " : ""}running: ${address()}`); },
   async stop() { loadEnvironment(); console.log(await stopSite() ? "Serrian Tide has stopped." : "Serrian Tide wasn't running."); },

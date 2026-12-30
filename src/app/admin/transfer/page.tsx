@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { pageMember } from "@/platform/authority/access";
-import { currentTransfer, listBackups, liveSourceName, transferHistory } from "@/platform/transfer/service";
+import { currentTransfer, lastCheck, listBackups, liveSourceName, transferHistory } from "@/platform/transfer/service";
 import { Badge, day, Empty, moment, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { settle } from "./actions";
@@ -15,15 +15,16 @@ const KINDS: Record<string, string> = {
 
 export default async function TransferPage() {
   await pageMember("transfer.run");
-  const [backups, history, current] = await Promise.all([listBackups(), transferHistory(), currentTransfer()]);
+  const [backups, history, current, check] = await Promise.all([listBackups(), transferHistory(), currentTransfer(), lastCheck()]);
   return <Page title="Migration Center" eyebrow="Website Owner" scene="office-migration"
     intro="Bring accounts, Campaigns, Characters, Worlds and libraries over from the original site. The original is only read, never changed."
     steps={[
       { title: "Bring your work across", content: "The original site stays untouched. Everything happens on a copy first." },
       { target: "transfer-source", title: "Choose a source", content: "Pick a backup of the original database, or a live connection if one is set up." },
+      { target: "transfer-choices", title: "Bring what you want", content: "After the check, tick single records, whole libraries or everything. You see what comes with them before anything changes." },
       { target: "transfer-history", title: "Change your mind", content: "Each transfer keeps the previous state. You can undo the most recent one." },
     ]}>
-    <MigrationCenter backups={backups.map(file => ({ ...file, modified: day(file.modified) }))} live={liveSourceName()}
+    <MigrationCenter backups={backups.map(file => ({ ...file, modified: day(file.modified) }))} live={liveSourceName()} check={check}
       initial={current && { job: { id: current.job.id, command: current.job.command, source: current.job.source, startedAt: current.job.startedAt }, status: current.status }} />
     {history.conflicts.length > 0 && <Panel title="Records to review" note="These records were left as they are on this site during the last update.">
       <Table label="Records to review" head={["Record", "What happened", "Decision"]}>
@@ -39,9 +40,9 @@ export default async function TransferPage() {
     </Panel>}
     <Panel id="transfer-history" title="Past transfers">
       {history.runs.length ? <Table label="Past transfers" head={["When", "Kind", "Source", "Result", ""]}>
-        {history.runs.map(run => { const report = run.report as { records?: number; added?: number; changed?: number }; return <tr key={run.id}>
+        {history.runs.map(run => { const report = run.report as { records?: number; added?: number; changed?: number; chosen?: boolean }; return <tr key={run.id}>
           <td>{moment(run.startedAt)}</td>
-          <td>{run.mode === "replace" ? "Copied everything" : "Brought in changes"}</td>
+          <td>{report.chosen ? "Brought what you chose" : run.mode === "replace" ? "Copied everything" : "Brought in changes"}</td>
           <td>{run.source}</td>
           <td>{run.mode === "replace" ? `${(report.records ?? 0).toLocaleString("en-US")} records` : `${(report.added ?? 0).toLocaleString("en-US")} new, ${(report.changed ?? 0).toLocaleString("en-US")} updated`}</td>
           <td>{run.id === history.latest && <UndoTransfer run={run.id} />}</td>

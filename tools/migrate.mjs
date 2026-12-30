@@ -2,7 +2,9 @@
 // npm run db:check     show what would be applied and change nothing
 import { loadEnvironment, openWritable } from "./lib/database.mjs";
 import { applyTracks, inspectTracks } from "./lib/migrations.mjs";
+import { startOwnPostgres } from "./lib/own-postgres.mjs";
 
+await startOwnPostgres(loadEnvironment());
 const pool = await openWritable(loadEnvironment());
 try {
   const { rows } = await pool.query("select current_database() as name");

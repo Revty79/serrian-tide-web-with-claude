@@ -274,10 +274,11 @@ test("role mutation shares the account-deletion lock and reauthorizes after acqu
     actionStart,
   );
   const actionBlock = userRoleActionsSource.slice(actionStart, actionEnd);
+  // Giving access is a right that staff can hold too, so the check names the right instead of the Admin role.
+  const preliminaryIndex = actionBlock.indexOf('requireMember("users.roles")');
   assert.ok(
-    actionBlock.indexOf("assertPreliminaryAdministratorAccess(session.user.id)")
-      < actionBlock.indexOf("db.transaction"),
-    "a non-Admin role request must be rejected before it can contend on the roster lock",
+    preliminaryIndex >= 0 && preliminaryIndex < actionBlock.indexOf("db.transaction"),
+    "a role request without that right must be rejected before it can contend on the roster lock",
   );
 
   assert.match(
@@ -288,12 +289,15 @@ test("role mutation shares the account-deletion lock and reauthorizes after acqu
     "lockAdministratorRosterInTransaction(tx)",
   );
   const authorizationIndex = userRoleServiceSource.indexOf(
-    ".where(and(eq(userRole.userId, actingUserId)",
+    'confirmPermission(tx, actingUserId, "users.roles")',
   );
+  // Only the Website Owner may give or take the Admin role itself.
+  const administratorIndex = userRoleServiceSource.indexOf("guardRoleChange(tx, actingUserId");
   const writeIndex = userRoleServiceSource.indexOf("const changedRows");
   assert.ok(lockIndex >= 0);
   assert.ok(lockIndex < authorizationIndex);
-  assert.ok(authorizationIndex < writeIndex);
+  assert.ok(authorizationIndex < administratorIndex);
+  assert.ok(administratorIndex < writeIndex);
 });
 
 test("permanent deletion gates twice, rechecks every dependency, audits, and cleans only allowlisted rows", () => {

@@ -9,8 +9,8 @@ process.env.DATABASE_URL = await createTestDatabase("community", loadEnvironment
 const { db, pool } = await import("@/db");
 const chat = await import("@/features/chat/chat-service"), community = await import("@/platform/community/service");
 
-const rows = async <T = Record<string, unknown>>(text: string, values: unknown[] = []) => (await pool.query(text, values)).rows as T[];
-const one = async <T = Record<string, unknown>>(text: string, values: unknown[] = []) => (await rows<T>(text, values))[0];
+const rows = async <T = Record<string, unknown>,>(text: string, values: unknown[] = []) => (await pool.query(text, values)).rows as T[];
+const one = async <T = Record<string, unknown>,>(text: string, values: unknown[] = []) => (await rows<T>(text, values))[0];
 async function person(id: string, ...roles: string[]) {
   await rows(`insert into "user" (id, name, email, username, display_username) values ($1,$1,$2,$1,$1)`, [id, id + "@example.test"]);
   for (const role of roles) await rows("insert into user_role (user_id, role) values ($1,$2)", [id, role]);

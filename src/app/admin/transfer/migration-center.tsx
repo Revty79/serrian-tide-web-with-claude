@@ -2,21 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TransferCommand, TransferJob, TransferReport, TransferStatus } from "@/platform/transfer/model";
+import type { Picks, TransferCheck, TransferCommand, TransferJob, TransferReport, TransferStatus } from "@/platform/transfer/model";
 import { Badge, bytes, Empty, Facts, Notice, Panel, styles, Table } from "@/platform/ui/parts";
 import { beginTransfer } from "./actions";
+import { ChooseRecords } from "./choose-records";
 
 type Current = { job: TransferJob; status: TransferStatus };
 const TOKEN = "serrian-transfer-token";
 const number = (value = 0) => value.toLocaleString("en-US");
 const TITLES: Record<TransferCommand, string> = {
-  rehearse: "Checking the copy", replace: "Copying everything", update: "Bringing in changes", compare: "Comparing both sites", files: "Copying files", undo: "Undoing the transfer",
+  rehearse: "Checking the copy", review: "Working out your choices", choose: "Bringing what you chose", replace: "Copying everything", update: "Bringing in changes", compare: "Comparing both sites", files: "Copying files", undo: "Undoing the transfer",
 };
 const DONE: Record<TransferCommand, string> = {
-  rehearse: "Check finished", replace: "Everything was copied", update: "Changes were brought in", compare: "Comparison finished", files: "Files were copied", undo: "The transfer was undone",
+  rehearse: "Check finished", review: "Your choices are worked out", choose: "Your choices are here", replace: "Everything was copied", update: "Changes were brought in", compare: "Comparison finished", files: "Files were copied", undo: "The transfer was undone",
 };
 
-export function MigrationCenter({ backups, live, initial }: { backups: { name: string; bytes: number; modified: string }[]; live: string | null; initial: Current | null }) {
+export function MigrationCenter({ backups, live, check, initial }: { check: TransferCheck | null; backups: { name: string; bytes: number; modified: string }[]; live: string | null; initial: Current | null }) {
   const router = useRouter();
   const [source, setSource] = useState(initial?.job.source && (initial.job.source === "live" || backups.some(file => file.name === initial.job.source)) ? initial.job.source : backups[0]?.name ?? (live ? "live" : ""));
   const [current, setCurrent] = useState(initial);
@@ -27,11 +28,16 @@ export function MigrationCenter({ backups, live, initial }: { backups: { name: s
 
   const poll = useCallback(async () => {
     try {
-      const response = await fetch("/api/admin/transfer", { headers: { "x-transfer-token": sessionStorage.getItem(TOKEN) ?? "" }, cache: "no-store" });
-      if (!response.ok) { if (response.status === 401) setSignedOut(true); return; }
-      const data = await response.json() as { signedIn: boolean; current: Current | null };
-      setCurrent(data.current);
-      if (data.current?.status.state !== "running") { if (data.signedIn) router.refresh(); else setSignedOut(true); }
+      for (let attempt = 0; ; attempt++) {
+        const response = await fetch("/api/admin/transfer", { headers: { "x-transfer-token": sessionStorage.getItem(TOKEN) ?? "" }, cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json() as { signedIn: boolean; current: Current | null };
+        // Right after the switch the site may need a moment to recognize someone who is still signed in.
+        if (data.current?.status.state !== "running" && !data.signedIn && attempt < 3) { await new Promise(resolve => setTimeout(resolve, 800)); continue; }
+        setCurrent(data.current);
+        if (data.current?.status.state !== "running") { setSignedOut(!data.signedIn); if (data.signedIn) router.refresh(); }
+        return;
+      }
     } catch { /* The site may be moving to the new database. Keep trying. */ }
   }, [router]);
   useEffect(() => {
@@ -66,7 +72,8 @@ export function MigrationCenter({ backups, live, initial }: { backups: { name: s
   }
 
   const status = current?.status, report = status?.report;
-  const rehearsed = current?.job.command === "rehearse" && status?.state === "done" && current.job.source === source ? report : undefined;
+  // The check stays on screen while someone chooses, and after the page is opened again.
+  const checked = check?.source === source && !(running && current?.job.command === "rehearse") ? check.report : undefined, reviewing = current?.job.command === "review";
   return <>
     <Panel id="transfer-source" title="1. Choose the original data">
       <div className={styles.stack}>
@@ -87,7 +94,7 @@ export function MigrationCenter({ backups, live, initial }: { backups: { name: s
       </div>
     </Panel>
 
-    {current && status && <Panel title={running ? TITLES[current.job.command] : status.state === "done" ? DONE[current.job.command] : "The transfer stopped"}
+    {current && status && !reviewing && <Panel title={running ? TITLES[current.job.command] : status.state === "done" ? DONE[current.job.command] : "The transfer stopped"}
       actions={<Badge tone={running ? "violet" : status.state === "done" ? "good" : "bad"}>{running ? "Running" : status.state === "done" ? "Done" : "Stopped"}</Badge>}>
       <div className={styles.stack} aria-live="polite">
         {running && <ul className={styles.lines}>{(status.steps.length ? status.steps : ["Starting"]).map((step, index, all) => <li key={index}><span className={index === all.length - 1 ? styles.strong : styles.quiet}>{step}</span><span className={styles.quiet}>{index === all.length - 1 ? "…" : "✓"}</span></li>)}</ul>}
@@ -97,7 +104,7 @@ export function MigrationCenter({ backups, live, initial }: { backups: { name: s
       </div>
     </Panel>}
 
-    {rehearsed && <Choices report={rehearsed} busy={running} begin={(command, options) => begin(command, { ...options, source })} />}
+    {checked && <Choices key={source} report={checked} review={reviewing ? status ?? null : null} busy={running} begin={(command, options) => begin(command, { ...options, source })} />}
     <Files busy={running} begin={folder => begin("files", { folder })} />
   </>;
 }
@@ -105,14 +112,19 @@ export function MigrationCenter({ backups, live, initial }: { backups: { name: s
 function Report({ command, report }: { command: TransferCommand; report: TransferReport }) {
   const lost = report.upgrade?.changedTables ?? [], missing = report.stored?.filter(entry => entry.missing) ?? [];
   return <>
-    {report.headline && command !== "update" && <Facts figures items={Object.entries(report.headline).filter(([, count]) => count).map(([label, count]) => [label, number(count)])} />}
+    {report.headline && command !== "update" && report.added === undefined && <Facts figures items={Object.entries(report.headline).filter(([, count]) => count).map(([label, count]) => [label, number(count)])} />}
     {report.credentials && <p>{report.credentials.compatible === report.credentials.total
       ? `All ${number(report.credentials.total)} passwords will keep working.` : `${number(report.credentials.compatible)} of ${number(report.credentials.total)} passwords will keep working. The others need password recovery.`}
       {" "}{report.upgrade?.applied.length ? `The copy was brought up to date with ${report.upgrade.applied.length} database changes.` : "The copy already matches this release."}</p>}
     {!!report.orphans?.length && <Notice tone="warn">Some records point to records that no longer exist: {report.orphans.map(entry => `${entry.table.replaceAll("_", " ")} (${entry.count})`).join(", ")}. A full copy stops until this is resolved.</Notice>}
     {lost.length > 0 && <Notice tone="warn">Bringing the copy up to date reshaped records in: {lost.map(entry => entry.table.replaceAll("_", " ")).join(", ")}. Review these before copying.</Notice>}
-    {command === "update" && <Facts figures items={[["New records", number(report.added)], ["Updated records", number(report.changed)], ["Kept as they are here", number(Number(report.conflicts ?? 0))]]} />}
+    {(command === "update" || (command === "choose" && report.added !== undefined)) && <Facts figures items={[["New records", number(report.added)], ["Updated records", number(report.changed)], ["Kept as they are here", number(Number(report.conflicts ?? 0))]]} />}
     {command === "replace" && <p>{number(report.records)} records were copied and checked one by one.{report.leftBehind?.length ? ` These accounts stayed in the recovery copy: ${report.leftBehind.join(", ")}.` : ""}</p>}
+    {command === "choose" && <>
+      <p>{report.added === undefined ? `${number(report.records)} records were copied and checked one by one.` : `${number(report.confirmed)} records were checked one by one.`}{report.reassigned ? ` ${number(report.reassigned)} library records whose maker stayed behind are now in the Website Owner’s name.` : ""}</p>
+      {report.leftOut && <p className={styles.quiet}>Left out: {Object.entries(report.leftOut).map(([label, count]) => `${number(count)} ${label}`).join(", ")}.</p>}
+      <p>To bring more, check the copy again and tick what you want.</p>
+    </>}
     {command === "compare" && (report.differences?.length ? <Table label="Differences" head={["Table", { label: "Missing here", right: true }, { label: "Different", right: true }, { label: "Only here", right: true }]}>
       {report.differences.map(entry => <tr key={entry.table}><td>{entry.table.replaceAll("_", " ")}</td><td data-align="right">{number(entry.missing)}</td><td data-align="right">{number(entry.altered)}</td><td data-align="right">{number(entry.extra)}</td></tr>)}
     </Table> : <Notice tone="good">All {number(report.records)} records match.</Notice>)}
@@ -123,18 +135,19 @@ function Report({ command, report }: { command: TransferCommand; report: Transfe
   </>;
 }
 
-function Choices({ report, busy, begin }: { report: TransferReport; busy: boolean; begin: (command: TransferCommand, options: { owner?: string; leaveBehind?: boolean; confirmation?: string }) => void }) {
-  const [mode, setMode] = useState<"replace" | "update">(report.firstTime ? "replace" : "update");
+function Choices({ report, review, busy, begin }: { report: TransferReport; review: TransferStatus | null; busy: boolean; begin: (command: TransferCommand, options: { owner?: string; leaveBehind?: boolean; confirmation?: string; picks?: Picks }) => void }) {
+  const [mode, setMode] = useState<"choose" | "replace" | "update">("choose");
   const [owner, setOwner] = useState(report.administrators?.[0] ?? "");
   const [leave, setLeave] = useState(false), [typed, setTyped] = useState("");
   const phrase = mode === "replace" ? "COPY EVERYTHING" : "UPDATE", local = report.localAccounts ?? [], groups = report.update?.groups ?? {};
-  return <Panel title="2. Choose what to do">
+  return <Panel id="transfer-choices" title="2. Choose what to do">
     <div className={styles.stack}>
       <div role="radiogroup" aria-label="Transfer kind">
-        <label className={styles.check}><input type="radio" name="mode" checked={mode === "replace"} onChange={() => setMode("replace")} /><span>Copy everything{report.firstTime ? " (recommended first)" : ""}<small>This site becomes an exact copy of the original. What is here now moves to a recovery copy.</small></span></label>
-        <label className={styles.check}><input type="radio" name="mode" checked={mode === "update"} onChange={() => setMode("update")} /><span>Bring in changes<small>Adds new records and updates ones you haven’t edited here. Your edits here always stay.</small></span></label>
+        <label className={styles.check}><input type="radio" name="mode" checked={mode === "choose"} disabled={busy} onChange={() => setMode("choose")} /><span>Choose what to bring<small>Tick single records or whole libraries, such as your Races and one Campaign.</small></span></label>
+        <label className={styles.check}><input type="radio" name="mode" checked={mode === "replace"} disabled={busy} onChange={() => setMode("replace")} /><span>Copy everything<small>This site becomes an exact copy of the original. What is here now moves to a recovery copy.</small></span></label>
+        <label className={styles.check}><input type="radio" name="mode" checked={mode === "update"} disabled={busy} onChange={() => setMode("update")} /><span>Bring in changes<small>Adds new records and updates ones you haven’t edited here. Your edits here always stay.</small></span></label>
       </div>
-      {mode === "update" ? <Table label="What an update brings in" head={["Area", { label: "New", right: true }, { label: "Updated", right: true }, { label: "Needs review", right: true }]}>
+      {mode === "choose" ? <ChooseRecords report={report} review={review} busy={busy} begin={begin} /> : mode === "update" ? <Table label="What an update brings in" head={["Area", { label: "New", right: true }, { label: "Updated", right: true }, { label: "Needs review", right: true }]}>
         {Object.entries(groups).filter(([, count]) => count.add + count.change + count.conflicts > 0).map(([name, count]) => <tr key={name}><td>{name}</td><td data-align="right">{number(count.add)}</td><td data-align="right">{number(count.change)}</td><td data-align="right">{number(count.conflicts)}</td></tr>)}
         {!report.update || report.update.total.add + report.update.total.change + report.update.total.conflicts === 0 ? <tr><td colSpan={4}><Empty>Nothing new to bring in.</Empty></td></tr> : null}
       </Table> : <>
@@ -144,11 +157,11 @@ function Choices({ report, busy, begin }: { report: TransferReport; busy: boolea
           : <Notice tone="warn">The original has no administrator account. After copying, run npm run owner on the server to choose the Website Owner.</Notice>}
         {local.length > 0 && <label className={styles.check}><input type="checkbox" checked={leave} onChange={event => setLeave(event.target.checked)} /><span>Leave accounts made only on this site behind<small>{local.join(", ")}. They stay in the recovery copy.</small></span></label>}
       </>}
-      <div className={styles.toolbar} style={{ marginBottom: 0 }}>
+      {mode !== "choose" && <div className={styles.toolbar} style={{ marginBottom: 0 }}>
         <label className={styles.field}>Type {phrase} to confirm<input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off" /></label>
         <button type="button" className={`${styles.button} ${styles.primary}`} disabled={busy || typed !== phrase || (mode === "replace" && ((local.length > 0 && !leave) || !!report.orphans?.length))}
           onClick={() => begin(mode, { confirmation: phrase, ...(mode === "replace" ? { owner: owner || undefined, leaveBehind: leave } : {}) })}>{mode === "replace" ? "Copy everything" : "Bring in changes"}</button>
-      </div>
+      </div>}
     </div>
   </Panel>;
 }

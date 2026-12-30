@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { memberProfile } from "@/db/platform/authority";
+import { userRole } from "@/db/authorization-schema";
+import { memberProfile, websiteOwner } from "@/db/platform/authority";
 import type { Member } from "@/platform/authority/access";
 import { readHistory } from "@/platform/authority/history";
 import { amountOf } from "@/platform/membership/labels";
@@ -9,12 +10,15 @@ import { listPlans, membershipOf, membershipRecords, usageOf } from "@/platform/
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { EndGrant, GiveHosting, GivePlan } from "@/platform/ui/membership-forms";
 import { Badge, bytes, day, Meter, moment, Panel, styles } from "@/platform/ui/parts";
-import { changeStatus, signOutMember } from "../actions";
+import { RoleButtons } from "@/platform/ui/role-buttons";
+import { changeStatus, setUserRole, signOutMember } from "../actions";
 
 export async function AccountControls({ member, userId }: { member: Member; userId: string }) {
   const memberships = member.permissions.has("memberships.manage");
-  const [[profile], history, membership] = await Promise.all([
+  const [[profile], held, [owner], history, membership] = await Promise.all([
     db.select().from(memberProfile).where(eq(memberProfile.userId, userId)),
+    db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, userId)),
+    db.select({ id: websiteOwner.userId }).from(websiteOwner).where(eq(websiteOwner.userId, userId)),
     member.permissions.has("history.read") ? readHistory({ targetId: userId, limit: 6 }) : null,
     memberships ? Promise.all([membershipOf(userId), usageOf(userId), membershipRecords(userId), listPlans()]) : null,
   ]);
@@ -34,11 +38,15 @@ export async function AccountControls({ member, userId }: { member: Member; user
         </>}
       </div>
     </Panel>
+    <Panel title="Access"><div className={styles.stack}>
+      <p className={styles.quiet}>G.O.D. opens The Heavens. Player opens The Realms. Admin opens these pages.</p>
+      <div className={styles.row}><RoleButtons action={setUserRole} member={member} account={{ id: userId, owner: !!owner, roles: held.map(entry => entry.role) }} /></div>
+    </div></Panel>
     {history && <Panel title="Recent changes" actions={<Link href="/admin/history">All history</Link>}>
       {history.rows.length ? <ul className={styles.lines}>{history.rows.map(row => <li key={row.id}><span>{row.action.split(".")[1].replaceAll("-", " ")} {row.subject}<small className={styles.quiet} style={{ display: "block" }}>{row.reason}</small></span><span className={styles.quiet}>{moment(row.occurredAt)}</span></li>)}</ul> : <p className={styles.quiet}>No changes recorded for this account.</p>}
     </Panel>}
-    {membership && (([held, usage, records, plans]) => <Panel title="Membership" actions={<Badge tone="gold">{held.plan.name}</Badge>}><div className={styles.stack}>
-      <Meter label="Campaigns" used={usage.campaigns} limit={held.limits.campaigns} show={String} /><Meter label="Worlds" used={usage.worlds} limit={held.limits.worlds} show={String} /><Meter label="Storage" used={usage.storage} limit={held.limits.storage} show={bytes} />
+    {membership && (([current, usage, records, plans]) => <Panel title="Membership" actions={<Badge tone="gold">{current.plan.name}</Badge>}><div className={styles.stack}>
+      <Meter label="Campaigns" used={usage.campaigns} limit={current.limits.campaigns} show={String} /><Meter label="Worlds" used={usage.worlds} limit={current.limits.worlds} show={String} /><Meter label="Storage" used={usage.storage} limit={current.limits.storage} show={bytes} />
       <ul className={styles.lines}>
         {records.terms.filter(({ term }) => !term.closedAt && !(term.endsAt && term.endsAt < now)).map(({ term, plan }) => <li key={term.id}><span>{plan}, {term.endsAt ? `until ${day(term.endsAt)}` : "no end"}<span className={styles.quiet} style={{ display: "block" }}>{term.reason}</span></span>{!term.subscriptionId && <EndGrant id={term.id} kind="plan" />}</li>)}
         {records.extras.filter(entry => !entry.closedAt && !(entry.endsAt && entry.endsAt < now)).map(entry => <li key={entry.id}><span>{amountOf(entry.resource, entry.amount)} extra, {entry.endsAt ? `until ${day(entry.endsAt)}` : "no end"}<span className={styles.quiet} style={{ display: "block" }}>{entry.reason}</span></span>{!entry.subscriptionId && <EndGrant id={entry.id} kind="hosting" />}</li>)}

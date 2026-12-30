@@ -32,7 +32,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
         {query.category && <input type="hidden" name="category" value={query.category} />}
         <label className={styles.field}>Search<input type="search" name="search" defaultValue={query.search} placeholder="Worlds, adventures, artwork" /></label>
         <label className={styles.field}>Sort by<select name="sort" defaultValue={query.sort ?? "newest"}><option value="newest">Newest</option><option value="name">Name</option><option value="price-low">Price, low to high</option><option value="price-high">Price, high to low</option></select></label>
-        <button className={styles.button}>Search</button>
+        <button type="submit" className={styles.button}>Search</button>
         {member && <Link className={`${styles.button} ${inCart ? styles.primary : ""}`} href="/shop/cart">Cart{inCart ? ` (${inCart})` : ""}</Link>}
       </form>
       <nav className={styles.row} aria-label="Categories" style={{ gap: ".25rem" }}>

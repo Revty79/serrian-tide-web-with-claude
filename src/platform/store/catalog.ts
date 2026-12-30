@@ -246,15 +246,15 @@ export async function receiveFile(actorId: string, productId: string, rawName: s
     }
     await file.close();
     if (!size) throw new Refused("This file is empty.");
-    let source = temporary, mediaType = FILE_TYPES[extension]!, digest: string;
+    let source = temporary, mediaType = FILE_TYPES[extension]!;
     if (purpose === "cover") {
       // Redraw the picture so nothing hidden in the original file is ever served.
       source = temporary + ".webp"; mediaType = "image/webp";
       const picture = await sharp(temporary, { limitInputPixels: 40_000_000 }).rotate().resize(1200, 675, { fit: "cover", withoutEnlargement: true }).webp({ quality: 84 }).toBuffer().catch(() => { throw new Refused("This image couldn’t be read."); });
-      const out = await open(source, "wx"); try { await out.writeFile(picture); } finally { await out.close(); }
+      const out = await open(/* turbopackIgnore: true */ source, "wx"); try { await out.writeFile(picture); } finally { await out.close(); }
       hash = createHash("sha256").update(picture); size = picture.length;
     }
-    digest = hash.digest("hex");
+    const digest = hash.digest("hex");
     try { await publishBytes(source, digest); } finally { if (source !== temporary) await unlink(source).catch(() => {}); }
     return await db.transaction(async tx => {
       const item = await ownProduct(tx, actorId, productId), version = await openVersion(tx, item, actorId);

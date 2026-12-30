@@ -8,7 +8,8 @@ test("every authenticated role combination including roleless accounts has exact
   for (const roles of [[], ["admin"], ["god"], ["player"], ["admin", "god", "player"]] as const) {
     assert.equal(getAccessDestinationCards(roles).filter(({ href }) => href === "/convergence").length, 1);
   }
-  assert.deepEqual(getAccessDestinationCards([]).map(({ href }) => href), ["/convergence"]);
+  // The Shop is open to every signed-in account too. Everything else needs a role.
+  assert.deepEqual(getAccessDestinationCards([]).map(({ href }) => href), ["/convergence", "/shop"]);
 });
 
 test("selections use bounded exact identities and preserve Campaign context between G.O.D. foundations", () => {

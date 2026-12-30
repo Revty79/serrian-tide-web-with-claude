@@ -5,15 +5,19 @@ import { existsSync } from "node:fs";
 import { mkdir, open, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, desc, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { transferConflict, transferRun } from "@/db/platform/transfer";
 import { Refused } from "../authority/core";
-import type { TransferCommand, TransferJob, TransferStatus } from "./model";
+import type { ChoiceArea, Picks, TransferCheck, TransferCommand, TransferJob, TransferStatus } from "./model";
 
 const root = process.cwd();
-const importFolder = path.join(/* turbopackIgnore: true */ root, ".local", "import");
-const jobFolder = path.join(/* turbopackIgnore: true */ root, ".local", "transfer");
+const workFolder = path.resolve(/* turbopackIgnore: true */ root, process.env.SERRIAN_TRANSFER_ROOT || ".local"); // The same rule as tools/lib/transfer.mjs.
+const importFolder = path.join(/* turbopackIgnore: true */ workFolder, "import");
+const jobFolder = path.join(/* turbopackIgnore: true */ workFolder, "transfer");
 const currentFile = path.join(/* turbopackIgnore: true */ jobFolder, "current.json");
+const checkFile = path.join(/* turbopackIgnore: true */ jobFolder, "check.json");
+const picksRule = z.record(z.string().regex(/^[a-z_]{1,40}$/), z.union([z.literal(true), z.array(z.string().max(200)).max(50_000)]));
 type Stored = TransferJob & { tokenHash: string };
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -77,19 +81,19 @@ export async function currentTransfer(): Promise<{ job: Stored; status: Transfer
   return { job, status };
 }
 
-const CONFIRMATIONS: Partial<Record<TransferCommand, string>> = { replace: "COPY EVERYTHING", update: "UPDATE", undo: "UNDO" };
+const CONFIRMATIONS: Partial<Record<TransferCommand, string>> = { replace: "COPY EVERYTHING", choose: "BRING THESE", update: "UPDATE", undo: "UNDO" };
 
 /**
  * Runs in its own process: a transfer continues if this page closes, and the
  * website can be moved to the new database while it reports progress.
  */
-export async function startTransfer(actorId: string, command: TransferCommand, options: { source?: string; owner?: string; leaveBehind?: boolean; run?: string; folder?: string; confirmation?: string }) {
+export async function startTransfer(actorId: string, command: TransferCommand, options: { source?: string; owner?: string; leaveBehind?: boolean; run?: string; folder?: string; confirmation?: string; picks?: Picks }) {
   const running = await currentTransfer();
   if (running?.status.state === "running") throw new Refused("Another transfer is still running.");
   const wanted = CONFIRMATIONS[command];
   if (wanted && options.confirmation !== wanted) throw new Refused(`Type ${wanted} to confirm.`);
   const args = [path.join(/* turbopackIgnore: true */ root, "tools", "transfer.mjs"), command];
-  if (["rehearse", "replace", "update", "compare"].includes(command)) {
+  if (["rehearse", "review", "choose", "replace", "update", "compare"].includes(command)) {
     if (options.source === "live") { if (!liveSourceName()) throw new Refused("No live source is set up."); args.push("--live"); }
     else { const file = backupPath(options.source ?? ""); if (!existsSync(file)) throw new Refused("Choose a backup first."); args.push("--file", file); }
   }
@@ -103,6 +107,12 @@ export async function startTransfer(actorId: string, command: TransferCommand, o
   if (options.leaveBehind) args.push("--leave-behind");
   const id = randomUUID(), token = randomBytes(24).toString("base64url");
   await mkdir(jobFolder, { recursive: true });
+  if (command === "review" || command === "choose") {
+    const picks = picksRule.safeParse(options.picks), file = path.join(/* turbopackIgnore: true */ jobFolder, id + "-choices.json");
+    if (!picks.success || !Object.values(picks.data).some(value => value === true || value.length)) throw new Refused("Tick something to bring first.");
+    await writeFile(file, JSON.stringify(picks.data));
+    args.push("--choices", file);
+  }
   args.push("--actor", actorId, "--progress", path.join(/* turbopackIgnore: true */ jobFolder, id + ".json"));
   const job: Stored = { id, command, source: options.source ?? options.folder ?? "", startedAt: new Date().toISOString(), tokenHash: hash(token) };
   await writeFile(currentFile, JSON.stringify(job));
@@ -111,6 +121,14 @@ export async function startTransfer(actorId: string, command: TransferCommand, o
   child.unref();
   return { id, token };
 }
+
+const readCheck = () => readJson<TransferCheck & { areas: ChoiceArea[] }>(checkFile);
+export async function lastCheck(): Promise<TransferCheck | null> {
+  const check = await readCheck();
+  return check && { source: check.source, report: check.report };
+}
+/** The names in the backup that was checked last, for choosing from. */
+export const transferRecords = async () => (await readCheck())?.areas ?? null;
 
 /** The person who started a transfer can still see its result after a full copy signs everyone out. */
 export async function transferForToken(token: string) {

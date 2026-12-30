@@ -72,6 +72,9 @@
     display: none;
   }
 
+  .breadcrumbs > span:nth-last-child(2) > span {
+    display: none;
+  }
   .breadcrumbs a,
   .breadcrumbs [aria-current] {
     display: flex;

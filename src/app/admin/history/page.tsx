@@ -20,7 +20,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       <form className={styles.toolbar}>
         <label className={styles.field}>Search<input type="search" name="search" defaultValue={query.search} placeholder="Person, subject or reason" /></label>
         <label className={styles.field}>Area<select name="area" defaultValue={query.area ?? ""}><option value="">Everything</option>{Object.entries(HISTORY_AREAS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <button className={styles.button}>Search</button>
+        <button type="submit" className={styles.button}>Search</button>
       </form>
       {rows.length ? <Table label="Activity" head={["When", "What", "By", "About", "Details"]}>
         {rows.map(row => <tr key={row.id}>

@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { getAppearanceCssVariables } from "@/features/appearance/appearance";
 import { getPublicSiteAppearance } from "@/features/appearance/appearance-service";
 import { PageGuidance } from "@/components/page-guidance";
+import { Motion } from "@/platform/ui/motion";
 import "./globals.css";
 import "@/platform/ui/site.css";
 
@@ -35,7 +36,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
       data-appearance-preset={appearance.presetId}
       style={themeStyle}
     >
-      <body className="min-h-full flex flex-col"><PageGuidance />{children}</body>
+      <body className="min-h-full flex flex-col"><Motion /><PageGuidance />{children}</body>
     </html>
   );
 }

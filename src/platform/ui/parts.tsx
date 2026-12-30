@@ -28,6 +28,8 @@ export function Panel({ title, note, actions, children, id }: { title?: ReactNod
     {children}
   </section>;
 }
+/** Decoration beside a name, which says who it is. */
+export const Portrait = ({ id, name, version, large }: { id: string; name: string; version: number | null; large?: boolean }) => <span aria-hidden="true" className={styles.portrait} data-large={large} style={version ? { backgroundImage: `url("/api/members/${encodeURIComponent(id)}/portrait?v=${version}")` } : undefined}>{version ? null : [...name.trim()][0]?.toUpperCase()}</span>;
 export const Badge = ({ tone = "plain", children }: { tone?: Tone; children: ReactNode }) => <span className={styles.badge} data-tone={tone}>{children}</span>;
 export const Notice = ({ tone, children }: { tone?: Tone; children: ReactNode }) => <div className={styles.notice} data-tone={tone}><div>{children}</div></div>;
 export const Empty = ({ children }: { children: ReactNode }) => <p className={styles.empty}>{children}</p>;

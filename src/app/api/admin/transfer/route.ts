@@ -1,11 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentMember, Refused } from "@/platform/authority/access";
-import { currentTransfer, receiveBackup, transferForToken } from "@/platform/transfer/service";
+import { currentTransfer, receiveBackup, transferForToken, transferRecords } from "@/platform/transfer/service";
 
 export const dynamic = "force-dynamic";
 
 /** Progress. A full copy signs everyone out, so the starter's token also works. */
 export async function GET(request: NextRequest) {
+  if (request.nextUrl.searchParams.has("records")) {
+    if (!(await currentMember())?.permissions.has("transfer.run")) return NextResponse.json({ message: "Only the Website Owner can see these." }, { status: 403 });
+    return NextResponse.json({ areas: await transferRecords() }, { headers: { "Cache-Control": "no-store" } });
+  }
   const token = request.headers.get("x-transfer-token") ?? "";
   const byToken = await transferForToken(token);
   const member = await currentMember().catch(() => null);

@@ -65,6 +65,7 @@ export function AuthenticatedNavigation({
     { label: "Choose Your Path", href: "/access", current: false },
     { label: "Profile", href: "/profile", current: pathname === "/profile" },
     ...(pathname === "/profile/membership" ? [{ label: "Membership", href: pathname, current: true }] : []),
+    ...(pathname === "/profile/settings" ? [{ label: "Account Settings", href: pathname, current: true }] : []),
   ];
 
   useEffect(() => {

@@ -5,13 +5,14 @@
 // npm run backup -- restore <name> --confirm "RESTORE BACKUP"
 import { createBackup, listBackups, readManifest, restoreBackup, verifyBackup } from "./lib/backup.mjs";
 import { loadEnvironment } from "./lib/database.mjs";
+import { startOwnPostgres } from "./lib/own-postgres.mjs";
 import { TransferRefused } from "./lib/transfer.mjs";
 
 const [command = "create", name] = process.argv.slice(2).filter(value => !value.startsWith("--"));
 const confirm = process.argv.includes("--confirm") ? process.argv[process.argv.indexOf("--confirm") + 1] : "";
 const log = message => console.log(`  ${message}`), size = bytes => `${(bytes / 1_000_000).toFixed(1)} MB`;
-loadEnvironment();
 try {
+  await startOwnPostgres(loadEnvironment());
   if (command === "create") {
     const made = await createBackup({ log });
     console.log(`Backup ${made.name} is complete: ${size(made.bytes)}, ${made.files} files (${made.added} new).\n${made.folder}`);

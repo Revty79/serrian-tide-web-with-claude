@@ -36,6 +36,13 @@
       "when": 1798665149422,
       "tag": "0004_search_preference",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798670824766,
+      "tag": "0005_member_portrait",
+      "breakpoints": true
     }
   ]
 }

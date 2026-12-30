@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, jsonb, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, index, jsonb, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "../auth-schema";
 import { platform } from "./schema";
 
@@ -21,6 +21,14 @@ export const memberProfile = platform.table("member_profile", {
   check("member_profile_status_valid", sql`${t.status} in ('active','suspended','disabled')`),
   check("member_profile_bio_length", sql`length(${t.bio}) <= 500`),
 ]);
+
+const bytes = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+/** Always redrawn here at one small size, so an uploaded file is never served as it came. */
+export const memberPortrait = platform.table("member_portrait", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  image: bytes("image").notNull(),
+  updatedAt: moment("updated_at").notNull().defaultNow(),
+}, t => [check("member_portrait_size", sql`octet_length(${t.image}) between 1 and 262144`)]);
 
 /** At most one row. The Website Owner is never inferred from a role or name. */
 export const websiteOwner = platform.table("website_owner", {

@@ -2,6 +2,8 @@
 //   rehearse   Restore the source into a scratch copy, upgrade it and report. The website is not touched.
 //   replace    First full copy. Asks for confirmation, then switches the website to the copy.
 //   update     Bring over records that are new or changed since the last transfer.
+//   choose     Bring only some records: --choices <file.json>, such as {"races": true, "campaign": ["[\"3\"]"]}.
+//   review     Show what those choices would bring, without changing anything.
 //   compare    Check that every source record matches this website.
 //   files      Copy uploaded artwork, terrain and height data: --from <the original site's storage folder>
 //   check      List stored files that the database expects but this computer does not have.
@@ -12,13 +14,14 @@
 //   --leave-behind confirms that accounts made only on this site stay in the recovery copy.
 // Source: --file <backup.dump>, or --live to read SERRIAN_SOURCE_DATABASE_URL.
 // The newest .dump in .local/import is used when neither is given.
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { loadEnvironment, openWritable } from "./lib/database.mjs";
+import { listChoices, markPresent, reviewChoices } from "./lib/choose.mjs";
 import { checkFiles, copyFiles } from "./lib/files.mjs";
 import {
-  TransferRefused, compareDatabases, describePlan, importFolder, localAccounts, planUpdate, prepareSource, replaceAll, settleConflict, undo, updateFrom,
+  TransferRefused, bringChosen, checkFile, compareDatabases, describePlan, hasTransferred, importFolder, localAccounts, madeHere, planCopy, prepareSource, preparedCopy, replaceAll, settleConflict, undo, updateFrom,
 } from "./lib/transfer.mjs";
 
 const [command, ...options] = process.argv.slice(2);
@@ -57,25 +60,41 @@ async function confirm(expected, question) {
   prompt.close();
   if (answer !== expected) throw new TransferRefused("Canceled. Nothing was changed.");
 }
+const readChoices = () => {
+  if (!option("choices")) throw new TransferRefused("Add --choices with a file that lists what to bring.");
+  return JSON.parse(readFileSync(option("choices"), "utf8"));
+};
+const inCopy = async (url, work) => { const pool = await openWritable(url, { testOnly: true }), client = await pool.connect(); try { return await work(client); } finally { client.release(); await pool.end(); } };
 const table = groups => { if (!progressFile) console.table(groups); };
 
 try {
   loadEnvironment();
   publish({ state: "running" });
   let report;
-  if (["rehearse", "replace", "update", "compare"].includes(command)) {
+  if (command === "review") {
+    // The check already restored this backup, so an answer takes a second instead of a minute.
+    const from = chosenSource(), copy = (from.file && await preparedCopy(from.file)) || await prepareSource(from, log), picks = readChoices();
+    report = { review: await inCopy(copy.url, client => reviewChoices(client, picks)) };
+    table(report.review.map(({ label, total, chosen, along }) => ({ label, total, chosen, along })));
+  } else if (["rehearse", "replace", "update", "compare", "choose"].includes(command)) {
     const source = await prepareSource(chosenSource(), log);
     const shape = { origin: source.origin, headline: source.headline, groups: source.groups, orphans: source.orphans, credentials: source.credentials, people: source.people, upgrade: source.upgrade, migrations: source.migrations, sha256: source.sha256 };
     if (command === "rehearse") {
-      const [from, to] = [await openWritable(source.url, { testOnly: true }), await openWritable(loadEnvironment())];
+      const to = await openWritable(loadEnvironment());
+      let from;
       try {
-        const planned = await planUpdate(from, to);
+        // Copying a database needs it to be idle, so this comes before opening it.
+        const planned = await planCopy(source, to, { actor: option("actor") });
+        from = await openWritable(source.url, { testOnly: true });
         report = { ...shape, update: describePlan(planned), conflicts: planned.conflicts.slice(0, 200) };
-        const { rows } = await to.query("select exists(select 1 from platform.transfer_run where status='completed') as done");
-        report.firstTime = !rows[0].done;
+        report.firstTime = !await hasTransferred(to);
+        report.madeHere = await madeHere(to);
         report.localAccounts = (await localAccounts(from, to)).map(account => account.username ?? account.email);
         report.administrators = (await from.query(`select u.username from public."user" u join public.user_role r on r.user_id=u.id where r.role='admin' and u.username is not null order by u.created_at`)).rows.map(row => row.username);
-      } finally { await from.end(); await to.end(); }
+        const areas = await inCopy(source.url, listChoices);
+        mkdirSync(path.dirname(checkFile), { recursive: true });
+        writeFileSync(checkFile, JSON.stringify({ source: flag("live") ? "live" : path.basename(source.file), sha256: source.sha256, report, areas: report.firstTime ? areas : await markPresent(to, areas) }));
+      } finally { await from?.end(); await to.end(); }
       if (!progressFile) { console.table(source.headline); table(report.update.groups); console.log({ orphans: source.orphans, credentials: source.credentials, people: source.people, upgrade: source.upgrade }); }
     } else if (command === "compare") {
       const [from, to] = [await openWritable(source.url, { testOnly: true }), await openWritable(loadEnvironment())];
@@ -86,6 +105,11 @@ try {
       if (!progressFile) console.table(source.headline);
       await confirm("COPY EVERYTHING", `This makes the website an exact copy of ${source.origin}. The current state is kept for undo.`);
       report = await replaceAll(source, { actor: option("actor"), owner: option("owner"), leaveBehind: flag("leave-behind"), log });
+    } else if (command === "choose") {
+      const picks = readChoices();
+      await confirm("BRING THESE", `Bring the records you chose from ${source.origin}, and what they need.`);
+      report = await bringChosen(source, picks, { actor: option("actor"), leaveBehind: flag("leave-behind"), log });
+      if (!progressFile) console.table(report.headline ?? {});
     } else {
       await confirm("UPDATE", `Bring new and changed records from ${source.origin}. Records edited on this website are kept.`);
       report = await updateFrom(source, { actor: option("actor"), log });
@@ -112,9 +136,11 @@ try {
     const pool = await openWritable(loadEnvironment());
     try { console.table((await pool.query("select id, mode, source, status, started_at from platform.transfer_run order by started_at desc limit 20")).rows); } finally { await pool.end(); }
   } else {
-    console.log("Commands: rehearse, replace, update, compare, files, check, undo, history. See docs/MIGRATION-GUIDE.md.");
+    console.log("Commands: rehearse, review, choose, replace, update, compare, files, check, undo, history. See docs/MIGRATION-GUIDE.md.");
   }
-  if (report && ["replace", "update"].includes(command)) {
+  // The last check compared the backup with a site that has now changed.
+  if (["replace", "update", "choose", "undo"].includes(command)) rmSync(checkFile, { force: true });
+  if (report && ["replace", "update", "choose"].includes(command)) {
     const pool = await openWritable(loadEnvironment());
     try { report.stored = await checkFiles(pool); } finally { await pool.end(); }
   }

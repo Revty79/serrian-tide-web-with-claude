@@ -40,7 +40,7 @@ before(async () => {
 });
 after(async () => {
   const names = await withMaintenance(real, async client => (await client.query("select datname from pg_database where datname like $1", [TEST_PREFIX.replaceAll("_", "\\_") + "%"])).rows.map(r => r.datname));
-  for (const name of names) if (/_test_(xfer|previous|undone|restored)_/.test(name)) await dropTestDatabase(real, name);
+  for (const name of names) if (/_test_(xfer|t)_/.test(name)) await dropTestDatabase(real, name);
   rmSync(file, { force: true });
 });
 

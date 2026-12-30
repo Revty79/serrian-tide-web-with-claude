@@ -13,6 +13,11 @@ const guides: [RegExp, PageHelp][] = [
     "Orders and refunds": "Open an order to see its receipt or ask for a refund. Staff read each request and answer it there.",
     "Test payments": "While the site shows a test payment page, no money moves and no card is needed.",
   } }],
+  [/^\/profile\/settings(?:\/|$)/, { title: "Account Settings", introduction: "Change how other members see you, your password, and how much the site moves.", steps: ["Edit your name or bio and save.", "Add a portrait. It shows in Friends & Privacy.", "Change your password, or sign out your other devices."], topics: {
+    "Your username": "It never changes, because people and records refer to it. Your name can change at any time.",
+    "Who sees this": "Your friends, and members who can find you in a search. People you've blocked don't.",
+    "Less motion": "Still scenes stops the moving pictures. Less motion everywhere also stops small effects. The choice follows you when you sign in on another device.",
+  } }],
   [/^\/profile\/membership(?:\/|$)/, { title: "Your Membership", introduction: "See your plan, how much room you have, and what renews next.", steps: ["Check how many Campaigns, Worlds and files you have room for.", "Choose a membership, or add extra hosting to the one you have.", "Cancel or change it under Renewals."], topics: {
     "Extra hosting": "Adds Campaigns, Worlds or storage to any plan. Storage is one shared total for everything you upload.",
     "Changing or canceling": "A canceled membership lasts until the end of the time you've paid for. A change of plan starts at the next renewal.",

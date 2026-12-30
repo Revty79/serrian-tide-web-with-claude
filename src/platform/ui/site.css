@@ -52,3 +52,27 @@ html body .campaign-create textarea { min-height: 6rem; }
 html body .campaign-create > section > .campaign-skill-selector { padding: 0; border: 0; background: none; }
 html body .campaign-create > .campaign-section > section { padding: 0; border: 0; background: none; }
 @media (min-width: 1024px) { html body .campaign-create > section > .grid.md\:grid-cols-2:first-of-type { grid-template-columns: repeat(3, minmax(0, 1fr)); } html body .campaign-create > section > .grid > .md\:col-span-2 { grid-column: 1 / -1; } }
+
+/* Above the Character editor: printing and the current Form each take one row until there is more to say. */
+html body .character-print-center { padding: .6rem 1rem; }
+html body .character-print-center > header { align-items: center; gap: .3rem 1rem; }
+html body .character-print-center > header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .9rem; }
+html body .character-print-center > header p { display: none; }
+html body .character-print-center > header h2 { margin: 0; font-size: 1rem; font-weight: 500; }
+html body .character-print-center > header button { min-height: 2.3rem; padding: .3rem .95rem; font-size: .88rem; }
+html body .character-print-center__options { margin: 0; }
+html body .character-print-center__options > summary { padding: .25rem 0; font-size: .88rem; }
+html body .character-status-strip > div { padding: .3rem .6rem; }
+html body section[aria-label="Current Form"] { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-block: .75rem; padding: .6rem 1rem; font-size: .85rem; }
+html body section[aria-label="Current Form"] > * { flex: 1 1 100%; margin: 0; }
+html body section[aria-label="Current Form"] > h3 { flex: 0 0 auto; font-size: 1rem; font-weight: 500; }
+html body section[aria-label="Current Form"] > p:not([role]) { flex: 0 1 auto; color: var(--st-muted); font-size: .8rem; }
+html body section[aria-label="Current Form"] > button { order: 1; flex: 0 0 auto; min-height: 2.3rem; margin-left: auto; padding: .3rem .95rem; font-size: .88rem; }
+html body section[aria-label="Current Form"] > :is(div:not([aria-label]), span) { flex: 0 0 auto; }
+html body section[aria-label="Current Form"] > [aria-label="Form lifecycle"]:not(:has(> :nth-child(3))) { display: flex; flex: 0 1 auto; gap: .6rem; padding: .3rem .8rem; }
+
+/* Anyone who asks for less motion, on their device or in Account Settings, gets none, including small transitions. */
+html[data-motion=less] :is(*, *::before, *::after) { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

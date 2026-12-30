@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import styles from "./platform.module.css";
 
 /** Sends one file straight to storage and shows how far along it is. */
-export function FileUpload({ product, purpose, accept, label, note }: { product: string; purpose: "content" | "cover"; accept: string; label: string; note: string }) {
+export function FileUpload({ to, accept, label, note }: { to: string; accept: string; label: string; note: string }) {
   const router = useRouter(), id = useId();
   const [progress, setProgress] = useState<number | null>(null), [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   function send(input: HTMLInputElement) {
@@ -13,7 +13,7 @@ export function FileUpload({ product, purpose, accept, label, note }: { product:
     if (!file) return;
     setResult(null); setProgress(0);
     const request = new XMLHttpRequest();
-    request.open("PUT", "/api/store/files?" + new URLSearchParams({ product, name: file.name, purpose }));
+    request.open("PUT", `${to}${to.includes("?") ? "&" : "?"}name=${encodeURIComponent(file.name)}`);
     request.upload.onprogress = event => setProgress(event.total ? Math.round(event.loaded / event.total * 100) : 0);
     request.onloadend = () => {
       setProgress(null); input.value = "";

@@ -8,8 +8,10 @@ function source(path: string): string {
 
 test("Admin account detail loads a server-authorized deletion preview", () => {
   const page = source("src/app/admin/users/[userId]/page.tsx");
-  assert.match(page, /const session = await requireAdmin\(\)/);
-  assert.match(page, /previewAdminAccountDeletion\(session\.user\.id, userId\)/);
+  // Staff may open an account. Only an administrator gets a session here, and without one there is no preview.
+  assert.match(page, /const member = await pageMember\("users\.read"\)/);
+  assert.match(page, /const session = member\.roles\.includes\("admin"\) \? await requireAdmin\(\)\.catch\(\(\) => redirect\("\/access"\)\) : null/);
+  assert.match(page, /const deletionPreview = session \? await previewAdminAccountDeletion\(session\.user\.id, userId\) : null/);
   assert.match(page, /<AccountDeletionControl preview=\{deletionPreview\}/);
 });
 
