@@ -19,6 +19,7 @@ import { stableWorldJson, worldContentHash, type WorldSnapshotRow } from "./worl
 import { mapContinuityRows, materializeContinuityRows } from "./world-continuity-materialize";
 import { WorldError, worldUnavailable } from "./world-errors";
 import {recordSourceUse} from "./source-rights-store";
+import { copyWorldLibrary } from "@/platform/worlds/library-service";
 
 export async function lockContinuityCampaign(tx: WorldTransaction, userId: string, campaignId: number, write = false, allowArchived=false) {
   const actor = await currentWorldUsageActor(tx, userId, true); if (!actor.canCreate) throw worldUnavailable();
@@ -93,6 +94,7 @@ export async function initializeWorldContinuityInTransaction(tx: WorldTransactio
   if (existing) await tx.update(worldCampaignContext).set({ startingYear: config.startingYear, revision: existing.revision + 1, updatedAt: new Date() }).where(eq(worldCampaignContext.id, existing.id));
   await tx.insert(worldCampaignContinuity).values({ contextId, worldId, releaseId: release.id, classification: config.classification, name: config.name, description: config.description, divergenceYear: config.divergenceYear === null ? null : String(config.divergenceYear), divergenceEvent: config.divergenceEvent });
   await materializeContinuityRows(tx, contextId, release.id, mapContinuityRows(rows, release.worldId, worldId, primary.id, userId));
+  await copyWorldLibrary(tx, userId, release.worldId, worldId, contextId);
   for(const row of rows.filter(r=>r.tableName==="@source_rights"))await recordSourceUse(tx,worldId,String(row.payload.id),"campaign-continuity",contextId,release.id,"Inherited reviewed source attribution; original evidence and all earlier uses remain immutable.");
   await tx.insert(worldCampaignContextChange).values({ contextId, actorId: userId, action: existing ? "edit" : "link", snapshot: { ...context, startingYear: config.startingYear, independentWorldId: worldId, releaseId: release.id, classification: config.classification, explicitLegacyAdoption: !!existing } });
   await tx.insert(worldCampaignHome).values({ campaignId: owned.id }).onConflictDoNothing();
