@@ -40,11 +40,13 @@
   border-radius: 1.45rem;
   box-shadow: 0 8px 28px var(--st-shadow);
 }
-.art { flex: none; }
-.art article { position: relative; }
+.art { flex: none; align-self: stretch; }
+.art article { position: relative; height: 100%; }
 .art canvas {
   width: clamp(11rem, 19vw, 17rem);
-  height: auto;
+  height: 100%;
+  min-height: clamp(6rem, 10.36vw, 9.27rem);
+  object-fit: cover;
   image-rendering: pixelated;
   border-radius: 1.4rem;
 }
@@ -85,7 +87,7 @@
 .art .pause:focus-visible, .tips .tour:focus-visible { outline: 3px solid var(--st-focus); outline-offset: 2px; }
 @media (max-width: 46rem) {
   .heading { flex-wrap: wrap; gap: .65rem; padding: .8rem; }
-  .art canvas { width: 7.25rem; border-radius: .85rem; }
+  .art canvas { width: 7.25rem; min-height: 0; border-radius: .85rem; }
   .heading .caption { padding: 0; min-width: min(12rem,100%); }
   .heading .caption h1 { font-size: 1.6rem; }
   .heading .caption p { font-size: .87rem; }

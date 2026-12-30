@@ -4,6 +4,7 @@ import type { CatalogBrowseState } from "./catalog-query";
 import type { CatalogKey } from "./catalog-visibility";
 import { useRef, useState } from "react";
 import { setCatalogActivation } from "./actions";
+import { CATALOG_VISIBILITY_CHOICES } from "./catalog-visibility-control";
 import styles from "./catalog-visibility-control.module.css";
 import { AdminCatalogBrowseControl } from "./admin-catalog-browse-control";
 import type { AdminCatalogBrowse } from "./admin-catalog-browse";
@@ -23,7 +24,10 @@ export function CatalogBrowseControl({ catalog, visibility, onSaved, canManageAc
     } catch (error) { setError(error instanceof Error ? error.message : "Filtering could not be updated."); }
     finally { saving.current = false; setPending(false); }
   }
-  return <div className={styles.browseControl}>
+  // The list matters most, so this stays folded and only says what is being shown.
+  const admin = visibility.admin && onAdminBrowseChange ? visibility.admin : null, creator = adminBrowse?.creatorId;
+  const showing = admin && adminBrowse?.all ? "All" : CATALOG_VISIBILITY_CHOICES.find(({ mode }) => mode === (admin || visibility.enabled ? visibility.mode : "canon-and-mine"))?.label;
+  return <details className={`${styles.browseControl} ${styles.folded}`}><summary>Showing <strong>{showing}</strong>{admin && creator ? ` by ${admin.creators.find(({ id }) => id === creator)?.label ?? "one creator"}` : ""}{admin && adminBrowse?.sortBy === "user" ? ", sorted by user" : ""}<span>Change</span></summary>
     {visibility.admin && onAdminBrowseChange ? <AdminCatalogBrowseControl catalog={catalog} visibility={visibility} options={adminBrowse ?? {}} onChange={onAdminBrowseChange} /> : <CatalogPreferenceRow catalog={catalog} initialMode={visibility.mode} onSaved={onSaved}
     description={visibility.enabled
       ? "Choose the content to browse. Context shows required ancestors. Existing game references stay usable."
@@ -34,5 +38,5 @@ export function CatalogBrowseControl({ catalog, visibility, onSaved, canManageAc
       <button className="st-button is-secondary" type="button" disabled={pending} onClick={() => void toggleActivation()}>{pending ? "Updating filtering…" : visibility.enabled ? "Disable filtering" : "Enable visibility filtering"}</button>
       {error ? <span role="alert" className={styles.canonError}>{error}</span> : null}
     </div> : null}
-  </div>;
+  </details>;
 }

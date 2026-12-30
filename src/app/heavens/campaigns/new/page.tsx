@@ -44,78 +44,12 @@ export default async function NewCampaignPage() {
   const full = await db.transaction((tx) => requireRoom(tx, session.user.id, "campaigns")).then(() => "", (error) => { if (error instanceof Refused) return error.message; throw error; });
 
   return (
-    <main className="relative z-10 min-h-screen px-5 py-8 sm:px-8 sm:py-10">
-      <div className="mx-auto w-full max-w-5xl">
-        <header
-          className="
-            rounded-3xl
-            border
-            border-white/10
-            bg-black/35
-            px-7
-            py-7
-            shadow-2xl
-            backdrop-blur-md
-            sm:px-9
-          "
-        >
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <Link
-                href="/heavens"
-                className="inline-block"
-              >
-                <h1
-                  className="
-                    font-evanescent
-                    bg-gradient-to-r
-                    from-purple-500
-                    via-amber-300
-                    to-purple-500
-                    bg-clip-text
-                    text-4xl
-                    tracking-tight
-                    text-transparent
-                    drop-shadow-lg
-                    sm:text-5xl
-                  "
-                >
-                  SERRIAN TIDE
-                </h1>
-              </Link>
-
-              <p className="mt-3 text-xs uppercase tracking-[0.14em] text-purple-200">
-                The Heavens
-              </p>
-            </div>
-
-            <div className="sm:text-right">
-              <p className="text-sm text-slate-400">
-                G.O.D. Campaign Creation
-              </p>
-
-              <p className="mt-1 text-lg text-slate-100">
-                {session.user.name}
-              </p>
-            </div>
-          </div>
+    <main className="relative z-10 px-5 pb-12 pt-3">
+      <div className="mx-auto w-full max-w-6xl">
+        <header className="mb-4">
+          <h1 className="font-sans text-3xl font-medium tracking-tight text-slate-100">Create Campaign</h1>
+          <p className="mt-1 text-sm text-slate-400">You will own this Campaign and run it as its G.O.D.</p>
         </header>
-
-        <section className="mb-7 mt-8">
-          <p className="text-xs uppercase tracking-[0.14em] text-purple-200">
-            Campaign Creation
-          </p>
-
-          <h2 className="font-sans mt-2 text-4xl text-slate-100">
-            Create Campaign
-          </h2>
-
-          <p className="mt-3 max-w-3xl text-slate-400">
-            Define the mechanical foundation of a new
-            Serrian Tide campaign. This campaign will
-            belong exclusively to you as its creator.
-          </p>
-        </section>
 
         {full && (
           <p role="status" className="mb-6 rounded-2xl border border-amber-300/30 bg-amber-300/10 px-5 py-4 text-sm text-amber-100">

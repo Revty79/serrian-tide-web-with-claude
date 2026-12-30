@@ -130,7 +130,7 @@ export function CampaignCreateForm({
   return (
     <form
       action={createCampaign}
-      className="space-y-7"
+      className="campaign-create space-y-4"
     >
       {campaignRaceIds.map((id) => (
         <input key={`campaign-race-${id}`} type="hidden" name="campaignRaceIds" value={id} />

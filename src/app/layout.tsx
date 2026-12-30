@@ -6,6 +6,7 @@ import { getAppearanceCssVariables } from "@/features/appearance/appearance";
 import { getPublicSiteAppearance } from "@/features/appearance/appearance-service";
 import { PageGuidance } from "@/components/page-guidance";
 import "./globals.css";
+import "@/platform/ui/site.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

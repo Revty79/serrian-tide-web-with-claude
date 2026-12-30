@@ -1,0 +1,54 @@
+/* One look for screens that came from the functional site. Loaded after its styles on every page.
+   Only width, type, spacing and surfaces are unified here, so later updates to those styles still merge cleanly.
+   Library, editor and Character layouts keep their structure. */
+:root {
+  --st-page-width: min(93%, 88rem);
+  --st-heading: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  --font-sans: var(--st-heading);
+}
+
+/* Library pages: the site navigation already shows the logo, the path and the account. Give that space to the list. */
+html body .skills-page { min-height: 0; padding: .8rem clamp(.9rem, 2.4vw, 2.2rem) 2rem; }
+html body .skills-page__header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; min-height: 0; padding: 0 .25rem; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }
+html body :is(.skills-page__brand, .skills-page__title > p) { display: none; }
+html body .skills-page__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .9rem; padding: 0; border: 0; text-align: left; }
+html body .skills-page__title h1 { font-family: var(--st-heading); font-size: 1.75rem; font-weight: 500; letter-spacing: -.02em; line-height: 1.3; color: var(--st-text-strong); }
+html body .skills-page__title span { margin: 0; font-size: .82rem; }
+html body .skills-page .skills-page__navigation a { min-height: 2.3rem; padding: .3rem .95rem; border-radius: 4rem; border: 1px solid var(--st-border-strong); background: var(--st-surface-soft); color: var(--st-text); font-size: .82rem; }
+html body .skills-workspace { padding-top: .7rem; }
+html body .skills-page :is(.skill-library__heading, .skill-editor__header) h2 { font-family: var(--st-heading); }
+html body .skills-page .skill-library__heading h2 { font-size: 1.3rem; font-weight: 500; line-height: 1.25; }
+html body .skills-page .skill-library__heading > div > p { display: none; }
+html body .skills-page :is(.skill-library, .skill-editor) { border-color: var(--st-primary-border); border-radius: 1.2rem; background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface-raised) 82%, transparent), color-mix(in srgb, var(--st-surface) 88%, transparent)); }
+@media (min-width: 1051px) { html body .skill-library { max-height: max(30rem, calc(100dvh - var(--st-navigation-height, 6.5rem) - 5.2rem)); padding: 1rem 1.1rem; } }
+
+/* The Realms dashboard shares the width of every other destination. */
+html body .realms-page { min-height: 0; padding: 1.25rem 0 3rem; }
+html body .realms-shell { width: var(--st-page-width); }
+
+/* Campaign, NPC and Character workspaces use the same slim page header as the libraries. */
+html body :is(.campaign-page, .npcs-page, .character-page) { min-height: 0; padding: .8rem clamp(.9rem, 2.4vw, 2.2rem) 2.5rem; }
+html body :is(.campaign-header, .npcs-header, .character-header, .character-page--sheet .character-header) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; width: min(100%, 88rem); min-height: 0; padding: 0 .25rem; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; overflow: visible; }
+html body :is(.campaign-logo, .npcs-logo, .character-logo, .campaign-header > div > p, .npcs-header > div > p, .character-header__identity > p) { display: none; }
+html body :is(.campaign-header > div, .npcs-header > div, .character-header__identity, .character-page--sheet .character-header__identity) { display: flex; flex: 1 1 18rem; flex-wrap: wrap; align-items: baseline; gap: .1rem .9rem; min-width: 0; padding: 0; border: 0; }
+html body :is(.campaign-header h1, .npcs-header h1, .character-header__identity h1, .character-page--sheet .character-header__identity h1) { margin: 0; font-family: var(--st-heading); font-size: 1.75rem; font-weight: 500; letter-spacing: -.02em; line-height: 1.3; color: var(--st-text-strong); overflow-wrap: anywhere; }
+html body :is(.campaign-header > div > span, .npcs-header > div > span, .character-header__identity > span) { margin: 0; font-size: .82rem; }
+html body :is(.campaign-header nav, .npcs-header nav, .character-header__actions, .character-page--sheet .character-header__actions) { padding: 0; border: 0; }
+html body :is(.campaign-workspace, .campaign-feedback, .npcs-page > :not(dialog, .npcs-dialog-backdrop), .character-page--sheet .character-print-center) { width: min(100%, 88rem); }
+html body :is(.campaign-header, .npcs-header, .character-header) :is(nav, .character-header__actions) > * { background-color: var(--st-surface-soft); }
+html body .npcs-scope-banner { padding-block: .5rem; }
+html body .npcs-scope-banner h2 { font-size: 1.05rem; }
+html body :is(.campaign-library, .campaign-editor, .npcs-master, .npcs-simple-editor) { border-color: var(--st-primary-border); border-radius: 1.2rem; background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface-raised) 82%, transparent), color-mix(in srgb, var(--st-surface) 88%, transparent)); }
+
+/* Small accent notes in the lists need more contrast on the dark surface. */
+html body :is(.skill-library__row-parents, .item-library__row-meta, .skill-library__row > span:last-child) { color: var(--st-primary-soft-text); }
+
+/* Create Campaign: the same fields and order in tighter sections that all share one surface. */
+html body .campaign-create > section { padding: 1.1rem 1.25rem 1.25rem; border: 1px solid var(--st-primary-border); border-radius: 1.2rem; background: linear-gradient(145deg, color-mix(in srgb, var(--st-surface-raised) 82%, transparent), color-mix(in srgb, var(--st-surface) 88%, transparent)); box-shadow: none; }
+html body .campaign-create > section > p.uppercase { display: none; }
+html body .campaign-create > section > h2 { margin: 0; font-size: 1.3rem; font-weight: 500; }
+html body .campaign-create > section > :is(h2, p) + div { margin-top: .9rem; }
+html body .campaign-create textarea { min-height: 6rem; }
+html body .campaign-create > section > .campaign-skill-selector { padding: 0; border: 0; background: none; }
+html body .campaign-create > .campaign-section > section { padding: 0; border: 0; background: none; }
+@media (min-width: 1024px) { html body .campaign-create > section > .grid.md\:grid-cols-2:first-of-type { grid-template-columns: repeat(3, minmax(0, 1fr)); } html body .campaign-create > section > .grid > .md\:col-span-2 { grid-column: 1 / -1; } }

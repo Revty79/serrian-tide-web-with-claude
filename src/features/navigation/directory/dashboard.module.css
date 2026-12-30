@@ -1,5 +1,5 @@
 .dashboard {
-  --width: min(93%, 91rem);
+  --width: var(--st-page-width);
   --gold-text: color-mix(in srgb, var(--st-secondary) 78%, var(--st-text));
   --edge: var(--st-primary-border);
   --soft: var(--st-text-soft);
