@@ -137,7 +137,9 @@
     "db:migrate": "node tools/migrate.mjs",
     "db:check": "node tools/migrate.mjs --check",
     "transfer": "node tools/transfer.mjs",
-    "test:platform": "node --test --test-concurrency=1 tests/platform/*.test.mjs"
+    "test:platform": "node --test --test-concurrency=1 tests/platform/*.test.mjs",
+    "owner": "node tools/owner.mjs",
+    "test:journeys": "node tests/journeys/all.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",

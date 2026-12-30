@@ -5,6 +5,7 @@
 //   compare    Check that every source record matches this website.
 //   files      Copy uploaded artwork, terrain and height data: --from <the original site's storage folder>
 //   check      List stored files that the database expects but this computer does not have.
+//   settle     Decide a conflict: --run <id> --position <n> --keep ours|theirs
 //   undo       Reverse the most recent transfer.
 //   history    List past transfers.
 // Options for replace: --owner <username> makes a copied administrator the Website Owner;
@@ -17,7 +18,7 @@ import { createInterface } from "node:readline/promises";
 import { loadEnvironment, openWritable } from "./lib/database.mjs";
 import { checkFiles, copyFiles } from "./lib/files.mjs";
 import {
-  TransferRefused, compareDatabases, describePlan, importFolder, planUpdate, prepareSource, replaceAll, undo, updateFrom,
+  TransferRefused, compareDatabases, describePlan, importFolder, localAccounts, planUpdate, prepareSource, replaceAll, settleConflict, undo, updateFrom,
 } from "./lib/transfer.mjs";
 
 const [command, ...options] = process.argv.slice(2);
@@ -72,6 +73,8 @@ try {
         report = { ...shape, update: describePlan(planned), conflicts: planned.conflicts.slice(0, 200) };
         const { rows } = await to.query("select exists(select 1 from platform.transfer_run where status='completed') as done");
         report.firstTime = !rows[0].done;
+        report.localAccounts = (await localAccounts(from, to)).map(account => account.username ?? account.email);
+        report.administrators = (await from.query(`select u.username from public."user" u join public.user_role r on r.user_id=u.id where r.role='admin' and u.username is not null order by u.created_at`)).rows.map(row => row.username);
       } finally { await from.end(); await to.end(); }
       if (!progressFile) { console.table(source.headline); table(report.update.groups); console.log({ orphans: source.orphans, credentials: source.credentials, people: source.people, upgrade: source.upgrade }); }
     } else if (command === "compare") {
@@ -95,6 +98,8 @@ try {
     if (!id) throw new TransferRefused("There is no transfer to undo.");
     await confirm("UNDO", "Changes made on this website since that transfer move to a recovery copy.");
     report = await undo(id, { log });
+  } else if (command === "settle") {
+    await settleConflict(option("run"), Number(option("position")), option("keep"));
   } else if (command === "files") {
     if (!option("from")) throw new TransferRefused("Add --from with the original site's storage folder.");
     report = { files: await copyFiles(option("from"), log) };

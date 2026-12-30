@@ -7,6 +7,9 @@ import { serrianRole, userRole, type SerrianRole } from "@/db/authorization-sche
 import { lockAdministratorRosterInTransaction } from "@/features/authorization/admin-roster-lock";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { publishChatDirectoryInvalidationInTransaction } from "@/features/chat/chat-live-events";
+import { confirmPermission } from "@/platform/authority/access";
+import { guardRoleChange } from "@/platform/authority/accounts";
+import { recordEvent } from "@/platform/authority/history";
 
 export type UserRoleTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -22,12 +25,8 @@ export async function setUserRoleInTransaction(
   input: SetUserRoleInput,
 ): Promise<{ changed: boolean; role: SerrianRole; enabled: boolean }> {
   await lockAdministratorRosterInTransaction(tx);
-  const [adminAccess] = await tx
-    .select({ role: userRole.role })
-    .from(userRole)
-    .where(and(eq(userRole.userId, actingUserId), eq(userRole.role, "admin")))
-    .limit(1);
-  if (!adminAccess) throw new Error("Administrator access is required.");
+  // Administrators, and staff who were given this right. Checked again after waiting for the lock.
+  await confirmPermission(tx, actingUserId, "users.roles");
 
   if (
     typeof input.targetUserId !== "string"
@@ -46,6 +45,8 @@ export async function setUserRoleInTransaction(
     throw new Error("You cannot remove your own administrator access.");
   }
 
+  await guardRoleChange(tx, actingUserId, input.targetUserId, role, enabled);
+
   const changedRows = enabled
     ? await tx
         .insert(userRole)
@@ -58,6 +59,7 @@ export async function setUserRoleInTransaction(
         .returning({ userId: userRole.userId });
 
   if (changedRows.length > 0) {
+    await recordEvent(tx, { actorId: actingUserId, targetId: changedRows[0]!.userId, action: enabled ? "account.access-given" : "account.access-removed", subject: role === "god" ? "G.O.D." : role });
     await publishChatDirectoryInvalidationInTransaction(tx);
     await publishLiveSessionRevocationInTransaction(tx, changedRows[0]!.userId);
   }

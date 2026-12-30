@@ -60,15 +60,25 @@ export const CONVERGENCE_ACCESS_CARD: AccessDestinationCard = {
   description: "Where worlds meet and legends unfold.",
 };
 
+export const SHOP_ACCESS_CARD: AccessDestinationCard = {
+  key: "shop",
+  title: "SHOP",
+  subtitle: "Worlds & Adventures",
+  href: "/shop",
+  description: "Discover Worlds, adventures and artwork for your next Campaign.",
+};
+
 export function getAccessDestinationCards(
   roles: readonly SerrianAppRole[],
   worldsInvitation=false,
+  staff=false,
 ): AccessDestinationCard[] {
   const roleSet = new Set(roles);
   return [
-    ...ROLE_ACCESS_CARDS.filter((card) => card.role && roleSet.has(card.role)),
+    ...ROLE_ACCESS_CARDS.filter((card) => card.role && (roleSet.has(card.role) || (card.role === "admin" && staff))),
     ...(roleSet.size && (roleSet.has("god") || roleSet.has("admin") || worldsInvitation) ? [WORLDS_ACCESS_CARD] : []),
     ...(roleSet.size ? [CROSSROADS_ACCESS_CARD] : []),
     CONVERGENCE_ACCESS_CARD,
+    SHOP_ACCESS_CARD,
   ];
 }

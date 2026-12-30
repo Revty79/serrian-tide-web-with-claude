@@ -1,10 +1,13 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { username } from "better-auth/plugins";
+import { sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import * as schema from "@/db/auth-schema";
 import { userRole } from "@/db/authorization-schema";
+import { memberProfile } from "@/db/platform/authority";
 import { finishPasswordRecovery, passwordResetIdentifier, PASSWORD_RESET_LIFETIME_SECONDS } from "@/features/authorization/password-recovery-service";
 import { passwordRecovery } from "@/features/authorization/password-recovery-plugin";
 
@@ -44,6 +47,21 @@ export const auth = betterAuth({
   },
 
   databaseHooks: {
+    session: {
+      create: {
+        before: async (session) => {
+          const [profile] = await db.select({ status: memberProfile.status }).from(memberProfile)
+            .where(sql`${memberProfile.userId} = ${session.userId}`);
+          if (profile && profile.status !== "active") {
+            throw new APIError("FORBIDDEN", { code: "ACCOUNT_SUSPENDED", message: "This account is suspended. Contact Serrian Tide support." });
+          }
+        },
+        after: async (session) => {
+          await db.insert(memberProfile).values({ userId: session.userId, lastSignInAt: new Date() })
+            .onConflictDoUpdate({ target: memberProfile.userId, set: { lastSignInAt: new Date() } });
+        },
+      },
+    },
     user: {
       create: {
         after: async (user) => {

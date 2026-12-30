@@ -22,7 +22,7 @@ export function CredentialForm({ children, className, onSubmit }: CredentialForm
           <p role="status" className="text-sm text-amber-200">
             Loading form… If the fields stay locked, check that JavaScript is allowed and reload.
             {process.env.NODE_ENV === "development" && (
-              <> On the DEV computer, <a className="underline" href="http://localhost:3000/login" rel="noreferrer">open sign-in on localhost</a>.</>
+              <> On the DEV computer, <a className="underline" href="http://localhost:3200/login" rel="noreferrer">open sign-in on localhost</a>.</>
             )}
           </p>
         )}

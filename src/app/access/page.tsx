@@ -1,36 +1,15 @@
 import { Dashboard } from "@/features/navigation/directory/dashboard";
-import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-
-import { auth } from "@/lib/auth";
-import { db } from "@/db";
-import { userRole } from "@/db/authorization-schema";
+import { getAccessDestinationCards } from "@/features/navigation/access-directory";
 import { hasWorldsInvitationAccess } from "@/features/worlds/world-collaboration-service";
-import {
-  getAccessDestinationCards,
-} from "@/features/navigation/access-directory";
+import { pageMember } from "@/platform/authority/access";
 
 export default async function AccessPage() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
-
-  if (!session) {
-    redirect("/login");
-  }
-
-  const assignedRoles = await db
-    .select({
-      role: userRole.role,
-    })
-    .from(userRole)
-    .where(eq(userRole.userId, session.user.id));
-
-  const availableOptions = getAccessDestinationCards(
-    assignedRoles.map((entry) => entry.role),
-    assignedRoles.some(entry=>entry.role==="god"||entry.role==="admin")?false:await hasWorldsInvitationAccess(session.user.id),
+  const member = await pageMember();
+  const creator = member.roles.includes("god") || member.roles.includes("admin");
+  const cards = getAccessDestinationCards(
+    member.roles,
+    creator ? false : await hasWorldsInvitationAccess(member.id),
+    member.permissions.has("admin.enter"),
   );
-
-  return <Dashboard username={session.user.name} cards={availableOptions} />;
+  return <Dashboard username={member.name} cards={cards} />;
 }

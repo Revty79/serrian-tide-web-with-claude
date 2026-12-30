@@ -5,6 +5,9 @@ import { getAdminUserAccountSummary } from "@/features/authorization/admin-user-
 import { previewAdminAccountDeletion } from "@/features/lifecycle/admin-account-lifecycle-service";
 import { requireAdmin } from "@/lib/server-access";
 
+import { pageMember } from "@/platform/authority/access";
+
+import { AccountControls } from "./account-controls";
 import { AccountDeletionControl } from "./account-deletion-control";
 
 const roleLabels = {
@@ -26,14 +29,16 @@ export default async function AdminUserAccountPage({
 }: {
   params: Promise<{ userId: string }>;
 }) {
-  const session = await requireAdmin().catch(() => redirect("/access"));
+  const member = await pageMember("users.read");
+  // Private content and permanent deletion stay with administrators.
+  const session = member.roles.includes("admin") ? await requireAdmin().catch(() => redirect("/access")) : null;
 
   const { userId } = await params;
   const summary = await getAdminUserAccountSummary(userId);
 
   if (!summary) notFound();
 
-  const deletionPreview = await previewAdminAccountDeletion(session.user.id, userId);
+  const deletionPreview = session ? await previewAdminAccountDeletion(session.user.id, userId) : null;
 
   const { account } = summary;
   const username = account.displayUsername ?? account.username ?? "Not set";
@@ -120,6 +125,8 @@ export default async function AdminUserAccountPage({
           </div>
         </section>
 
+        <AccountControls member={member} userId={userId} />
+
         <section className="mt-8" aria-labelledby="account-overview-heading">
           <h2 id="account-overview-heading" className="font-sans text-2xl text-slate-100 sm:text-3xl">
             Overview
@@ -137,7 +144,7 @@ export default async function AdminUserAccountPage({
           </div>
         </section>
 
-        <div className="mt-8 grid gap-6 xl:grid-cols-2">
+        {session && <div className="mt-8 grid gap-6 xl:grid-cols-2">
           <RecordSection
             title="Campaigns Created"
             count={summary.counts.campaignsCreated}
@@ -200,9 +207,9 @@ export default async function AdminUserAccountPage({
               </li>
             ))}
           </RecordSection>
-        </div>
+        </div>}
 
-        <AccountDeletionControl preview={deletionPreview} />
+        {deletionPreview && <AccountDeletionControl preview={deletionPreview} />}
       </div>
     </main>
   );

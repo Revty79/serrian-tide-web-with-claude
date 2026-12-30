@@ -20,7 +20,7 @@ export function TourButton({ steps, id = "start-tour" }: { steps: GuideStep[]; i
 export function Entrance({ title, eyebrow, scene, steps, children }: {
   title: string;
   eyebrow: string;
-  scene: "worlds" | "realms" | "convergence" | "office-campaigns";
+  scene: string;
   steps: GuideStep[];
   children?: ReactNode;
 }) {
@@ -40,6 +40,6 @@ export function Entrance({ title, eyebrow, scene, steps, children }: {
       <h1 id="section-heading">{title}</h1>
       {children}
     </div>
-    <TourButton steps={steps} />
+    {steps.length > 0 && <TourButton steps={steps} />}
   </header>;
 }

@@ -19,6 +19,7 @@ const help: Record<string, string> = {
   worlds: "Check invitations here to open a shared World. Your access depends on what its owner shared. Use Atlas to make maps. G.O.D.s and administrators can also open Campaign NPCs here.",
   admin: "Manage accounts, permissions, official content and the website appearance. Check the account or setting before saving changes.",
   crossroads: "Meet other members of the community and join conversations in The Commons.",
+  shop: "Browse Worlds, adventures and artwork. Everything you buy stays in your Library.",
   convergence: "Join an adventure as a Player or prepare and run a session as the G.O.D. Choose the Campaign you want to play.",
 };
 

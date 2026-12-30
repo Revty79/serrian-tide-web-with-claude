@@ -24,6 +24,7 @@ const contextNames: Record<AuthenticatedContext, string> = {
   realms: "The Realms",
   worlds: "Worlds",
   convergence: "Convergence",
+  shop: "The Shop",
 };
 
 export function AuthenticatedNavigation({

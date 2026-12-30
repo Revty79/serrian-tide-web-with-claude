@@ -1,7 +1,7 @@
 import { getCampaignControlHref } from "@/features/campaigns/campaign-workflow";
 
 export type SerrianAppRole = "admin" | "god" | "player";
-export type AuthenticatedContext = "admin" | "heavens" | "realms" | "worlds" | "convergence";
+export type AuthenticatedContext = "admin" | "heavens" | "realms" | "worlds" | "convergence" | "shop";
 
 export type AuthenticatedNavigationItem = {
   label: string;
@@ -24,6 +24,14 @@ const CONTEXT_ITEMS: Record<AuthenticatedContext, AuthenticatedNavigationItem[]>
     { label: "Player", href: "/convergence/play" },
     { label: "G.O.D.", href: "/convergence/god" },
     { label: "Campaign Communication", href: "/convergence/communication" },
+  ],
+  shop: [
+    { label: "Shop", href: "/shop" },
+    CROSSROADS_ITEM,
+    { label: "My Library", href: "/shop/library" },
+    { label: "Orders", href: "/shop/orders" },
+    { label: "Sell", href: "/shop/sell" },
+    { label: "Cart", href: "/shop/cart" },
   ],
   admin: [
     { label: "Admin Dashboard", href: "/admin" },
@@ -50,6 +58,11 @@ const CONTEXT_ITEMS: Record<AuthenticatedContext, AuthenticatedNavigationItem[]>
     { label: "Realms Dashboard", href: "/realms" },
     CROSSROADS_ITEM,
   ],
+};
+
+const ADMIN_SECTIONS: Record<string, string> = {
+  users: "Users & Roles", staff: "Staff Roles", memberships: "Memberships", store: "Shop", community: "Community", transfer: "Migration Center",
+  history: "Activity History", content: "Content Overview", artwork: "Artwork & Tilesets", appearance: "Appearance", system: "System",
 };
 
 const ROLE_DESTINATIONS: Array<{
@@ -80,6 +93,8 @@ export function getContextNavigationItems(
   roles: readonly SerrianAppRole[] = [],
 ) {
   const baseItems = CONTEXT_ITEMS[context];
+  // Staff can open Admin without being administrators; each section checks its own permission.
+  if (context === "admin" && roles.length && !roles.includes("admin")) return baseItems.filter(item => item.href !== "/admin/users");
   if (context === "worlds" && !roles.includes("admin") && !roles.includes("god")) {
     return baseItems.filter(item => item.href !== "/worlds/npcs");
   }
@@ -102,6 +117,7 @@ export function getRoleDestinations(roles: readonly SerrianAppRole[]) {
     ...ROLE_DESTINATIONS.filter(({ role }) => roleSet.has(role)),
     ...(roleSet.has("god") || roleSet.has("admin") ? [{ label: "Worlds", href: "/worlds" }] : []),
     { label: "Convergence", href: "/convergence" },
+    { label: "Shop", href: "/shop" },
   ];
 }
 
@@ -193,8 +209,14 @@ export function getNavigationBreadcrumbs(
     if (mode === "play" || mode === "god") breadcrumbs.push({ label: mode === "play" ? "Player" : "G.O.D.", href: `/convergence/${mode}` });
     if (mode === "communication") breadcrumbs.push({ label: "Campaign Communication", href: "/convergence/communication" });
     if (pathname.endsWith("/prepare") || pathname.endsWith("/run-active")) breadcrumbs.push({ label: pathname.endsWith("/prepare") ? "Prepare" : "Run Active", href: pathname });
-  } else if (context === "admin" && pathname.startsWith("/admin/users")) {
-    breadcrumbs.push({ label: "Users & Roles", href: "/admin/users" });
+  } else if (context === "admin") {
+    const section = pathname.split("/")[2];
+    if (section && Object.hasOwn(ADMIN_SECTIONS, section)) breadcrumbs.push({ label: ADMIN_SECTIONS[section]!, href: `/admin/${section}` });
+    if (section === "users" && pathname.split("/")[3]) breadcrumbs.push({ label: "Account", href: pathname });
+  } else if (context === "shop") {
+    const active = CONTEXT_ITEMS.shop.find(item => item.href !== "/shop" && item.href !== "/commons" && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
+    if (active) breadcrumbs.push(active);
+    if (active ? pathname !== active.href : pathname !== "/shop") breadcrumbs.push({ label: active?.label === "Orders" ? "Order" : "Product", href: pathname });
   }
 
   return breadcrumbs.map((breadcrumb, index) => ({

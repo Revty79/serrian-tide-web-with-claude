@@ -4,36 +4,40 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/db";
-import { assertPreliminaryAdministratorAccess } from "@/features/authorization/admin-roster-lock";
 import { setUserRoleInTransaction } from "@/features/authorization/user-role-service";
 import { permanentlyDeleteAdminAccount } from "@/features/lifecycle/admin-account-lifecycle-service";
 import { auth } from "@/lib/auth";
+import { act, text, type ActionResult } from "@/platform/action";
+import { requireMember } from "@/platform/authority/access";
+import { endSessions, setAccountStatus } from "@/platform/authority/accounts";
 
 export type DeleteAdminAccountActionResult =
   | { ok: true; deletedUserId: string }
   | { ok: false; message: string };
 
-export async function setUserRole(formData: FormData) {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+/** Administrators use the original role service. Staff with permission can give Player and G.O.D. access. */
+export async function setUserRole(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  return act(async () => {
+    const member = await requireMember("users.roles");
+    const input = { targetUserId: formData.get("userId"), requestedRole: formData.get("role"), enabled: formData.get("enabled") };
+    const result = await db.transaction((tx) => setUserRoleInTransaction(tx, member.id, input));
+    return result.enabled ? "Access given." : "Access removed.";
+  }, "/admin/users", "/access");
+}
 
-  if (!session) {
-    throw new Error("You must be signed in.");
-  }
+export async function changeStatus(_: ActionResult | null, formData: FormData) {
+  return act(async () => {
+    const member = await requireMember("users.status"), status = text(formData, "status") === "suspended" ? "suspended" : "active";
+    await setAccountStatus(member.id, text(formData, "userId"), status, formData.get("reason"));
+    return status === "suspended" ? "The account is suspended and signed out." : "The account can sign in again.";
+  }, "/admin/users", "/admin/users/[userId]");
+}
 
-  await assertPreliminaryAdministratorAccess(session.user.id);
-  const targetUserId = formData.get("userId");
-  const requestedRole = formData.get("role");
-  const enabled = formData.get("enabled");
-  await db.transaction((tx) => setUserRoleInTransaction(tx, session.user.id, {
-    targetUserId,
-    requestedRole,
-    enabled,
-  }));
-
-  revalidatePath("/admin/users");
-  revalidatePath("/access");
+export async function signOutMember(_: ActionResult | null, formData: FormData) {
+  return act(async () => {
+    await endSessions((await requireMember("users.status")).id, text(formData, "userId"));
+    return "Signed out on every device.";
+  }, "/admin/users/[userId]");
 }
 
 export async function deleteAdminAccount(
