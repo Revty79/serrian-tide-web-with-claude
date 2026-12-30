@@ -16,6 +16,7 @@ import {
 } from "@/features/authorization/admin-roster-lock";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { publishChatDirectoryInvalidationInTransaction } from "@/features/chat/chat-live-events";
+import { accountRecords } from "@/platform/authority/account-records";
 
 import {
   assertPermanentDeletionEnabled,
@@ -150,6 +151,7 @@ async function collectDependencies(
     count: Number(verificationCount?.value ?? 0),
     blocking: false,
   });
+  dependencies.push(...await accountRecords(tx, targetUserId));
   return dependencies;
 }
 
