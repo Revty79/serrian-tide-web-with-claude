@@ -10,11 +10,11 @@ import {
   parseSiteAppearance,
 } from "./appearance";
 
-test("Serrian Tide is the readable built-in default and Classic remains available", () => {
-  assert.equal(DEFAULT_APPEARANCE.presetId, "serrian-tide");
-  assert.deepEqual(DEFAULT_APPEARANCE, APPEARANCE_PRESETS["serrian-tide"]);
+test("Classic violet and amber is the readable built-in default and Serrian Tide remains available", () => {
+  assert.equal(DEFAULT_APPEARANCE.presetId, "classic");
+  assert.deepEqual(DEFAULT_APPEARANCE, APPEARANCE_PRESETS.classic);
   assert.deepEqual(getAppearanceContrastIssues(DEFAULT_APPEARANCE), []);
-  assert.deepEqual(getAppearanceContrastIssues(APPEARANCE_PRESETS.classic), []);
+  assert.deepEqual(getAppearanceContrastIssues(APPEARANCE_PRESETS["serrian-tide"]), []);
   assert.ok(contrastRatio(DEFAULT_APPEARANCE.mainText, DEFAULT_APPEARANCE.pageBackground) >= 4.5);
 });
 
@@ -59,7 +59,7 @@ test("appearance parsing prevents unreadable text and invisible accents", () => 
 });
 
 test("root theme variables include safe text colors for both accents", () => {
-  const variables = getAppearanceCssVariables(DEFAULT_APPEARANCE);
+  const variables = getAppearanceCssVariables(APPEARANCE_PRESETS["serrian-tide"]);
   assert.equal(variables["--st-page"], "#04030C");
   assert.equal(variables["--st-primary"], "#4DA97D");
   assert.match(variables["--st-on-primary"]!, /^#[0-9A-F]{6}$/);

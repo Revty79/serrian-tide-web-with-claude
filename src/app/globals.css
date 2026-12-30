@@ -70,12 +70,12 @@
 
 :root {
   color-scheme: dark;
-  --st-page: #04030c;
-  --st-surface: #0b1018;
-  --st-primary: #4da97d;
-  --st-secondary: #f9d34e;
-  --st-text: #e7ead9;
-  --st-muted: #9eada4;
+  --st-page: #06080f;
+  --st-surface: #0a0f1e;
+  --st-primary: #8b5cf6;
+  --st-secondary: #f5ca73;
+  --st-text: #e2e8f0;
+  --st-muted: #9da9b7;
   --st-on-primary: var(--st-page);
   --st-on-secondary: var(--st-page);
   --st-success: #6bd49f;

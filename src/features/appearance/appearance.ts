@@ -36,7 +36,8 @@ export const APPEARANCE_PRESETS: Record<AppearancePresetId, SiteAppearance> = {
   },
 };
 
-export const DEFAULT_APPEARANCE = APPEARANCE_PRESETS["serrian-tide"];
+// The approved violet and amber presentation. A saved site theme always takes priority.
+export const DEFAULT_APPEARANCE = APPEARANCE_PRESETS.classic;
 
 export const APPEARANCE_COLOR_FIELDS = [
   "pageBackground",

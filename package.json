@@ -1,11 +1,11 @@
 {
-  "name": "serrian-tide-website",
+  "name": "serrian-tide-unified",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node tools/serve.mjs dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node tools/serve.mjs start",
     "lint": "eslint",
     "typecheck": "node scripts/typecheck.mjs",
     "environment": "node --conditions=react-server --import tsx scripts/environment.ts",
@@ -132,7 +132,10 @@
     "db:import:canon": "node scripts/import-ststandalone-skills.mjs && node scripts/import-ststandalone-canon.mjs",
     "validate:race-authoring": "node --import tsx --test scripts/race-authoring-disposable.test.ts",
     "validate:catalog-pass-three": "node --import ./scripts/register-test-css.mjs --import tsx --test src/features/catalog-visibility/*.test.ts src/features/races/*.test.ts src/features/creatures/*.test.ts src/features/skills/*.test.ts src/features/derived-abilities/*.test.ts src/features/authorization/shared-library-access.test.ts src/features/navigation/*.test.ts",
-    "validate:catalog-pass-four": "node --import ./scripts/register-test-css.mjs --import tsx --test src/features/catalog-visibility/*.test.ts src/features/races/*.test.ts src/features/creatures/*.test.ts src/features/skills/*.test.ts src/features/derived-abilities/*.test.ts src/features/authorization/shared-library-access.test.ts src/features/navigation/*.test.ts src/features/campaigns/*.test.ts src/features/items/*.test.ts src/features/shops/*.test.ts src/features/lifecycle/*.test.ts src/features/characters/item-ammunition-parity.test.ts src/features/characters/character-sheet-rules.test.ts src/features/characters/firearm-baseline-migration.test.ts src/features/tabletop-operations/firearm*.test.ts"
+    "validate:catalog-pass-four": "node --import ./scripts/register-test-css.mjs --import tsx --test src/features/catalog-visibility/*.test.ts src/features/races/*.test.ts src/features/creatures/*.test.ts src/features/skills/*.test.ts src/features/derived-abilities/*.test.ts src/features/authorization/shared-library-access.test.ts src/features/navigation/*.test.ts src/features/campaigns/*.test.ts src/features/items/*.test.ts src/features/shops/*.test.ts src/features/lifecycle/*.test.ts src/features/characters/item-ammunition-parity.test.ts src/features/characters/character-sheet-rules.test.ts src/features/characters/firearm-baseline-migration.test.ts src/features/tabletop-operations/firearm*.test.ts",
+    "dev:test": "node tools/test-server.mjs",
+    "db:migrate": "node tools/migrate.mjs",
+    "db:check": "node tools/migrate.mjs --check"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",

@@ -180,3 +180,7 @@ artifacts/atlas-source-a3/
 /artifacts/atlas-v2-major-pass-5/
 /artifacts/atlas-v2-geographic-correction/
 /artifacts/sprite-appearances/
+
+# Private local state: settings, test database cluster, reference clones, imports.
+/.local/
+/.reference/

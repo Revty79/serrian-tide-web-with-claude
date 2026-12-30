@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { AuthCard } from "@/components/auth-card";
@@ -9,6 +10,7 @@ import { CredentialForm } from "@/components/credential-form";
 import { PasswordInput } from "@/components/password-input";
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -51,7 +53,10 @@ export default function RegisterPage() {
         return;
       }
 
-      setSuccess("Account created successfully. Sign in, then open Profile to save password recovery codes.");
+      // Registration already signs the new account in.
+      setSuccess("Account created. Opening your dashboard…");
+      router.push("/access");
+      router.refresh();
     } catch {
       setError("Unable to create account.");
     } finally {

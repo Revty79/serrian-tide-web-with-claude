@@ -163,7 +163,7 @@ test("screen styles contain no independent color palettes", () => {
 });
 
 test("the permanent repository standard documents and enforces shared theme development", () => {
-  const agents = read("AGENTS.md");
+  const agents = read("docs/upstream/AGENTS.md");
   const guide = read("docs/architecture/theme-development.md");
   assert.match(
     agents,

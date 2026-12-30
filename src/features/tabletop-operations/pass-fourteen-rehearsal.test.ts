@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
@@ -107,19 +107,13 @@ test("Pass 14 guide is complete and migration 0031 and earlier remain untouched"
     "never run", "Exact route sequence", "Exact automated validation sequence", "Deferred findings",
   ]) assert.match(guide, new RegExp(required, "i"));
 
-  const changedMigrations = execFileSync("git", ["diff", "--name-only", "c0608bcc98dd98d06821437be1265842cadc78dc", "--", "drizzle"], { encoding: "utf8" })
-    .trim()
-    .split(/\r?\n/)
-    .filter(Boolean);
-  const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { idx: number; tag: string }[] };
-  const allowedForwardFiles = new Set([
-    ...journal.entries.filter(({ idx }) => idx > 31).flatMap(({ idx, tag }) => [
-      `drizzle/${tag}.sql`, `drizzle/meta/${String(idx).padStart(4, "0")}_snapshot.json`,
-    ]),
-    "drizzle/meta/_journal.json",
-  ]);
+  // Recorded from the original commit so this holds without that repository's history.
+  const recorded = JSON.parse(readFileSync("src/features/tabletop-operations/early-migration-checksums.json", "utf8")) as { sha256: Record<string, string> };
+  assert.equal(Object.keys(recorded.sha256).length, 64);
   assert.deepEqual(
-    changedMigrations.filter((file) => !allowedForwardFiles.has(file)),
+    Object.entries(recorded.sha256)
+      .filter(([file, hash]) => createHash("sha256").update(readFileSync(file)).digest("hex") !== hash)
+      .map(([file]) => file),
     [],
     "0031 and earlier migration artifacts must remain byte-for-byte unchanged",
   );
