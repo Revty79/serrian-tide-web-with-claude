@@ -47,7 +47,7 @@ export function WorldRegistry({ initialWorlds, tags, isAdmin, review, campaignCh
       ...(!review && canCreateWorld ? [{ target: "campaign-npcs", title: "NPCs", content: "Open NPCs and choose a Campaign to find its people and creatures. You can do this before creating a World." }] : []),
     ]}>
       <p>Open a World to draw maps in Atlas and explore its timeline.</p>
-      {!review && canCreateWorld && <Link id="campaign-npcs" href="/worlds/npcs" className="st-button mt-2"><Users size={18} aria-hidden="true"/>Campaign NPCs</Link>}
+      {!review && canCreateWorld && <Link id="campaign-npcs" href="/worlds/npcs" prefetch={false} className="st-button mt-2"><Users size={18} aria-hidden="true"/>Campaign NPCs</Link>}
     </Entrance>
     <div className={styles.sectionHeading}><div><h2>{review ? "Administrator review" : collection==="shared"?"Shared with you":collection==="campaigns"?"Campaign Worlds":"Your original Worlds"}</h2><p className={styles.muted}>{review ? "Read-only review of other owners’ private worlds." : "A private collection of worlds, histories and unfinished possibilities."}</p></div>{!review && canCreateWorld && collection==="mine" && <button id="create-world" className="st-button" onClick={() => setEditor({kind:"world"})}><Plus size={18}/>Create world</button>}</div>
     {!review&&<WorldInvitationInbox initial={initialInvitations} onAccepted={()=>reloadShared()}/>}
