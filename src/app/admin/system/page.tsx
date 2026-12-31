@@ -12,13 +12,13 @@ export const metadata: Metadata = { title: "System | Serrian Tide" };
 
 export default async function SystemPage() {
   if (!(await pageMember("admin.enter")).roles.includes("admin")) redirect("/admin");
-  const [report, libraries] = await Promise.all([systemReport(), libraryReport()]), behind = report.tracks.some(track => track.applied !== track.total), full = report.disk.free / report.disk.total < 0.1, provider = paymentProvider();
+  const [report, libraries] = await Promise.all([systemReport(), libraryReport()]), behind = report.changes.applied !== report.changes.total, full = report.disk.free / report.disk.total < 0.1, provider = paymentProvider();
   const last = report.backups[0], old = !last || new Date().getTime() - Date.parse(last.createdAt) > 7 * 86_400_000;
   return <Page title="System" eyebrow="Health & Storage" scene="office-allowances" intro="The services, files and backups behind the site.">
-    {behind && <Notice tone="bad">The database needs an update. Run <code>npm run migrate</code> on the server.</Notice>}
+    {behind && <Notice tone="bad">The database needs an update. Run <code>npm run db:migrate</code> on the server.</Notice>}
     {full && <Notice tone="warn">The disk is almost full: {bytes(report.disk.free)} left.</Notice>}
     <div className={styles.columns}>
-      <Panel title="Database" actions={<Badge tone={behind ? "bad" : "good"}>{behind ? "Update needed" : "Up to date"}</Badge>}><Facts items={[["Name", report.database.name], ["Size", bytes(report.database.bytes)], ["PostgreSQL", report.database.version], ["Connections", String(report.database.connections)], ...report.tracks.map(track => [`${track.name} migrations`, `${track.applied} of ${track.total}`] as [string, string])]} /></Panel>
+      <Panel title="Database" actions={<Badge tone={behind ? "bad" : "good"}>{behind ? "Update needed" : "Up to date"}</Badge>}><Facts items={[["Name", report.database.name], ["Size", bytes(report.database.bytes)], ["PostgreSQL", report.database.version], ["Connections", String(report.database.connections)], ["Database changes", `${report.changes.applied} of ${report.changes.total}`]]} /></Panel>
       <Panel title="Website"><Facts items={[["Running for", report.uptime < 3600 ? `${Math.round(report.uptime / 60)} minutes` : report.uptime < 172_800 ? `${Math.round(report.uptime / 3600)} hours` : `${Math.round(report.uptime / 86_400)} days`], ["Node.js", report.node], ["Payments", provider?.label ?? "Not set up"], ["Free disk space", `${bytes(report.disk.free)} of ${bytes(report.disk.total)}`]]} /></Panel>
     </div>
     <Panel id="libraries" title="Official libraries" note="The content that comes with Serrian Tide. Members see it once it is marked as official. Your own additions are never changed here." actions={<Badge tone={libraries.waiting ? "warn" : "good"}>{libraries.waiting ? "Hidden from members" : "Official"}</Badge>}><div className={styles.stack}>

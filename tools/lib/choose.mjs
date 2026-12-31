@@ -4,7 +4,7 @@
 // A chosen record brings its own details and whatever it needs, such as the Skills a Race uses. The rules
 // below come from the links in the database itself, so a table added by a later release is handled too.
 import pg from "pg";
-import { NEVER_COPIED, describeReferences, describeTables, keySql, tableName } from "./records.mjs";
+import { NEVER_COPIED, arrivedTables, describeReferences, keySql, liftLinks, tableName } from "./records.mjs";
 
 const quote = pg.escapeIdentifier;
 
@@ -26,7 +26,7 @@ const LIBRARIES = new Set(AREAS.filter(area => area.library).map(area => area.id
 const ROOTS = new Set(AREAS.map(area => area.id));
 
 /** Reference lists and shipped artwork that every copy needs. */
-const ALWAYS = new Set(["armor_location_reference", "attribute_score_reference", "challenge_rating_reference", "item_tags_catalog", "item_rules",
+const ALWAYS = new Set(["armor_location_reference", "attribute_score_reference", "challenge_rating_reference", "item_tags_catalog",
   "sprite_bundled_asset", "atlas_pixel_bundled_artwork", "catalog_visibility_activation", "catalog_visibility_scope_activation"]);
 /** Choices about the website itself. This site keeps its own. */
 export const SETTINGS = new Set(["site_appearance_setting"]);
@@ -65,7 +65,7 @@ export function classify(tables, references) {
 }
 
 export async function readShape(client) {
-  const tables = (await describeTables(client)).filter(table => !NEVER_COPIED.has(table.name));
+  const tables = (await arrivedTables(client)).filter(table => !NEVER_COPIED.has(table.name));
   const names = new Set(tables.map(table => table.name));
   const cascade = new Set((await client.query("select conname || ' ' || conrelid::regclass::text as id from pg_constraint where contype='f' and confdeltype='c'")).rows.map(row => row.id.replaceAll('"', "")));
   const references = (await describeReferences(client)).filter(ref => ref.parentSchema === "public" && names.has(ref.child) && names.has(ref.parent))
@@ -201,7 +201,7 @@ export async function reviewChoices(client, picks) {
  * Remove everything that wasn't chosen from a scratch copy. Library records made by someone who isn't coming
  * are put in `heir`'s name. Returns the chosen and the left-out records.
  */
-export async function keepOnly(client, picks, heir, liftLinks) {
+export async function keepOnly(client, picks, heir) {
   const found = await followChoices(client, picks), { shape, rows, kept } = found, { tables, references, side } = shape;
   if (heir && !kept.get("user").has(JSON.stringify([heir]))) throw new Error("The account that takes over library records must come along.");
   // From here on this copy no longer holds the whole backup, so nothing may choose from it again.

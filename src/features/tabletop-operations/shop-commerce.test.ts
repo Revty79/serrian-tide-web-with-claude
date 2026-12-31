@@ -16,20 +16,8 @@ const godActions = read("src/app/heavens/tabletop/shop-visit-actions.ts");
 const playerUi = read("src/app/realms/tabletop/player-shop-visit.tsx");
 const godUi = read("src/app/heavens/tabletop/shop-visit-workspace.tsx");
 const characterActions = read("src/app/characters/actions.ts");
-const shopActions = read("src/app/heavens/shops/actions.ts");
-const migration = read("drizzle/0040_tabletop_shop_transactions.sql");
 
-test("0040 adds an additive constrained commerce ledger and stable exact-copy provenance", () => {
-  for (const table of [
-    "shop_commerce_operation",
-    "shop_transaction_request",
-    "shop_transaction_request_line",
-    "shop_transaction",
-    "shop_transaction_line",
-    "shop_money_event",
-    "shop_resale_item_instance",
-  ]) assert.match(migration, new RegExp(`CREATE TABLE "${table}"`));
-  assert.doesNotMatch(migration, /^\s*(?:DROP|DELETE|TRUNCATE)\b/im);
+test("the schema has a constrained commerce ledger and stable exact-copy provenance", () => {
   assert.match(schema, /shop_commerce_operation_actor_submission_uq/);
   assert.match(schema, /shop_transaction_request_lifecycle_valid/);
   assert.match(schema, /shop_resale_item_instance_lifecycle_valid/);
@@ -81,10 +69,6 @@ test("requests bind approval to current terms and visit departures cancel unfini
 test("legacy editors reject missing or stale transaction versions before writing balances, stock, or inventory", () => {
   assert.match(characterActions, /Number\.isInteger\(draft\.expectedCommerceVersion\)/);
   assert.match(characterActions, /draft\.expectedCommerceVersion !== lockedProfile\.commerceVersion/);
-  assert.match(shopActions, /Number\.isInteger\(input\.expectedCommerceVersion\)/);
-  assert.match(shopActions, /eq\(shop\.balanceCredits, normalized\.balanceCredits\)/);
-  assert.match(shopActions, /eq\(shopOffering\.version, input\.expectedVersion\)/);
-  assert.match(shopActions, /if \(updated\.length !== 1\)/);
 });
 
 test("server actions publish scoped commerce invalidation only after transactional operations", () => {

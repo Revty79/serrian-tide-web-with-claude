@@ -28,7 +28,7 @@ const titles = async (reader: string) => (await listPosts(reader, { roomSlug: GR
 
 before(async () => {
   await person("owner", "admin", "god"); for (const id of ["ada", "ben", "cal", "dee"]) await person(id, "player");
-  await rows("insert into platform.website_owner (singleton, user_id) values (true,'owner')");
+  await rows("insert into website_owner (singleton, user_id) values (true,'owner')");
   await rows("delete from chat_room where scope='global'");
 });
 after(() => pool.end());
@@ -69,7 +69,7 @@ test("a post has a title and its own replies, and the newest activity comes firs
 
 test("a long board comes in pages without gaps or repeats", async () => {
   await rows(`with added as (insert into chat_message (room_id, author_user_id, content, client_request_id, created_at) select r.id, 'cal', 'Post ' || n, gen_random_uuid(), now() - interval '1 day' from chat_room r, generate_series(1,65) n where r.slug='commons-world-building' returning id, content)
-    insert into platform.board_entry (message_id, post_id, title) select id, id, content from added`);
+    insert into board_entry (message_id, post_id, title) select id, id, content from added`);
   const seen: string[] = []; let before: number | null = null, pages = 0;
   do { const page: Awaited<ReturnType<typeof listPosts>> = await listPosts("ada", { roomSlug: "commons-world-building", before }); seen.push(...page.posts.map(entry => entry.title)); before = page.more ? page.posts.at(-1)!.last.id : null; pages++; } while (before);
   assert.deepEqual([pages, seen.length, new Set(seen).size], [3, 65, 65]);
@@ -101,7 +101,7 @@ test("people edit their own words, and what was there before is kept for reports
 });
 
 test("a member’s card shows what they share, and a hidden member only to people who already meet them", async () => {
-  await rows("insert into platform.member_profile (user_id, bio) values ('dee','I run the Long Tide') on conflict (user_id) do update set bio=excluded.bio");
+  await rows("insert into member_profile (user_id, bio) values ('dee','I run the Long Tide') on conflict (user_id) do update set bio=excluded.bio");
   const card = await people.personCard("ada", "@DEE"); assert.deepEqual([card.id, card.bio, card.relation, card.canMessage, card.canAsk], ["dee", "I run the Long Tide", "none", true, true]);
   assert.ok(!JSON.stringify(card).includes("@example.test"));
   await community.savePreference("dee", { directMessages: "friends", friendRequests: false, searchable: false });

@@ -7,12 +7,10 @@ function source(path: string): string {
 }
 
 const schema = source("src/db/item-schema.ts");
-const migration = source("drizzle/0021_structured_firearm_timing_profiles.sql");
 const actions = source("src/app/heavens/items/actions.ts");
 const editor = source("src/app/heavens/items/item-workspace.tsx");
 const equipmentService = source("src/features/items/equipment-state-service.ts");
 const timing = source("src/features/items/firearm-timing.ts");
-const importer = source("scripts/import-ststandalone-canon.mjs");
 
 test("schema adds normalized ordered firing modes with stable identity and cascading ownership", () => {
   assert.match(schema, /export const weaponFiringMode = pgTable/);
@@ -24,16 +22,6 @@ test("schema adds normalized ordered firing modes with stable identity and casca
   assert.match(schema, /deliveryCadence: text\("delivery_cadence"\)/);
   assert.match(schema, /roundsPerCadence: integer\("rounds_per_cadence"\)/);
   assert.match(schema, /mechanicsReviewRequired: boolean\("mechanics_review_required"\)/);
-});
-
-test("one additive migration preserves legacy mode names and order without inventing mechanics", () => {
-  assert.match(migration, /jsonb_array_elements_text\("weapon_profiles"\."fire_modes"::jsonb\)/);
-  assert.match(migration, /WITH ORDINALITY/);
-  assert.match(migration, /PARTITION BY "weapon_profile_id"[\s\S]*ORDER BY "legacy_order"/);
-  assert.match(migration, /"base_cycling_initiative_cost"[\s\S]*"base_recoil_reset_initiative_cost"[\s\S]*"mechanics_review_required"/);
-  assert.match(migration, /\sNULL,\s*\n\s*NULL,\s*\n\s*NULL,\s*\n\s*NULL,\s*\n\s*true/);
-  assert.doesNotMatch(migration, /DROP (?:TABLE|COLUMN)/i);
-  assert.doesNotMatch(migration, /reload_initiative[^;]*(?:cycling|recoil)/i);
 });
 
 test("ammunition modifiers are signed numeric properties on the ammunition definition", () => {
@@ -69,12 +57,6 @@ test("Item saves retain mode identities, mirror legacy names, and clone independ
   assert.match(actions, /resolvedFiringModes: firingModeRows\.map/);
   assert.match(actions, /copyFirearmFiringModes\(parent\.weaponProfile\.firingModes\)/);
   assert.match(actions, /Firing Mode identities do not belong to this Weapon Profile/);
-});
-
-test("future canon writes populate reviewed-later child modes while preserving the compatibility mirror", () => {
-  assert.match(importer, /INSERT INTO weapon_firing_modes/);
-  assert.match(importer, /NULL,NULL,NULL,NULL,true/);
-  assert.match(importer, /JSON\.stringify\(weapon\.fireModes \?\? \[\]\)/);
 });
 
 test("equipment read models expose ordered calculated timing without activating combat or changing damage", () => {

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { memberNotice } from "@/db/platform/community";
+import { memberNotice } from "@/db/community-schema";
 import type { Transaction } from "../authority/core";
 import { mentionedNames } from "./pulse";
 
@@ -16,12 +16,12 @@ export const untell = (tx: Transaction, { userId, actorId, kind }: Required<Pick
 export async function tellMentioned(tx: Transaction, authorId: string, room: { id: number; scope: string; campaignId: number | null }, message: { id: number; content: string }) {
   const names = room.scope === "direct" ? [] : mentionedNames(message.content);
   if (!names.length) return;
-  await tx.execute(sql`insert into platform.member_notice (user_id, kind, actor_id, message_id)
+  await tx.execute(sql`insert into member_notice (user_id, kind, actor_id, message_id)
     select u.id, 'mention', ${authorId}, ${message.id} from "user" u
     where u.username in ${names} and u.id <> ${authorId}
       and exists (select 1 from user_role a where a.user_id = u.id)
-      and not exists (select 1 from platform.community_preference c where c.user_id = u.id and not c.mentions)
-      and not exists (select 1 from platform.member_block b where (b.user_id = u.id and b.blocked_id = ${authorId}) or (b.user_id = ${authorId} and b.blocked_id = u.id))
+      and not exists (select 1 from community_preference c where c.user_id = u.id and not c.mentions)
+      and not exists (select 1 from member_block b where (b.user_id = u.id and b.blocked_id = ${authorId}) or (b.user_id = ${authorId} and b.blocked_id = u.id))
       and (${room.scope} = 'global' or exists (select 1 from campaign g where g.id = ${room.campaignId}
         and (g.created_by_user_id = u.id or exists (select 1 from campaign_player p where p.campaign_id = g.id and p.user_id = u.id))))`);
 }

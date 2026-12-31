@@ -8,7 +8,7 @@ import { changeContents, createProduct, saveListing, savePrice, setOnSale, submi
 import { readMoney } from "@/platform/store/money";
 import { addToCart, cancelOrder, checkout, readOrder, receiveNotification, redeliver, removeFromCart, requestRefund } from "@/platform/store/orders";
 import { providerById, sandboxNotification } from "@/platform/store/provider";
-import type { Deliverable } from "@/db/platform/store";
+import type { Deliverable } from "@/db/store-schema";
 
 export async function addItem(_: ActionResult | null, form: FormData) {
   const member = await currentMember();

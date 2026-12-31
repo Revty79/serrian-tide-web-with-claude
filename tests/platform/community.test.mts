@@ -28,9 +28,9 @@ const refused = (work: Promise<unknown>, words: RegExp) => assert.rejects(work, 
 before(async () => {
   // Mixed case on purpose: a pair is stored in plain character order, which differs from most languages.
   await person("owner", "admin", "god"); await person("admin2", "admin"); await person("Bryn", "player"); await person("anselm", "player"); await person("cato", "player"); await person("moderator", "player");
-  await rows("insert into platform.website_owner (singleton, user_id) values (true,'owner')");
-  const role = await one<{ id: string }>("insert into platform.staff_role (name, description, permissions) values ('Moderators', '', '{admin.enter,community.moderate,community.restrict}') returning id");
-  await rows("insert into platform.staff_assignment (role_id, user_id) values ($1,'moderator')", [role.id]);
+  await rows("insert into website_owner (singleton, user_id) values (true,'owner')");
+  const role = await one<{ id: string }>("insert into staff_role (name, description, permissions) values ('Moderators', '', '{admin.enter,community.moderate,community.restrict}') returning id");
+  await rows("insert into staff_assignment (role_id, user_id) values ($1,'moderator')", [role.id]);
   await rows("insert into chat_room (slug, name, scope) values ('crossroads','The Crossroads','global') on conflict do nothing");
 });
 after(() => pool.end());
@@ -40,12 +40,12 @@ test("friends: ask, answer, both at once, and withdraw", async () => {
   await refused(community.askFriend("Bryn", "anselm"), /still waiting/);
   await refused(community.answerFriend("Bryn", "anselm", true), /no longer waiting/);
   assert.match(await community.askFriend("anselm", "Bryn"), /now friends/);
-  assert.equal((await rows("select * from platform.friendship")).length, 1);
+  assert.equal((await rows("select * from friendship")).length, 1);
   assert.deepEqual((await readPeople("Bryn")).known.map(row => [row.name, row.relation]), [["anselm", "friend"]]);
   await community.removeFriend("Bryn", "anselm");
   const both = await Promise.allSettled([community.askFriend("Bryn", "cato"), community.askFriend("cato", "Bryn")]);
   assert.deepEqual(both.map(result => result.status), ["fulfilled", "fulfilled"]);
-  assert.equal((await one<{ accepted: boolean }>("select accepted_at is not null as accepted from platform.friendship")).accepted, true);
+  assert.equal((await one<{ accepted: boolean }>("select accepted_at is not null as accepted from friendship")).accepted, true);
   await community.removeFriend("cato", "Bryn");
   await refused(community.askFriend("Bryn", "Bryn"), /own account/);
 });
@@ -71,7 +71,7 @@ test("a block hides shared messages from the person who blocked and stops privat
   const room = await chat.getOrCreateDirectConversation("Bryn", "cato");
   const first = await say("cato", "crossroads", "Hello from Cato"); await say("Bryn", "crossroads", "Hello from Bryn");
   await community.blockMember("Bryn", "cato");
-  assert.equal((await rows("select 1 from platform.friendship")).length, 0);
+  assert.equal((await rows("select 1 from friendship")).length, 0);
   assert.deepEqual(await read("Bryn", "crossroads"), ["Hello from Bryn"]);
   await refused(chat.loadChatMessage("Bryn", { roomSlug: "crossroads", messageId: first.id }), /unavailable/);
   assert.deepEqual(await read("cato", "crossroads"), ["Hello from Cato", "Hello from Bryn"]);
@@ -120,7 +120,7 @@ test("a pause stops shared and private posting, never a Campaign, and ends on ti
     values ('Ashfall','',0,0,0,0,100,0,'Credits','Assigned',0,'cato') returning id`);
   const { slug } = await db.transaction(tx => chat.synchronizeCampaignGeneralChatRoomInTransaction(tx, { campaignId: campaign.id, campaignName: "Ashfall" }));
   assert.equal((await say("cato", slug, "Roll for Initiative")).content, "Roll for Initiative");
-  await rows("update platform.member_restriction set expires_at = now() - interval '1 minute' where user_id='cato'");
+  await rows("update member_restriction set expires_at = now() - interval '1 minute' where user_id='cato'");
   await say("cato", "crossroads", "Back again");
   await community.restrictMember("moderator", "cato", null, "Until we talk");
   await refused(say("cato", "crossroads", "Hm"), /posting is paused\. Reason: Until we talk/);
@@ -162,6 +162,6 @@ test("rooms: add, rename without moving, archive and reopen", async () => {
   assert.deepEqual(await read("anselm", slug), ["Two seats open"]);
   await rooms.changeRoom("owner", room.id, { archived: false });
   await say("Bryn", slug, "Open again");
-  const events = (await rows<{ action: string }>("select action from platform.admin_event where action like 'community.%' order by id")).map(row => row.action);
+  const events = (await rows<{ action: string }>("select action from admin_event where action like 'community.%' order by id")).map(row => row.action);
   for (const action of ["community.report-decided", "community.posting-paused", "community.pause-lifted", "community.room-added", "community.room-renamed", "community.room-archived", "community.room-reopened"]) assert.ok(events.includes(action), action);
 });

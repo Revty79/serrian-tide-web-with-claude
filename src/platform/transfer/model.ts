@@ -9,7 +9,8 @@ export type TransferReport = {
   id?: string; origin?: string; headline?: Record<string, number>; groups?: Record<string, number | Counts>;
   orphans?: { table: string; parent: string; count: number }[];
   credentials?: { total: number; compatible: number }; people?: { total: number; withoutPassword: number; withoutRole: number };
-  upgrade?: { applied: string[]; changedTables: { table: string; lost: number; altered: number }[] };
+  /** Records in the copy that this site has no place for. */
+  notUsed?: { table: string; column?: string; records: number }[];
   update?: { groups: Record<string, Counts>; total: Counts }; firstTime?: boolean; localAccounts?: string[]; administrators?: string[];
   review?: ReviewArea[]; chosen?: boolean; leftOut?: Record<string, number>; reassigned?: number; madeHere?: Record<string, number>;
   records?: number; tables?: number; differences?: { table: string; reason?: string; missing?: number; extra?: number; altered?: number }[];

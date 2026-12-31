@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chatRoom } from "@/db/chat-schema";
-import { announcementRoom, roomDetail } from "@/db/platform/community";
+import { announcementRoom, roomDetail } from "@/db/community-schema";
 import { publishChatDirectoryInvalidationInTransaction } from "@/features/chat/chat-live-events";
 import { confirmPermission, Refused, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";
@@ -26,7 +26,7 @@ const sameName = (name: string, except = 0) => and(eq(chatRoom.scope, "global"),
  * this is checked when The Commons opens. It only adds what is missing and never touches a room somebody changed.
  */
 export async function readyRooms() {
-  const { rows: [{ ready }] } = await db.execute<{ ready: boolean }>(sql`select (select count(*) from chat_room r join platform.room_detail d on d.room_id = r.id where r.slug in ${STARTERS.map(room => room.slug)}) = ${STARTERS.length} as ready`);
+  const { rows: [{ ready }] } = await db.execute<{ ready: boolean }>(sql`select (select count(*) from chat_room r join room_detail d on d.room_id = r.id where r.slug in ${STARTERS.map(room => room.slug)}) = ${STARTERS.length} as ready`);
   if (ready) return;
   await db.transaction(async tx => {
     await lock(tx);
@@ -54,7 +54,7 @@ export async function listRooms() {
   await readyRooms();
   return db.select({
     id: chatRoom.id, slug: chatRoom.slug, name: chatRoom.name, archived: chatRoom.isArchived, about: sql<string>`coalesce(${roomDetail.about}, '')`, board: sql<boolean>`coalesce(${roomDetail.board}, false)`,
-    staffOnly: sql<boolean>`exists (select 1 from platform.announcement_room a where a.room_id = "chat_room"."id")`, messages: sql<number>`(select count(*)::int from chat_message where chat_message.room_id = "chat_room"."id")`,
+    staffOnly: sql<boolean>`exists (select 1 from announcement_room a where a.room_id = "chat_room"."id")`, messages: sql<number>`(select count(*)::int from chat_message where chat_message.room_id = "chat_room"."id")`,
   }).from(chatRoom).leftJoin(roomDetail, eq(roomDetail.roomId, chatRoom.id)).where(eq(chatRoom.scope, "global")).orderBy(chatRoom.isArchived, sql`coalesce(${roomDetail.board}, false)`, placed, chatRoom.id);
 }
 

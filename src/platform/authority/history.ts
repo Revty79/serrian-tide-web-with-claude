@@ -3,7 +3,7 @@ import { and, desc, eq, ilike, lt, or, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
-import { adminEvent } from "@/db/platform/authority";
+import { adminEvent } from "@/db/administration-schema";
 import type { Connection } from "./core";
 
 export type HistoryEntry = {

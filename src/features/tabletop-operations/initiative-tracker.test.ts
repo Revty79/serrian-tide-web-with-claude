@@ -211,7 +211,6 @@ test("closed Initiative is historical and exposes no live affordances", () => {
   assert.equal(tracker.participants.every(({ canAct, canHold, canPass, canIntervene }) => !canAct && !canHold && !canPass && !canIntervene), true);
 });
 
-
 test("Tracker architecture uses authoritative reads and contains no independent Initiative engine", () => {
   const tracker = readSource("src/features/tabletop-operations/initiative-tracker.ts");
   const page = readSource("src/app/heavens/tabletop/page.tsx");
@@ -231,10 +230,7 @@ test("Tracker architecture uses authoritative reads and contains no independent 
 
 test("Initiative identity remains an authoritative read join rather than persisted copied columns", () => {
   const schema = readSource("src/db/tabletop-operations-schema.ts");
-  const architecture = readSource("docs/architecture/tabletop-operations.md");
   const initiativeSchema = schema.slice(schema.indexOf("export const campaignSessionEncounterInitiative ="));
   assert.match(initiativeSchema, /campaign_session_encounter_initiative_participant_encounter_participant_fk/);
   assert.doesNotMatch(initiativeSchema, /player_name|creature_template_name|kind_label|character_name/);
-  assert.match(architecture, /Build 6 Initiative Tracker boundary/);
-  assert.match(architecture, /read model and controller for the Build 5 engine/);
 });

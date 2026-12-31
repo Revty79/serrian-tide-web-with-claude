@@ -131,26 +131,3 @@ test("Encounter completion and removal actions protect active and historical Ini
   );
   assert.match(deletion, /This Encounter has Initiative history and cannot be deleted/);
 });
-
-test("migration 0009 is additive, relationally strong, and limited to Initiative persistence", () => {
-  const migration = readSource("drizzle/0009_tabletop_operations_initiative_runtime.sql");
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_initiative"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_initiative_participant"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_pending_action"/);
-  assert.match(migration, /campaign_session_encounter_initiative_participant_encounter_participant_fk/);
-  assert.match(migration, /campaign_session_encounter_pending_action_actor_fk/);
-  assert.match(migration, /ON DELETE restrict/);
-  assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE|UPDATE)\b/im);
-  assert.doesNotMatch(migration, /CREATE TABLE "(?:combat_health|combat_mana|combat_inventory|combat_equipment|combat_character_snapshot|reward|shop|map|token|grid)/i);
-  assert.match(readSource("scripts/verify-runtime-foundation-schema.mjs"), /currentMigrationSnapshotName/);
-});
-
-test("architecture preserves one authoritative Character state and defers polished combat integration", () => {
-  const architecture = readSource("docs/architecture/tabletop-operations.md");
-  assert.match(architecture, /Player Interface\s+G\.O\.D\. Table\s+Runtime Services/);
-  assert.match(architecture, /same authoritative `campaign_character` runtime state/);
-  assert.match(architecture, /Encounter Initiative is valid Encounter-specific runtime state/);
-  assert.match(architecture, /not alternative copies of Character state/);
-  assert.match(architecture, /Authored attack, reaction, spell, Item, Creature Ability, and Active State integration remain later additions/);
-  assert.match(architecture, /docs\/rules\/initiative-runtime-contract\.md/);
-});

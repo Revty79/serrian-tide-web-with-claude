@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
-import { setting } from "@/db/platform/authority";
+import { setting } from "@/db/administration-schema";
 import type { Connection, Transaction } from "./core";
 import { recordEvent } from "./history";
 

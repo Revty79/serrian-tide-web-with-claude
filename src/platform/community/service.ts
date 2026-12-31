@@ -5,8 +5,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { chatMessage, chatRoom } from "@/db/chat-schema";
-import { memberProfile } from "@/db/platform/authority";
-import { boardEntry, communityPreference, friendship, memberBlock, memberRestriction, messageReport, messageVersion } from "@/db/platform/community";
+import { memberProfile } from "@/db/administration-schema";
+import { boardEntry, communityPreference, friendship, memberBlock, memberRestriction, messageReport, messageVersion } from "@/db/community-schema";
 import { CHAT_RATE_WINDOW_MAX_MESSAGES, ChatError, normalizeChatContent } from "@/features/chat/chat";
 import { assertChatHomeRoom, type ChatHome } from "@/features/chat/chat-home";
 import { getOrCreateDirectConversationInTransaction, loadChatMessageInTransaction } from "@/features/chat/chat-service";
@@ -177,8 +177,8 @@ export async function listReports(resolved: boolean) {
   const reporter = alias(user, "reporter"), subject = alias(user, "subject"), staff = alias(user, "staff");
   return db.select({
     report: messageReport, reporter: reporter.name, subject: subject.name, staff: staff.name, scope: chatRoom.scope, slug: chatRoom.slug, status: chatMessage.status, sentAt: chatMessage.createdAt,
-    versions: sql<string[]>`array(select v.content from platform.message_version v where v.message_id = ${messageReport.messageId} order by v.id desc limit 10)`,
-    earlier: sql<number>`(select count(*)::int from platform.message_report other where other.subject_id = ${messageReport.subjectId} and other.id <> ${messageReport.id})`,
+    versions: sql<string[]>`array(select v.content from message_version v where v.message_id = ${messageReport.messageId} order by v.id desc limit 10)`,
+    earlier: sql<number>`(select count(*)::int from message_report other where other.subject_id = ${messageReport.subjectId} and other.id <> ${messageReport.id})`,
   }).from(messageReport).innerJoin(reporter, eq(reporter.id, messageReport.reporterId)).innerJoin(subject, eq(subject.id, messageReport.subjectId))
     .leftJoin(staff, eq(staff.id, messageReport.resolvedBy)).leftJoin(chatMessage, eq(chatMessage.id, messageReport.messageId)).leftJoin(chatRoom, eq(chatRoom.id, chatMessage.roomId))
     .where(resolved ? isNotNull(messageReport.resolvedAt) : isNull(messageReport.resolvedAt)).orderBy(resolved ? desc(messageReport.resolvedAt) : asc(messageReport.id)).limit(100);

@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import test from "node:test";
 
 import {
@@ -178,27 +176,4 @@ test("unload retains or deliberately discards the complete exact load", () => {
 test("the Pass 9 pure runtime exposes no attack Roll, bullet allocation, or damage operation", () => {
   const source = [evaluateFirearmReadiness, planFirearmAmmunitionTransition, resolveFirearmPreparationTiming].map(String).join("\n");
   assert.doesNotMatch(source, /Math\.random|rollAttack|applyDamage|allocateBullet|consumeFired/i);
-});
-
-test("Pass 9 persistence is additive, exact, restrictive, and follows immutable 0027", () => {
-  const migration = readFileSync(path.join(process.cwd(), "drizzle/0028_firearm_readiness_ammunition_runtime.sql"), "utf8");
-  const journal = JSON.parse(readFileSync(path.join(process.cwd(), "drizzle/meta/_journal.json"), "utf8")) as { entries: Array<{ idx: number; tag: string }> };
-  assert.ok(journal.entries.length >= 47, "Published migrations remain in the forward-only ledger.");
-  assert.equal(journal.entries[31]?.tag, "0031_player_combat_ruling_requests");
-  assert.equal(journal.entries[32]?.tag, "0032_safe_entity_lifecycles");
-  assert.equal(journal.entries[33]?.tag, "0033_admin_account_lifecycle");
-  assert.equal(journal.entries[34]?.tag, "0034_verification_user_delete_guard");
-  assert.equal(journal.entries[35]?.tag, "0035_campaign_shop_foundation");
-  assert.equal(journal.entries[36]?.tag, "0036_campaign_town_builder");
-  assert.equal(journal.entries[37]?.tag, "0037_site_appearance");
-  assert.equal(journal.entries[38]?.tag, "0038_tabletop_location_placement");
-  assert.equal(journal.entries[39]?.tag, "0039_tabletop_shop_visits");
-  assert.equal(journal.entries[40]?.tag, "0040_tabletop_shop_transactions");
-  assert.deepEqual(journal.entries[28], { idx: 28, version: "7", when: 1788542229363, tag: "0028_firearm_readiness_ammunition_runtime", breakpoints: true });
-  assert.match(migration, /campaign_character_firearm_state_owned_instance_fk/);
-  assert.match(migration, /campaign_character_firearm_state_mode_profile_fk/);
-  assert.match(migration, /campaign_character_firearm_state_readied_relationship_valid/);
-  assert.match(migration, /campaign_character_firearm_preparation_one_open_uq/);
-  assert.match(migration, /ON DELETE restrict/);
-  assert.doesNotMatch(migration, /^\s*(?:DROP|DELETE|TRUNCATE|UPDATE)\b/im);
 });

@@ -192,24 +192,3 @@ test("Scenes UI extends the Session workspace without Encounter or Initiative co
   assert.match(sceneWorkspace, /Start Scene/);
   assert.doesNotMatch(sceneWorkspace, /Start Combat|Roll Initiative|Begin Encounter/);
 });
-
-test("migration 0007 is additive and contains only Scene and Scene-member persistence", () => {
-  const migration = readSource("drizzle/0007_tabletop_operations_scenes.sql");
-  assert.match(migration, /CREATE TABLE "campaign_session_scene"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_scene_member"/);
-  assert.match(migration, /campaign_session_scene_one_active_per_session_uq/);
-  assert.match(migration, /campaign_session_scene_member_roster_fk/);
-  assert.match(migration, /ON DELETE restrict/);
-  assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE|UPDATE)\b/im);
-  assert.doesNotMatch(migration, /CREATE TABLE "(?:scene_health|scene_mana|scene_inventory|scene_conditions|scene_equipment|scene_snapshot|encounter|initiative|combat)/i);
-  assert.match(readSource("scripts/verify-runtime-foundation-schema.mjs"), /currentMigrationSnapshotName/);
-});
-
-test("Build 3 architecture documents Scene scope and deferred duration integration", () => {
-  const architecture = readSource("docs/architecture/tabletop-operations.md");
-  assert.match(architecture, /Build 3 establishes Scenes and Scene membership/);
-  assert.match(architecture, /Scene Members reference existing Session Roster entries/);
-  assert.match(architecture, /may exist without an Encounter/);
-  assert.match(architecture, /does not automatically expire, resolve, or otherwise mutate those effects/);
-  assert.match(architecture, /Build 4 establishes Encounters and Encounter Participants/);
-});

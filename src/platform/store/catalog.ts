@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { db } from "@/db";
 import { artworkCollection, artworkCollectionVersion } from "@/db/artwork-library-schema";
 import { user } from "@/db/auth-schema";
-import { entitlement, ledgerEntry, orderLine, product, productCategory, productFile, productVersion, promotion, refund, storeOrder, type Deliverable, type Listing } from "@/db/platform/store";
+import { entitlement, ledgerEntry, orderLine, product, productCategory, productFile, productVersion, promotion, refund, storeOrder, type Deliverable, type Listing } from "@/db/store-schema";
 import { world } from "@/db/world-schema";
 import { authorityOf, confirmPermission, Refused, type Member, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";

@@ -10,7 +10,8 @@ import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSyn
 import path from "node:path";
 import { TEST_PREFIX, createDatabase, databaseNameOf, dropTestDatabase, loadEnvironment, openWritable, root, withDatabase, workName } from "./database.mjs";
 import { digest, folderPath, FOLDERS, walk } from "./files.mjs";
-import { applyTracks, inspectTracks } from "./migrations.mjs";
+import { inspectDatabase } from "./migrations.mjs";
+import { fitRelease } from "./rebuild.mjs";
 import { describeTables, tableName } from "./records.mjs";
 import { backupDatabase, describeDatabase, exclusively, hashFile, restoreDatabase, stamp, swapIntoPlace, TransferRefused } from "./transfer.mjs";
 
@@ -39,7 +40,7 @@ export async function createBackup({ log = () => {} } = {}) {
   mkdirSync(folder, { recursive: true });
   log("Copying the database");
   const pool = await openWritable(base);
-  let counts, migrations, database;
+  let counts, changes, database;
   try {
     const client = await pool.connect();
     try {
@@ -50,7 +51,7 @@ export async function createBackup({ log = () => {} } = {}) {
       counts = await countRecords(client);
       await client.query("commit");
     } finally { client.release(); }
-    migrations = Object.fromEntries((await inspectTracks(pool)).map(track => [track.name, track.applied]));
+    changes = (await inspectDatabase(pool)).applied;
   } finally { await pool.end(); }
   // Files are read after the database, so every file the database mentions is included.
   const files = {};
@@ -69,7 +70,7 @@ export async function createBackup({ log = () => {} } = {}) {
   }
   let commit = null;
   try { commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* A deployed copy may not have Git. */ }
-  const manifest = { format: "serrian-tide-backup", version: 1, name, createdAt: new Date().toISOString(), database: { name: databaseNameOf(base), bytes: database.bytes, sha256: database.sha256 }, commit, migrations, counts, files };
+  const manifest = { format: "serrian-tide-backup", version: 1, name, createdAt: new Date().toISOString(), database: { name: databaseNameOf(base), bytes: database.bytes, sha256: database.sha256 }, commit, changes, counts, files };
   const temporary = path.join(folder, "manifest.partial");
   writeFileSync(temporary, JSON.stringify(manifest));
   renameSync(temporary, path.join(folder, "manifest.json"));
@@ -97,7 +98,7 @@ export async function verifyBackup(name, { full = false } = {}) {
   if (!existsSync(dump)) problems.push("The database copy is missing.");
   else if (await hashFile(dump) !== manifest.database.sha256) problems.push("The database copy is damaged.");
   for (const [folder, files] of Object.entries(manifest.files)) for (const [relative, bytes] of files) {
-    const kept = path.join(backupRoot(), "files", folder, relative), named = /^([a-f0-9]{64})(\.i16)?$/.exec(path.basename(relative))?.[1];
+    const kept = path.join(backupRoot(), "files", folder, relative), named = /^([a-f0-9]{64})$/.exec(path.basename(relative))?.[1];
     if (!existsSync(kept) || statSync(kept).size !== bytes) problems.push(`${folder}/${relative} is missing or incomplete.`);
     else if (full && named && await digest(kept) !== named) problems.push(`${folder}/${relative} is damaged.`);
   }
@@ -114,7 +115,7 @@ export async function restoreBackup(name, { replace = false, log = () => {} } = 
   const { manifest, problems } = await verifyBackup(name);
   if (problems.length) throw new TransferRefused(`This backup can’t be restored:\n  ${problems.slice(0, 10).join("\n  ")}`);
   return exclusively(base, async maintenance => {
-    const scratch = `${TEST_PREFIX}restore_${stamp()}`, url = withDatabase(base, scratch);
+    const scratch = `${TEST_PREFIX}restore_${stamp()}`, fresh = `${scratch}_new`, url = withDatabase(base, scratch);
     let result;
     await createDatabase(base, scratch);
     try {
@@ -127,10 +128,10 @@ export async function restoreBackup(name, { replace = false, log = () => {} } = 
         try { counts = await countRecords(client); } finally { client.release(); }
         const { orphans } = await describeDatabase(pool), different = Object.keys({ ...counts, ...manifest.counts }).filter(table => counts[table] !== manifest.counts[table]);
         if (different.length || orphans.length) throw new Error(`The restored copy doesn’t match its manifest: ${different.join(", ") || "broken references"}.`);
-        const behind = (await inspectTracks(pool)).reduce((sum, track) => sum + track.pending.length, 0);
-        if (behind) { log(`Bringing the copy up to this release (${behind} steps)`); await applyTracks(pool); }
-        result = { name, records: Object.values(counts).reduce((sum, count) => sum + count, 0), upgraded: behind, files: Object.values(manifest.files).flat().length };
+        result = { name, records: Object.values(counts).reduce((sum, count) => sum + count, 0), files: Object.values(manifest.files).flat().length };
       } finally { await pool.end(); }
+      const ready = await fitRelease(base, scratch, fresh, log);
+      result.upgraded = ready.changes;
       if (!replace) return { ...result, replaced: false };
       log("Putting back missing files");
       let restored = 0;
@@ -140,8 +141,8 @@ export async function restoreBackup(name, { replace = false, log = () => {} } = 
       }
       const previous = workName(base, "previous", stamp(17));
       log("Switching the website to the restored copy");
-      await swapIntoPlace(maintenance, databaseNameOf(base), scratch, previous);
+      await swapIntoPlace(maintenance, databaseNameOf(base), ready.name, previous);
       return { ...result, replaced: true, previous, restored };
-    } finally { await dropTestDatabase(base, scratch); }
+    } finally { for (const copy of [scratch, fresh]) await dropTestDatabase(base, copy); }
   });
 }

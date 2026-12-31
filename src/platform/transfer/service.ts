@@ -7,7 +7,7 @@ import path from "node:path";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { transferConflict, transferRun } from "@/db/platform/transfer";
+import { transferConflict, transferRun } from "@/db/transfer-schema";
 import { Refused } from "../authority/core";
 import type { ChoiceArea, Picks, TransferCheck, TransferCommand, TransferJob, TransferStatus } from "./model";
 

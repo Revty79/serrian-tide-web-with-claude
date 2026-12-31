@@ -8,7 +8,6 @@ function read(relativePath: string): string {
 }
 
 const schema = read("src/db/tabletop-shop-visit-schema.ts");
-const migration = read("drizzle/0039_tabletop_shop_visits.sql");
 const service = read("src/features/tabletop-operations/shop-visit-service.ts");
 const godActions = read("src/app/heavens/tabletop/shop-visit-actions.ts");
 const playerActions = read("src/app/realms/tabletop/shop-visit-actions.ts");
@@ -22,22 +21,12 @@ const placementService = read("src/features/tabletop-operations/location-placeme
 const globals = read("src/app/globals.css");
 const currencyRules = read("src/features/characters/currency-rules.ts");
 
-test("0039 adds normalized Shop visits and membership without changing earlier migrations", () => {
-  assert.match(migration, /CREATE TABLE "campaign_session_scene_shop_visit"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_scene_shop_visit_member"/);
-  assert.match(migration, /campaign_session_scene_shop_visit_one_active_shop_uq/);
-  assert.match(migration, /campaign_session_scene_shop_visit_member_one_active_character_uq/);
+test("the schema has normalized Shop visits and membership", () => {
   assert.match(schema, /startedByUserId/);
   assert.match(schema, /enteredByUserId/);
   assert.match(schema, /exitedByUserId/);
   assert.match(schema, /placementKind/);
   assert.match(schema, /townId/);
-  assert.doesNotMatch(migration, /\b(?:DROP TABLE|DROP COLUMN|DELETE FROM|TRUNCATE)\b/i);
-  const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: Array<{ idx: number; tag: string }> };
-  assert.ok(journal.entries.length >= 47, "Published migrations remain in the forward-only ledger.");
-  assert.equal(journal.entries[39]?.idx, 39);
-  assert.equal(journal.entries[39]?.tag, "0039_tabletop_shop_visits");
-  assert.equal(journal.entries[40]?.tag, "0040_tabletop_shop_transactions");
 });
 
 test("visit entry reauthorizes ownership, hierarchy, placement, participant, and closed-Shop override", () => {

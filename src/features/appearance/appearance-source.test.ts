@@ -57,22 +57,9 @@ test("fixed print ink exceptions retain screen rules and do not exempt other sty
   assert.equal(withoutCurrentPrintRules(unrelatedPath, referenceCss), referenceCss);
 });
 
-test("appearance persistence is a constrained singleton at migration 0037", () => {
+test("appearance is saved as one site setting", () => {
   const schema = read("src/db/appearance-schema.ts");
-  const migration = read("drizzle/0037_site_appearance.sql");
-  const journal = JSON.parse(read("drizzle/meta/_journal.json")) as {
-    entries: Array<{ idx: number; tag: string }>;
-  };
   assert.match(schema, /siteAppearanceSetting/);
-  assert.match(migration, /CREATE TABLE "site_appearance_setting"/);
-  assert.match(migration, /site_appearance_singleton_key/);
-  assert.match(migration, /site_appearance_preset_valid/);
-  assert.ok(journal.entries.length >= 47, "Published migrations remain in the forward-only ledger.");
-  assert.equal(journal.entries[37]?.idx, 37);
-  assert.equal(journal.entries[37]?.tag, "0037_site_appearance");
-  assert.equal(journal.entries[38]?.tag, "0038_tabletop_location_placement");
-  assert.equal(journal.entries[39]?.tag, "0039_tabletop_shop_visits");
-  assert.equal(journal.entries[40]?.tag, "0040_tabletop_shop_transactions");
 });
 
 test("every appearance mutation performs fresh administrator authorization and cache expiry", () => {
@@ -164,15 +151,10 @@ test("screen styles contain no independent color palettes", () => {
 
 test("the permanent repository standard documents and enforces shared theme development", () => {
   const agents = read("docs/upstream/AGENTS.md");
-  const guide = read("docs/architecture/theme-development.md");
   assert.match(
     agents,
     /All new or modified interfaces must use the shared semantic theme variables for appearance colors\./,
   );
   assert.match(agents, /docs\/architecture\/theme-development\.md/);
   assert.match(agents, /<!-- BEGIN:nextjs-agent-rules -->[\s\S]*<!-- END:nextjs-agent-rules -->/);
-  assert.match(guide, /getAppearanceCssVariables/);
-  assert.match(guide, /data-appearance-theme-scope/);
-  assert.match(guide, /--st-health/);
-  assert.match(guide, /Dedicated print\/export rules use fixed ink colors/);
 });

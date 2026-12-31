@@ -9,18 +9,17 @@ import { createReadStream, existsSync, mkdirSync, openSync, readSync, closeSync,
 import path from "node:path";
 import pg from "pg";
 import {
-  APPLICATION_DATABASE, TEST_PREFIX, assertAllowed, createDatabase, databaseNameOf, dropTestDatabase,
+  APPLICATION_DATABASE, TEST_PREFIX, assertAllowed, createDatabase, databaseExists, databaseNameOf, dropTestDatabase,
   loadEnvironment, openReadOnly, openWritable, postgresTool, root, toolConnection, workName, withDatabase, withMaintenance,
 } from "./database.mjs";
 import { AREAS, SETTINGS, keepOnly, readShape } from "./choose.mjs";
-import { TRACKS, applyTracks, inspectTracks } from "./migrations.mjs";
+import { CannotRebuild, fitRelease, rebuildInto } from "./rebuild.mjs";
 import {
-  HEADLINE, NEVER_COPIED, columnList, packSql, unpackSql, describeReferences, describeTables, findOrphans,
-  groupOf, keySql, readChecksums, steady, summarize, tableName,
+  HEADLINE, NEVER_COPIED, arrivedTables, columnList, describeReferences, describeTables, findOrphans, groupOf, insertRows, keySql,
+  packSql, readChecksums, steady, summarize, tableName, unpackSql,
 } from "./records.mjs";
 
 const quote = pg.escapeIdentifier;
-const [SITE_TRACK] = TRACKS;
 /** A test site keeps its backups and progress apart from the real one. */
 const workFolder = path.resolve(root, process.env.SERRIAN_TRANSFER_ROOT || ".local");
 export const importFolder = path.join(workFolder, "import");
@@ -77,7 +76,7 @@ const withClient = async (pool, work) => {
   try { return await work(await steady(client)); } finally { client.release(); }
 };
 
-/** Restore the source into a scratch copy, then bring that copy up to this release. */
+/** Restore the source as it is, then move its records into a scratch database of this release. */
 export async function prepareSource({ file, live, scratch }, log = () => {}) {
   const base = loadEnvironment();
   let origin;
@@ -96,57 +95,31 @@ export async function prepareSource({ file, live, scratch }, log = () => {}) {
     file = assertBackupFile(file);
     origin = path.basename(file);
   }
-  const name = scratch ? TEST_PREFIX + scratch : workName(base, "source"), url = withDatabase(base, name);
+  const raw = workName(base, "raw", stamp(17)), name = scratch ? TEST_PREFIX + scratch : workName(base, "source"), url = withDatabase(base, name);
   log("Restoring the copy into a scratch database");
-  await dropTestDatabase(base, name);
-  await createDatabase(base, name);
-  await restoreDatabase(file, url);
+  let moved;
+  await createDatabase(base, raw);
+  try {
+    await restoreDatabase(file, withDatabase(base, raw));
+    const check = await openReadOnly(withDatabase(base, raw));
+    try {
+      const { rows: [is] } = await check.query("select to_regclass('public.skill') is not null as game, coalesce(to_regclass('public.website_owner'), to_regclass('website_owner')) is not null as ours");
+      if (!is.game) throw new TransferRefused("This backup does not contain a Serrian Tide database.");
+      if (is.ours) throw new TransferRefused("This is a backup of this website, not of the original. Use npm run backup -- restore for it.");
+    } finally { await check.end(); }
+    log("Moving its records into this site’s tables and checking each one");
+    moved = await rebuildInto(base, name, withDatabase(base, raw)).catch(error => { throw error instanceof CannotRebuild ? new TransferRefused(error.message) : error; });
+  } finally { await dropTestDatabase(base, raw); }
 
   const pool = await openWritable(url, { testOnly: true });
   try {
-    if (!(await pool.query("select to_regclass('public.skill') is not null as valid")).rows[0].valid) {
-      throw new TransferRefused("This backup does not contain a Serrian Tide database.");
-    }
-    const [site] = await inspectTracks(pool);
-    if (site.problems.length) {
-      throw new TransferRefused(`The source has a migration history this release does not recognize:\n  ${site.problems.join("\n  ")}\n` +
-        "If the original site was updated recently, run npm run upstream first to bring in its new code.");
-    }
-    log(`Source has ${site.applied} of ${site.total} migrations`);
-    const before = await withClient(pool, async client => {
-      const tables = new Map();
-      for (const table of await describeTables(client)) tables.set(table.name, { table, checksums: await readChecksums(client, table) });
-      return tables;
-    });
-    let upgrade = { applied: [], changedTables: [] };
-    if (site.pending.length) {
-      log(`Applying ${site.pending.length} newer migrations to the copy`);
-      const { drizzle } = await import("drizzle-orm/node-postgres");
-      const { migrate } = await import("drizzle-orm/node-postgres/migrator");
-      await migrate(drizzle(pool), { migrationsFolder: SITE_TRACK.folder, migrationsTable: SITE_TRACK.table });
-      // The original columns of every original record must read exactly as before.
-      const changedTables = await withClient(pool, async client => {
-        const now = new Map((await describeTables(client)).map(table => [table.name, table])), changed = [];
-        for (const [tableNameBefore, { table, checksums }] of before) {
-          const current = now.get(tableNameBefore);
-          if (!current) { changed.push({ table: tableNameBefore, lost: checksums.size, altered: 0 }); continue; }
-          const kept = table.columns.filter(column => current.columns.includes(column));
-          const after = await readChecksums(client, { ...current, key: table.key, columns: table.key.length ? current.columns : kept }, kept);
-          let lost = 0, altered = 0;
-          for (const [key, checksum] of checksums) {
-            if (!after.has(key)) lost++;
-            else if (kept.length !== table.columns.length || after.get(key) !== checksum) altered++;
-          }
-          if (lost || altered) changed.push({ table: tableNameBefore, lost, altered });
-        }
-        return changed;
-      });
-      upgrade = { applied: site.pending, changedTables };
-    }
+    // Later steps look only at what came with the copy, not at the tables this site adds.
+    await pool.query("create schema incoming; create table incoming.arrived (name text primary key, columns text[] not null)");
+    await pool.query("insert into incoming.arrived select r->>'name', array(select json_array_elements_text(r->'columns')) from json_array_elements($1::json) r", [JSON.stringify(moved.arrived)]);
     const summary = await describeDatabase(pool), sha256 = await hashFile(file);
     // Lets a later step recognize this copy and use it again.
     await pool.query(`comment on database ${quote(name)} is ${pg.escapeLiteral(sha256)}`);
-    return { origin, file, sha256, name, url, migrations: site.applied, upgrade, ...summary };
+    return { origin, file, sha256, name, url, notUsed: moved.left, ...summary };
   } finally { await pool.end(); }
 }
 
@@ -161,7 +134,7 @@ export async function preparedCopy(file) {
 export async function describeDatabase(pool) {
   return withClient(pool, async client => {
     const counts = {}, groups = {};
-    for (const table of await describeTables(client)) {
+    for (const table of await arrivedTables(client)) {
       const { rows } = await client.query(`select count(*)::int as count from ${tableName(table)}`);
       counts[table.name] = rows[0].count;
       if (!NEVER_COPIED.has(table.name)) groups[groupOf(table.name)] = (groups[groupOf(table.name)] ?? 0) + rows[0].count;
@@ -182,10 +155,9 @@ export async function compareDatabases(sourcePool, targetPool) {
     const targets = new Map((await describeTables(target)).map(table => [table.name, table]));
     const differences = [];
     let tables = 0, records = 0;
-    for (const table of await describeTables(source)) {
+    for (const table of await arrivedTables(source)) {
       if (NEVER_COPIED.has(table.name)) continue;
       const other = targets.get(table.name);
-      if (!other) { differences.push({ table: table.name, reason: "missing table" }); continue; }
       const [a, b] = [await readChecksums(source, table), await readChecksums(target, { ...other, key: table.key }, table.columns)];
       tables++; records += a.size;
       if (summarize(a) === summarize(b)) continue;
@@ -197,9 +169,11 @@ export async function compareDatabases(sourcePool, targetPool) {
   }));
 }
 
-/** New records made on this site must never reuse a number the original site may still hand out. */
-export async function reserveLocalIds(client) {
-  const { rows } = await client.query("select schemaname, sequencename, coalesce(last_value,0)::bigint as last from pg_sequences where schemaname='public'");
+/** New records made on this site must never reuse a number the original site may still hand out in these tables. */
+export async function reserveLocalIds(client, tables) {
+  const { rows } = await client.query(`select q.schemaname, q.sequencename, coalesce(q.last_value,0)::bigint as last from pg_sequences q
+    join pg_depend d on d.objid=format('%I.%I', q.schemaname, q.sequencename)::regclass and d.classid='pg_class'::regclass and d.deptype in ('a','i') join pg_class t on t.oid=d.refobjid
+    where q.schemaname='public' and t.relname=any($1)`, [tables.map(table => table.name)]);
   let raised = 0;
   for (const row of rows) {
     if (Number(row.last) >= FIRST_LOCAL_ID) continue;
@@ -210,23 +184,23 @@ export async function reserveLocalIds(client) {
 }
 
 async function rememberSource(client, sourceChecksums) {
-  await client.query("delete from platform.transfer_record");
+  await client.query("delete from transfer_record");
   for (const [table, checksums] of sourceChecksums) await rememberRecords(client, table, [...checksums]);
 }
 async function rememberRecords(client, table, entries) {
   for (let i = 0; i < entries.length; i += 5000) {
     const part = entries.slice(i, i + 5000);
-    await client.query(`insert into platform.transfer_record (table_name, record_key, checksum)
+    await client.query(`insert into transfer_record (table_name, record_key, checksum)
       select $1, k, c from unnest($2::text[], $3::text[]) as x(k, c)
       on conflict (table_name, record_key) do update set checksum = excluded.checksum`, [table, part.map(e => e[0]), part.map(e => e[1])]);
   }
 }
 
 async function recordRun(client, run) {
-  await client.query(`insert into platform.transfer_run (id, mode, source, status, actor_id, started_at, finished_at, recovery, report)
+  await client.query(`insert into transfer_run (id, mode, source, status, actor_id, started_at, finished_at, recovery, report)
     values ($1,$2,$3,$4,$5,$6,now(),$7,$8)`, [run.id, run.mode, run.source, run.status, run.actor ?? null, run.started, run.recovery ?? null, JSON.stringify(run.report)]);
   for (const [position, c] of (run.conflicts ?? []).slice(0, 5000).entries()) {
-    await client.query("insert into platform.transfer_conflict (run_id, position, table_name, record_key, kind, detail) values ($1,$2,$3,$4,$5,$6)",
+    await client.query("insert into transfer_conflict (run_id, position, table_name, record_key, kind, detail) values ($1,$2,$3,$4,$5,$6)",
       [run.id, position, c.table, c.key, c.kind, c.detail ?? ""]);
   }
 }
@@ -285,17 +259,15 @@ export async function replaceAll(source, { actor, owner, leaveBehind = false, lo
       }
       const originals = await withClient(sourcePool, async client => {
         const all = new Map();
-        for (const table of await describeTables(client)) if (!NEVER_COPIED.has(table.name)) all.set(table.name, await readChecksums(client, table));
+        for (const table of await arrivedTables(client)) if (!NEVER_COPIED.has(table.name)) all.set(table.name, await readChecksums(client, table));
         return all;
       });
-      log("Adding accounts, store and community tables");
-      await applyTracks(sourcePool);
-      log("Carrying over this site's settings and store records");
-      const carried = await carryPlatform(targetPool, sourcePool);
+      log("Carrying over this site’s settings, community and Shop records");
+      const carried = await carryOwn(targetPool, sourcePool);
       await withClient(sourcePool, async client => {
         await client.query("begin");
         await client.query("delete from public.session; delete from public.verification");
-        await reserveLocalIds(client);
+        await reserveLocalIds(client, await arrivedTables(client));
         await rememberSource(client, originals);
         if (owner) await chooseOwner(client, owner);
         await client.query("commit");
@@ -303,7 +275,7 @@ export async function replaceAll(source, { actor, owner, leaveBehind = false, lo
       log("Checking every record");
       const verified = await withClient(sourcePool, async client => {
         let records = 0; const differences = [];
-        for (const table of await describeTables(client)) {
+        for (const table of await arrivedTables(client)) {
           if (NEVER_COPIED.has(table.name)) continue;
           const now = await readChecksums(client, table), then = originals.get(table.name);
           records += now.size;
@@ -315,8 +287,9 @@ export async function replaceAll(source, { actor, owner, leaveBehind = false, lo
         throw new Error("The copy did not match the source. The website was not changed. Tables: " + verified.differences.join(", "));
       }
       previous = workName(base, "previous", stamp(17));
-      result = { records: verified.records, headline: source.headline, groups: source.groups, carried, leftBehind: local.map(a => a.username ?? a.email), upgrade: source.upgrade, sha256: source.sha256 };
+      result = { records: verified.records, headline: source.headline, groups: source.groups, carried, leftBehind: local.map(a => a.username ?? a.email), notUsed: source.notUsed, sha256: source.sha256 };
       await withClient(sourcePool, client => recordRun(client, { id, mode: "replace", source: source.origin, status: "completed", actor, started, recovery: previous, report: result }));
+      await sourcePool.query("drop schema incoming cascade");
     } finally { await sourcePool.end(); await targetPool.end(); }
     log("Switching the website to the new copy");
     await swapIntoPlace(maintenance, databaseNameOf(base), source.name, previous);
@@ -330,22 +303,19 @@ async function chooseOwner(client, username) {
     from public."user" u where u.username=lower($1)`, [username]);
   if (!found) throw new TransferRefused(`The original site has no account named ${username}.`);
   if (!found.admin) throw new TransferRefused(`${username} is not an administrator on the original site. Choose an administrator account as Website Owner.`);
-  await client.query("insert into platform.website_owner (singleton, user_id) values (true, $1) on conflict (singleton) do update set user_id=excluded.user_id, assigned_at=now()", [found.id]);
+  await client.query("insert into website_owner (singleton, user_id) values (true, $1) on conflict (singleton) do update set user_id=excluded.user_id, assigned_at=now()", [found.id]);
 }
 
-/** Copy platform records whose accounts and references also exist in the new copy. */
-async function carryPlatform(fromPool, toPool, samePerson = new Map()) {
+/** Copy the records of tables that only this site has, as long as the accounts and records they point to came along. */
+async function carryOwn(fromPool, toPool, samePerson = new Map()) {
   return withClient(fromPool, from => withClient(toPool, async to => {
-    if (!(await from.query("select to_regclass('platform.setting') is not null as ok")).rows[0].ok) return { copied: 0, skipped: 0 };
-    const tables = (await describeTables(from, "platform")).filter(t => !t.name.startsWith("transfer_"));
-    const references = (await describeReferences(from, "platform"));
+    const arrived = new Set((await arrivedTables(to)).map(table => table.name));
+    const tables = (await describeTables(from)).filter(table => !arrived.has(table.name) && !table.name.startsWith("transfer_"));
+    const own = new Set(tables.map(table => table.name)), references = (await describeReferences(from)).filter(ref => own.has(ref.child));
     await to.query("begin");
-    const restore = await deferConstraints(to, "platform", references);
+    const restore = await deferConstraints(to, tables, references);
     let copied = 0, skipped = 0;
-    for (const table of tables) {
-      const seeded = (await to.query(`select count(*)::int as c from ${tableName(table)}`)).rows[0].c;
-      if (seeded) await to.query(`delete from ${tableName(table)}`);
-    }
+    for (const table of tables) await to.query(`delete from ${tableName(table)}`);
     for (const table of tables) {
       const { rows } = await from.query({ text: `select ${packSql(table)} from ${tableName(table)} t`, rowMode: "array" });
       renamePeople(rows, table, references, samePerson);
@@ -353,21 +323,23 @@ async function carryPlatform(fromPool, toPool, samePerson = new Map()) {
     }
     for (let removed = 1; removed;) {
       removed = 0;
-      for (const ref of references) removed += await dropDangling(to, "platform", ref);
+      for (const ref of references) removed += await dropDangling(to, ref);
       skipped += removed;
     }
     await restore();
-    for (const { sequencename } of (await to.query("select sequencename from pg_sequences where schemaname='platform'")).rows) {
-      const { rows: [state] } = await from.query("select last_value from pg_sequences where schemaname='platform' and sequencename=$1", [sequencename]);
-      if (state?.last_value) await to.query("select setval(format('platform.%I',$1::text)::regclass,$2,true)", [sequencename, state.last_value]);
+    for (const table of tables) for (const column of table.columns) {
+      const { rows: [{ counter }] } = await from.query("select pg_get_serial_sequence($1, $2) as counter", [tableName(table), column]);
+      if (!counter) continue;
+      const { rows: [state] } = await from.query(`select last_value::text as last, is_called as used from ${counter}`);
+      await to.query("select setval($1::regclass, $2::bigint, $3)", [counter, state.last, state.used]);
     }
     await to.query("commit");
     return { copied: copied - skipped, skipped };
   }));
 }
 
-async function dropDangling(client, schema, ref) {
-  const child = `${quote(schema)}.${quote(ref.child)}`, parent = `${quote(ref.parentSchema)}.${quote(ref.parent)}`;
+async function dropDangling(client, ref) {
+  const child = `public.${quote(ref.child)}`, parent = `${quote(ref.parentSchema)}.${quote(ref.parent)}`;
   const match = ref.childColumns.map((name, i) => `p.${quote(ref.parentColumns[i])} = c.${quote(name)}`).join(" and ");
   return (await client.query(`delete from ${child} c where ${ref.childColumns.map(n => `c.${quote(n)} is not null`).join(" and ")} and not exists (select 1 from ${parent} p where ${match})`)).rowCount;
 }
@@ -376,46 +348,20 @@ async function dropDangling(client, schema, ref) {
  * Let related records arrive in any order inside this transaction. The returned
  * function checks every relationship and puts the original rules back.
  */
-async function deferConstraints(client, schema, references) {
-  const strict = references.filter(ref => !ref.deferrable), tables = [...new Set(references.map(ref => ref.child))];
-  const all = (await describeTables(client, schema)).map(table => table.name);
-  for (const table of all) await client.query(`alter table ${quote(schema)}.${quote(table)} disable trigger user`);
-  for (const table of tables) {
-    const changes = strict.filter(ref => ref.child === table).map(ref => `alter constraint ${quote(ref.name)} deferrable initially deferred`);
-    if (changes.length) await client.query(`alter table ${quote(schema)}.${quote(table)} ${changes.join(", ")}`);
-  }
+async function deferConstraints(client, tables, references) {
+  const strict = references.filter(ref => !ref.deferrable), linked = [...new Set(references.map(ref => ref.child))];
+  const change = async (table, rule) => {
+    const changes = strict.filter(ref => ref.child === table).map(ref => `alter constraint ${quote(ref.name)} ${rule}`);
+    if (changes.length) await client.query(`alter table public.${quote(table)} ${changes.join(", ")}`);
+  };
+  for (const table of tables) await client.query(`alter table ${tableName(table)} disable trigger user`);
+  for (const table of linked) await change(table, "deferrable initially deferred");
   await client.query("set constraints all deferred");
   return async () => {
     await client.query("set constraints all immediate");
-    for (const table of tables) {
-      const changes = strict.filter(ref => ref.child === table).map(ref => `alter constraint ${quote(ref.name)} not deferrable`);
-      if (changes.length) await client.query(`alter table ${quote(schema)}.${quote(table)} ${changes.join(", ")}`);
-    }
-    for (const table of all) await client.query(`alter table ${quote(schema)}.${quote(table)} enable trigger user`);
+    for (const table of linked) await change(table, "not deferrable");
+    for (const table of tables) await client.query(`alter table ${tableName(table)} enable trigger user`);
   };
-}
-
-/**
- * For a scratch copy only: take every link between tables off, so records can be removed in any order. The
- * returned function puts each one back exactly as it was, and PostgreSQL checks every record against it.
- */
-async function liftLinks(client, schema) {
-  const { rows: links } = await client.query(`select conname as name, conrelid::regclass::text as "table", pg_get_constraintdef(oid) as rule from pg_constraint
-    where contype='f' and connamespace=$1::regnamespace order by conrelid::regclass::text, conname`, [schema]);
-  const tables = (await describeTables(client, schema)).map(tableName);
-  for (const table of tables) await client.query(`alter table ${table} disable trigger user`);
-  for (const link of links) await client.query(`alter table ${link.table} drop constraint ${quote(link.name)}`);
-  return async () => {
-    for (const link of links) await client.query(`alter table ${link.table} add constraint ${quote(link.name)} ${link.rule}`);
-    for (const table of tables) await client.query(`alter table ${table} enable trigger user`);
-  };
-}
-
-async function insertRows(client, table, rows) {
-  if (!rows.length) return 0;
-  const { rowCount } = await client.query(`insert into ${tableName(table)} (${columnList(table.columns)}) overriding system value
-    select ${unpackSql(table)} from json_array_elements($1::json) r on conflict do nothing`, [JSON.stringify(rows)]);
-  return rowCount;
 }
 
 /** Stream only the wanted records, in pieces, without holding a table in memory. */
@@ -440,16 +386,15 @@ async function* recordsByKey(client, table, keys, size = 100) {
 export async function planUpdate(sourcePool, targetPool, { ignore = new Map() } = {}) {
   return withClient(sourcePool, source => withClient(targetPool, async target => {
     const remembered = new Map();
-    for (const row of (await target.query("select table_name, record_key, checksum from platform.transfer_record")).rows) {
+    for (const row of (await target.query("select table_name, record_key, checksum from transfer_record")).rows) {
       if (!remembered.has(row.table_name)) remembered.set(row.table_name, new Map());
       remembered.get(row.table_name).set(row.record_key, row.checksum);
     }
     const targets = new Map((await describeTables(target)).map(table => [table.name, table]));
     const plan = [], conflicts = [];
-    for (const table of await describeTables(source)) {
+    for (const table of await arrivedTables(source)) {
       if (NEVER_COPIED.has(table.name)) continue;
       const other = targets.get(table.name);
-      if (!other) throw new TransferRefused(`This site has no ${table.name} table. Run npm run db:migrate first.`);
       const theirs = await readChecksums(source, table), ours = await readChecksums(target, other, table.columns), base = remembered.get(table.name) ?? new Map();
       const entry = { table, add: [], change: [], adopt: [], same: 0, keptOurs: 0, removedThere: 0, removedHere: 0, checksums: theirs };
       for (const [key, checksum] of theirs) {
@@ -501,7 +446,7 @@ export async function updateFrom(source, { actor, picks, log = () => {} } = {}) 
         await from.query("begin");
         await to.query("begin");
         try {
-          const references = await describeReferences(to), restore = await deferConstraints(to, "public", references);
+          const references = await describeReferences(to), restore = await deferConstraints(to, await describeTables(to), references);
           let added = 0, changed = 0; const inserted = new Map();
           for (const entry of plan) {
             if (entry.add.length) {
@@ -552,7 +497,7 @@ export async function updateFrom(source, { actor, picks, log = () => {} } = {}) 
           await restore();
           const orphans = await findOrphans(to, references);
           if (orphans.length) throw new Error(`Relationships are incomplete in: ${orphans.map(o => o.table).join(", ")}`);
-          await reserveLocalIds(to);
+          await reserveLocalIds(to, plan.map(entry => entry.table));
           for (const entry of plan) {
             const arrived = inserted.get(entry.table.name)?.keys ?? new Set();
             await rememberRecords(to, entry.table.name, [...arrived, ...entry.change, ...entry.adopt].map(key => [key, entry.checksums.get(key)]));
@@ -567,7 +512,7 @@ export async function updateFrom(source, { actor, picks, log = () => {} } = {}) 
             for (const key of keys) if (now.get(key) !== entry.checksums.get(key)) throw new Error(`${entry.table.name} ${key} did not copy exactly.`);
             confirmed += keys.length;
           }
-          const report = { ...summary, ...(picks && { chosen: true }), added, changed, confirmed, conflicts: conflicts.length, headline: source.headline, upgrade: source.upgrade, sha256: source.sha256, backupSha256: backup.sha256 };
+          const report = { ...summary, ...(picks && { chosen: true }), added, changed, confirmed, conflicts: conflicts.length, headline: source.headline, notUsed: source.notUsed, sha256: source.sha256, backupSha256: backup.sha256 };
           await recordRun(to, { id, mode: "update", source: source.origin, status: "completed", actor, started, recovery: backup.file, report, conflicts });
           await to.query("commit");
           await from.query("rollback");
@@ -591,7 +536,7 @@ const PERSON_TABLES = ["user", "account", "user_role", "user_catalog_preferences
 const idKey = id => JSON.stringify([id]);
 
 async function rememberLeftOut(client, left) {
-  for (const [table, keys] of Object.entries(left)) if (keys.length) await client.query(`insert into platform.transfer_record (table_name, record_key, checksum)
+  for (const [table, keys] of Object.entries(left)) if (keys.length) await client.query(`insert into transfer_record (table_name, record_key, checksum)
     select $1, k, $3 from unnest($2::text[]) k on conflict do nothing`, [table, keys, NOT_CHOSEN]);
 }
 
@@ -614,7 +559,7 @@ async function matchPeople(sourcePool, targetPool) {
   return { same, local };
 }
 async function heirOf(targetPool, actor) {
-  const { rows: [owner] } = await targetPool.query("select user_id from platform.website_owner");
+  const { rows: [owner] } = await targetPool.query("select user_id from website_owner");
   const heir = owner?.user_id ?? actor;
   if (!heir) throw new TransferRefused("Choose the Website Owner first: npm run owner -- <username>.");
   return heir;
@@ -640,14 +585,14 @@ export async function madeHere(targetPool) {
       + (select count(*) from public.creatures where created_by_user_id is not null) + (select count(*) from public.items where created_by_user_id is not null) + (select count(*) from public.derived_ability where created_by_user_id is not null))::int as "library records"`);
   return Object.fromEntries(Object.entries(made).filter(([, count]) => count));
 }
-export const hasTransferred = async pool => (await pool.query("select exists(select 1 from platform.transfer_run where status='completed') as done")).rows[0].done;
+export const hasTransferred = async pool => (await pool.query("select exists(select 1 from transfer_run where status='completed') as done")).rows[0].done;
 
 /**
  * For an update: leave only the chosen records in the scratch copy. Without choices, leave out what someone
  * left out earlier. Returns nothing when every record takes part.
  */
 export async function narrowSource(sourcePool, targetPool, { picks, actor, log = () => {} } = {}) {
-  const { rows: skipped } = await targetPool.query("select table_name, record_key from platform.transfer_record where checksum=$1", [NOT_CHOSEN]);
+  const { rows: skipped } = await targetPool.query("select table_name, record_key from transfer_record where checksum=$1", [NOT_CHOSEN]);
   if (!picks && !skipped.length) return {};
   log("Finding what your choices need");
   const heir = await heirOf(targetPool, actor), wanted = {};
@@ -661,7 +606,7 @@ export async function narrowSource(sourcePool, targetPool, { picks, actor, log =
     let ignore = new Map();
     if (!(await client.query('select 1 from public."user" where id=$1', [heir])).rowCount) ignore = await bringLocalPeople(target, client, [heir]);
     if (wanted.user !== true) wanted.user = [...(wanted.user ?? []), idKey(heir)];
-    const { left } = await keepOnly(client, wanted, heir, liftLinks);
+    const { left } = await keepOnly(client, wanted, heir);
     // The website's own settings aren't part of anyone's choice.
     for (const name of SETTINGS) await client.query(`delete from public.${quote(name)}`);
     await client.query("commit");
@@ -672,7 +617,7 @@ export async function narrowSource(sourcePool, targetPool, { picks, actor, log =
 /** What an update would do, worked out on a spare copy so the checked one stays whole for choosing from. */
 export async function planCopy(source, targetPool, { actor } = {}) {
   const base = loadEnvironment(), name = workName(base, "spare");
-  const { rows: [{ skipped }] } = await targetPool.query("select exists(select 1 from platform.transfer_record where checksum=$1) as skipped", [NOT_CHOSEN]);
+  const { rows: [{ skipped }] } = await targetPool.query("select exists(select 1 from transfer_record where checksum=$1) as skipped", [NOT_CHOSEN]);
   if (!skipped) { const pool = await openWritable(source.url, { testOnly: true }); try { return await planUpdate(pool, targetPool); } finally { await pool.end(); } }
   await dropTestDatabase(base, name);
   await withMaintenance(base, client => client.query(`create database ${quote(name)} template ${quote(source.name)}`));
@@ -707,7 +652,7 @@ async function startFromChoices(source, picks, { actor, leaveBehind = false, log
         for (const table of shape.tables) before.set(table.name, await readChecksums(client, table, steadyColumns(table)));
         await client.query("begin");
         const arrived = await bringLocalPeople(target, client, local);
-        const { kept, left, removed, reassigned } = await keepOnly(client, wanted, heir, liftLinks);
+        const { kept, left, removed, reassigned } = await keepOnly(client, wanted, heir);
         for (const name of SETTINGS) {
           const table = shape.tables.find(item => item.name === name);
           if (!table) continue;
@@ -732,13 +677,12 @@ async function startFromChoices(source, picks, { actor, leaveBehind = false, log
         return { originals: all, report: { chosen: true, records, removed, reassigned, headline, left } };
       }));
 
-      log("Adding this site's accounts, settings and Shop");
-      await applyTracks(sourcePool);
-      const carried = await carryPlatform(targetPool, sourcePool, same);
+      log("Adding this site’s accounts, settings and Shop");
+      const carried = await carryOwn(targetPool, sourcePool, same);
       await withClient(sourcePool, client => withClient(targetPool, async target => {
         await client.query("begin");
         await client.query("delete from public.session; delete from public.verification");
-        await reserveLocalIds(client);
+        await reserveLocalIds(client, await arrivedTables(client));
         await rememberSource(client, originals);
         await rememberLeftOut(client, report.left);
         // One person, two accounts: keep the original's records and this site's password, access and open sign-ins.
@@ -754,7 +698,7 @@ async function startFromChoices(source, picks, { actor, leaveBehind = false, log
         await client.query("commit");
       }));
       await withClient(sourcePool, async client => {
-        const orphans = await findOrphans(client, await describeReferences(client)), tables = await describeTables(client);
+        const orphans = await findOrphans(client, await describeReferences(client)), tables = await arrivedTables(client);
         if (orphans.length) throw new Error(`Relationships are incomplete in: ${orphans.map(entry => entry.table).join(", ")}. The website was not changed.`);
         for (const [name, then] of originals) {
           if (name === "account") continue; // Passwords from this site were just put in.
@@ -764,8 +708,9 @@ async function startFromChoices(source, picks, { actor, leaveBehind = false, log
       });
       previous = workName(base, "previous", stamp(17));
       const { left, ...told } = report;
-      result = { ...told, leftOut: Object.fromEntries(AREAS.map(area => [area.label, left[area.id].length]).filter(([, count]) => count)), carried, sameAccounts: same.size, upgrade: source.upgrade, sha256: source.sha256 };
+      result = { ...told, leftOut: Object.fromEntries(AREAS.map(area => [area.label, left[area.id].length]).filter(([, count]) => count)), carried, sameAccounts: same.size, notUsed: source.notUsed, sha256: source.sha256 };
       await withClient(sourcePool, client => recordRun(client, { id, mode: "replace", source: source.origin, status: "completed", actor: same.get(actor) ?? actor, started, recovery: previous, report: result }));
+      await sourcePool.query("drop schema incoming cascade");
     } finally { await sourcePool.end(); await targetPool.end(); }
     log("Switching the website to your records");
     await swapIntoPlace(maintenance, databaseNameOf(base), source.name, previous);
@@ -788,7 +733,7 @@ export async function undo(runId, { log = () => {} } = {}) {
     const pool = await openWritable(base);
     let run;
     try {
-      const { rows } = await pool.query("select id, mode, recovery, status, (select id from platform.transfer_run where status='completed' order by started_at desc limit 1) as latest from platform.transfer_run where id=$1", [runId]);
+      const { rows } = await pool.query("select id, mode, recovery, status, (select id from transfer_run where status='completed' order by started_at desc limit 1) as latest from transfer_run where id=$1", [runId]);
       run = rows[0];
     } finally { await pool.end(); }
     if (!run) throw new TransferRefused("That transfer was not found.");
@@ -800,6 +745,7 @@ export async function undo(runId, { log = () => {} } = {}) {
       await createDatabase(base, incoming);
       await restoreDatabase(assertBackupFile(run.recovery), withDatabase(base, incoming));
     }
+    ({ name: incoming } = await fitRelease(base, incoming, workName(base, "current", stamp(17)), log));
     const kept = workName(base, "undone", stamp(17));
     log("Switching the website back");
     await swapIntoPlace(maintenance, databaseNameOf(base), incoming, kept);
@@ -816,21 +762,21 @@ export async function settleConflict(runId, position, choice) {
   const base = loadEnvironment(), pool = await openWritable(base);
   try {
     return await withClient(pool, async client => {
-      const { rows: [conflict] } = await client.query("select * from platform.transfer_conflict where run_id=$1 and position=$2", [runId, position]);
+      const { rows: [conflict] } = await client.query("select * from transfer_conflict where run_id=$1 and position=$2", [runId, position]);
       if (!conflict || !["both-changed", "different-record"].includes(conflict.kind)) throw new TransferRefused("This record does not need a decision.");
-      const table = (await describeTables(client)).find(item => item.name === conflict.table_name);
-      const mine = (await readChecksums(client, table)).get(conflict.record_key);
-      if (!mine) throw new TransferRefused("This site's record was removed.");
-      if (choice === "theirs") await rememberRecords(client, table.name, [[conflict.record_key, mine]]);
-      else {
-        const scratch = await openWritable(withDatabase(base, workName(base, "source")), { testOnly: true });
-        try {
-          const theirs = await withClient(scratch, async source => (await readChecksums(source, table)).get(conflict.record_key));
-          if (!theirs) throw new TransferRefused("Prepare the original site's copy again, then choose.");
-          await rememberRecords(client, table.name, [[conflict.record_key, theirs]]);
-        } finally { await scratch.end(); }
-      }
-      await client.query("update platform.transfer_conflict set detail = $3 where run_id=$1 and position=$2",
+      const again = "Check the original site's copy again, then choose.", name = workName(base, "source");
+      if (!await databaseExists(base, name)) throw new TransferRefused(again);
+      const scratch = await openWritable(withDatabase(base, name), { testOnly: true });
+      try {
+        await withClient(scratch, async source => {
+          const table = (await arrivedTables(source)).find(item => item.name === conflict.table_name);
+          const mine = table && (await readChecksums(client, table)).get(conflict.record_key), theirs = table && (await readChecksums(source, table)).get(conflict.record_key);
+          if (!mine) throw new TransferRefused("This site's record was removed.");
+          if (!theirs) throw new TransferRefused(again);
+          await rememberRecords(client, table.name, [[conflict.record_key, choice === "theirs" ? mine : theirs]]);
+        });
+      } finally { await scratch.end(); }
+      await client.query("update transfer_conflict set detail = $3 where run_id=$1 and position=$2",
         [runId, position, choice === "ours" ? "Settled: this site's version stays." : "Settled: the next update brings the original site's version."]);
     });
   } finally { await pool.end(); }

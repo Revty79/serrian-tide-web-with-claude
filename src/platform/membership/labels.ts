@@ -1,4 +1,4 @@
-import type { Resource } from "@/db/platform/membership";
+import type { Resource } from "@/db/membership-schema";
 import { bytes } from "@/platform/ui/parts";
 
 type Limits = { campaigns: number | null; worlds: number | null; storageBytes: number; publishing: boolean };

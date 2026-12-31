@@ -8,7 +8,6 @@ const events = source("src/features/chat/chat-live-events.ts");
 const route = source("src/app/api/chat/live/route.ts");
 const connection = source("src/features/chat/chat-live-connection.tsx");
 const workspace = source("src/app/chat/chat-workspace.tsx");
-const actions = source("src/app/chat/actions.ts");
 const service = source("src/features/chat/chat-service.ts");
 const campaignActions = source("src/app/heavens/campaigns/actions.ts");
 const roleActions = source("src/app/admin/users/actions.ts");
@@ -62,8 +61,6 @@ test("posting, deletion, room creation, renaming, and membership changes publish
 });
 
 test("exact live message reload remains session-authenticated and server-authorized", () => {
-  assert.match(actions, /export async function loadChatMessageAction/);
-  assert.match(actions, /authenticatedChatAction\(\(userId\) => loadChatMessage\(userId, input\)\)/);
   assert.match(service, /loadChatMessageInTransaction/);
   assert.match(service, /resolveAuthorizedRoom\(tx, actor, roomSlug\)/);
   assert.match(service, /toMessageDto\(message, actor, room\)/);

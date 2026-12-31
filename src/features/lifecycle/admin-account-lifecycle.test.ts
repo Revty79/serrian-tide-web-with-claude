@@ -9,34 +9,13 @@ import {
   parseAccountDeletionUserId,
   parseRequiredAccountDeletionReason,
 } from "./admin-account-lifecycle-policy";
-import {
-  USER_ACCOUNT_FOREIGN_KEY_COUNT,
-  USER_ACCOUNT_FOREIGN_KEY_PLAN,
-} from "./user-account-delete-plan";
+import { FORGOTTEN, KEPT, REMOVED } from "./account-records";
+import { currentMigrationSnapshotName } from "../../../tests/fixtures/current-migration-snapshot";
 
-type SnapshotForeignKey = {
-  name: string;
-  tableTo: string;
-  columnsFrom: string[];
-  onDelete: "cascade" | "no action" | "restrict" | "set null";
+const { tables } = JSON.parse(readFileSync(`drizzle/meta/${currentMigrationSnapshotName()}`, "utf8")) as {
+  tables: Record<string, { name: string; foreignKeys: Record<string, { tableTo: string; columnsFrom: string[]; onDelete?: string }> }>;
 };
-
-type SnapshotTable = {
-  name: string;
-  foreignKeys: Record<string, SnapshotForeignKey>;
-};
-
-const migrationJournal = JSON.parse(
-  readFileSync("drizzle/meta/_journal.json", "utf8"),
-) as { entries: Array<{ idx: number; tag: string }> };
-const currentMigration = migrationJournal.entries.at(-1);
-assert.ok(currentMigration, "the migration journal must contain a current entry");
-const currentMigrationPrefix = /^(\d{4})_/.exec(currentMigration.tag)?.[1];
-assert.ok(currentMigrationPrefix, "the current migration tag must begin with its four-digit index");
-const snapshotPath = `drizzle/meta/${currentMigrationPrefix}_snapshot.json`;
-const snapshot = JSON.parse(
-  readFileSync(snapshotPath, "utf8"),
-) as { tables: Record<string, SnapshotTable> };
+const database = readFileSync("drizzle/0000_serrian_tide.sql", "utf8");
 const serviceSource = readFileSync(
   "src/features/lifecycle/admin-account-lifecycle-service.ts",
   "utf8",
@@ -53,113 +32,21 @@ const userRoleActionsSource = readFileSync(
   "src/app/admin/users/actions.ts",
   "utf8",
 );
-const migration = readFileSync(
-  "drizzle/0033_admin_account_lifecycle.sql",
-  "utf8",
-);
-const verificationGuardMigration = readFileSync(
-  "drizzle/0034_verification_user_delete_guard.sql",
-  "utf8",
-);
 
-function byConstraint<T extends { constraintName: string }>(
-  left: T,
-  right: T,
-): number {
-  return left.constraintName.localeCompare(right.constraintName);
-}
-
-test("the account plan classifies the current 188-FK User closure", () => {
-  const actual = Object.values(snapshot.tables).flatMap((table) => (
-    Object.values(table.foreignKeys ?? {})
-      .filter(({ tableTo }) => tableTo === "user")
-      .map((foreignKey) => ({
-        tableName: table.name,
-        columnName: foreignKey.columnsFrom[0] ?? "",
-        constraintName: foreignKey.name,
-        onDelete: foreignKey.onDelete,
-      }))
-  )).sort(byConstraint);
-  const planned = USER_ACCOUNT_FOREIGN_KEY_PLAN.map((entry) => ({
-    tableName: entry.tableName,
-    columnName: entry.columnName,
-    constraintName: entry.constraintName,
-    onDelete: entry.onDelete,
-  })).sort(byConstraint);
-
-  assert.equal(USER_ACCOUNT_FOREIGN_KEY_PLAN.length, USER_ACCOUNT_FOREIGN_KEY_COUNT);
-  assert.equal(USER_ACCOUNT_FOREIGN_KEY_COUNT, 188);
-  assert.equal(new Set(planned.map(({ constraintName }) => constraintName)).size, USER_ACCOUNT_FOREIGN_KEY_COUNT);
-  assert.deepEqual(planned, actual);
-  assert.equal(Number(currentMigrationPrefix), currentMigration.idx, "inspect the latest journal snapshot, including type-only migrations");
+test("every link to an account has a decision, and the database agrees with it", () => {
+  const links = new Map<string, string | undefined>(Object.values(tables).flatMap(table => Object.values(table.foreignKeys)
+    .filter(key => key.tableTo === "user").map(key => [`${table.name}.${key.columnsFrom[0]}`, key.onDelete] as const)));
+  const decided = [...Object.keys(REMOVED), ...Object.keys(FORGOTTEN), ...Object.keys(KEPT)];
+  assert.deepEqual([...decided].sort(), [...links.keys()].sort());
+  assert.equal(new Set(decided).size, decided.length, "each link has one decision");
+  for (const link of Object.keys(REMOVED)) assert.equal(links.get(link), "cascade", link);
+  for (const link of Object.keys(FORGOTTEN)) assert.equal(links.get(link), "set null", link);
 });
 
-test("only authentication, personal preferences, and membership associations are cleanup FKs", () => {
-  assert.deepEqual(
-    USER_ACCOUNT_FOREIGN_KEY_PLAN
-      .filter(({ disposition }) => disposition === "cleanup")
-      .map(({ constraintName }) => constraintName)
-      .sort(),
-    [
-      "account_user_id_user_id_fk",
-      "atlas_asset_preference_owner_id_user_id_fk",
-      "campaign_player_user_id_user_id_fk",
-      "chat_room_member_user_id_user_id_fk",
-      "session_user_id_user_id_fk",
-      "user_catalog_preferences_user_id_user_id_fk",
-      "user_password_recovery_code_user_id_user_id_fk",
-      "user_role_user_id_user_id_fk",
-    ],
-  );
-  assert.equal(
-    USER_ACCOUNT_FOREIGN_KEY_PLAN.filter(({ disposition }) => disposition === "block").length,
-    180,
-  );
-  for (const constraint of ["world_region_footprint_author_fk", "world_regional_edit_author_fk", "world_map_region_author_fk", "world_hydrology_editor_fk", "world_hydrology_version_author_fk", "world_environment_editor_fk", "world_environment_version_author_fk", "world_terrain_relief_group_author_id_user_id_fk"]) {
-    assert.equal(USER_ACCOUNT_FOREIGN_KEY_PLAN.find(entry => entry.constraintName === constraint)?.disposition, "block", "waterway attribution and accepted history remain protected");
-  }
-  assert.equal(
-    USER_ACCOUNT_FOREIGN_KEY_PLAN.find(entry => entry.constraintName === "world_building_floor_operation_author_id_user_id_fk")?.disposition,
-    "block",
-    "immutable interior authorship must remain a deletion blocker",
-  );
-  assert.ok(
-    USER_ACCOUNT_FOREIGN_KEY_PLAN
-      .filter(({ onDelete }) => onDelete === "set null")
-      .every(({ disposition }) => disposition === "block"),
-    "nullable attribution must remain a deletion blocker",
-  );
-  assert.equal(
-    USER_ACCOUNT_FOREIGN_KEY_PLAN.find(
-      ({ constraintName }) => constraintName === "campaign_character_player_user_id_user_id_fk",
-    )?.disposition,
-    "block",
-    "the database cascade must never silently delete Characters or NPCs",
-  );
-  assert.deepEqual(
-    USER_ACCOUNT_FOREIGN_KEY_PLAN.find(
-      ({ constraintName }) => constraintName === "site_appearance_setting_updated_by_user_id_user_id_fk",
-    ),
-    {
-      tableName: "site_appearance_setting",
-      columnName: "updated_by_user_id",
-      constraintName: "site_appearance_setting_updated_by_user_id_user_id_fk",
-      onDelete: "set null",
-      disposition: "block",
-      label: "Site appearance update attribution",
-    },
-  );
-});
-
-test("geographic import, surface and immutable source attribution block account deletion", () => {
-  assert.deepEqual(
-    USER_ACCOUNT_FOREIGN_KEY_PLAN.filter(({ tableName }) => tableName.startsWith("world_geo_")),
-    [
-      { tableName: "world_geo_dataset", columnName: "importer_id", constraintName: "world_geo_dataset_importer_id_user_id_fk", onDelete: "restrict", disposition: "block", label: "World geographic import attribution" },
-      { tableName: "world_geo_surface", columnName: "creator_id", constraintName: "world_geo_surface_creator_id_user_id_fk", onDelete: "restrict", disposition: "block", label: "World geographic surface creation attribution" },
-      { tableName: "world_geo_version", columnName: "author_id", constraintName: "world_geo_version_author_id_user_id_fk", onDelete: "restrict", disposition: "block", label: "Immutable World geographic source authorship" },
-    ],
-  );
+test("Characters, Campaigns, Worlds, purchases and history always stop a deletion", () => {
+  // The database alone would remove or blank these.
+  for (const link of ["campaign_character.player_user_id", "campaign_invitation.recipient", "site_appearance_setting.updated_by_user_id"]) assert.ok(link in KEPT, link);
+  for (const link of ["campaign.created_by_user_id", "world.owner_id", "world_pixel_map_version.author_id", "store_order.user_id", "entitlement.user_id"]) assert.ok(link in KEPT, link);
 });
 
 test("account inputs require an exact User ID, reason, and DELETE-email confirmation", () => {
@@ -212,35 +99,10 @@ test("self deletion and deletion of the last administrator are prohibited", () =
   }), []);
 });
 
-test("migration 0033 extends only the lifecycle audit entity-kind constraint", () => {
-  assert.match(migration, /DROP CONSTRAINT "lifecycle_audit_event_entity_kind_valid"/);
-  assert.match(migration, /ADD CONSTRAINT "lifecycle_audit_event_entity_kind_valid"/);
-  assert.match(migration, /'campaign-player',\s*'user-account'/);
-  assert.doesNotMatch(
-    migration,
-    /\b(?:CREATE TABLE|DROP TABLE|ADD COLUMN|DROP COLUMN|DELETE FROM|UPDATE|INSERT INTO|TRUNCATE)\b/i,
-  );
-});
-
-test("migration 0034 serializes User-bound verification writes and rejects deleted IDs", () => {
-  assert.match(
-    verificationGuardMigration,
-    /BEFORE INSERT OR UPDATE OF "value" ON public\."verification"/,
-  );
-  assert.match(
-    verificationGuardMigration,
-    /FROM public\."user"[\s\S]*?WHERE "id" = NEW\."value"[\s\S]*?FOR KEY SHARE/,
-  );
-  assert.match(
-    verificationGuardMigration,
-    /FROM public\."lifecycle_audit_event"[\s\S]*?"entity_kind" = 'user-account'[\s\S]*?"action" = 'delete'[\s\S]*?"target_id" = NEW\."value"/,
-  );
-  assert.match(verificationGuardMigration, /ERRCODE = '23503'/);
-  assert.doesNotMatch(
-    verificationGuardMigration,
-    /(?:reset-password|delete-account|revoke-unproven-account-access)/,
-    "the guard must preserve polymorphic values without brittle identifier-prefix guesses",
-  );
+test("a sign-in token can never be saved for a deleted account", () => {
+  assert.match(database, /BEFORE INSERT OR UPDATE OF value ON public\.verification/);
+  assert.match(database, /FROM public\."user"[\s\S]*?WHERE "id" = NEW\."value"[\s\S]*?FOR KEY SHARE/);
+  assert.match(database, /FROM public\."lifecycle_audit_event"[\s\S]*?"entity_kind" = 'user-account'[\s\S]*?"action" = 'delete'[\s\S]*?"target_id" = NEW\."value"/);
 });
 
 test("the server-only service reloads Admin authority and serializes destructive checks", () => {

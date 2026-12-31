@@ -38,7 +38,6 @@ import {
   type MechanicalEffect,
 } from ".";
 
-const audit = readFileSync("docs/runtime-foundation/step-12-mechanical-effect-vocabulary-audit.md", "utf8");
 const spellAdapter = readFileSync("src/features/spell-construction/mechanical-effects-adapter.ts", "utf8");
 const creatureAdapter = readFileSync("src/features/creatures/creature-ability.ts", "utf8");
 const effectModels = readFileSync("src/features/mechanical-effects/models.ts", "utf8");
@@ -46,7 +45,6 @@ const itemRuntime = readFileSync("src/features/items/item-use.ts", "utf8");
 const spellRuntime = readFileSync("src/features/characters/character-spell-runtime.ts", "utf8");
 const creatureRuntime = readFileSync("src/features/creatures/creature-ability-runtime.ts", "utf8");
 const bridge = readFileSync("src/features/active-state/mechanical-effect-service.ts", "utf8");
-const baseline = readFileSync("drizzle/0000_serrian_tide_baseline.sql", "utf8");
 const itemSchema = readFileSync("src/db/item-schema.ts", "utf8");
 const realmSchema = readFileSync("src/db/realm-schema.ts", "utf8");
 const creatureSchema = readFileSync("src/db/creature-schema.ts", "utf8");
@@ -319,25 +317,8 @@ test("12.20 caller-owned transaction rollback remains intact", async () => {
 });
 
 test("Step 12 audit and Step 13 inventory are source-grounded and add no schema vocabulary", () => {
-  assert.match(audit, /all 1,007 checked-in Items/);
-  assert.match(audit, /all 62 construction rules/);
-  assert.match(audit, /all 45 checked-in Creature Ability definitions/);
-  assert.match(audit, /No new Mechanical Effect kind is approved/);
   assert.doesNotMatch(effectModels, /mana\.restore|condition\.resolve|modifier\.end|charge\.restore/);
 
-  for (const table of [
-    "item_runtime_profiles",
-    "item_effects",
-    "item_passive_effects",
-    "campaign_character_item_instance",
-    "campaign_character_item_equipment_state",
-    "campaign_character_active_mana",
-    "campaign_character_active_condition",
-    "campaign_character_active_modifier",
-    "creature_ability_effects",
-  ]) {
-    assert.doesNotMatch(baseline, new RegExp(`CREATE TABLE "${table}"`));
-  }
   assert.match(itemSchema, /"item_runtime_profiles"/);
   assert.match(itemSchema, /"item_effects"/);
   assert.match(itemSchema, /"item_passive_effects"/);

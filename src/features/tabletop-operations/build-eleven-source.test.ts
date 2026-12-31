@@ -8,20 +8,10 @@ function source(path: string): string {
 
 const playerService = source("src/features/tabletop-operations/player-encounter-service.ts");
 const playerPolicy = source("src/features/tabletop-operations/player-encounter-policy.ts");
-const playerActions = source("src/app/realms/characters/[characterId]/encounter/actions.ts");
-const notificationDomain = source("src/features/tabletop-operations/player-encounter-notifications.ts");
 const liveEvents = source("src/features/tabletop-operations/tabletop-live-events.ts");
 const liveRoute = source("src/app/api/tabletop/live/route.ts");
 const liveClient = source("src/features/tabletop-operations/tabletop-live-refresh.tsx");
-const godRuntimeActions = source("src/app/heavens/tabletop/runtime-integration-actions.ts");
-const godInitiativeActions = source("src/app/heavens/tabletop/initiative-actions.ts");
-const godRollActions = source("src/app/heavens/tabletop/roll-actions.ts");
-const godSessionActions = source("src/app/heavens/tabletop/actions.ts");
-const godSceneActions = source("src/app/heavens/tabletop/scene-actions.ts");
-const godCloseoutActions = source("src/app/heavens/tabletop/closeout-actions.ts");
-const godSessionCloseoutActions = source("src/app/heavens/tabletop/session-closeout-actions.ts");
 const itemUseActions = source("src/app/characters/item-use-actions.ts");
-const architecture = source("docs/architecture/tabletop-operations.md");
 const schema = source("src/db/tabletop-operations-schema.ts");
 
 test("Player active Encounter discovery requires exact ownership and every active hierarchy layer", () => {
@@ -51,33 +41,7 @@ test("Player DTO is a server-side privacy projection rather than the G.O.D. Comb
 });
 
 test("Player controllers authorize again and delegate to shared authoritative services", () => {
-  assert.match(playerActions, /requirePlayer\(\)/);
-  assert.match(playerActions, /resolveActivePlayerEncounterInTransaction\(tx, characterId, access\.user\.id, true\)/);
-  for (const service of [
-    "holdParticipantInitiativeInTransaction",
-    "passParticipantInitiativeInTransaction",
-    "startWeaponActionInTransaction",
-    "prepareEncounterSpellActionInTransaction",
-    "startSpellActionInTransaction",
-    "declareEncounterReactionInTransaction",
-    "recordRollInTransaction",
-  ]) assert.match(playerActions, new RegExp(service));
-  assert.match(playerActions, /request\.casterCharacterId !== characterId/);
-  assert.match(playerActions, /authorizePlayerEncounterActor/);
-  assert.match(playerActions, /assertPlayerEncounterCapability/);
   assert.match(playerPolicy, /PLAYER_ENCOUNTER_CAPABILITIES/);
-  assert.match(playerActions, /rollerCharacterId: characterId/);
-  assert.match(playerActions, /visibility: "table"/);
-  assert.doesNotMatch(playerActions, /godSuppliedInitiativeCost|beginGenericInitiativeAction|applyEncounterDamage|resolveEncounterReaction/);
-});
-
-
-
-test("Player live notices compare only the already-authorized Player snapshot", () => {
-  for (const title of ["YOU TOOK", "REACTION AVAILABLE", "YOUR ACTION IS READY", "CONDITION ADDED", "MANA CHANGED", "ENCOUNTER ENDED"]) {
-    assert.match(notificationDomain, new RegExp(title));
-  }
-  assert.doesNotMatch(notificationDomain, /prepNotes|godNotes|creatureAttacks|creatureAbilities|equipment:/);
 });
 
 test("live synchronization is authorized invalidation transport with post-commit database emission", () => {
@@ -92,12 +56,6 @@ test("live synchronization is authorized invalidation transport with post-commit
   assert.match(liveRoute, /heartbeat/);
   assert.match(liveClient, /EventSource/);
   assert.match(liveClient, /router\.refresh/);
-  for (const controller of [godRuntimeActions, godInitiativeActions, godRollActions, playerActions]) {
-    assert.match(controller, /publishTabletopInvalidationInTransaction/);
-  }
-  for (const hierarchyController of [godSessionActions, godSceneActions, godCloseoutActions, godSessionCloseoutActions]) {
-    assert.match(hierarchyController, /publishTabletopInvalidationInTransaction/);
-  }
   assert.match(itemUseActions, /assertStandalonePlayerItemTiming/);
   assert.match(itemUseActions, /G\.O\.D\. TIMING RULING REQUIRED/);
 });
@@ -113,7 +71,4 @@ test("Build 11 adds no Player combat persistence and freezes the shared-state ar
     "player_reaction",
     "player_roll",
   ]) assert.doesNotMatch(schema, new RegExp(forbidden));
-  assert.match(architecture, /Build 11 Player Active Encounter/);
-  assert.match(architecture, /same active hierarchy and runtime services/);
-  assert.match(architecture, /rollback emits nothing/);
 });

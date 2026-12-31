@@ -6,13 +6,13 @@ import { grantRoles, register, testPool } from "./accounts.mjs";
 const browser = await launch(), pool = await testPool(), run = Math.floor(1000 + Math.random() * 9000), roomName = "Table Talk " + run;
 const greeting = "Good evening, travelers " + run, rudeText = "A rude remark " + run, reason = "Unkind to newcomers " + run;
 try {
-  await pool.query("delete from platform.website_owner; delete from user_role where role='admin'; delete from platform.message_report; delete from platform.member_restriction");
+  await pool.query("delete from website_owner; delete from user_role where role='admin'; delete from message_report; delete from member_restriction");
   const people = { owner: await visitor(browser), wren: await visitor(browser), tamsin: await visitor(browser), rook: await visitor(browser) };
   const { owner, wren, tamsin, rook } = people, account = {};
   for (const [name, one] of Object.entries(people)) account[name] = await register(one.page, name[0].toUpperCase() + name.slice(1));
   await grantRoles(pool, account.owner.username, ["admin", "god"]);
   for (const name of ["wren", "tamsin", "rook"]) await grantRoles(pool, account[name].username, ["player"]);
-  await pool.query(`insert into platform.website_owner (singleton, user_id) select true, id from "user" where username=$1`, [account.owner.username]);
+  await pool.query(`insert into website_owner (singleton, user_id) select true, id from "user" where username=$1`, [account.owner.username]);
   const line = (page, name) => page.getByRole("listitem").filter({ hasText: account[name].username });
   const yes = page => page.getByRole("button", { name: /^Yes/ }).click();
   const send = async (page, text) => { await page.locator("#chat-message").fill(text); await page.getByRole("button", { name: "Send", exact: true }).click(); await page.locator("[data-chat-history]").getByText(text, { exact: true }).waitFor(); };

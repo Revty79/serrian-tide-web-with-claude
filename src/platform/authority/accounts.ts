@@ -3,7 +3,7 @@ import { and, asc, count, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { session as authSession, user } from "@/db/auth-schema";
 import { userRole, type SerrianRole } from "@/db/authorization-schema";
-import { memberProfile, staffAssignment, staffRole, websiteOwner } from "@/db/platform/authority";
+import { memberProfile, staffAssignment, staffRole, websiteOwner } from "@/db/administration-schema";
 import { lockAdministratorRosterInTransaction } from "@/features/authorization/admin-roster-lock";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { authorityOf, confirmPermission, ensureProfile, Refused, type Transaction } from "./core";

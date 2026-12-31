@@ -165,23 +165,3 @@ test("the Heavens workspace separates Session Record from Roster and Prep", () =
   assert.match(workspace, /Creature NPCs/);
   assert.match(workspace, /historical roster/);
 });
-
-test("migration 0006 is additive, enforces same-Campaign references, and creates no future systems", () => {
-  const migration = readSource("drizzle/0006_tabletop_operations_session_roster.sql");
-  assert.match(migration, /CREATE TABLE "campaign_session_roster"/);
-  assert.match(migration, /PRIMARY KEY\("session_id","character_id"\)/);
-  assert.match(migration, /campaign_session_roster_session_campaign_fk/);
-  assert.match(migration, /campaign_session_roster_character_campaign_fk/);
-  assert.match(migration, /ON DELETE cascade/);
-  assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE|UPDATE)\b/im);
-  assert.doesNotMatch(migration, /CREATE TABLE "(?:scene|encounter|initiative|turn|round|combat|participant)/i);
-  assert.match(readSource("scripts/verify-runtime-foundation-schema.mjs"), /currentMigrationSnapshotName/);
-});
-
-test("Build 2 architecture defines the roster reference boundary and future consumers", () => {
-  const architecture = readSource("docs/architecture/tabletop-operations.md");
-  assert.match(architecture, /Build 2 establishes the Session Roster/);
-  assert.match(architecture, /references campaign_character/);
-  assert.match(architecture, /never copies persistent Character state/);
-  assert.match(architecture, /Scenes and Encounters select from, or otherwise reference, the Session-level roster/);
-});

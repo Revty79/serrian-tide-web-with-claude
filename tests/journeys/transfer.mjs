@@ -7,6 +7,7 @@ import { hashPassword } from "better-auth/crypto";
 import { TEST_PREFIX, dropTestDatabase, loadEnvironment, openWritable, root, withMaintenance } from "../../tools/lib/database.mjs";
 import { backupDatabase } from "../../tools/lib/transfer.mjs";
 import { createTestDatabase } from "../../tools/test-database.mjs";
+import { makeOriginal } from "../fixtures/original-site.mjs";
 import { launch, shot, visitor } from "./browser.mjs";
 import { grantRoles, register, testPool } from "./accounts.mjs";
 
@@ -14,7 +15,7 @@ const base = loadEnvironment(), name = `journey-${Date.now()}.dump`, folder = pa
 mkdirSync(folder, { recursive: true });
 const originUrl = await createTestDatabase("journey_origin", base), originDb = await openWritable(originUrl, { testOnly: true });
 const password = "Original-Password-1";
-await originDb.query("drop schema platform cascade; drop table drizzle.__platform_migrations");
+await makeOriginal(originDb);
 await originDb.query(`insert into "user" (id, name, email, username, display_username) values ('original-owner','Original Owner','original@example.test','originalowner','OriginalOwner')`);
 await originDb.query("insert into account (id, issuer, account_id, provider_id, user_id, password, updated_at) values ('a1','local:credential','original-owner','credential','original-owner',$1,now())", [await hashPassword(password)]);
 await originDb.query("insert into user_role (user_id, role) values ('original-owner','admin'),('original-owner','god'),('original-owner','player')");
@@ -26,10 +27,10 @@ await backupDatabase(originUrl, file);
 
 const browser = await launch(); let pool = await testPool();
 try {
-  await pool.query("delete from platform.website_owner; delete from user_role where role='admin'");
+  await pool.query("delete from website_owner; delete from user_role where role='admin'");
   const { page, problems } = await visitor(browser), boss = await register(page, "Sable");
   await grantRoles(pool, boss.username, ["admin", "god"]);
-  await pool.query(`insert into platform.website_owner (user_id) select id from "user" where username=$1`, [boss.username]);
+  await pool.query(`insert into website_owner (user_id) select id from "user" where username=$1`, [boss.username]);
   await pool.end();
 
   await page.goto("/admin/transfer");

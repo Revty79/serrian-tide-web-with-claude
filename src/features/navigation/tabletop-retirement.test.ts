@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
 import { getAccessDestinationCards } from "./access-directory";
-import {
-  getContextNavigationItems,
-  getNavigationBreadcrumbs,
-  getRoleDestinations,
-  type SerrianAppRole,
-} from "./authenticated-navigation";
+import { getContextNavigationItems, getNavigationBreadcrumbs, getRoleDestinations, type SerrianAppRole } from "./authenticated-navigation";
 
 const retiredPages = [
   ["src/app/heavens/tabletop/page.tsx", "requireGodOrAdminAccessContext"],
@@ -82,33 +77,6 @@ function sourceFiles(directory: string): string[] {
     return entry.isDirectory() ? sourceFiles(file) : /\.[jt]sx?$/.test(file) ? [file] : [];
   });
 }
-
-test("no mounted route can import the preserved legacy pages or retired combat screen implementations", () => {
-  const forbidden = new Set([
-    "src/app/heavens/tabletop/legacy-page.tsx",
-    "src/app/realms/tabletop/legacy-page.tsx",
-    "src/features/combat-screen/combat-route.tsx",
-    "src/features/combat-screen/combat-screen.tsx",
-  ].map((file) => path.resolve(file)));
-  const queue = sourceFiles("src/app").filter((file) => /(?:^|[\\/])(?:page|layout|route)\.[jt]sx?$/.test(file));
-  const visited = new Set<string>();
-  while (queue.length) {
-    const file = path.resolve(queue.pop()!);
-    if (visited.has(file)) continue;
-    visited.add(file);
-    assert.equal(forbidden.has(file), false, `Mounted import graph reached retired UI: ${file}`);
-    const imports = ts.preProcessFile(readFileSync(file, "utf8"), true, true).importedFiles;
-    for (const { fileName } of imports) {
-      const target = fileName.startsWith("@/") ? path.resolve("src", fileName.slice(2))
-        : fileName.startsWith(".") ? path.resolve(path.dirname(file), fileName) : null;
-      if (!target) continue;
-      const resolved = [target, `${target}.ts`, `${target}.tsx`, path.join(target, "index.ts"), path.join(target, "index.tsx")]
-        .find((candidate) => /\.[jt]sx?$/.test(candidate) && existsSync(candidate));
-      if (resolved) queue.push(resolved);
-    }
-  }
-  assert.ok(visited.size > 100, "Traverse the actual mounted application dependency graph");
-});
 
 test("Character and Realms quick actions no longer offer the retired interface", () => {
   for (const file of ["src/app/characters/character-editor.tsx", "src/app/realms/realms-dashboard.tsx"]) {

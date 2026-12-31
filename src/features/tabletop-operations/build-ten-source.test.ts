@@ -4,24 +4,6 @@ import test from "node:test";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-test("migration 0012 is additive, bounded, immutable-history oriented, and hierarchy constrained", () => {
-  const migration = read("drizzle/0012_tabletop_operations_roll_runtime.sql");
-  assert.match(migration, /CREATE TABLE "campaign_session_roll"/);
-  assert.match(migration, /campaign_session_roll_method/);
-  assert.doesNotMatch(migration, /campaign_session_roll_type|roll_type|hit-location/);
-  assert.match(migration, /campaign_session_roll_visibility/);
-  assert.match(migration, /campaign_session_roll_purpose/);
-  assert.match(migration, /campaign_session_roll_status/);
-  assert.match(migration, /campaign_session_roll_result_valid/);
-  assert.match(migration, /campaign_session_roll_pending_action_fk/);
-  assert.match(migration, /campaign_session_roll_reaction_fk/);
-  assert.match(migration, /ON DELETE restrict/g);
-  assert.match(migration, /campaign_session_roll_lifecycle_valid/);
-  assert.doesNotMatch(migration, /\b(?:DROP|TRUNCATE|DELETE FROM|ALTER COLUMN)\b/i);
-  assert.doesNotMatch(migration, /(?:UPDATE|INSERT INTO) "campaign_character_/i);
-  assert.doesNotMatch(migration, /die_count|die_sides|die_results_json|jsonb/);
-});
-
 test("the shared service owns secure generation, context validation, pagination, and visibility policy", () => {
   const service = read("src/features/tabletop-operations/roll-runtime-service.ts");
   const domain = read("src/features/tabletop-operations/roll-runtime.ts");
@@ -141,14 +123,4 @@ test("Roll history protects Session, Scene, and Encounter deletion", () => {
     assert.match(source, /campaignSessionRoll/);
     assert.match(source, /Roll history/);
   }
-});
-
-test("architecture freezes shared Roll authority and nonautomation boundaries", () => {
-  const architecture = read("docs/architecture/tabletop-operations.md");
-  assert.match(architecture, /Build 10 Shared Roll Runtime and Session Closeout/);
-  assert.match(architecture, /Player controller[\s\S]*same transaction API/);
-  assert.match(architecture, /`private` Rolls only when the server-verified Player Character is the rolling Character/);
-  assert.match(architecture, /evaluated exactly once by the shared percentile engine/);
-  assert.match(architecture, /never resolves attack\/defense opposition, Damage, Soak/);
-  assert.match(architecture, /Finalizing or reopening a Session changes only organizational lifecycle fields/);
 });

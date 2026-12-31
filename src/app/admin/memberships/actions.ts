@@ -3,7 +3,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
-import type { Resource } from "@/db/platform/membership";
+import type { Resource } from "@/db/membership-schema";
 import { act, text, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
 import { requireReason } from "@/platform/authority/accounts";

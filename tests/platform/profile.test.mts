@@ -41,7 +41,7 @@ test("a portrait is redrawn small, replaced and removed", async () => {
 });
 
 test("a badge shows the highest current membership, unless it is hidden", async () => {
-  await run(`insert into platform.membership_term (user_id, plan_id, source, reason) values ('cy','god','lifetime','Test'),('cy','creator','lifetime','Test')`);
+  await run(`insert into membership_term (user_id, plan_id, source, reason) values ('cy','god','lifetime','Test'),('cy','creator','lifetime','Test')`);
   assert.equal((await profile.cardsOf(["cy", "ada"])).get("cy")!.badge, "Creator");
   assert.equal((await profile.cardsOf(["cy", "ada"])).get("ada")!.badge, null);
   await profile.saveProfile("cy", { name: "Cy", bio: "", showBadge: false });

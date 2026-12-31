@@ -558,23 +558,3 @@ export const itemTagLink = pgTable(
   ],
 );
 
-export const itemRule = pgTable(
-  "item_rules",
-  {
-    id: serial("id").primaryKey(),
-    ruleId: text("rule_id").notNull(),
-    ruleName: text("rule_name").notNull(),
-    ruleText: text("rule_text").notNull(),
-    implementationGuidance: text("implementation_guidance").notNull(),
-    status: text("status").notNull(),
-  },
-  (table) => [
-    unique("item_rules_rule_id_uq").on(table.ruleId),
-    check("item_rules_rule_id_uppercase", sql`${table.ruleId} = upper(${table.ruleId})`),
-    check("item_rules_rule_id_nonblank", sql`length(trim(${table.ruleId})) > 0`),
-    check("item_rules_name_nonblank", sql`length(trim(${table.ruleName})) > 0`),
-    check("item_rules_text_nonblank", sql`length(trim(${table.ruleText})) > 0`),
-    check("item_rules_guidance_nonblank", sql`length(trim(${table.implementationGuidance})) > 0`),
-    check("item_rules_status_nonblank", sql`length(trim(${table.status})) > 0`),
-  ],
-);

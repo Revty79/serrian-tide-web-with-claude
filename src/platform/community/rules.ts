@@ -1,8 +1,8 @@
 import "server-only";
 import { and, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { announcementRoom, communityPreference, friendship, memberBlock, memberRestriction } from "@/db/platform/community";
-import { memberProfile } from "@/db/platform/authority";
+import { announcementRoom, communityPreference, friendship, memberBlock, memberRestriction } from "@/db/community-schema";
+import { memberProfile } from "@/db/administration-schema";
 import { ChatError } from "@/features/chat/chat";
 import { authorityOf, type Connection } from "../authority/core";
 

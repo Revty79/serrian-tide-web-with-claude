@@ -6,11 +6,6 @@ const read = (path: string) => readFileSync(path, "utf8");
 
 test("Combat Aid composes authoritative runtime services behind one G.O.D.-authorized Encounter read", () => {
   const service = read("src/features/tabletop-operations/combat-aid-service.ts");
-  const action = read("src/app/heavens/tabletop/combat-aid-actions.ts");
-  assert.match(action, /requireGod\(\)/);
-  assert.match(action, /db\.transaction/);
-  assert.match(action, /isolationLevel: "repeatable read"/);
-  assert.match(action, /accessMode: "read only"/);
   assert.match(service, /assertCampaignSessionOwner\(context\.ownerUserId, actingUserId\)/);
   assert.match(service, /campaignSessionEncounterParticipant/);
   for (const boundary of [
@@ -63,15 +58,4 @@ test("Combat Aid adds no copied combat Character-state persistence", () => {
     "combat_equipment",
     "character_state_snapshot",
   ]) assert.doesNotMatch(schema, new RegExp(forbidden));
-});
-
-test("architecture contract keeps Build 7 reads and defines the Build 8 runtime boundary", () => {
-  const architecture = read("docs/architecture/tabletop-operations.md");
-  assert.match(architecture, /Build 7 Combat Aid read boundary/);
-  assert.match(architecture, /one repeatable-read transaction/);
-  assert.match(architecture, /current living Character state/);
-  assert.match(architecture, /Build 8 Runtime Integration boundary/);
-  assert.match(architecture, /same `campaign_character` records/);
-  assert.match(architecture, /Starting an action spends only Initiative time/);
-  assert.match(architecture, /never stores Health, Mana, inventory quantities, charge counts, Attributes, Skills, Creature snapshots/);
 });

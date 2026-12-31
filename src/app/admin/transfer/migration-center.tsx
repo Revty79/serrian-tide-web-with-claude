@@ -110,14 +110,13 @@ export function MigrationCenter({ backups, live, check, initial }: { check: Tran
 }
 
 function Report({ command, report }: { command: TransferCommand; report: TransferReport }) {
-  const lost = report.upgrade?.changedTables ?? [], missing = report.stored?.filter(entry => entry.missing) ?? [];
+  const unused = report.notUsed ?? [], missing = report.stored?.filter(entry => entry.missing) ?? [];
   return <>
     {report.headline && command !== "update" && report.added === undefined && <Facts figures items={Object.entries(report.headline).filter(([, count]) => count).map(([label, count]) => [label, number(count)])} />}
     {report.credentials && <p>{report.credentials.compatible === report.credentials.total
-      ? `All ${number(report.credentials.total)} passwords will keep working.` : `${number(report.credentials.compatible)} of ${number(report.credentials.total)} passwords will keep working. The others need password recovery.`}
-      {" "}{report.upgrade?.applied.length ? `The copy was brought up to date with ${report.upgrade.applied.length} database changes.` : "The copy already matches this release."}</p>}
+      ? `All ${number(report.credentials.total)} passwords will keep working.` : `${number(report.credentials.compatible)} of ${number(report.credentials.total)} passwords will keep working. The others need password recovery.`}</p>}
     {!!report.orphans?.length && <Notice tone="warn">Some records point to records that no longer exist: {report.orphans.map(entry => `${entry.table.replaceAll("_", " ")} (${entry.count})`).join(", ")}. A full copy stops until this is resolved.</Notice>}
-    {lost.length > 0 && <Notice tone="warn">Bringing the copy up to date reshaped records in: {lost.map(entry => entry.table.replaceAll("_", " ")).join(", ")}. Review these before copying.</Notice>}
+    {unused.length > 0 && <Notice tone="warn">This site has no place for some records, so they stay behind: {unused.map(entry => `${entry.table.replaceAll("_", " ")}${entry.column ? ` (${entry.column.replaceAll("_", " ")})` : ""}: ${number(entry.records)}`).join(", ")}. They remain safe in the original.</Notice>}
     {(command === "update" || (command === "choose" && report.added !== undefined)) && <Facts figures items={[["New records", number(report.added)], ["Updated records", number(report.changed)], ["Kept as they are here", number(Number(report.conflicts ?? 0))]]} />}
     {command === "replace" && <p>{number(report.records)} records were copied and checked one by one.{report.leftBehind?.length ? ` These accounts stayed in the recovery copy: ${report.leftBehind.join(", ")}.` : ""}</p>}
     {command === "choose" && <>
@@ -168,7 +167,7 @@ function Choices({ report, review, busy, begin }: { report: TransferReport; revi
 
 function Files({ busy, begin }: { busy: boolean; begin: (folder: string) => void }) {
   const [folder, setFolder] = useState("");
-  return <Panel title="Uploaded artwork and map files" note="A database backup doesn’t include uploaded artwork, terrain or height data. Copy the original site’s storage folder as well.">
+  return <Panel title="Uploaded artwork" note="A database backup doesn’t include uploaded artwork. Copy the original site’s storage folder as well.">
     <div className={styles.toolbar} style={{ marginBottom: 0 }}>
       <label className={styles.field}>Original storage folder on this computer<input value={folder} onChange={event => setFolder(event.target.value)} placeholder="D:\original-site\storage" /></label>
       <button type="button" className={styles.button} disabled={busy || !folder.trim()} onClick={() => begin(folder.trim())}>Copy files</button>

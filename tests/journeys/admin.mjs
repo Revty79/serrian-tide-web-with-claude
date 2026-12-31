@@ -5,7 +5,7 @@ import { grantRoles, register, testPool } from "./accounts.mjs";
 
 const browser = await launch(), pool = await testPool();
 try {
-  await pool.query("delete from platform.website_owner; delete from user_role where role='admin'");
+  await pool.query("delete from website_owner; delete from user_role where role='admin'");
   const owner = await visitor(browser), member = await visitor(browser);
   const boss = await register(owner.page, "Marrow"), person = await register(member.page, "Wren");
   await member.page.goto("/admin");

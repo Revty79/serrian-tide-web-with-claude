@@ -1,4 +1,4 @@
-import type { ProductStatus } from "@/db/platform/store";
+import type { ProductStatus } from "@/db/store-schema";
 import { Badge, type Tone } from "./parts";
 
 const STATUS: Record<ProductStatus, [string, Tone]> = {

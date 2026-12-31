@@ -235,34 +235,6 @@ test("an existing Medium zero-step Creature remains mechanically compatible", ()
   assert.equal(result.calculatedTotalMaximumHp, getCharacterHp(40, 0));
 });
 
-test("the forward migration only adds safe zero-default Creature modifier fields", () => {
-  const migration = readFileSync("drizzle/0003_creature_effective_statistics.sql", "utf8");
-  for (const column of ["hp_multiplier_steps", "base_movement_steps", "base_magic_steps"]) {
-    assert.match(migration, new RegExp(`ADD COLUMN "${column}" integer DEFAULT 0 NOT NULL`));
-  }
-  assert.equal(/DROP|DELETE|TRUNCATE|UPDATE/i.test(migration), false);
-  assert.equal(migration.includes("campaign_character_active_health"), false);
-  assert.equal(migration.includes("campaign_character_injury"), false);
-});
-
-test("the additive persisted HP migration is nullable and contains no data rewrite", () => {
-  const migration = readFileSync("drizzle/0004_persisted_creature_hp.sql", "utf8");
-  assert.match(migration, /ADD COLUMN "total_hp" integer/);
-  assert.match(migration, /ADD COLUMN "maximum_hp" integer/);
-  assert.match(migration, /total_hp" IS NULL OR/);
-  assert.match(migration, /maximum_hp" IS NULL OR/);
-  assert.equal(/DROP|DELETE|TRUNCATE|UPDATE/i.test(migration), false);
-});
-
-test("the controlled HP backfill imports the canonical model and is dry-run by default", () => {
-  const backfill = readFileSync("scripts/backfill-creature-hp.ts", "utf8");
-  assert.match(backfill, /import \{ resolveCreatureHpModel \}/);
-  assert.match(backfill, /process\.argv\.includes\("--apply"\)/);
-  assert.match(backfill, /await client\.query\("rollback"\)/);
-  assert.equal(backfill.includes("Math.ceil"), false);
-  assert.equal(backfill.includes("getCharacterHp"), false);
-});
-
 test("master save/load, lineage, and NPC snapshots carry all modifier steps", () => {
   const masterActions = readFileSync("src/app/heavens/creatures/actions.ts", "utf8");
   const cloneService = readFileSync("src/features/creatures/creature-clone-service.ts", "utf8");
@@ -303,16 +275,6 @@ test("master, derived, and NPC persistence remain server-authoritative for HP", 
   assert.match(npcActions, /currentSnapshot: parseSnapshot[\s\S]*profile\.hpAdjustment/);
   assert.match(anatomy, /resolveCreatureTotalMaximumHp/);
   assert.match(anatomy, /resolveCreatureHpPoolMaximum/);
-});
-
-test("canon import leaves authored Attributes unscaled and relies on schema defaults", () => {
-  const importer = readFileSync("scripts/import-ststandalone-canon.mjs", "utf8");
-  assert.match(importer, /INSERT INTO creature_attributes \(creature_id, variant_id, attribute_key, value/);
-  assert.match(importer, /row\.value/);
-  assert.equal(importer.includes("CREATURE_SIZE_ATTRIBUTE_MULTIPLIERS"), false);
-  assert.equal(importer.includes("hp_multiplier_steps"), false);
-  assert.equal(importer.includes("base_movement_steps"), false);
-  assert.equal(importer.includes("base_magic_steps"), false);
 });
 
 test("master and NPC authoring expose base/effective statistics and HP clarity", () => {

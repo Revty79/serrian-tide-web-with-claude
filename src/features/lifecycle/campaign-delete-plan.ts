@@ -4,6 +4,8 @@ export type CampaignDeleteScope =
   | "character"
   | "character-appearance"
   | "chat-room"
+  | "chat-message"
+  | "chat-post"
   | "source-use-request"
   | "shop-request"
   | "shop-transaction";
@@ -16,6 +18,8 @@ export type CampaignDeleteStep = {
 // These belong to standalone Worlds. Linked Campaigns must be archived rather
 // than purging private associations, authoring preferences and audit history.
 export const CAMPAIGN_RETAINED_WORLD_TABLES = ["world_campaign_context", "world_campaign_home", "world_campaign_context_change", "world_authoring_selection", "world_campaign_continuity", "world_continuity_operation", "world_continuity_preview", "world_continuity_record", "world_continuity_unit", "world_gameplay_mapping"] as const;
+/** A report keeps what was said and by whom, even after the conversation it came from is gone. */
+export const CAMPAIGN_KEPT_RECORDS = ["message_report"] as const;
 
 /**
  * Child-before-parent order for every table in the Campaign-owned FK closure.
@@ -150,6 +154,14 @@ export const CAMPAIGN_GRAPH_DELETE_STEPS = [
   { tableName: "character_derived_ability", scope: "character" },
   { tableName: "campaign_character", scope: "campaign" },
   { tableName: "campaign_player", scope: "campaign" },
+  { tableName: "post_reader", scope: "chat-post" },
+  { tableName: "board_entry", scope: "chat-message" },
+  { tableName: "message_reply", scope: "chat-message" },
+  { tableName: "message_version", scope: "chat-message" },
+  { tableName: "member_notice", scope: "chat-message" },
+  { tableName: "conversation_reader", scope: "chat-room" },
+  { tableName: "announcement_room", scope: "chat-room" },
+  { tableName: "room_detail", scope: "chat-room" },
   { tableName: "chat_message", scope: "chat-room" },
   { tableName: "chat_room_member", scope: "chat-room" },
   { tableName: "chat_room", scope: "campaign" },

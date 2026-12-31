@@ -44,11 +44,11 @@ const commands = {
       writeFileSync(file, text, { flag: "wx", mode: 0o600 });
       console.log("Wrote .env.local with a new secret. Keep that file private.");
     }
-    const base = loadEnvironment(), { databaseExists, createDatabase, openWritable } = await import("./lib/database.mjs"), { applyTracks } = await import("./lib/migrations.mjs");
+    const base = loadEnvironment(), { databaseExists, createDatabase, openWritable } = await import("./lib/database.mjs"), { updateDatabase } = await import("./lib/migrations.mjs");
     const name = databaseNameOf(base);
     if (!await databaseExists(base, name)) { await createDatabase(base, name); console.log("Created the database " + name); }
     const pool = await openWritable(base);
-    try { await applyTracks(pool); console.log("The database is up to date."); } finally { await pool.end(); }
+    try { await updateDatabase(pool); console.log("The database is up to date."); } finally { await pool.end(); }
     build();
     console.log("");
     await report();

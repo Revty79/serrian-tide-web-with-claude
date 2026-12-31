@@ -8,8 +8,6 @@ import { root } from "../../tools/lib/database.mjs";
 const base = path.join(root, ".local/test-storage/files-test"), from = path.join(base, "from"), to = path.join(base, "to");
 rmSync(base, { recursive: true, force: true });
 process.env.SERRIAN_ASSET_ROOT = path.join(to, "atlas-assets");
-process.env.SERRIAN_TERRAIN_ROOT = path.join(to, "world-terrain");
-process.env.SERRIAN_RASTER_ROOT = path.join(to, "world-raster");
 const { copyFiles } = await import("../../tools/lib/files.mjs");
 after(() => rmSync(base, { recursive: true, force: true }));
 

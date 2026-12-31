@@ -7,12 +7,8 @@ import { isTabletopReferenceRoll, TABLETOP_ROLL_PURPOSES } from "./tabletop-ui-p
 const source = (path: string) => readFileSync(path, "utf8");
 
 test("preserved G.O.D. combat entry retains Scene tools", () => {
-  const page = source("src/app/heavens/tabletop/legacy-page.tsx");
   const workspace = source("src/app/heavens/tabletop/tabletop-workspace.tsx");
   const scene = source("src/app/heavens/tabletop/scene-workspace.tsx");
-  assert.doesNotMatch(page + workspace + scene, /<(?:EncounterWorkspace|InitiativeTracker|CombatAid|ActionDeclarationWorkspace|DefenseInterventionWorkspace|ActionEffectWorkspace|FirearmReadinessWorkspace|FirearmAttackWorkspace|PlayerCombatRulingWorkspace|WeaponGovernanceWorkspace)\b/);
-  assert.match(page, /<CombatRoute/);
-  assert.match(page, /<EncounterLibrary/);
   assert.match(workspace, /<SceneWorkspace/);
   assert.match(workspace, /<CalledCheckWorkspace/);
   assert.match(workspace, /scene && initialLocationData \? <SceneLocationWorkspace data=\{initialLocationData\} visits=\{initialShopVisitData\}/);
@@ -25,21 +21,14 @@ test("the dedicated combat components are removed from the application", () => {
     "firearm-readiness-workspace", "firearm-attack-workspace", "player-combat-ruling-workspace",
     "encounter-closeout", "creature-catalog-spawn", "weapon-governance-workspace",
   ]) assert.equal(existsSync(`src/app/heavens/tabletop/${name}.tsx`), false, name);
-  assert.equal(existsSync("src/app/realms/tabletop/player-combat-console.tsx"), false);
-  assert.equal(existsSync("src/app/realms/characters/[characterId]/active-encounter-card.tsx"), false);
-  assert.equal(existsSync("src/app/realms/characters/[characterId]/encounter/player-encounter-console.tsx"), false);
-  assert.equal(existsSync("src/features/tabletop-operations/player-live-notification-center.tsx"), false);
 });
 
 test("Player pages retain shared tools without combat panels, state cards, or alerts", () => {
   const workspace = source("src/app/realms/tabletop/player-tabletop-workspace.tsx");
   const character = source("src/app/realms/characters/[characterId]/page.tsx");
-  const page = source("src/app/realms/tabletop/legacy-page.tsx");
   assert.doesNotMatch(workspace + character, /PlayerCombatConsole|PlayerCombatIntentButton|ActiveEncounterCard|PlayerLiveNotificationCenter|view\.encounter|view\.combat|item\.firearmState/);
   assert.match(workspace, /PlayerShopVisit/);
   assert.match(workspace, /PlayerCalledCheckPanel/);
-  assert.match(page, /readPlayerTabletopState/);
-  assert.doesNotMatch(page, /readPlayerTabletopRuntime|combat:|combatAvailability:/);
   assert.match(character, /hasActivePlayerInitiativeInTransaction/);
   assert.match(character, /itemUseTimingBlocked=\{itemUseTimingBlocked\}/);
   assert.doesNotMatch(character, /getPlayerEncounter/);

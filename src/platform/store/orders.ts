@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
-import { allowance, hostingProduct, membershipPlan, membershipTerm, subscription, type Resource } from "@/db/platform/membership";
-import { cartItem, entitlement, ledgerEntry, orderLine, paymentEvent, product, promotion, refund, storeOrder } from "@/db/platform/store";
+import { allowance, hostingProduct, membershipPlan, membershipTerm, subscription, type Resource } from "@/db/membership-schema";
+import { cartItem, entitlement, ledgerEntry, orderLine, paymentEvent, product, promotion, refund, storeOrder } from "@/db/store-schema";
 import { confirmPermission, Refused, type Connection, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";
 import { readSettings } from "../authority/settings";
@@ -30,7 +30,7 @@ export const removeFromCart = (userId: string, productId: string) => db.delete(c
 
 async function offers(connection: Connection): Promise<Offer[]> {
   // Names are written out because this counts orders for each promotion inside one query.
-  const rows = await connection.select({ offer: promotion, uses: sql<number>`(select count(*)::int from platform.store_order o where o.promotion_id = platform.promotion.id
+  const rows = await connection.select({ offer: promotion, uses: sql<number>`(select count(*)::int from store_order o where o.promotion_id = promotion.id
     and (o.status in ('paid','partially-refunded','refunded') or (o.status = 'pending' and o.created_at > now() - interval '1 hour')))` })
     .from(promotion).where(eq(promotion.active, true));
   return rows.map(({ offer, uses }) => ({ ...offer, uses }));

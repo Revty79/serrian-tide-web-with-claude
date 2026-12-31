@@ -2,7 +2,7 @@ import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { userRole, type SerrianRole } from "@/db/authorization-schema";
-import { memberProfile, staffAssignment, staffRole, websiteOwner } from "@/db/platform/authority";
+import { memberProfile, staffAssignment, staffRole, websiteOwner } from "@/db/administration-schema";
 import { type Permission, permissionsFor } from "./permissions";
 
 export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

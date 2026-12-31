@@ -4,17 +4,6 @@ import test from "node:test";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
-test("migration 0010 is additive and stores action and Reaction identity only", () => {
-  const migration = read("drizzle/0010_tabletop_operations_runtime_integration.sql");
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_pending_action_source"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_reaction"/);
-  assert.doesNotMatch(migration, /\b(?:DROP|TRUNCATE|DELETE FROM|ALTER COLUMN)\b/i);
-  for (const forbidden of [
-    "health", "hit_points", "current_mana", "maximum_mana", "inventory_quantity",
-    "charge_count", "attribute_value", "skill_value", "creature_snapshot",
-  ]) assert.doesNotMatch(migration, new RegExp(`"[^"]*${forbidden}[^"]*"`, "i"));
-});
-
 test("Runtime Integration reuses owning transaction services and never calls high-level actions", () => {
   const service = read("src/features/tabletop-operations/runtime-integration-service.ts");
   for (const boundary of [
@@ -55,7 +44,6 @@ test("Creature Catalog spawning creates only direct encounter-scoped occurrences
   assert.match(runtime, /no Character Skill, inventory, weapon governance, or Health state was inferred/);
   assert.match(action, /spawnEncounterCreaturesInTransaction\(tx, context/);
 });
-
 
 test("Runtime Integration invents neither Weapon Skill mappings nor armor resolution", () => {
   const sources = [

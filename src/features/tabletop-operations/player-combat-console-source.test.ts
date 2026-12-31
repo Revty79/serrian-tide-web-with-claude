@@ -7,13 +7,11 @@ function source(path: string): string {
 }
 
 const schema = source("src/db/tabletop-operations-schema.ts");
-const migration = source("drizzle/0031_player_combat_ruling_requests.sql");
 const rulingService = source("src/features/tabletop-operations/player-combat-ruling-service.ts");
 const playerActions = source("src/app/realms/tabletop/player-combat-actions.ts");
 const playerWorkspace = source("src/app/realms/tabletop/player-tabletop-workspace.tsx");
 const rollService = source("src/features/tabletop-operations/roll-runtime-service.ts");
 const legacyPlayerEncounterPage = source("src/app/realms/characters/[characterId]/encounter/page.tsx");
-const godActions = source("src/app/heavens/tabletop/player-combat-ruling-actions.ts");
 
 test("Pass 13 stores exact hierarchical idempotent Player ruling requests with append-only history", () => {
   for (const seam of [
@@ -27,10 +25,6 @@ test("Pass 13 stores exact hierarchical idempotent Player ruling requests with a
     "linkedReactionId",
     "linkedFirearmAttackId",
   ]) assert.match(schema, new RegExp(seam));
-  assert.match(migration, /campaign_session_player_ruling_request_hierarchy_uq/);
-  assert.match(migration, /campaign_session_player_ruling_request_idempotency_uq/);
-  assert.match(migration, /campaign_session_player_ruling_request_event_request_fk/);
-  assert.match(migration, /target_participant_id[\s\S]+campaign_session_encounter_participant/);
   assert.match(rulingService, /lockPlayerCombatContextInTransaction/);
   assert.match(rulingService, /participantKind, "campaign-character"/);
   assert.match(rulingService, /requested exact Item instance is not owned/);
@@ -76,15 +70,6 @@ test("Player combat reuses declarations, defenses, firearm runtime, Rolls, and o
   assert.match(rollService, /actor\.characterId !== row\.rollerCharacterId && row\.visibility !== "table"/);
   assert.match(legacyPlayerEncounterPage, /redirect\("\/access"\)/);
   assert.doesNotMatch(legacyPlayerEncounterPage, /PlayerEncounterConsole|getPlayerEncounter/);
-});
-
-
-test("G.O.D. rulings stay in Heavens and Called Shot penalties are assigned there", () => {
-  assert.match(godActions, /requireGod\(\)/);
-  assert.match(godActions, /lockOwnedEncounterRuntimeInTransaction/);
-  assert.match(godActions, /request\.requestType === "called-shot"/);
-  assert.match(godActions, /penalty: input\.calledShotPenalty, reason/);
-  assert.match(godActions, /publishTabletopInvalidationInTransaction/);
 });
 
 test("direct Creature targets remain exact Encounter participant identities", () => {

@@ -2,7 +2,7 @@ import "server-only";
 import { asc, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
-import { communityPreference, memberBlock, memberPresence } from "@/db/platform/community";
+import { communityPreference, memberBlock, memberPresence } from "@/db/community-schema";
 import { Refused } from "../authority/core";
 import { cardsOf } from "./profile";
 import type { People, Person, PersonCard } from "./pulse";
@@ -19,7 +19,7 @@ async function persons(readerId: string, where: SQL, limit: number) {
   const { rows } = await db.execute<Person>(sql`select * from (
       select ${id} as id, nullif(btrim("user"."username"), '') as username, ${shownName} as name, ${shownPresence(readerId, id)} as presence,
         case when ${id} = ${readerId} then 'self' when f.first_id is null then 'none' when f.accepted_at is not null then 'friend' when f.requested_by = ${readerId} then 'sent' else 'received' end as relation
-      from "user" left join platform.friendship f on (f.first_id = ${readerId} and f.second_id = ${id}) or (f.second_id = ${readerId} and f.first_id = ${id})
+      from "user" left join friendship f on (f.first_id = ${readerId} and f.second_id = ${id}) or (f.second_id = ${readerId} and f.first_id = ${id})
       where ${where}) found
     order by array_position(array['online','busy','away'], presence) nulls last, lower(name), id limit ${limit}`);
   return rows;
@@ -48,7 +48,7 @@ export async function readPeople(userId: string, search = ""): Promise<People> {
 export async function personCard(readerId: string, who: string): Promise<PersonCard> {
   const asked = who.startsWith("@") ? sql`lower("user"."username") = lower(${who.slice(1)})` : sql`${id} = ${who}`;
   const [person] = await persons(readerId, sql`${asked} and (${id} = ${readerId} or f.first_id is not null or ${canBeFound(readerId)}
-    or exists (select 1 from platform.member_block b where b.user_id = ${readerId} and b.blocked_id = ${id})
+    or exists (select 1 from member_block b where b.user_id = ${readerId} and b.blocked_id = ${id})
     or exists (select 1 from chat_message m join chat_room r on r.id = m.room_id where m.author_user_id = ${id} and m.status = 'active' and r.scope = 'global')
     or exists (select 1 from chat_room_member a join chat_room_member b on b.room_id = a.room_id where a.user_id = ${readerId} and b.user_id = ${id})
     or exists (select 1 from campaign c where (c.created_by_user_id = ${readerId} or exists (select 1 from campaign_player p where p.campaign_id = c.id and p.user_id = ${readerId}))

@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/auth-schema";
 import { userRole } from "@/db/authorization-schema";
-import { memberProfile } from "@/db/platform/authority";
+import { memberProfile } from "@/db/administration-schema";
 import { finishPasswordRecovery, passwordResetIdentifier, PASSWORD_RESET_LIFETIME_SECONDS } from "@/features/authorization/password-recovery-service";
 import { passwordRecovery } from "@/features/authorization/password-recovery-plugin";
 

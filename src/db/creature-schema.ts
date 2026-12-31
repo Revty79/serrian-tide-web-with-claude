@@ -211,7 +211,6 @@ export const creatureVariant = pgTable(
       .notNull()
       .references(() => creature.id, { onDelete: "cascade" }),
     variantName: text("variant_name").notNull(),
-    variantType: text("variant_type").default("").notNull(),
     sizeOverride: text("size_override"),
     challengeRatingOverride: integer("challenge_rating_override").references(
       () => challengeRatingReference.challengeRating,

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq, sql, type SQL } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { account, session, user, verification } from "@/db/auth-schema";
@@ -16,15 +16,12 @@ import {
 } from "@/features/authorization/admin-roster-lock";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { publishChatDirectoryInvalidationInTransaction } from "@/features/chat/chat-live-events";
-import { accountRecords } from "@/platform/authority/account-records";
 
 import {
   assertPermanentDeletionEnabled,
   isPermanentDeletionEnabled,
 } from "./policy";
-import {
-  USER_ACCOUNT_FOREIGN_KEY_PLAN,
-} from "./user-account-delete-plan";
+import { accountRecords, type AccountRecord } from "./account-records";
 import {
   assertExactAccountDeletionConfirmation,
   getAccountDeletionConfirmation,
@@ -45,19 +42,7 @@ type AccountIdentityRow = {
   display_username: string | null;
 };
 
-type ReferenceCountRow = {
-  plan_index: number | string;
-  value: number | string;
-};
-
-export type AdminAccountDeletionDependency = {
-  key: string;
-  label: string;
-  tableName: string;
-  columnName: string;
-  count: number;
-  blocking: boolean;
-};
+export type AdminAccountDeletionDependency = AccountRecord;
 
 export type AdminAccountDeletionPreview = {
   target: {
@@ -96,48 +81,11 @@ export type AdminAccountDeletionTestSeam = {
 
 const VERIFICATION_DEPENDENCY_KEY = "verification_value_user_id_semantic_ref";
 
-function trustedIdentifier(value: string): SQL {
-  if (!/^[a-z0-9_]+$/.test(value)) {
-    throw new Error("The User-account dependency plan contains an invalid identifier.");
-  }
-  return sql.raw(`\"${value}\"`);
-}
-
-async function collectForeignKeyDependencies(
-  tx: AdminAccountLifecycleTransaction,
-  targetUserId: string,
-): Promise<AdminAccountDeletionDependency[]> {
-  const [sprites] = (await tx.execute<{ available: boolean }>(sql`select to_regclass('public.sprite_appearance_version') is not null available`)).rows;
-  const countStatements = USER_ACCOUNT_FOREIGN_KEY_PLAN.flatMap((entry, index) => entry.tableName === "sprite_appearance_version" && !sprites.available ? [] : [sql`
-    select ${index}::integer as plan_index, count(*)::integer as value
-    from ${trustedIdentifier(entry.tableName)}
-    where ${trustedIdentifier(entry.columnName)} = ${targetUserId}
-  `]);
-  const query = sql<ReferenceCountRow>`${sql.join(
-    countStatements,
-    sql.raw(" union all "),
-  )}`;
-  const result = await tx.execute(query);
-  const counts = new Map<number, number>();
-  for (const row of result.rows as ReferenceCountRow[]) {
-    counts.set(Number(row.plan_index), Number(row.value));
-  }
-
-  return USER_ACCOUNT_FOREIGN_KEY_PLAN.map((entry, index) => ({
-    key: entry.constraintName,
-    label: entry.label,
-    tableName: entry.tableName,
-    columnName: entry.columnName,
-    count: counts.get(index) ?? 0,
-    blocking: entry.disposition === "block",
-  }));
-}
-
 async function collectDependencies(
   tx: AdminAccountLifecycleTransaction,
   targetUserId: string,
 ): Promise<AdminAccountDeletionDependency[]> {
-  const dependencies = await collectForeignKeyDependencies(tx, targetUserId);
+  const dependencies = await accountRecords(tx, targetUserId);
   const [verificationCount] = await tx
     .select({ value: sql<number>`count(*)::integer` })
     .from(verification)
@@ -151,7 +99,6 @@ async function collectDependencies(
     count: Number(verificationCount?.value ?? 0),
     blocking: false,
   });
-  dependencies.push(...await accountRecords(tx, targetUserId));
   return dependencies;
 }
 

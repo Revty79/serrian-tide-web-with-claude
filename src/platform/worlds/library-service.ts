@@ -7,7 +7,7 @@ import { item } from "@/db/item-schema";
 import { race } from "@/db/race-schema";
 import { skill } from "@/db/skill-schema";
 import { campaignAllowedRace, campaignInventoryItem, campaignInventoryTag, campaignRace } from "@/db/realm-schema";
-import { worldContent, worldContentMoment, worldLibrary } from "@/db/platform/worlds";
+import { worldContent, worldContentMoment, worldLibrary } from "@/db/world-library-schema";
 import { worldContinuityRecord, worldSourceBlob } from "@/db/world-continuity-schema";
 import { worldShopOffering } from "@/db/world-town-commerce-schema";
 import { readCreatureSelection } from "@/features/campaigns/campaign-creature-service";

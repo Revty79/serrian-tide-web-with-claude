@@ -12,11 +12,8 @@ const previewActions = read("src/app/heavens/tabletop/lifecycle-actions.ts");
 const sessionActions = read("src/app/heavens/tabletop/actions.ts");
 const sceneActions = read("src/app/heavens/tabletop/scene-actions.ts");
 const encounterActions = read("src/app/heavens/tabletop/encounter-actions.ts");
-const sessionCloseoutActions = read("src/app/heavens/tabletop/session-closeout-actions.ts");
-const encounterCloseoutActions = read("src/app/heavens/tabletop/closeout-actions.ts");
 const sessionCloseoutService = read("src/features/tabletop-operations/session-closeout-service.ts");
 const encounterCloseoutService = read("src/features/tabletop-operations/encounter-closeout-service.ts");
-const tabletopPage = read("src/app/heavens/tabletop/legacy-page.tsx");
 const tabletopWorkspace = read("src/app/heavens/tabletop/tabletop-workspace.tsx");
 const sceneWorkspace = read("src/app/heavens/tabletop/scene-workspace.tsx");
 const sessionCloseout = read("src/app/heavens/tabletop/session-closeout.tsx");
@@ -61,12 +58,6 @@ test("completion, reopen, and deletion use durable audit action mappings", () =>
     assert.match(source, /transition === "complete" \? "archive" : "restore"/);
     assert.match(source, /"delete",\s*lifecycle\.root,\s*lifecycle\.preview/);
   }
-  for (const source of [sessionCloseoutActions, encounterCloseoutActions]) {
-    assert.match(source, /requireGodOrAdminAccessContext\(\)/);
-    assert.match(source, /assertCampaignRuntimeOperator\(actor, context\.ownerUserId/);
-    assert.match(source, /recordTabletopLifecycleAuditInTransaction/);
-    assert.match(source, /"archive",\s*lifecycle\.root,\s*lifecycle\.preview/);
-  }
   const completeEncounter = encounterActions.slice(
     encounterActions.indexOf("export async function completeCampaignSessionEncounter"),
     encounterActions.indexOf("export async function reopenCampaignSessionEncounter"),
@@ -85,9 +76,6 @@ test("closeout locks accept only a trusted server actor or the established inter
 });
 
 test("the preserved Tabletop implementation is read-only for foreign administrators and operable only by the Campaign-owning G.O.D.", () => {
-  assert.match(tabletopPage, /requireGodOrAdminAccessContext\(\)/);
-  assert.match(tabletopPage, /const canOperateTable = workspace\.canOperate/);
-  assert.doesNotMatch(tabletopPage, /encounterWorkspace|getEncounterInitiativeRuntime/);
   assert.match(sessionActions, /actor\.roles\.includes\("admin"\)/);
   assert.match(sessionActions, /canAuthor: canOperate/);
   assert.match(sessionActions, /canOperate,/);

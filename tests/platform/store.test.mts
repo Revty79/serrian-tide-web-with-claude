@@ -5,7 +5,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import type { Member } from "@/platform/authority/core";
-import type { Deliverable } from "@/db/platform/store";
+import type { Deliverable } from "@/db/store-schema";
 import { loadEnvironment, root } from "../../tools/lib/database.mjs";
 import { createTestDatabase } from "../../tools/test-database.mjs";
 
@@ -31,14 +31,14 @@ async function person(id: string, ...roles: string[]) {
 }
 const member = async (id: string): Promise<Member> => ({ id, name: id, username: id, email: id, ...await authorityOf(db, id) });
 const pay = async (orderId: string, type: "payment.succeeded" | "payment.failed" | "payment.canceled" = "payment.succeeded", change: Record<string, unknown> = {}) => {
-  const order = await one<{ provider_reference: string; total_cents: number; currency: string }>("select * from platform.store_order where id=$1", [orderId]);
+  const order = await one<{ provider_reference: string; total_cents: number; currency: string }>("select * from store_order where id=$1", [orderId]);
   const { body, headers } = sandboxNotification({ type, reference: order.provider_reference, amountCents: order.total_cents, currency: order.currency, ...change });
   return orders.receiveNotification("sandbox", body, headers);
 };
 async function buy(userId: string, products: string[], code = "") {
   for (const id of products) await orders.addToCart(userId, id);
   const cart = await orders.readCart(userId, code), url = await orders.checkout(userId, randomUUID(), code, cart.totalCents);
-  return url.startsWith("/shop/pay/") ? url.slice("/shop/pay/".length) : (await one<{ id: string }>("select id from platform.store_order where number=$1", [url.split("/").pop()])).id;
+  return url.startsWith("/shop/pay/") ? url.slice("/shop/pay/".length) : (await one<{ id: string }>("select id from store_order where number=$1", [url.split("/").pop()])).id;
 }
 const bodyOf = (text: string) => new Response(text).body!;
 async function make(seller: string, title: string, cents: number | null, contents: Deliverable[] | "file", official = false) {
@@ -55,13 +55,13 @@ const publish = async (seller: string, id: string) => {
   const { open } = (await catalog.readProduct({ id }))!;
   if (open) await catalog.decideProduct("owner", open.id, true, "");
 };
-const owns = async (userId: string, productId: string) => !!(await one("select 1 from platform.entitlement where user_id=$1 and product_id=$2 and revoked_at is null", [userId, productId]));
+const owns = async (userId: string, productId: string) => !!(await one("select 1 from entitlement where user_id=$1 and product_id=$2 and revoked_at is null", [userId, productId]));
 let category = "", guide = "", creatorGuide = "";
 
 before(async () => {
   await person("owner", "admin", "god", "player"); await person("creator", "god"); await person("buyer", "player"); await person("friend", "player"); await person("helper", "player");
-  await rows("insert into platform.website_owner (singleton, user_id) values (true,'owner')");
-  category = (await one<{ id: string }>("select id from platform.product_category where active order by position limit 1")).id;
+  await rows("insert into website_owner (singleton, user_id) values (true,'owner')");
+  category = (await one<{ id: string }>("select id from product_category where active order by position limit 1")).id;
   await membership.grantMembership("owner", "creator", "creator", "Testing publishing", null);
 });
 after(async () => { await pool.end(); rmSync(process.env.SERRIAN_STORE_ROOT!, { recursive: true, force: true }); });
@@ -91,14 +91,14 @@ test("an official product is published, bought once and delivered once", async (
   await assert.rejects(orders.checkout("buyer", randomUUID(), "", 1), /changed/);
   const request = randomUUID(), [first, second] = [await orders.checkout("buyer", request, "", 1200), await orders.checkout("buyer", request, "", 1200)];
   assert.equal(first, second, "pressing the button twice makes one order");
-  const id = first.split("/").pop()!, file = (await one<{ id: string }>("select id from platform.product_file where product_id=$1", [guide])).id;
+  const id = first.split("/").pop()!, file = (await one<{ id: string }>("select id from product_file where product_id=$1", [guide])).id;
   assert.equal(await catalog.fileFor(await member("buyer"), file), null, "nothing is delivered before payment");
   assert.deepEqual(await pay(id, "payment.succeeded", { amountCents: 1 }), ["amount-mismatch"]); assert.equal(await owns("buyer", guide), false);
   assert.deepEqual(await pay(id, "payment.succeeded", { currency: "CAD" }), ["amount-mismatch"]);
   assert.deepEqual(await pay(id, "payment.succeeded", { id: "evt-1" }), ["paid"]);
   assert.deepEqual(await pay(id, "payment.succeeded", { id: "evt-1" }), ["duplicate"]);
   assert.deepEqual(await pay(id), ["already-paid"]); assert.deepEqual(await pay(id, "payment.failed"), ["ignored"]);
-  assert.equal((await one<{ n: number }>("select count(*)::int n from platform.entitlement where user_id='buyer'")).n, 1);
+  assert.equal((await one<{ n: number }>("select count(*)::int n from entitlement where user_id='buyer'")).n, 1);
   assert.ok(await catalog.fileFor(await member("buyer"), file)); assert.equal(await catalog.fileFor(await member("friend"), file), null); assert.equal(await catalog.fileFor(null, file), null);
   assert.equal(await orders.cartCount("buyer"), 0); await assert.rejects(orders.addToCart("buyer", guide), /already own/);
   assert.equal((await catalog.readLibrary("buyer"))[0].contents[0].name, "Guide.pdf");
@@ -108,15 +108,15 @@ test("two copies of the same notification at the same moment deliver once", asyn
   const id = await buy("friend", [guide]);
   const results = (await Promise.all([pay(id, "payment.succeeded", { id: "race" }), pay(id, "payment.succeeded", { id: "race" }), pay(id, "payment.succeeded", { id: "race-2" })])).flat().sort();
   assert.deepEqual(results, ["already-paid", "duplicate", "paid"]);
-  assert.equal((await one<{ n: number }>("select count(*)::int n from platform.entitlement where user_id='friend' and product_id=$1", [guide])).n, 1);
+  assert.equal((await one<{ n: number }>("select count(*)::int n from entitlement where user_id='friend' and product_id=$1", [guide])).n, 1);
 });
 
 test("forged and unreadable notifications change nothing", async () => {
-  const { body } = sandboxNotification({ type: "payment.succeeded", reference: "x" }), before = (await one<{ n: number }>("select count(*)::int n from platform.payment_event")).n;
+  const { body } = sandboxNotification({ type: "payment.succeeded", reference: "x" }), before = (await one<{ n: number }>("select count(*)::int n from payment_event")).n;
   await assert.rejects(orders.receiveNotification("sandbox", body, new Headers()), /not genuine/);
   await assert.rejects(orders.receiveNotification("sandbox", body, new Headers({ "x-serrian-signature": "ab".repeat(32) })), /not genuine/);
   await assert.rejects(orders.receiveNotification("elsewhere", body, new Headers()), /isn’t in use/);
-  assert.equal((await one<{ n: number }>("select count(*)::int n from platform.payment_event")).n, before);
+  assert.equal((await one<{ n: number }>("select count(*)::int n from payment_event")).n, before);
 });
 
 test("failed and canceled payments deliver nothing, and a late payment is honored", async () => {
@@ -153,7 +153,7 @@ test("an approved update reaches everyone who already owns the product", async (
 });
 
 test("refunds keep the original commission and never drift by a cent", async () => {
-  const { line } = (await orders.readOrder({ id: (await one<{ order_id: string }>("select order_id from platform.order_line where product_id=$1", [creatorGuide])).order_id }))!.lines[0];
+  const { line } = (await orders.readOrder({ id: (await one<{ order_id: string }>("select order_id from order_line where product_id=$1", [creatorGuide])).order_id }))!.lines[0];
   await assert.rejects(orders.requestRefund("friend", line.id, "Not mine"), /can’t be refunded/);
   for (const cents of [333, 333]) {
     await orders.requestRefund("buyer", line.id, "Changed my mind"); await assert.rejects(orders.requestRefund("buyer", line.id, "Again"), /already asked/);
@@ -202,13 +202,13 @@ test("a World is sold inside a set, works in Campaigns, and personal permission 
   // The creator later shares it personally. The Shop must not take that back.
   const grant = await one<{ id: string }>("update world_usage_grant set state='active', revision=revision+1 where world_id=$1 and recipient_id='friend' returning id", [worldId]);
   await rows(`insert into world_usage_change (id, world_id, grant_id, actor_id, request_id, input_hash, note, before_state, after_state, created_at) select $1,$2,$3,'creator',$4,$5,'A gift for a friend',null,'{}',now()+interval '1 second'`, [randomUUID(), worldId, grant.id, randomUUID(), hash]);
-  await orders.grantProduct("owner", "friend", single, "Contest prize"); await rows("update platform.entitlement set revoked_at=now(), revoked_reason='test' where user_id='friend' and product_id=$1", [single]);
+  await orders.grantProduct("owner", "friend", single, "Contest prize"); await rows("update entitlement set revoked_at=now(), revoked_reason='test' where user_id='friend' and product_id=$1", [single]);
   assert.equal((await assertWorldUsage(db, "friend", worldId)).source, "manual-owner");
 });
 
 test("a suspended or retired product can’t be bought, and owners keep it", async () => {
   await catalog.suspendProduct("owner", guide, true, "Checking a report"); await assert.rejects(orders.addToCart("creator", guide), /isn’t available/);
-  assert.equal(await owns("buyer", guide), true); const file = (await one<{ id: string }>("select id from platform.product_file where product_id=$1", [guide])).id; assert.ok(await catalog.fileFor(await member("buyer"), file));
+  assert.equal(await owns("buyer", guide), true); const file = (await one<{ id: string }>("select id from product_file where product_id=$1", [guide])).id; assert.ok(await catalog.fileFor(await member("buyer"), file));
   assert.equal((await orders.readCart("creator")).items.length, 0, "it can’t be charged from an old cart"); await catalog.suspendProduct("owner", guide, false, "All clear");
 });
 
@@ -220,7 +220,7 @@ test("a membership renews, changes plan at renewal, survives a failed payment an
   await pay(id, "payment.succeeded", { subscriptionReference: reference }); assert.equal((await membership.membershipOf("buyer")).plan.id, "god");
   await assert.rejects(orders.subscribe("buyer", randomUUID(), { kind: "plan", planId: "creator", quantity: 1, interval: "month" }, 1500), /already have/);
   const send = async (type: "subscription.renewed" | "subscription.payment-failed" | "subscription.ended", more = {}) => { const { body, headers } = sandboxNotification({ type, reference, ...more }); return orders.receiveNotification("sandbox", body, headers); };
-  const sub = () => one<{ id: string; period_end: Date; status: string; plan_id: string }>("select * from platform.subscription where provider_reference=$1", [reference]), start = await sub();
+  const sub = () => one<{ id: string; period_end: Date; status: string; plan_id: string }>("select * from subscription where provider_reference=$1", [reference]), start = await sub();
   assert.deepEqual(await send("subscription.renewed", { amountCents: 1, currency: "USD" }), ["amount-mismatch"]); assert.deepEqual((await sub()).period_end, start.period_end);
   assert.deepEqual(await send("subscription.payment-failed"), ["past-due"]); assert.equal((await membership.membershipOf("buyer")).plan.id, "god", "access lasts to the end of the paid period");
   await assert.rejects(orders.changePlan("friend", start.id, "creator", "month"), /already ended/);

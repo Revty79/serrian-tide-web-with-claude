@@ -7,15 +7,6 @@ function source(relativePath: string) {
   return readFileSync(path.resolve(process.cwd(), relativePath), "utf8");
 }
 
-test("the forward migration adds nonnegative Character-owned Base Movement and Base Magic steps", () => {
-  const migration = source("drizzle/0001_runtime_foundation.sql");
-  assert.match(migration, /ADD COLUMN "base_movement_steps" integer DEFAULT 0 NOT NULL/);
-  assert.match(migration, /ADD COLUMN "base_magic_steps" integer DEFAULT 0 NOT NULL/);
-  assert.match(migration, /"base_movement_steps" >= 0/);
-  assert.match(migration, /"base_magic_steps" >= 0/);
-  assert.equal(migration.includes("ALTER TABLE \"races\""), false);
-});
-
 test("the server locks, advances, and saves both permanent step counters in one transaction", () => {
   const actions = source("src/app/characters/actions.ts");
   const start = actions.indexOf("export async function spendCharacterQuintessence(");

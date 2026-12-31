@@ -27,7 +27,7 @@ const kinds = async (userId: string) => (await reading.noticesOf(userId)).map(no
 
 before(async () => {
   await person("owner", "admin", "god"); for (const id of ["ada", "ben", "cal", "dee"]) await person(id, "player");
-  await rows("insert into platform.website_owner (singleton, user_id) values (true,'owner')");
+  await rows("insert into website_owner (singleton, user_id) values (true,'owner')");
   await rows("insert into chat_room (slug, name, scope) values ($1,'Hall','global')", [HALL]);
   const [{ id }] = await rows<{ id: number }>("insert into campaign (name,overview,attribute_points,skill_points,max_starting_skill,points_to_unlock_next_tier,max_points_in_skill,starting_credit_amount,currency_system,fate_point_method,assigned_fate_points,created_by_user_id) values ('The Long Tide','',1,1,1,1,1,1,'Credits','Assigned',1,'owner') returning id");
   await rows("insert into campaign_player (campaign_id, user_id) values ($1,'ada')", [id]);
@@ -112,7 +112,7 @@ test("online status follows the person’s choice", async () => {
   await say("ben", HALL, "Anyone?"); const quiet = await reading.currentPulse("ada"); assert.deepEqual([quiet.quiet, quiet.notices, quiet.rooms[HALL].unread], [true, 0, 0]);
   await reading.saveStatus("ada", "invisible"); assert.equal(await sees("ben", "ada"), null); await reading.saveStatus("ada", "online");
   await choose("nobody"); assert.equal(await sees("dee", "ada"), null); await choose("everyone");
-  await rows("update platform.member_presence set seen_at = now() - interval '2 minutes'"); assert.equal(await sees("ben", "ada"), null);
+  await rows("update member_presence set seen_at = now() - interval '2 minutes'"); assert.equal(await sees("ben", "ada"), null);
   await assert.rejects(reading.saveStatus("ada", "admin"));
 });
 

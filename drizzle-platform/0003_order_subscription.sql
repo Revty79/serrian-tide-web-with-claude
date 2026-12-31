@@ -1,2 +1,0 @@
-ALTER TABLE "platform"."store_order" ADD COLUMN "subscription_id" uuid;--> statement-breakpoint
-ALTER TABLE "platform"."store_order" ADD CONSTRAINT "store_order_subscription_id_subscription_id_fk" FOREIGN KEY ("subscription_id") REFERENCES "platform"."subscription"("id") ON DELETE restrict ON UPDATE no action;

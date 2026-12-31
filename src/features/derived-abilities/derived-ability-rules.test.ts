@@ -288,22 +288,3 @@ test("Character Sheet and print use the shared resolver and keep Derived Abiliti
   assert.match(paper, /<DerivedAbilities data=\{data\} detailed \/>/);
   assert.match(paperContent, /function DerivedAbilities[\s\S]*?<Box title="Derived Abilities">/);
 });
-
-test("migration seeds exactly the six neutral canonical Attribute milestones", () => {
-  const migration = readFileSync(
-    path.resolve(process.cwd(), "drizzle/0000_serrian_tide_baseline.sql"),
-    "utf8",
-  );
-  for (const [name, key] of [
-    ["Durable Muscles", "STR"],
-    ["Ambidexterity", "DEX"],
-    ["Poison Resistance", "CON"],
-    ["Eidetic Memory", "INT"],
-    ["Indomitable Will", "WIS"],
-    ["Likeable", "CHR"],
-  ]) {
-    assert.match(migration, new RegExp(name));
-    assert.match(migration, new RegExp(`'DA-${key}-40`));
-  }
-  assert.equal((migration.match(/serrian-tide-derived-ability-canon', 'DA-/g) ?? []).length, 6);
-});

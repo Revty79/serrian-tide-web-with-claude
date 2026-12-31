@@ -2,7 +2,7 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { userRole } from "@/db/authorization-schema";
-import { memberProfile, websiteOwner } from "@/db/platform/authority";
+import { memberProfile, websiteOwner } from "@/db/administration-schema";
 import type { Member } from "@/platform/authority/access";
 import { readHistory } from "@/platform/authority/history";
 import { amountOf } from "@/platform/membership/labels";

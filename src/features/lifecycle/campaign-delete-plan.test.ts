@@ -6,6 +6,7 @@ import { currentMigrationSnapshotName } from "../../../tests/fixtures/current-mi
 import {
   CAMPAIGN_GRAPH_DELETE_STEPS,
   CAMPAIGN_GRAPH_SELF_REFERENCE_BREAKS,
+  CAMPAIGN_KEPT_RECORDS,
   CAMPAIGN_RETAINED_WORLD_TABLES,
 } from "./campaign-delete-plan";
 
@@ -41,7 +42,7 @@ function campaignOwnedClosure(): Set<string> {
     }
   }
   owned.delete("campaign");
-  for (const table of CAMPAIGN_RETAINED_WORLD_TABLES) owned.delete(table);
+  for (const table of [...CAMPAIGN_RETAINED_WORLD_TABLES, ...CAMPAIGN_KEPT_RECORDS]) owned.delete(table);
   return owned;
 }
 
@@ -90,6 +91,10 @@ test("delete scopes match a trusted Campaign predicate", () => {
       assert.ok(table.columns.target_id, `${step.tableName} lacks target_id`);
     } else if (step.scope === "chat-room") {
       assert.ok(table.columns.room_id, `${step.tableName} lacks room_id`);
+    } else if (step.scope === "chat-message") {
+      assert.ok(table.columns.message_id, `${step.tableName} lacks message_id`);
+    } else if (step.scope === "chat-post") {
+      assert.ok(table.columns.post_id, `${step.tableName} lacks post_id`);
     } else if (step.scope === "shop-request" || step.scope === "source-use-request") {
       assert.ok(table.columns.request_id, `${step.tableName} lacks request_id`);
     } else if (step.scope === "encounter") {

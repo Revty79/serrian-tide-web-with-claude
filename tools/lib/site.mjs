@@ -9,8 +9,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { databaseNameOf, loadEnvironment, openWritable, postgresTool, root } from "./database.mjs";
 import { backupRoot, listBackups } from "./backup.mjs";
 import { FOLDERS, folderPath } from "./files.mjs";
-import { inspectTracks } from "./migrations.mjs";
-import { repository } from "./upstream.mjs";
+import { inspectDatabase } from "./migrations.mjs";
+import { repository } from "./repository.mjs";
 
 const local = path.join(root, ".local"), choice = path.join(local, "current-build"), stopRequest = path.join(local, "site.stop");
 export const stateFile = path.join(local, "site.json"), logFile = path.join(local, "site.log");
@@ -124,11 +124,12 @@ export async function examine() {
     const pool = await openWritable(loadEnvironment());
     try {
       const { rows: [{ version }] } = await pool.query("select current_setting('server_version') as version");
-      const tracks = await inspectTracks(pool), problems = tracks.flatMap(track => track.problems), pending = tracks.reduce((sum, track) => sum + track.pending.length, 0);
+      const { problems, pending, twoParts } = await inspectDatabase(pool);
       const name = `${databaseNameOf(loadEnvironment())}, PostgreSQL ${version}`;
+      if (twoParts) return ["attention", `${name}, older layout`, "Run npm run backup, then npm run db:migrate."];
       if (problems.length) return ["problem", problems[0], "This database doesn't belong to this release. Don't migrate it."];
-      if (pending) return ["attention", `${name}, ${pending} migrations waiting`, "Run npm run backup, then npm run db:migrate."];
-      const { rows: [{ owner, people }] } = await pool.query(`select (select count(*)::int from platform.website_owner) as owner, (select count(*)::int from public."user") as people`);
+      if (pending.length) return ["attention", `${name}, ${pending.length} changes waiting`, "Run npm run backup, then npm run db:migrate."];
+      const { rows: [{ owner, people }] } = await pool.query(`select (select count(*)::int from website_owner) as owner, (select count(*)::int from public."user") as people`);
       note("Website Owner", owner ? "ok" : "attention", owner ? "chosen" : people ? "not chosen" : "no accounts yet", owner ? "" : "Register your account, then run npm run owner -- <username>.");
       return ["ok", name];
     } finally { await pool.end(); }

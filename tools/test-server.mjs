@@ -23,8 +23,6 @@ const child = spawn(process.execPath,
     env: {
       ...process.env, DATABASE_URL: url, PORT: port, NEXT_TELEMETRY_DISABLED: "1",
       BETTER_AUTH_URL: "http://localhost:" + port, BETTER_AUTH_TRUSTED_ORIGINS: "http://127.0.0.1:" + port,
-      SERRIAN_TERRAIN_ROOT: path.join(root, ".local/test-storage/terrain"),
-      SERRIAN_RASTER_ROOT: path.join(root, ".local/test-storage/raster"),
       SERRIAN_ASSET_ROOT: path.join(root, ".local/test-storage/assets"),
       SERRIAN_STORE_ROOT: path.join(root, ".local/test-storage/store"),
       SERRIAN_TRANSFER_ROOT: path.join(root, ".local/test-storage/transfer", suffix),

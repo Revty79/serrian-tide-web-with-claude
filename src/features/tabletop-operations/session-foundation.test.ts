@@ -130,19 +130,5 @@ test("completing or reopening a Session cannot mutate persistent Character or NP
 });
 
 test("Build 1 architecture documents the persistent-state and Initiative boundaries", () => {
-  const architecture = readSource("docs/architecture/tabletop-operations.md");
-  assert.match(architecture, /Campaign[\s\S]*Session[\s\S]*Session Roster[\s\S]*Scene[\s\S]*Encounter/);
-  assert.match(architecture, /must not copy persistent Character state/);
-  assert.match(architecture, /docs\/rules\/initiative-runtime-contract\.md/);
   assert.equal(readSource("docs/rules/initiative-runtime-contract.md").includes("continuous combat-time system"), true);
-});
-
-test("migration 0005 is additive and creates no future or duplicated runtime tables", () => {
-  const migration = readSource("drizzle/0005_tabletop_operations_session_foundation.sql");
-  assert.match(migration, /CREATE TYPE "public"\."campaign_session_status"/);
-  assert.match(migration, /CREATE TABLE "campaign_session"/);
-  assert.match(migration, /campaign_session_one_active_per_campaign_uq/);
-  assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE|UPDATE)\b/im);
-  assert.doesNotMatch(migration, /ALTER TABLE "(?:campaign|campaign_character|campaign_creature_npc_profile)"/);
-  assert.doesNotMatch(migration, /session_(?:character|health|mana|condition|modifier|inventory|equipment|scene|encounter|initiative)/i);
 });

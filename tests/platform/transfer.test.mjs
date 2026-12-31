@@ -1,11 +1,11 @@
 // Runs the real transfer engine between disposable databases with made-up data.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { TEST_PREFIX, dropTestDatabase, loadEnvironment, openWritable, root, withDatabase, withMaintenance } from "../../tools/lib/database.mjs";
 import { createTestDatabase } from "../../tools/test-database.mjs";
+import { makeOriginal } from "../fixtures/original-site.mjs";
 
 const real = loadEnvironment();
 const originUrl = await createTestDatabase("xfer_origin", real);
@@ -24,19 +24,13 @@ async function person(url, id, username, role = "player") {
 }
 
 before(async () => {
-  // The origin never had this project's tables, and its older migrations were recorded with Windows line endings.
-  await query(originUrl, "drop schema platform cascade");
-  await query(originUrl, `drop table drizzle.__platform_migrations`);
-  const journal = JSON.parse(readFileSync(path.join(root, "drizzle/meta/_journal.json"), "utf8")).entries;
-  for (const entry of journal.slice(0, 120)) {
-    const crlf = readFileSync(path.join(root, "drizzle", entry.tag + ".sql"), "utf8").replaceAll("\r\n", "\n").replaceAll("\n", "\r\n");
-    await query(originUrl, "update drizzle.__drizzle_migrations set hash=$1 where created_at=$2", [createHash("sha256").update(crlf).digest("hex"), entry.when]);
-  }
+  const original = await openWritable(originUrl, { testOnly: true });
+  await makeOriginal(original).finally(() => original.end());
   await person(originUrl, "owner-1", "Brannan", "god");
   await query(originUrl, "insert into user_role (user_id, role) values ('owner-1','admin')");
   await person(originUrl, "player-1", "Kaden");
   await query(originUrl, "insert into session (id, expires_at, token, updated_at, user_id) values ('s1', now()+interval '1 day','secret-token',now(),'owner-1')");
-  await query(originUrl, "insert into skill (name, created_by_user_id) select 'Tidecalling', 'owner-1'");
+  await query(originUrl, "insert into skill (name, created_by_user_id, old_notes) values ('Tidecalling', 'owner-1', 'From before')");
 });
 after(async () => {
   const names = await withMaintenance(real, async client => (await client.query("select datname from pg_database where datname like $1", [TEST_PREFIX.replaceAll("_", "\\_") + "%"])).rows.map(r => r.datname));
@@ -47,19 +41,19 @@ after(async () => {
 let first;
 test("a first copy keeps every record, identifier and password, and drops only sign-in sessions", async () => {
   const source = await capture();
-  assert.equal(source.migrations, 196, "Windows checksums are recognized as the same migrations");
+  assert.deepEqual(source.notUsed, [{ table: "skill", column: "old_notes", records: 1 }, { table: "world_atlas_map", records: 2 }], "records with no place here are named, not dropped quietly");
   assert.deepEqual(source.orphans, []);
   assert.deepEqual(source.credentials, { total: 2, compatible: 2 });
-  await query(siteUrl, "update platform.setting set value='\"CAD\"' where key='store.currency'");
+  await query(siteUrl, "update setting set value='\"CAD\"' where key='store.currency'");
   await assert.rejects(engine.replaceAll(source, { owner: "kaden" }), /not an administrator/);
   await query(siteUrl, "select 1"); // The refused copy left the website in place.
   first = await engine.replaceAll(await capture(), { owner: "Brannan" });
-  assert.equal((await query(siteUrl, "select user_id from platform.website_owner"))[0].user_id, "owner-1");
-  assert.equal((await query(siteUrl, "select value::text from platform.setting where key='store.commissionBps'"))[0].value, "null", "an undecided setting stays undecided");
+  assert.equal((await query(siteUrl, "select user_id from website_owner"))[0].user_id, "owner-1");
+  assert.equal((await query(siteUrl, "select value::text from setting where key='store.commissionBps'"))[0].value, "null", "an undecided setting stays undecided");
   const [owner] = await query(siteUrl, `select u.username, u.display_username, a.password from "user" u join account a on a.user_id=u.id where u.id='owner-1'`);
   assert.deepEqual(owner, { username: "brannan", display_username: "Brannan", password: PASSWORD });
   assert.equal((await query(siteUrl, "select count(*)::int as n from session"))[0].n, 0);
-  assert.equal((await query(siteUrl, "select value from platform.setting where key='store.currency'"))[0].value, "CAD", "this site's own settings survive");
+  assert.equal((await query(siteUrl, "select value from setting where key='store.currency'"))[0].value, "CAD", "this site's own settings survive");
   const [skill] = await query(siteUrl, "insert into skill (name, created_by_user_id) values ('Made Here','owner-1') returning id");
   assert.ok(skill.id > engine.FIRST_LOCAL_ID, "new records here use their own number range");
 });
@@ -84,7 +78,7 @@ test("a later update brings changes over, keeps edits made here and reports what
   assert.ok(await id(siteUrl, "Made Here"), "records created here are untouched");
   assert.equal(await id(siteUrl, "Needs Player Two"), undefined, "a record is never attached to the wrong person");
   assert.equal((await query(siteUrl, `select id from "user" where username='rachael'`))[0].id, "local-1");
-  const kinds = (await query(siteUrl, "select table_name, kind from platform.transfer_conflict where run_id=$1", [report.id])).map(r => `${r.table_name}:${r.kind}`);
+  const kinds = (await query(siteUrl, "select table_name, kind from transfer_conflict where run_id=$1", [report.id])).map(r => `${r.table_name}:${r.kind}`);
   assert.ok(kinds.includes("skill:both-changed") && kinds.includes("user:duplicate") && kinds.includes("skill:missing-parent"), kinds.join());
   assert.equal(report.added, report.confirmed - report.changed);
 });
@@ -132,20 +126,18 @@ test("safety rules are back in force after a transfer", async () => {
   const [state] = await query(siteUrl, `select
     (select count(*)::int from pg_trigger t join pg_class c on c.oid=tgrelid where not tgisinternal and tgenabled <> 'O' and relnamespace='public'::regnamespace) as "disabledTriggers",
     (select count(*)::int from pg_constraint where contype='f' and condeferrable and connamespace='public'::regnamespace) as deferrable`);
-  assert.deepEqual(state, { disabledTriggers: 0, deferrable: 7 });
+  assert.deepEqual(state, { disabledTriggers: 0, deferrable: 0 });
   await assert.rejects(query(siteUrl, "insert into skill (name, created_by_user_id) values ('Orphan','nobody')"), /foreign key/);
 });
 
 test("an interrupted update leaves the website exactly as it was", async () => {
   await query(originUrl, "insert into skill (name, created_by_user_id) values ('Interrupted','owner-1')");
+  await query(originUrl, "insert into races (name, created_by_user_id) values ('Interrupted','owner-1')");
   const source = await capture();
-  const pool = await openWritable(source.url, { testOnly: true });
-  await pool.query("alter table skill alter column name type varchar(255)");
-  await pool.query("update skill set name = repeat('x', 200) where name='Interrupted'"); // Too long for this site's rules if any apply.
-  await pool.query("alter table skill add column surprise text default 'unexpected'");
-  await pool.end();
+  await query(source.url, "alter table skill drop constraint skill_tier_positive; update skill set tier=-1 where name='Interrupted'"); // Against this site's rules.
   await assert.rejects(engine.updateFrom(source));
-  assert.equal((await query(siteUrl, "select count(*)::int as n from skill where name='Interrupted' or name like 'xxx%'"))[0].n, 0);
+  assert.equal((await query(siteUrl, "select (select count(*) from skill where name='Interrupted') + (select count(*) from races where name='Interrupted') as n"))[0].n, "0");
+  await query(originUrl, "delete from skill where name='Interrupted'; delete from races where name='Interrupted'");
 });
 
 test("undo restores the state from before the latest transfer and keeps the newer data aside", async () => {
@@ -164,5 +156,6 @@ test("a full copy refuses to leave accounts behind without being told", async ()
 
 test("the original database was never changed by any of this", async () => {
   assert.equal((await query(originUrl, "select count(*)::int as n from session"))[0].n, 1);
-  assert.equal((await query(originUrl, "select to_regnamespace('platform') as p"))[0].p, null);
+  assert.equal((await query(originUrl, "select to_regclass('website_owner') as own"))[0].own, null);
+  assert.equal((await query(originUrl, "select count(*)::int as n from world_atlas_map"))[0].n, 2);
 });

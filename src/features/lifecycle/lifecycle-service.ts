@@ -338,6 +338,10 @@ function campaignDependencySpecs(campaignId: number): DependencySpec[] {
     { label: "Campaign chat rooms", blocking: false, query: sql<CountRow>`select count(*)::int as value from chat_room where campaign_id = ${campaignId}` },
     { label: "Campaign chat memberships", blocking: false, query: sql<CountRow>`select count(*)::int as value from chat_room_member m inner join chat_room r on r.id = m.room_id where r.campaign_id = ${campaignId}` },
     { label: "Campaign chat messages", blocking: false, query: sql<CountRow>`select count(*)::int as value from chat_message m inner join chat_room r on r.id = m.room_id where r.campaign_id = ${campaignId}` },
+    { label: "Campaign chat replies, earlier versions and read marks", blocking: false, query: sql<CountRow>`with rooms as (select id from chat_room where campaign_id = ${campaignId}), messages as (select id from chat_message where room_id in (select id from rooms))
+      select ((select count(*) from message_reply where message_id in (select id from messages)) + (select count(*) from message_version where message_id in (select id from messages)) + (select count(*) from member_notice where message_id in (select id from messages))
+        + (select count(*) from board_entry where message_id in (select id from messages)) + (select count(*) from post_reader where post_id in (select id from messages)) + (select count(*) from conversation_reader where room_id in (select id from rooms))
+        + (select count(*) from room_detail where room_id in (select id from rooms)) + (select count(*) from announcement_room where room_id in (select id from rooms)))::int as value` },
     { label: "Shops", blocking: false, query: sql<CountRow>`select count(*)::int as value from shop where campaign_id = ${campaignId}` },
     { label: "Shop staff assignments", blocking: false, query: sql<CountRow>`select count(*)::int as value from shop_staff_assignment where campaign_id = ${campaignId}` },
     { label: "Shop offerings", blocking: false, query: sql<CountRow>`select count(*)::int as value from shop_offering where campaign_id = ${campaignId}` },
@@ -796,6 +800,9 @@ function scopedCampaignPredicate(
   }
   if (scope === "chat-room") {
     return sql`room_id in (select id from chat_room where campaign_id = ${campaignId})`;
+  }
+  if (scope === "chat-message" || scope === "chat-post") {
+    return sql`${sql.raw(scope === "chat-post" ? "post_id" : "message_id")} in (select m.id from chat_message m join chat_room r on r.id = m.room_id where r.campaign_id = ${campaignId})`;
   }
   if (scope === "shop-request") {
     return sql`request_id in (select id from shop_transaction_request where campaign_id = ${campaignId})`;

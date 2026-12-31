@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { chatMessage } from "@/db/chat-schema";
-import { boardEntry, messageReply, roomDetail } from "@/db/platform/community";
+import { boardEntry, messageReply, roomDetail } from "@/db/community-schema";
 import { ChatError, type ChatMessageDto } from "@/features/chat/chat";
 import type { Connection, Transaction } from "../authority/core";
 import { tell } from "./notices";
@@ -23,11 +23,11 @@ export async function withExtras(tx: Connection, readerId: string, messages: Cha
   const { rows } = await tx.execute<{ id: number; username: string | null; edited: string | null; post: number | null; title: string | null; answers: boolean; reply: number | null; author: string | null; quote: string | null }>(sql`
     select m.id, nullif(btrim(a.username), '') as username, e.post_id as post, e.title, r.message_id is not null as answers, o.id as reply, left(o.content, ${EXCERPT + 1}) as quote,
       coalesce(nullif(btrim(p.display_username), ''), nullif(btrim(p.username), ''), p.name) as author,
-      (select to_char(max(v.replaced_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') from platform.message_version v where v.message_id = m.id) as edited
+      (select to_char(max(v.replaced_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') from message_version v where v.message_id = m.id) as edited
     from chat_message m join chat_room c on c.id = m.room_id join "user" a on a.id = m.author_user_id
-      left join platform.board_entry e on e.message_id = m.id left join platform.message_reply r on r.message_id = m.id
+      left join board_entry e on e.message_id = m.id left join message_reply r on r.message_id = m.id
       left join chat_message o on o.id = r.replied_to and o.status = 'active'
-        and (c.scope <> 'global' or not exists (select 1 from platform.member_block b where b.user_id = ${readerId} and b.blocked_id = o.author_user_id))
+        and (c.scope <> 'global' or not exists (select 1 from member_block b where b.user_id = ${readerId} and b.blocked_id = o.author_user_id))
       left join "user" p on p.id = o.author_user_id
     where m.id in ${messages.map(message => message.id)}`);
   const extras = new Map(rows.map(row => [row.id, row]));
@@ -46,11 +46,11 @@ export async function withExtras(tx: Connection, readerId: string, messages: Cha
 export async function openPost(tx: Connection, readerId: string, room: Room, value: unknown): Promise<OpenPost> {
   const [post] = await tx.select({ id: chatMessage.id, title: boardEntry.title, status: chatMessage.status }).from(boardEntry).innerJoin(chatMessage, eq(chatMessage.id, boardEntry.postId))
     .where(and(eq(boardEntry.messageId, numbered(value)), eq(boardEntry.postId, boardEntry.messageId), eq(chatMessage.roomId, room.id),
-      sql`not exists (select 1 from platform.member_block b where b.user_id = ${readerId} and b.blocked_id = ${chatMessage.authorUserId})`));
+      sql`not exists (select 1 from member_block b where b.user_id = ${readerId} and b.blocked_id = ${chatMessage.authorUserId})`));
   if (!post) throw new ChatError("MESSAGE_UNAVAILABLE", "That post can’t be found.");
   return { id: post.id, title: post.status === "active" ? post.title! : "Removed post", open: post.status === "active" };
 }
-export const inPost = (post: { id: number } | null): SQL | undefined => post ? sql`${chatMessage.id} in (select e.message_id from platform.board_entry e where e.post_id = ${post.id})` : undefined;
+export const inPost = (post: { id: number } | null): SQL | undefined => post ? sql`${chatMessage.id} in (select e.message_id from board_entry e where e.post_id = ${post.id})` : undefined;
 
 export function postTitle(value: unknown) {
   const title = String(value ?? "").trim().replace(/\s+/g, " ");
@@ -85,7 +85,7 @@ export async function noteReply(tx: Transaction, authorId: string, room: Room, m
   answered.delete(authorId);
   for (const userId of answered) {
     if (await blockBetween(tx, authorId, userId) || !(await preferenceOf(tx, userId)).mentions) continue;
-    const { rows: [told] } = await tx.execute(sql`select 1 from platform.member_notice where message_id = ${messageId} and user_id = ${userId}`);
+    const { rows: [told] } = await tx.execute(sql`select 1 from member_notice where message_id = ${messageId} and user_id = ${userId}`);
     if (!told) await tell(tx, { userId, kind: "reply", actorId: authorId, messageId });
   }
 }

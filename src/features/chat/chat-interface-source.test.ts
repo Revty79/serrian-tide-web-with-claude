@@ -12,7 +12,6 @@ function source(path: string): string {
 const page = source("src/app/commons/page.tsx");
 const workspace = source("src/app/chat/chat-workspace.tsx");
 const stylesheet = source("src/app/chat/chat.module.css");
-const actions = source("src/app/chat/actions.ts");
 const service = source("src/features/chat/chat-service.ts");
 const domain = source("src/features/chat/chat.ts");
 const liveEvents = source("src/features/chat/chat-live-events.ts");
@@ -99,7 +98,6 @@ test("the composer preserves exact content and enforces the cryptographic retry 
   assert.match(workspace, /maxLength=\{CHAT_CONTENT_MAX_LENGTH\}/);
   assert.match(workspace, /event\.key === "Enter" && !event\.shiftKey/);
   assert.match(workspace, /Enter sends · Shift\+Enter adds a new line/);
-  assert.doesNotMatch(actions, /actingUserId|authorUserId|actorUserId/);
 });
 
 test("direct search is explicit, bounded, private, and refreshes the directory before selection", () => {
@@ -129,7 +127,6 @@ test("the interface retains manual refresh and responsiveness around the approve
   assert.match(liveEvents, /select pg_notify/);
   assert.match(liveRoute, /LISTEN/);
   assert.doesNotMatch(`${workspace}\n${liveConnection}`, /setInterval|WebSocket|\bpoll(?:ing)?\b/i);
-  assert.doesNotMatch(`${page}\n${actions}`, /EventSource|LISTEN|NOTIFY|pg_notify/i);
 });
 
 test("terminal authorization failures clear Chat state before navigation and every Chat action uses the shared handler", () => {

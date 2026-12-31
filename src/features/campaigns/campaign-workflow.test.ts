@@ -175,13 +175,10 @@ test("Campaign race validation preserves existing memberships before enforcing n
   assert.match(adminActionSource, /allowedRaceValidationIds/);
 });
 
-test("Campaign race invariant is enforced by state and migration backfill", () => {
-  const migration = readSource("drizzle/0052_campaign_race_layer.sql");
+test("Campaign race invariant is enforced by state", () => {
   const createFormSource = readSource("src/app/heavens/campaigns/new/campaign-create-form.tsx");
   const workspaceSource = readSource("src/app/heavens/campaigns/campaign-workspace.tsx");
 
-  assert.match(migration, /INSERT INTO "campaign_race"/);
-  assert.match(migration, /SELECT "campaign_id", "race_id", "sort_order"\s*FROM "campaign_allowed_race"/);
   assert.match(createFormSource, /All Races/);
   assert.match(createFormSource, /Campaign Races/);
   assert.match(createFormSource, /Playable Races/);

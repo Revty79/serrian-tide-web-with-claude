@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
@@ -203,14 +202,4 @@ test("Pass 7 outcome structures manufacture no damage, Health, armor, ammunition
   for (const forbidden of ["damage", "health", "armor", "soak", "ammunition", "condition", "tactic", "movement"]) {
     assert.equal(forbidden in result, false);
   }
-});
-
-test("migration 0026 extends the existing Reaction and pending-action models without rewriting earlier history", () => {
-  const sql = readFileSync(path.join(process.cwd(), "drizzle/0026_defense_intervention_runtime.sql"), "utf8");
-  assert.match(sql, /ALTER TYPE "public"\."campaign_session_encounter_reaction_type" ADD VALUE (?:IF NOT EXISTS )?'tackle'/);
-  assert.match(sql, /ADD COLUMN "declaration_snapshot_json" jsonb/);
-  assert.match(sql, /ADD COLUMN "additional_initiative_cost" double precision DEFAULT 0 NOT NULL/);
-  assert.match(sql, /CREATE TABLE "campaign_session_encounter_reaction_event"/);
-  assert.match(sql, /CREATE TABLE "defense_skill_path_mapping"/);
-  assert.doesNotMatch(sql, /DROP TABLE|TRUNCATE|DELETE FROM|UPDATE "campaign_session_encounter_reaction"/i);
 });

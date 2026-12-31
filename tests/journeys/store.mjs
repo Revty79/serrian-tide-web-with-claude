@@ -5,11 +5,11 @@ import { grantRoles, register, testPool } from "./accounts.mjs";
 
 const browser = await launch(), pool = await testPool(), title = "The Lantern Coast " + Math.floor(100 + Math.random() * 900);
 try {
-  await pool.query("delete from platform.website_owner; delete from user_role where role='admin'; update platform.product set status='retired' where status='published'");
+  await pool.query("delete from website_owner; delete from user_role where role='admin'; update product set status='retired' where status='published'");
   const owner = await visitor(browser), buyer = await visitor(browser), stranger = await visitor(browser);
   const boss = await register(owner.page, "Halden"), customer = await register(buyer.page, "Ysolde");
   await grantRoles(pool, boss.username, ["admin", "god"]);
-  await pool.query(`insert into platform.website_owner (singleton, user_id) select true, id from "user" where username=$1`, [boss.username]);
+  await pool.query(`insert into website_owner (singleton, user_id) select true, id from "user" where username=$1`, [boss.username]);
   const confirm = page => page.getByRole("button", { name: /^Yes/ }).click();
 
   // The Website Owner prepares an official product.
@@ -30,7 +30,7 @@ try {
   // A visitor can look, but needs an account to buy.
   await stranger.page.goto("/shop"); await stranger.page.getByRole("link", { name: title }).click();
   await stranger.page.getByRole("heading", { name: title, level: 1 }).waitFor(); await shot(stranger.page, "store-visitor");
-  const { rows: [file] } = await pool.query("select id from platform.product_file where product_id=$1", [product]);
+  const { rows: [file] } = await pool.query("select id from product_file where product_id=$1", [product]);
   assert.equal((await stranger.page.request.get("/api/store/files/" + file.id)).status(), 404);
   assert.equal((await buyer.page.request.get("/api/store/files/" + file.id)).status(), 404, "a customer can't download before paying");
   await stranger.page.getByRole("button", { name: "Add to cart" }).click(); await stranger.page.waitForURL(/\/login/);
@@ -63,7 +63,7 @@ try {
   await owner.page.goto("/admin/store/promotions"); const code = "WINTER-" + title.slice(-3), fresh = owner.page.locator("section", { has: owner.page.getByRole("heading", { name: "New promotion" }) }).last();
   await fresh.getByLabel("Name").fill("Winter Tide"); await fresh.getByLabel("Percent off").fill("20"); await fresh.getByLabel("Code").fill(code.toLowerCase()); await fresh.getByRole("button", { name: "Create promotion" }).click(); await owner.page.getByText(code, { exact: true }).waitFor(); await shot(owner.page, "store-promotions");
   await owner.page.goto("/admin/store/rules"); await owner.page.getByLabel(/Commission/).fill("15"); await owner.page.getByRole("button", { name: "Save rules" }).click(); await owner.page.getByText("Rules saved.").waitFor(); await shot(owner.page, "store-rules");
-  await owner.page.goto("/admin/memberships"); const { rows: [plan] } = await pool.query("select name from platform.membership_plan where id='god'");
+  await owner.page.goto("/admin/memberships"); const { rows: [plan] } = await pool.query("select name from membership_plan where id='god'");
   await owner.page.getByText("Edit " + plan.name, { exact: true }).click(); const form = owner.page.locator("details[open]"); await form.getByLabel("Monthly price").fill("7"); await form.getByLabel(/People can buy it/).check(); await form.getByRole("button", { name: "Save plan" }).click(); await form.getByText("Saved.").waitFor(); await shot(owner.page, "admin-memberships", { fullPage: true });
   await buyer.page.goto("/profile/membership"); await buyer.page.getByRole("button", { name: "Choose " + plan.name }).click(); await buyer.page.waitForURL(/\/shop\/pay\//); await buyer.page.getByRole("button", { name: "Pay now" }).click(); await buyer.page.waitForURL(/\/profile\/membership/); await buyer.page.getByText(/Renews/).waitFor(); await shot(buyer.page, "membership", { fullPage: true });
   await buyer.page.getByRole("button", { name: "Cancel renewal" }).click(); await confirm(buyer.page); await buyer.page.getByText(/^Ends /).waitFor();

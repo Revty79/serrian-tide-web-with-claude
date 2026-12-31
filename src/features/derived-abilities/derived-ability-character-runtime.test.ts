@@ -465,7 +465,6 @@ test("Pass 6 server boundaries preserve no-XP acquisition, authoritative recheck
   const service = source("src/features/derived-abilities/character-derived-ability-service.ts");
   const schema = source("src/db/derived-ability-schema.ts");
   const actions = source("src/app/heavens/derived-abilities/actions.ts");
-  const migration = source("drizzle/0020_derived_ability_character_runtime.sql");
   assert.match(service, /status\.acquisitionResult === "unsatisfied"/);
   assert.match(service, /persistPlannedMechanicalEffectInTransaction/);
   assert.match(service, /spendActiveManaInTransaction/);
@@ -483,7 +482,4 @@ test("Pass 6 server boundaries preserve no-XP acquisition, authoritative recheck
   assert.match(actions, /active Character ownerships before changing/);
   assert.match(actions, /Restore this Derived Ability before editing/);
   assert.doesNotMatch(actions, /export async function deleteDerivedAbility/);
-  assert.match(migration, /ON DELETE restrict/);
-  assert.match(migration, /ON DELETE cascade/);
-  assert.match(migration, /derived-ability/);
 });

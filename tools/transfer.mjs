@@ -1,11 +1,11 @@
 // npm run transfer -- <command> [options]
-//   rehearse   Restore the source into a scratch copy, upgrade it and report. The website is not touched.
+//   rehearse   Move the source into a scratch copy, check it and report. The website is not touched.
 //   replace    First full copy. Asks for confirmation, then switches the website to the copy.
 //   update     Bring over records that are new or changed since the last transfer.
 //   choose     Bring only some records: --choices <file.json>, such as {"races": true, "campaign": ["[\"3\"]"]}.
 //   review     Show what those choices would bring, without changing anything.
 //   compare    Check that every source record matches this website.
-//   files      Copy uploaded artwork, terrain and height data: --from <the original site's storage folder>
+//   files      Copy uploaded artwork: --from <the original site's storage folder>
 //   check      List stored files that the database expects but this computer does not have.
 //   settle     Decide a conflict: --run <id> --position <n> --keep ours|theirs
 //   undo       Reverse the most recent transfer.
@@ -78,7 +78,7 @@ try {
     table(report.review.map(({ label, total, chosen, along }) => ({ label, total, chosen, along })));
   } else if (["rehearse", "replace", "update", "compare", "choose"].includes(command)) {
     const source = await prepareSource(chosenSource(), log);
-    const shape = { origin: source.origin, headline: source.headline, groups: source.groups, orphans: source.orphans, credentials: source.credentials, people: source.people, upgrade: source.upgrade, migrations: source.migrations, sha256: source.sha256 };
+    const shape = { origin: source.origin, headline: source.headline, groups: source.groups, orphans: source.orphans, credentials: source.credentials, people: source.people, notUsed: source.notUsed, sha256: source.sha256 };
     if (command === "rehearse") {
       const to = await openWritable(loadEnvironment());
       let from;
@@ -95,7 +95,7 @@ try {
         mkdirSync(path.dirname(checkFile), { recursive: true });
         writeFileSync(checkFile, JSON.stringify({ source: flag("live") ? "live" : path.basename(source.file), sha256: source.sha256, report, areas: report.firstTime ? areas : await markPresent(to, areas) }));
       } finally { await from?.end(); await to.end(); }
-      if (!progressFile) { console.table(source.headline); table(report.update.groups); console.log({ orphans: source.orphans, credentials: source.credentials, people: source.people, upgrade: source.upgrade }); }
+      if (!progressFile) { console.table(source.headline); table(report.update.groups); console.log({ orphans: source.orphans, credentials: source.credentials, people: source.people, notUsed: source.notUsed }); }
     } else if (command === "compare") {
       const [from, to] = [await openWritable(source.url, { testOnly: true }), await openWritable(loadEnvironment())];
       try { report = await compareDatabases(from, to); } finally { await from.end(); await to.end(); }
@@ -118,7 +118,7 @@ try {
   } else if (command === "undo") {
     const pool = await openWritable(loadEnvironment());
     let id = option("run");
-    try { id ??= (await pool.query("select id from platform.transfer_run where status='completed' order by started_at desc limit 1")).rows[0]?.id; } finally { await pool.end(); }
+    try { id ??= (await pool.query("select id from transfer_run where status='completed' order by started_at desc limit 1")).rows[0]?.id; } finally { await pool.end(); }
     if (!id) throw new TransferRefused("There is no transfer to undo.");
     await confirm("UNDO", "Changes made on this website since that transfer move to a recovery copy.");
     report = await undo(id, { log });
@@ -134,7 +134,7 @@ try {
     table(report.stored);
   } else if (command === "history") {
     const pool = await openWritable(loadEnvironment());
-    try { console.table((await pool.query("select id, mode, source, status, started_at from platform.transfer_run order by started_at desc limit 20")).rows); } finally { await pool.end(); }
+    try { console.table((await pool.query("select id, mode, source, status, started_at from transfer_run order by started_at desc limit 20")).rows); } finally { await pool.end(); }
   } else {
     console.log("Commands: rehearse, review, choose, replace, update, compare, files, check, undo, history. See docs/MIGRATION-GUIDE.md.");
   }

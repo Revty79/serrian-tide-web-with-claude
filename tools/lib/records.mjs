@@ -26,6 +26,14 @@ export async function describeTables(client, schema = "public") {
   return rows.map(row => ({ ...row, schema }));
 }
 
+/** The tables a copy from the original site brought, with the columns it knew. This site has more of its own. */
+export async function arrivedTables(client) {
+  const all = await describeTables(client);
+  if (!(await client.query("select to_regclass('incoming.arrived') is not null as yes")).rows[0].yes) return all;
+  const arrived = new Map((await client.query("select name, columns from incoming.arrived")).rows.map(row => [row.name, new Set(row.columns)]));
+  return all.filter(table => arrived.has(table.name)).map(table => ({ ...table, columns: table.columns.filter(name => arrived.get(table.name).has(name)) }));
+}
+
 export async function describeReferences(client, schema = "public") {
   const { rows } = await client.query(`
     select k.conname as name, c.relname as child, p.relname as parent, pn.nspname as "parentSchema", k.condeferrable as deferrable, k.condeferred as deferred,
@@ -80,6 +88,29 @@ export async function findOrphans(client, references, schema = "public") {
     if (rows[0].count) orphans.push({ table: ref.child, constraint: ref.name, parent: ref.parent, count: rows[0].count });
   }
   return orphans;
+}
+
+/**
+ * For a scratch copy only: take every link between tables off, so records can be removed in any order. The
+ * returned function puts each one back exactly as it was, and PostgreSQL checks every record against it.
+ */
+export async function liftLinks(client, schema) {
+  const { rows: links } = await client.query(`select conname as name, conrelid::regclass::text as "table", pg_get_constraintdef(oid) as rule from pg_constraint
+    where contype='f' and connamespace=$1::regnamespace order by conrelid::regclass::text, conname`, [schema]);
+  const tables = (await describeTables(client, schema)).map(tableName);
+  for (const table of tables) await client.query(`alter table ${table} disable trigger user`);
+  for (const link of links) await client.query(`alter table ${link.table} drop constraint ${quote(link.name)}`);
+  return async () => {
+    for (const link of links) await client.query(`alter table ${link.table} add constraint ${quote(link.name)} ${link.rule}`);
+    for (const table of tables) await client.query(`alter table ${table} enable trigger user`);
+  };
+}
+
+export async function insertRows(client, table, rows) {
+  if (!rows.length) return 0;
+  const { rowCount } = await client.query(`insert into ${tableName(table)} (${columnList(table.columns)}) overriding system value
+    select ${unpackSql(table)} from json_array_elements($1::json) r on conflict do nothing`, [JSON.stringify(rows)]);
+  return rowCount;
 }
 
 const GROUPS = [

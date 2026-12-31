@@ -8,7 +8,6 @@ const anatomy = readFileSync("src/features/active-state/anatomy.ts", "utf8");
 const creatureNpcActions = readFileSync("src/app/heavens/npcs/actions.ts", "utf8");
 const characterSheet = readFileSync("src/app/characters/character-sheet.tsx", "utf8");
 const creatureWorkspace = readFileSync("src/app/heavens/npcs/[npcId]/creature-npc-workspace.tsx", "utf8");
-const migration = readFileSync("drizzle/0001_runtime_foundation.sql", "utf8");
 
 test("Active Health schema anchors all persistent state to campaignCharacter", () => {
   assert.match(schema, /campaign_character_active_health/);
@@ -19,14 +18,6 @@ test("Active Health schema anchors all persistent state to campaignCharacter", (
   assert.match(schema, /totalDamage: doublePrecision\("total_damage"\)/);
   assert.match(schema, /damage: doublePrecision\("damage"\)/);
   assert.match(schema, /campaign_character_injury_resolution_valid/);
-});
-
-test("the consolidated forward migration includes prior Base advancement and Active Health", () => {
-  assert.match(migration, /ADD COLUMN "base_movement_steps"/);
-  assert.match(migration, /ADD COLUMN "base_magic_steps"/);
-  assert.match(migration, /CREATE TABLE "campaign_character_active_health"/);
-  assert.match(migration, /CREATE TABLE "campaign_character_active_health_pool"/);
-  assert.match(migration, /CREATE TABLE "campaign_character_injury"/);
 });
 
 test("health mutations lock the entity and use atomic arithmetic", () => {

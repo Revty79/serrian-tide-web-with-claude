@@ -8,7 +8,6 @@ function read(relativePath: string): string {
 }
 
 const schema = read("src/db/tabletop-location-schema.ts");
-const migration = read("drizzle/0038_tabletop_location_placement.sql");
 const service = read("src/features/tabletop-operations/location-placement-service.ts");
 const projection = read("src/features/tabletop-operations/location-public-projection.ts");
 const actions = read("src/app/heavens/tabletop/location-actions.ts");
@@ -17,31 +16,12 @@ const player = read("src/app/realms/tabletop/player-tabletop-workspace.tsx");
 const lifecycle = read("src/features/lifecycle/lifecycle-service.ts");
 const campaignPlan = read("src/features/lifecycle/campaign-delete-plan.ts");
 
-test("0038 adds only normalized Session preparation and Scene placement references", () => {
-  for (const table of [
-    "campaign_session_prepared_town",
-    "campaign_session_prepared_shop",
-    "campaign_session_scene_town",
-    "campaign_session_scene_town_shop",
-    "campaign_session_scene_town_place",
-    "campaign_session_scene_town_npc",
-    "campaign_session_scene_shop",
-  ]) assert.match(migration, new RegExp(`CREATE TABLE "${table}"`));
+test("the schema has normalized Session preparation and Scene placement references", () => {
   assert.match(schema, /campaign_session_scene_town_scene_fk/);
   assert.match(schema, /campaign_session_scene_town_prepared_fk/);
   assert.match(schema, /campaign_session_scene_town_place_source_fk/);
   assert.match(schema, /campaign_session_scene_town_npc_source_fk/);
   assert.match(schema, /campaign_session_scene_shop_prepared_fk/);
-  assert.match(migration, /ON DELETE restrict/);
-  assert.ok(
-    migration.indexOf('CONSTRAINT "town_place_id_town_campaign_uq"')
-      < migration.indexOf('CONSTRAINT "campaign_session_scene_town_place_source_fk"'),
-    "the source composite key must exist before its placement foreign key",
-  );
-  assert.doesNotMatch(migration, /\b(?:DROP TABLE|DROP COLUMN|DELETE FROM|TRUNCATE)\b/i);
-  for (const forbidden of ["balance_credits", "limited_quantity", "prep_notes", "god_notes", "inventory", "money"]) {
-    assert.doesNotMatch(migration, new RegExp(forbidden, "i"));
-  }
 });
 
 test("Town placement is atomic, idempotent, deduplicated, and reuses membership", () => {
@@ -153,13 +133,4 @@ test("location references participate in deletion previews and Campaign child-fi
     assert.ok(child < campaignPlan.indexOf('{ tableName: "shop", scope: "campaign" }'));
     assert.ok(child < campaignPlan.indexOf('{ tableName: "town", scope: "campaign" }'));
   }
-});
-
-test("0038 is the additive migration tail", () => {
-  const journal = JSON.parse(read("drizzle/meta/_journal.json")) as { entries: Array<{ idx: number; tag: string }> };
-  assert.ok(journal.entries.length >= 47, "Published migrations remain in the forward-only ledger.");
-  assert.equal(journal.entries[37]?.tag, "0037_site_appearance");
-  assert.equal(journal.entries[38]?.tag, "0038_tabletop_location_placement");
-  assert.equal(journal.entries[39]?.tag, "0039_tabletop_shop_visits");
-  assert.equal(journal.entries[40]?.tag, "0040_tabletop_shop_transactions");
 });

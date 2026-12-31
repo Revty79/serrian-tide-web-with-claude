@@ -308,9 +308,8 @@ test("Skill modifiers never change stored Skill points or unlock eligibility", (
   }
 });
 
-test("the additive migration creates only definition-owned effect persistence", () => {
+test("effects are saved with their definition", () => {
   const schema = source("src/db/derived-ability-schema.ts");
-  const migration = source("drizzle/0019_derived_ability_mechanical_effects.sql");
   for (const field of [
     "derivedAbilityId",
     "schemaVersion",
@@ -325,10 +324,6 @@ test("the additive migration creates only definition-owned effect persistence", 
   assert.match(schema, /derived_ability_effect_schema_version_valid/);
   assert.match(schema, /derived_ability_effect_sort_order_valid/);
   assert.match(schema, /derived_ability_effect_json_object/);
-  assert.match(migration, /^CREATE TABLE "derived_ability_effect"/);
-  assert.match(migration, /ON DELETE cascade/);
-  assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|DELETE FROM|UPDATE "derived_ability"|INSERT INTO/);
-  assert.doesNotMatch(migration, /derived_ability_requirement|campaign_character|campaign_allowed/);
 });
 
 test("the server loads effects independently and replaces them inside the definition transaction", () => {
@@ -406,8 +401,6 @@ test("the constructor presents progressive shared fields without raw JSON", () =
 });
 
 test("canonical definitions remain zero-effect compatible while Pass 6 adds Character runtime", () => {
-  const baseline = source("drizzle/0000_serrian_tide_baseline.sql");
-  const migration = source("drizzle/0019_derived_ability_mechanical_effects.sql");
   const canonicalNames = [
     "Durable Muscles",
     "Ambidexterity",
@@ -416,16 +409,6 @@ test("canonical definitions remain zero-effect compatible while Pass 6 adds Char
     "Indomitable Will",
     "Likeable",
   ];
-  canonicalNames.forEach((name, index) => {
-    assert.ok(baseline.includes(name));
-    assert.equal(adaptDerivedAbilityToMechanicalEffects({
-      id: index + 1,
-      name,
-      mechanicalEffect: "",
-      effects: [],
-    }).effects.length, 0);
-    assert.equal(migration.includes(name), false);
-  });
   const action = source("src/app/heavens/derived-abilities/actions.ts");
   const schema = source("src/db/derived-ability-schema.ts");
   assert.match(`${action}\n${schema}`, /characterDerivedAbility/);

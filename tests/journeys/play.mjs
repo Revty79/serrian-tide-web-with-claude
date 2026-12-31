@@ -38,7 +38,7 @@ const steps = [];
 const step = (title, run) => steps.push([title, run]);
 
 step("an administrator releases the official libraries", async () => {
-  await pool.query("delete from platform.website_owner");
+  await pool.query("delete from website_owner");
   const page = await join("owner", "Archivist", ["admin", "player"]);
   await page.goto("/admin/system");
   const button = page.getByRole("button", { name: "Mark as official" });

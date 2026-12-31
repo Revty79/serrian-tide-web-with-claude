@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import type { Resource } from "@/db/platform/membership";
+import type { Resource } from "@/db/membership-schema";
 import { act, text, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
 import { changePlan, setRenewal, subscribe } from "@/platform/store/orders";

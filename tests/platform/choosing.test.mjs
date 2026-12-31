@@ -5,6 +5,7 @@ import { rmSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { TEST_PREFIX, dropTestDatabase, loadEnvironment, openWritable, root, withMaintenance } from "../../tools/lib/database.mjs";
 import { createTestDatabase } from "../../tools/test-database.mjs";
+import { makeOriginal } from "../fixtures/original-site.mjs";
 
 const real = loadEnvironment();
 const originUrl = await createTestDatabase("xfer_origin", real), siteUrl = await createTestDatabase("xfer_site", real);
@@ -26,8 +27,7 @@ let keys;
 const key = (area, name) => keys.find(entry => entry.id === area).records.find(record => record.name === name).key;
 
 before(async () => {
-  await query(originUrl, "drop schema platform cascade");
-  await query(originUrl, "drop table drizzle.__platform_migrations");
+  await inside(originUrl, makeOriginal);
   await person(originUrl, "origin-owner", "Brannan", "ab", "god");
   await person(originUrl, "origin-player", "Kaden", "ab", "god");
   await query(originUrl, "insert into skill (name, created_by_user_id) values ('Tidecalling','origin-player'),('Unneeded','origin-owner')");
@@ -40,7 +40,7 @@ before(async () => {
   // The same person already has an account here, with another password. A second account exists only here.
   await person(siteUrl, "site-owner", "Brannan", "cd", "admin");
   await person(siteUrl, "site-player", "Rachael", "cd", "player");
-  await query(siteUrl, "insert into platform.website_owner (user_id) values ('site-owner')");
+  await query(siteUrl, "insert into website_owner (user_id) values ('site-owner')");
   await query(siteUrl, "insert into session (id, expires_at, token, updated_at, user_id) values ('open', now()+interval '1 day','open-token',now(),'site-owner')");
   await query(siteUrl, "insert into skill (name, created_by_user_id) values ('Made Here First','site-owner')");
 });
@@ -76,7 +76,7 @@ test("the first choice starts the site from those records and keeps its accounts
   assert.deepEqual(await query(siteUrl, `select id, username from "user" order by id`), [{ id: "origin-owner", username: "brannan" }, { id: "site-player", username: "rachael" }]);
   assert.equal((await query(siteUrl, "select password from account where user_id='origin-owner'"))[0].password, password("cd"), "this site's password keeps working");
   assert.deepEqual((await query(siteUrl, "select role::text from user_role where user_id='origin-owner' order by 1")).map(row => row.role), ["admin", "god"]);
-  assert.equal((await query(siteUrl, "select user_id from platform.website_owner"))[0].user_id, "origin-owner");
+  assert.equal((await query(siteUrl, "select user_id from website_owner"))[0].user_id, "origin-owner");
   assert.deepEqual(await query(siteUrl, "select id, user_id from session"), [{ id: "open", user_id: "origin-owner" }]);
   assert.equal((await query(siteUrl, "select created_by_user_id as id from races"))[0].id, "origin-owner", "a library record never belongs to someone who isn't here");
   assert.equal(report.leftOut.Races, keys.find(area => area.id === "races").records.length - 1);
@@ -113,10 +113,10 @@ test("undo takes back only the latest choice, then the first", async () => {
   assert.deepEqual(await names(siteUrl, "campaign"), []);
   assert.deepEqual(await names(siteUrl, "races"), ["Harborfolk"]);
   for (let left = 5; left--;) {
-    const [run] = await query(siteUrl, "select id from platform.transfer_run where status='completed' order by started_at desc limit 1");
+    const [run] = await query(siteUrl, "select id from transfer_run where status='completed' order by started_at desc limit 1");
     if (!run) break;
     await engine.undo(run.id);
   }
   assert.ok((await names(siteUrl, "skill")).includes("Made Here First"), "everything from before the first transfer is back");
-  assert.equal((await query(siteUrl, "select user_id from platform.website_owner"))[0].user_id, "site-owner");
+  assert.equal((await query(siteUrl, "select user_id from website_owner"))[0].user_id, "site-owner");
 });

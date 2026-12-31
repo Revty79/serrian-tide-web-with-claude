@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { artworkCollection, artworkGrant } from "@/db/artwork-library-schema";
 import { user } from "@/db/auth-schema";
 import { userRole } from "@/db/authorization-schema";
-import { entitlement, product, productVersion, type Deliverable } from "@/db/platform/store";
+import { entitlement, product, productVersion, type Deliverable } from "@/db/store-schema";
 import { world } from "@/db/world-schema";
 import { worldSourceRelease } from "@/db/world-continuity-schema";
 import { worldUsageChange, worldUsageGrant } from "@/db/world-usage-schema";
@@ -52,7 +52,7 @@ export async function validateContents(tx: Transaction, seller: { id: string }, 
       if (item.type === "world") await assertWorldCanBeSold(tx, item.worldId, seller.id);
       else if (item.type === "artwork") await assertArtworkCanBeSold(tx, seller.id, item.collectionId, item.version);
       else if (item.type === "file") {
-        const { rows } = await tx.execute(sql`select 1 from platform.product_file where id=${item.fileId} and product_id=${productId}`);
+        const { rows } = await tx.execute(sql`select 1 from product_file where id=${item.fileId} and product_id=${productId}`);
         if (!rows.length) throw new Refused("A file in this product is missing. Add it again.");
       } else {
         if (item.productId === productId) throw new Refused("A product can’t include itself.");

@@ -53,7 +53,7 @@ try {
   await god.getByLabel("Name", { exact: true }).fill("Shell"); await god.getByLabel("Worth in Credits").fill("0.5"); await god.getByLabel("Description", { exact: true }).fill("Polished and strung.");
   await god.getByRole("button", { name: "Save the list" }).click();
   await god.getByText("Saved what exists in this World.").waitFor({ timeout: 60000 });
-  const saved = await one("select count(*) filter (where kind='race')::int races, count(*) filter (where kind='creature')::int creatures, count(*) filter (where kind='item')::int items, count(*) filter (where kind='system')::int systems, count(*) filter (where playable)::int playable from platform.world_content where world_id=$1", [world]);
+  const saved = await one("select count(*) filter (where kind='race')::int races, count(*) filter (where kind='creature')::int creatures, count(*) filter (where kind='item')::int items, count(*) filter (where kind='system')::int systems, count(*) filter (where playable)::int playable from world_content where world_id=$1", [world]);
   assert.deepEqual({ ...saved, items: saved.items > 0 }, { races: 3, creatures: 3, items: true, systems: 3, playable: 1 });
 
   say("a Creature gets a date, which is a real entry in the World's History");
@@ -120,7 +120,7 @@ try {
   const copy = await one("select x.world_id, c.starting_year from world_campaign_context c join world_campaign_continuity x on x.context_id=c.id where c.campaign_id=$1", [first]);
   assert.ok(copy && copy.world_id !== world); assert.equal(Number(copy.starting_year), 300);
   assert.equal((await one("select count(*)::int n from campaign_race where campaign_id=$1", [first])).n, 3); assert.equal((await one("select count(*)::int n from campaign_creature where campaign_id=$1", [first])).n, 3);
-  assert.equal((await one("select count(*)::int n from platform.world_content_moment where world_id=$1", [copy.world_id])).n, 1);
+  assert.equal((await one("select count(*)::int n from world_content_moment where world_id=$1", [copy.world_id])).n, 1);
 
   say("and a Campaign without a World works as before, with every library open");
   await god.goto("/heavens/campaigns/new"); await settled(god);

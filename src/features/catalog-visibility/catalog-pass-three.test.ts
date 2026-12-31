@@ -15,8 +15,6 @@ test("the pinned manifest covers exact roots, current Human Skill identities, an
     assert.match(identity!.externalId, /^skill-[a-f0-9]{64}$/);
   }
   assert.equal(manifest.skill.filter((row) => "humanSkillId" in row).length, 637);
-  const baseline = readFileSync("drizzle/0000_serrian_tide_baseline.sql", "utf8");
-  for (const row of canonManifest.derivedAbility) assert.ok(baseline.includes(`'${row.name}', '', '', '${row.sourceSystem}', '${row.externalId}'`));
   for (const id of ["VAR-HORSE-DRAFT", "VAR-HORSE-LIGHT", "VAR-HORSE-PONY"]) assert.ok(canonManifest.creature.some((row) => row.externalId === id));
   assert.ok(!("item" in canonManifest));
 });

@@ -264,26 +264,6 @@ test("Pass 6 service boundary contains no attack result, damage, health, ammunit
   ]) assert.doesNotMatch(source, forbidden);
 });
 
-test("migration 0025 is additive and anchors declarations to the existing Initiative runtime", () => {
-  const migration = readFileSync(
-    path.join(process.cwd(), "drizzle/0025_action_declaration_initiative_windows.sql"),
-    "utf8",
-  );
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_action_declaration"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_responder_opportunity"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_action_declaration_event"/);
-  assert.match(migration, /REFERENCES "public"\."campaign_session_encounter_pending_action"/);
-  assert.match(migration, /REFERENCES "public"\."campaign_session_encounter_initiative_participant"/);
-  assert.match(migration, /campaign_session_encounter_action_declaration_lifecycle_valid/);
-  assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE|UPDATE|INSERT)\b/im);
-  const alteredTables = [...migration.matchAll(/ALTER TABLE "([^"]+)"/g)].map((match) => match[1]);
-  assert.ok(alteredTables.every((name) => [
-    "campaign_session_encounter_action_declaration",
-    "campaign_session_encounter_responder_opportunity",
-    "campaign_session_encounter_action_declaration_event",
-  ].includes(name!)));
-});
-
 test("a higher held balance may intervene at the start of a lower action", () => {
   const window = deriveActionWindow(20, snapshot());
   const choices = deriveResponderCandidates(window, 11, [

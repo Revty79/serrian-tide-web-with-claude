@@ -188,25 +188,3 @@ test("Encounter mutations cannot write persistent Character, NPC, or Active Stat
   }
   assert.doesNotMatch(actions, /duration\.kind|expire.*effect|resolve.*effect/i);
 });
-
-
-test("migration 0008 is additive and contains only Encounter and Participant persistence", () => {
-  const migration = readSource("drizzle/0008_tabletop_operations_encounters.sql");
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter"/);
-  assert.match(migration, /CREATE TABLE "campaign_session_encounter_participant"/);
-  assert.match(migration, /campaign_session_encounter_one_active_per_scene_uq/);
-  assert.match(migration, /campaign_session_encounter_participant_scene_member_fk/);
-  assert.match(migration, /ON DELETE restrict/);
-  assert.doesNotMatch(migration, /^\s*(?:DROP|TRUNCATE|DELETE|UPDATE)\b/im);
-  assert.doesNotMatch(migration, /CREATE TABLE "(?:encounter_health|encounter_mana|encounter_inventory|encounter_condition|encounter_equipment|encounter_snapshot|initiative|combat_action|turn_state)/i);
-  assert.match(readSource("scripts/verify-runtime-foundation-schema.mjs"), /currentMigrationSnapshotName/);
-});
-
-test("Build 4 Encounter identity remains the foundation used by Build 5 Initiative", () => {
-  const architecture = readSource("docs/architecture/tabletop-operations.md");
-  assert.match(architecture, /Build 4 establishes Encounters and Encounter Participants/);
-  assert.match(architecture, /selects Encounter Participants only from that Scene's Members/);
-  assert.match(architecture, /display and preparation order only; it is not Initiative order/);
-  assert.match(architecture, /Encounter type is descriptive and never starts combat/);
-  assert.match(architecture, /Build 5 attaches Initiative.*to that identity/);
-});

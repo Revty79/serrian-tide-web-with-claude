@@ -12,8 +12,6 @@ const godCharacterPage = readFileSync("src/app/heavens/characters/[characterId]/
 const creatureWorkspace = readFileSync("src/app/heavens/npcs/[npcId]/creature-npc-workspace.tsx", "utf8");
 const spellPanel = readFileSync("src/app/characters/spell-casting-panel.tsx", "utf8");
 const mechanicalModels = readFileSync("src/features/mechanical-effects/models.ts", "utf8");
-const baselineMigration = readFileSync("drizzle/0000_serrian_tide_baseline.sql", "utf8");
-const migration = readFileSync("drizzle/0001_runtime_foundation.sql", "utf8");
 
 test("Active Mana schema persists only mutable spent state under Character plus system identity", () => {
   const start = schema.indexOf("export const campaignCharacterActiveMana");
@@ -28,11 +26,6 @@ test("Active Mana schema persists only mutable spent state under Character plus 
   assert.match(table, /campaign_character_active_mana_spent_valid/);
   assert.doesNotMatch(table, /currentMana|maximumMana|sourceSkillName|sourceSkillPoints|baseMagic|spellAccessLevel/);
   assert.match(table, /'Psyonics'/);
-});
-
-test("the sacred baseline is unchanged while the consolidated Runtime Foundation migration adds Active Mana", () => {
-  assert.doesNotMatch(baselineMigration, /campaign_character_active_mana/);
-  assert.match(migration, /campaign_character_active_mana/);
 });
 
 test("service derives Maximum through canonical Character Mana profiles", () => {

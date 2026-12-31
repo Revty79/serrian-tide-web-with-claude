@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { chatMessage, chatRoom } from "@/db/chat-schema";
-import { announcementRoom, communityPreference, conversationReader, friendship, memberBlock, memberNotice, memberPresence, postReader, roomDetail } from "@/db/platform/community";
+import { announcementRoom, communityPreference, conversationReader, friendship, memberBlock, memberNotice, memberPresence, postReader, roomDetail } from "@/db/community-schema";
 import { ChatError } from "@/features/chat/chat";
 import type { ChatHome } from "@/features/chat/chat-home";
 import { globalChatRoomLabel } from "@/features/chat/chat-routes";
@@ -62,8 +62,8 @@ export const currentPulse = (userId: string) => readPulse(db, userId);
 /** Each post remembers how far it was read, so its place in the list shows what is new. */
 async function readPost(tx: Transaction, userId: string, roomId: number, post: number, messageId: number) {
   if (!Number.isSafeInteger(post)) throw new ChatError("INVALID_INPUT", "That message is invalid.");
-  await tx.execute(sql`insert into platform.post_reader (user_id, post_id, read_through)
-    select ${userId}, e.post_id, least(max(e.message_id), ${messageId}::int) from platform.board_entry e join ${chatMessage} m on m.id = e.post_id where e.post_id = ${post} and m.room_id = ${roomId} group by e.post_id
+  await tx.execute(sql`insert into post_reader (user_id, post_id, read_through)
+    select ${userId}, e.post_id, least(max(e.message_id), ${messageId}::int) from board_entry e join ${chatMessage} m on m.id = e.post_id where e.post_id = ${post} and m.room_id = ${roomId} group by e.post_id
     on conflict (user_id, post_id) do update set read_through = greatest(${postReader}.read_through, excluded.read_through)`);
 }
 
@@ -120,7 +120,7 @@ export async function searchMessages(userId: string, home: ChatHome, input: { ro
     const { rows } = await tx.execute<{ id: number; author: string; content: string; created: string; post: number | null; title: string | null }>(sql`
       select m.id, coalesce(nullif(btrim(u.display_username), ''), nullif(btrim(u.username), ''), u.name) as author, m.content, to_char(m.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created, e.post_id as post, first.title
       from ${chatMessage} m join ${user} u on u.id = m.author_user_id
-        left join platform.board_entry e on e.message_id = m.id left join platform.board_entry first on first.message_id = e.post_id left join ${chatMessage} p on p.id = e.post_id
+        left join board_entry e on e.message_id = m.id left join board_entry first on first.message_id = e.post_id left join ${chatMessage} p on p.id = e.post_id
       where m.room_id = ${room.id} and m.status = 'active' and (position(lower(${words}) in lower(m.content)) > 0 or position(lower(${words}) in lower(coalesce(e.title, ''))) > 0)
         and (e.post_id is null or (p.status = 'active' and not ${blockedBy(userId, sql`p.author_user_id`)})) and (${input.post ?? null}::int is null or e.post_id = ${input.post ?? null}::int)
         and (${room.scope} <> 'global' or not ${blockedBy(userId, sql`m.author_user_id`)})
@@ -141,7 +141,7 @@ export async function saveStatus(userId: string, input: string) {
 export async function noticesOf(userId: string): Promise<Notice[]> {
   const { rows } = await db.execute<{ id: string; kind: Notice["kind"]; actor: string | null; detail: string; created: string; unread: boolean; slug: string | null; name: string | null; scope: string | null; campaign: number | null; message: number | null; post: number | null; content: string | null; open: boolean }>(sql`
     select n.id, n.kind, coalesce(nullif(btrim(u.display_username), ''), nullif(btrim(u.username), ''), u.name) as actor, n.detail, to_char(n.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created, n.read_at is null as unread,
-      r.slug, r.name, r.scope::text, r.campaign_id as campaign, case when m.status = 'active' then m.id end as message, (select e.post_id from platform.board_entry e where e.message_id = m.id) as post, case when m.status = 'active' then m.content end as content, coalesce(${mayOpen(userId)}, false) as open
+      r.slug, r.name, r.scope::text, r.campaign_id as campaign, case when m.status = 'active' then m.id end as message, (select e.post_id from board_entry e where e.message_id = m.id) as post, case when m.status = 'active' then m.content end as content, coalesce(${mayOpen(userId)}, false) as open
     from ${memberNotice} n left join ${user} u on u.id = n.actor_id left join ${chatMessage} m on m.id = n.message_id left join ${chatRoom} r on r.id = m.room_id
     where n.user_id = ${userId} and (n.actor_id is null or not ${blockedBy(userId, sql`n.actor_id`)})
     order by n.id desc limit 100`);
