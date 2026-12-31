@@ -28,3 +28,24 @@
 .visitor { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem clamp(.9rem, 2.6vw, 2.2rem); background: var(--st-surface-soft); border-bottom: 1px solid var(--st-border); }
 .visitor strong { font-size: 1.3rem; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) { .card, .card:hover { transition: none; transform: none; } }
+/* Choosing what goes in a product. Compact on purpose: a creator may have hundreds of records. */
+.picker { display: grid; gap: .7rem; min-width: 0; }
+.kinds { display: flex; flex-wrap: wrap; gap: .35rem; }
+.kinds button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.3rem; padding: .25rem .8rem; border-radius: .6rem; border: 1px solid var(--st-border); background: transparent; color: var(--st-text-soft); font-size: .86rem; cursor: pointer; }
+.kinds button:hover { border-color: var(--st-secondary-border); color: var(--st-text-strong); }
+.kinds button[aria-pressed=true] { border-color: var(--st-primary); background: var(--st-selection); color: var(--st-text-strong); font-weight: 600; }
+.kinds button span { color: var(--st-text-secondary); font-size: .76rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
+.find > input { flex: 1 1 14rem; width: auto; }
+.choices { list-style: none; margin: 0; padding: 0; max-height: 21rem; overflow-y: auto; border: 1px solid var(--st-border); border-radius: .7rem; background: color-mix(in srgb, var(--st-surface-deep) 60%, transparent); }
+.choices li { content-visibility: auto; contain-intrinsic-size: auto 2.3rem; }
+.choices li + li { border-top: 1px solid var(--st-border); }
+.choices label { display: flex; align-items: center; gap: .65rem; min-height: 2.3rem; padding: .25rem .8rem; font-size: .9rem; cursor: pointer; }
+.choices label:hover { background: color-mix(in srgb, var(--st-primary) 7%, transparent); }
+.choices label:has(input:checked) { background: var(--st-selection); }
+.choices label:has(input:disabled) { cursor: default; opacity: .7; }
+.choices input { flex: none; width: 1.05rem; height: 1.05rem; accent-color: var(--st-primary); }
+.choices label > span:not([data-tone]) { color: var(--st-text-strong); overflow-wrap: anywhere; min-width: 0; }
+.choices small { margin-left: auto; color: var(--st-text-secondary); font-size: .8rem; text-align: right; }
+.names { display: block; color: var(--st-text-soft); font-size: .92rem; line-height: 1.55; overflow-wrap: anywhere; }
+@media (max-width: 34rem) { .choices label { min-height: 2.75rem; } }

@@ -15,6 +15,7 @@ import { campaignCharacter } from "@/db/realm-schema";
 import {gameplayDefinitionReferences} from "@/features/campaigns/definition-lineage-guard";
 import { skill } from "@/db/skill-schema";
 import { requireRoom } from "@/platform/membership/service";
+import { shopUse } from "@/platform/store/creations";
 
 import {
   CAMPAIGN_GRAPH_DELETE_STEPS,
@@ -103,6 +104,7 @@ const SHARED_ENTITY_KINDS = new Set<LifecycleEntityKind>([
   "item",
   "derived-ability",
 ]);
+const IN_SHOP = "Shop products that include it (remove it there first)", HAVE_IT = "People who have it from the Shop (they keep it for good)";
 
 function ownerDisplaySql(alias = "u") {
   return sql.raw(
@@ -603,6 +605,12 @@ async function buildPreview(
     dependencySpecsFor(target, root),
   );
   if(target.entityKind==="race-npc"||target.entityKind==="creature-npc")dependencies.push({label:"Retained Campaign World identity",count:await gameplayDefinitionReferences(tx,"npc",target.entityId),blocking:true});
+  let inShop = false;
+  if (isSharedEntityKind(target.entityKind)) {
+    const { products, customers } = await shopUse(tx, target.entityKind === "derived-ability" ? "derivedAbility" : target.entityKind as "race" | "creature" | "skill" | "item", target.entityId);
+    dependencies.push({ label: IN_SHOP, count: products, blocking: true }, { label: HAVE_IT, count: customers, blocking: true });
+    inShop = products + customers > 0;
+  }
   const canonical = isSharedEntityKind(target.entityKind)
     && isProtectedSharedRoot({
       createdByUserId: root.owner_user_id,
@@ -642,7 +650,7 @@ async function buildPreview(
       ...(root.owner_label ? { ownerLabel: root.owner_label } : {}),
       archived,
       canonical,
-      canArchive: authorized && !canonical && !archived,
+      canArchive: authorized && !canonical && !archived && !inShop,
       canRestore: authorized && !canonical && archived,
       canDelete: authorized
         && !canonical
@@ -928,6 +936,10 @@ export async function archiveLifecycleEntityForActor(
     if (before.preview.archived) {
       throw new Error(`That ${ENTITY_LABELS[target.entityKind]} is already archived.`);
     }
+    // Archiving would take it away from the people who have it.
+    const count = (label: string) => before.preview.dependencies.find(entry => entry.label === label)?.count ?? 0;
+    if (count(IN_SHOP)) throw new Error("A Shop product includes this. Remove it from the product first.");
+    if (count(HAVE_IT)) throw new Error("People have this from the Shop and keep it for good, so it can’t be archived. Take the product off sale to stop new customers.");
     await updateRootArchiveState(tx, target, actor.userId, true, normalizedReason);
     await recordLifecycleAudit(
       tx,

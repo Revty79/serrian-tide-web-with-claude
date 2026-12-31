@@ -1,6 +1,7 @@
 import { preservePrivateCreatorNotes } from "./world-content-projection";
 import { worldProtectedContent,worldScopeAllowed,lockWorldForWrite } from "./world-access-service";
 import { worldContentEditor } from "./world-access-service";
+import { passOnWorldRecords } from "@/platform/store/creations";
 import "server-only";
 import {createHash,randomUUID} from "node:crypto";
 import {and,asc,eq,ilike,isNull,or,sql} from "drizzle-orm";
@@ -106,7 +107,7 @@ export async function changeWorldBusiness(userId:string,worldId:string,input:unk
    await shop(tx,worldId,c.shopId);const [current]=c.id?await tx.select().from(worldShopOffering).where(and(eq(worldShopOffering.id,c.id),eq(worldShopOffering.worldId,worldId),eq(worldShopOffering.shopId,c.shopId))):await tx.select().from(worldShopOffering).where(and(eq(worldShopOffering.worldId,worldId),eq(worldShopOffering.shopId,c.shopId),eq(worldShopOffering.itemId,c.definition.itemId)));
    if(c.id&&!current)throw unavailable();checkRevision(!c.id&&current?.removedAt?undefined:current,c.revision);if(current&&current.itemId!==c.definition.itemId)throw new WorldError("Remove this offering and add a different Item rather than changing its identity.",400);
    if(!current){const [allowed]=await tx.select({id:item.id}).from(item).where(and(eq(item.id,c.definition.itemId),await itemDiscoveryWhere(userId,isNull(item.archivedAt))));if(!allowed)throw new WorldError("Choose an available Item from the catalog.",400);}
-   const id=current?.id??c.requestId,values={worldId,shopId:c.shopId,itemId:c.definition.itemId,definition:c.definition,sortOrder:c.sortOrder,revision:(current?.revision??0)+1,removedAt:null};if(current)await tx.update(worldShopOffering).set(values).where(eq(worldShopOffering.id,id));else await tx.insert(worldShopOffering).values({id,...values});result={id,kind:"offering"};
+   const id=current?.id??c.requestId,values={worldId,shopId:c.shopId,itemId:c.definition.itemId,definition:c.definition,sortOrder:c.sortOrder,revision:(current?.revision??0)+1,removedAt:null};if(current)await tx.update(worldShopOffering).set(values).where(eq(worldShopOffering.id,id));else await tx.insert(worldShopOffering).values({id,...values});await passOnWorldRecords(tx,worldId);result={id,kind:"offering"};
   }else if(c.action==="remove-offering"){
    const [current]=await tx.select().from(worldShopOffering).where(and(eq(worldShopOffering.id,c.id),eq(worldShopOffering.worldId,worldId)));if(!current||current.removedAt)throw unavailable();checkRevision(current,c.revision);await shop(tx,worldId,current.shopId);await tx.update(worldShopOffering).set({removedAt:new Date(),revision:current.revision+1}).where(eq(worldShopOffering.id,c.id));result={id:c.id,kind:"offering"};
   }else if(c.action==="save-person"){

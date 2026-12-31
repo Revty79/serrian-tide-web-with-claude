@@ -1,15 +1,23 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, type AnyPgColumn, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
+import { creature } from "./creature-schema";
+import { derivedAbility } from "./derived-ability-schema";
+import { item } from "./item-schema";
 import { subscription } from "./membership-schema";
+import { race } from "./race-schema";
+import { skill } from "./skill-schema";
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
 
 export const PRODUCT_STATUSES = ["draft", "in-review", "changes-requested", "published", "suspended", "retired"] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 
+/** The kinds of library record a creator can sell or give away. */
+export type RecordKind = "race" | "creature" | "skill" | "derivedAbility" | "item";
 /** What a customer receives. Resolved again on the server when it is delivered. */
 export type Deliverable =
+  | { type: "record"; kind: RecordKind; recordId: number }
   | { type: "world"; worldId: string }
   | { type: "artwork"; collectionId: string; version: number }
   | { type: "file"; fileId: string }
@@ -87,7 +95,7 @@ export const productVersion = pgTable("product_version", {
   uniqueIndex("product_version_number").on(t.productId, t.number),
   uniqueIndex("product_version_open").on(t.productId).where(sql`${t.status} in ('draft','in-review','returned')`),
   index("product_version_review").on(t.submittedAt).where(sql`${t.status} = 'in-review'`),
-  check("product_version_contents", sql`jsonb_typeof(${t.contents}) = 'array' and jsonb_array_length(${t.contents}) <= 50 and (${t.status} in ('draft','returned') or jsonb_array_length(${t.contents}) >= 1)`),
+  check("product_version_contents", sql`jsonb_typeof(${t.contents}) = 'array' and jsonb_array_length(${t.contents}) <= 500 and (${t.status} in ('draft','returned') or jsonb_array_length(${t.contents}) >= 1)`),
   check("product_version_status", sql`${t.status} in ('draft','in-review','approved','returned')`),
 ]);
 
@@ -195,6 +203,30 @@ export const entitlement = pgTable("entitlement", {
   index("entitlement_owner").on(t.userId, t.productId),
   check("entitlement_source", sql`(${t.source} = 'purchase') = (${t.orderLineId} is not null) and (${t.source} = 'bundle') = (${t.parentId} is not null)`),
   check("entitlement_revocation", sql`(${t.revokedAt} is null) = (${t.revokedReason} is null)`),
+]);
+
+/**
+ * The library records a purchase lets someone use, including what those records need. Rebuilt each time the
+ * purchase is delivered. The records stay their creator's.
+ */
+export const libraryGrant = pgTable("library_grant", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  entitlementId: uuid("entitlement_id").notNull().references(() => entitlement.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  raceId: integer("race_id").references(() => race.id, { onDelete: "restrict" }),
+  creatureId: integer("creature_id").references(() => creature.id, { onDelete: "restrict" }),
+  skillId: integer("skill_id").references(() => skill.id, { onDelete: "restrict" }),
+  derivedAbilityId: integer("derived_ability_id").references(() => derivedAbility.id, { onDelete: "restrict" }),
+  itemId: integer("item_id").references(() => item.id, { onDelete: "restrict" }),
+}, t => [
+  index("library_grant_user").on(t.userId),
+  index("library_grant_entitlement").on(t.entitlementId),
+  uniqueIndex("library_grant_race").on(t.raceId, t.entitlementId).where(sql`${t.raceId} is not null`),
+  uniqueIndex("library_grant_creature").on(t.creatureId, t.entitlementId).where(sql`${t.creatureId} is not null`),
+  uniqueIndex("library_grant_skill").on(t.skillId, t.entitlementId).where(sql`${t.skillId} is not null`),
+  uniqueIndex("library_grant_ability").on(t.derivedAbilityId, t.entitlementId).where(sql`${t.derivedAbilityId} is not null`),
+  uniqueIndex("library_grant_item").on(t.itemId, t.entitlementId).where(sql`${t.itemId} is not null`),
+  check("library_grant_one_record", sql`num_nonnulls(${t.raceId}, ${t.creatureId}, ${t.skillId}, ${t.derivedAbilityId}, ${t.itemId}) = 1`),
 ]);
 
 export const refund = pgTable("refund", {

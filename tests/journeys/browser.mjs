@@ -24,8 +24,10 @@ export async function visitor(browser, options = {}) {
   page.on("console", message => { if (message.type() === "error") problems.push("console: " + message.text()); });
   page.on("response", response => { if (response.status() >= 500) problems.push(`${response.status()} ${response.url()}`); });
   // Controls work once React has attached. Pages with a live connection never go quiet, so don't wait forever.
-  const go = page.goto.bind(page);
-  page.goto = async (url, settings) => { const response = await go(url, settings); await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {}); return response; };
+  for (const name of ["goto", "reload"]) {
+    const open = page[name].bind(page);
+    page[name] = async (...input) => { const response = await open(...input); await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {}); return response; };
+  }
   return { context, page, problems };
 }
 

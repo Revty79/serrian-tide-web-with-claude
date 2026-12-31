@@ -59,9 +59,9 @@ Anything made on the site, and anything uploaded: the [owner's ruling](rules/sho
 ## What exists
 
 - **Shop:** search, categories, product pages, cart, codes, checkout, order history and a library of what you own.
-- **Products:** Worlds, adventures, series, maps, character expansions, content packs, books and handouts. A product has versions with files. Buyers get later versions.
+- **Products:** Races, Creatures, Skills, Derived Abilities, Items, Worlds, adventures, series, maps, character expansions, content packs, books and handouts. A product has versions with files. Buyers get later versions.
 - **Memberships and hosting:** subscribe, change plan, cancel, resume. Levels, gifts and extra hosting come from Admin.
-- **Creator Workspace** (Shop → Creator Workspace): draft, submit for review, publish, see sales and earnings.
+- **Creator Workshop** (Shop → Creator Workshop): draft, choose creations, submit for review, publish, edit, delete, see sales and earnings.
 - **Admin:** products, creator review, orders, refunds, promotions, plans, prices and rules. Every change is recorded.
 
 ## Rules the code keeps
@@ -71,6 +71,8 @@ Anything made on the site, and anything uploaded: the [owner's ruling](rules/sho
 - The commission rate is stored with each order line, so changing it never rewrites past sales.
 - Access follows a genuine, signed payment message, never the return page. A repeated message changes nothing.
 - A refund never exceeds what was paid. A failed renewal ends the membership at the end of the paid time, and nothing the member made is deleted.
+- What a purchase opens is written down for that purchase alone (`library_grant`), so a refund takes back exactly that and nothing bought elsewhere.
+- Nobody can sell official content, or anything another person made.
 - Content bought in the Shop is separate from a Character's credits and in-game shops.
 
 ## Adding a real provider

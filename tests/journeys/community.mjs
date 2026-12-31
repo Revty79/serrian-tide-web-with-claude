@@ -20,7 +20,7 @@ try {
   const heading = (page, text) => page.locator("#active-room-title").filter({ hasText: text });
   const seen = (page, text) => page.locator("[data-chat-history]").getByText(text, { exact: true }), message = (page, text) => page.locator("[data-message-id]").filter({ hasText: text });
   // The site asks for a second between two messages from one person.
-  const last = new Map(), send = async (page, text) => { await page.waitForTimeout(Math.max(0, (last.get(page) ?? 0) + 1200 - Date.now())); last.set(page, Date.now()); await page.locator("#chat-message").fill(text); await page.getByRole("button", { name: "Send", exact: true }).click(); await seen(page, text).waitFor(); };
+  const last = new Map(), send = async (page, text) => { await page.waitForTimeout(Math.max(0, (last.get(page) ?? 0) + 1200 - Date.now())); await page.locator("#chat-message").fill(text); await page.getByRole("button", { name: "Send", exact: true }).click(); await seen(page, text).waitFor(); last.set(page, Date.now()); };
   const act = async (page, text, action) => { await message(page, text).getByLabel(/^Message actions/).click(); await message(page, text).getByRole("button", { name: action, exact: true }).click(); };
   const find = async (page, name) => { await tab(page, "Members").click(); await side(page).getByLabel("Find a member").fill(account[name].username); await side(page).getByRole("button", { name: "Find", exact: true }).click(); await side(page).getByRole("button", { name: new RegExp(account[name].username) }).click(); await side(page).getByRole("heading", { name: account[name].name }).waitFor(); };
   const yes = page => page.getByRole("button", { name: /^Yes/ }).click();
@@ -28,7 +28,7 @@ try {
   // Global Chat opens first, with the board below it.
   for (const one of Object.values(people)) await one.page.goto("/commons");
   await heading(wren.page, "Global Chat").waitFor();
-  for (const topic of ["Looking for Group", "Game Discussions", "World Building", "Help and Questions", "Announcements"]) assert.equal(await room(wren.page, topic).count(), 1, topic + " is on the board");
+  for (const topic of ["Looking for Group", "Game Discussions", "World Building", "Help and Questions", "Announcements", "Advertisements"]) assert.equal(await room(wren.page, topic).count(), 1, topic + " is on the board");
   await shot(wren.page, "community-empty");
 
   // Friends, privacy and private messages, all in the panel beside the chat.

@@ -53,8 +53,8 @@ export default async function ProfilePage() {
         <p>Changing visibility does not delete content or remove anything already used by an existing Campaign.</p>
         <dl className={styles.meanings}>
           <div><dt>Canon Only</dt><dd>Official Serrian Tide content.</dd></div>
-          <div><dt>Canon + Mine</dt><dd>Official Serrian Tide content plus content you created.</dd></div>
-          <div><dt>Mine Only</dt><dd>Content you created.</dd></div>
+          <div><dt>Canon + Mine</dt><dd>Official Serrian Tide content plus content you created or have from the Shop.</dd></div>
+          <div><dt>Mine Only</dt><dd>Content you created or have from the Shop.</dd></div>
         </dl>
         <CatalogPreferencesEditor key={session.user.id} initialPreferences={preferences} />
       </section>

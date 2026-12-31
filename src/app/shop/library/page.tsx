@@ -5,7 +5,7 @@ import { readLibrary } from "@/platform/store/catalog";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, day, Empty, Page, Panel, styles } from "@/platform/ui/parts";
 import { SceneGrid } from "@/platform/ui/scene-grid";
-import { Cover, shop } from "@/platform/ui/shop-parts";
+import { Cover, RecordLines, shop } from "@/platform/ui/shop-parts";
 import { retryDelivery } from "../actions";
 
 export const metadata: Metadata = { title: "My Library | Serrian Tide" };
@@ -18,7 +18,9 @@ export default async function LibraryPage() {
       <Cover product={row.product} className={shop.thumb} />
       <div style={{ flex: "1 1 18rem", minWidth: 0 }}>
         <div className={`${styles.row} ${styles.between}`}><h2><Link href={`/shop/${row.product.slug}`}>{row.product.title}</Link></h2><span className={styles.quiet}>{row.entitlement.source === "grant" ? "A gift" : row.entitlement.source === "bundle" ? "Part of a set" : "Bought"} {day(row.entitlement.grantedAt)}, version {row.latest}</span></div>
-        <ul className={styles.lines}>{row.contents.map((entry, index) => <li key={index}>
+        <RecordLines entries={row.contents} open />
+        {row.contents.some(entry => entry.item.type === "record" && !entry.ready) && <ActionForm action={retryDelivery} className={styles.row}><input type="hidden" name="entitlement" value={row.entitlement.id} /><span className={styles.quiet}>Some of these aren’t in your libraries yet.</span><Submit small>Get them ready</Submit></ActionForm>}
+        <ul className={styles.lines}>{row.contents.filter(entry => entry.item.type !== "record").map((entry, index) => <li key={index}>
           <span>{entry.name} <Badge tone="violet">{entry.kind}</Badge>{entry.bytes ? <span className={styles.quiet}> {bytes(entry.bytes)}</span> : null}</span>
           {!entry.ready ? <ActionForm action={retryDelivery} className={styles.row}><input type="hidden" name="entitlement" value={row.entitlement.id} /><Submit small>Get it ready</Submit></ActionForm>
             : entry.item.type === "file" ? <a className={`${styles.button} ${styles.small}`} href={`/api/store/files/${entry.item.fileId}`} download>Download</a>

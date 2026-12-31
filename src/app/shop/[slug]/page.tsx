@@ -4,14 +4,14 @@ import { notFound } from "next/navigation";
 import { db } from "@/db";
 import { currentMember, type Transaction } from "@/platform/authority/access";
 import { readSettings } from "@/platform/authority/settings";
-import { describeContents, readProduct } from "@/platform/store/catalog";
+import { alsoIncluded, describeContents, readProduct } from "@/platform/store/catalog";
 import { ownsProduct } from "@/platform/store/fulfillment";
 import { price } from "@/platform/store/money";
 import { paymentProvider } from "@/platform/store/provider";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, day, Facts, Notice, Panel, styles } from "@/platform/ui/parts";
 import { SceneGrid } from "@/platform/ui/scene-grid";
-import { Cover, shop } from "@/platform/ui/shop-parts";
+import { AlsoIncluded, Cover, RecordLines, shop } from "@/platform/ui/shop-parts";
 import { addItem } from "../actions";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -28,16 +28,16 @@ export default async function ProductPage({ params }: Props) {
   const mine = member?.id === product.sellerId || (product.official && !!member?.permissions.has("store.products"));
   // Off-sale products stay visible to people who own them and to the people who run them.
   if (product.status !== "published" && !owned && !mine && !member?.permissions.has("store.review")) notFound();
-  const [contents, settings] = await Promise.all([describeContents(live.contents), readSettings()]);
+  const [contents, along, settings] = await Promise.all([describeContents(live.contents), alsoIncluded(product.sellerId, live.contents), readSettings()]);
   const canPay = !!paymentProvider() || product.priceCents === 0;
   return <main className={styles.page}>
     <div className={styles.split}>
       <div className={styles.stack}>
         <SceneGrid className={shop.hero} scenes={product.id}><article><Cover product={product} /></article></SceneGrid>
         <Panel title="About this product"><p className={shop.prose}>{product.description || product.summary}</p></Panel>
-        <Panel title="What’s included"><ul className={styles.lines}>{contents.map((entry, index) => <li key={index}>
+        <Panel title="What’s included"><RecordLines entries={contents} note="Use them in the Campaigns you run" /><ul className={styles.lines}>{contents.filter(entry => entry.item.type !== "record").map((entry, index) => <li key={index}>
           <span><span className={styles.strong}>{entry.slug ? <Link href={`/shop/${entry.slug}`}>{entry.name}</Link> : entry.name}</span><span className={styles.quiet} style={{ display: "block" }}>{entry.detail}{entry.bytes ? `, ${bytes(entry.bytes)}` : ""}</span></span><Badge tone="violet">{entry.kind}</Badge>
-        </li>)}</ul></Panel>
+        </li>)}</ul><AlsoIncluded records={along} /></Panel>
         {live.number > 1 && <Panel title="Updates"><ul className={styles.lines}>{found.versions.filter(version => version.status === "approved").map(version => <li key={version.id}><span>Version {version.number}{version.notes && <span className={styles.quiet} style={{ display: "block" }}>{version.notes}</span>}</span><span className={styles.quiet}>{day(version.decidedAt)}</span></li>)}</ul></Panel>}
       </div>
       <div className={styles.sticky}><section className={styles.panel}><div className={styles.stack}>

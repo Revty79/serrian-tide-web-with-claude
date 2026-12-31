@@ -133,6 +133,7 @@ export const KEPT: Readonly<Record<string, string>> = {
   "items.canon_marked_by_user_id": "Item System Canon attribution",
   "items.created_by_user_id": "Authored Items",
   "ledger_entry.seller_id": "Creator earnings",
+  "library_grant.user_id": "Purchases they can open",
   "lifecycle_audit_event.actor_user_id": "Lifecycle audit history",
   "magazine_inventory_operation.actor_user_id": "Magazine inventory operation attribution",
   "message_report.reporter_id": "Community reports",

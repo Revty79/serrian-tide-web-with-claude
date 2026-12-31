@@ -17,6 +17,7 @@ const STARTERS: Starter[] = [
   { slug: "commons-world-building", name: "World Building", about: "Share ideas for settings, maps and lore.", board: true },
   { slug: "commons-help", name: "Help and Questions", about: "Ask the community for a hand.", board: true },
   { slug: "commons-announcements", name: "Announcements", about: "News and updates from Serrian Tide.", board: true, staffOnly: true },
+  { slug: "commons-advertisements", name: "Advertisements", about: "Show off your games, products, streams and services.", board: true },
 ];
 const lock = (tx: Transaction) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('serrian-commons-rooms'))`);
 const sameName = (name: string, except = 0) => and(eq(chatRoom.scope, "global"), sql`lower(${chatRoom.name}) = lower(${name})`, sql`${chatRoom.id} <> ${except}`);

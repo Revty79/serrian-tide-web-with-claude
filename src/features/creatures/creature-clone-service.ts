@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { creature, creatureAttribute, creatureHpPool, creatureHitLocation, challengeRatingReference } from "@/db/creature-schema";
 import { assertCanUseSharedLibraryPattern, type SharedLibraryActor } from "@/features/authorization/shared-library-access";
+import { hasFromShop } from "@/features/catalog-visibility/catalog-access";
 import { cloneCreatureFormsInTransaction } from "./creature-form-service";
 import { cloneCreatureEvolutionsInTransaction } from "./creature-evolution-service";
 import { normalizeInteractionRuleProfile } from "@/features/interaction-rules/interaction-rules";
@@ -232,6 +233,7 @@ export async function createDerivedCreatureForActor(parentCreatureId: number, va
       actor,
       parent,
       "Creature",
+      await hasFromShop(tx, actor.userId, "creature", parentCreatureId),
     );
     if (parent.archivedAt) throw new Error("Restore the parent Creature before creating a derived Creature.");
     let rootId = parentCreatureId;

@@ -33,6 +33,7 @@ import { assertSkillRevision, readSkillExtension, readSkillWriteState, saveSkill
 import { lockMechanicsReferenceGraph } from "@/features/special-abilities/reference-service";
 import type { SkillExtensionDraft, SkillExtensionMutation } from "@/features/skills/skill-extension-draft";
 export type { SkillExtensionDraft } from "@/features/skills/skill-extension-draft";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot } from "@/features/authorization/shared-library-access";
 import {
   buildRecursiveSkillLibrary,
@@ -1355,6 +1356,7 @@ export async function saveSkill(
           skillId: id!, name: core.name, classification: core.classification,
           actor: { userId: session.user.id, roles }, previous: previousState?.extensions ?? [], mutations: input.extensionMutations,
         });
+        await passOnToCustomers(tx, "skill", id!);
 
         return id;
       },

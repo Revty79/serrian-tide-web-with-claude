@@ -1,20 +1,22 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { link, mkdir, open, unlink } from "node:fs/promises";
+import { link, mkdir, open, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { db } from "@/db";
 import { artworkCollection, artworkCollectionVersion } from "@/db/artwork-library-schema";
 import { user } from "@/db/auth-schema";
-import { entitlement, ledgerEntry, orderLine, product, productCategory, productFile, productVersion, promotion, refund, storeOrder, type Deliverable, type Listing } from "@/db/store-schema";
+import { entitlement, ledgerEntry, libraryGrant, orderLine, product, productCategory, productFile, productVersion, promotion, refund, storeOrder, type Deliverable, type Listing } from "@/db/store-schema";
 import { world } from "@/db/world-schema";
 import { authorityOf, confirmPermission, Refused, type Member, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";
 import { readSettings } from "../authority/settings";
 import { membershipOf, requireRoom } from "../membership/service";
+import { comesAlong, namedRecords, ownRecords } from "./creations";
 import { deliverUpdate, ownedVersions, validateContents } from "./fulfillment";
+import { CONTENTS_LIMIT, LIBRARIES, type ChoiceGroup } from "./record-kinds";
 
 export type Product = typeof product.$inferSelect;
 export type Version = typeof productVersion.$inferSelect;
@@ -47,13 +49,18 @@ export async function readProduct(filter: { slug?: string; id?: string }) {
 /** Names of what a product includes, for people deciding whether to buy it. */
 export async function describeContents(contents: Deliverable[]) {
   const pick = <T extends Deliverable["type"]>(type: T) => contents.filter((item): item is Extract<Deliverable, { type: T }> => item.type === type);
-  const [worlds, files, products, art] = await Promise.all([
+  const [records, worlds, files, products, art] = await Promise.all([
+    namedRecords(db, contents),
     pick("world").length ? db.select({ id: world.id, name: world.name }).from(world).where(inArray(world.id, pick("world").map(item => item.worldId))) : [],
     pick("file").length ? db.select().from(productFile).where(inArray(productFile.id, pick("file").map(item => item.fileId))) : [],
     pick("product").length ? db.select({ id: product.id, title: product.title, slug: product.slug }).from(product).where(inArray(product.id, pick("product").map(item => item.productId))) : [],
     pick("artwork").length ? db.select({ id: artworkCollectionVersion.collectionId, version: artworkCollectionVersion.version, manifest: artworkCollectionVersion.manifest }).from(artworkCollectionVersion).where(inArray(artworkCollectionVersion.collectionId, pick("artwork").map(item => item.collectionId))) : [],
   ]);
   return contents.map(item => {
+    if (item.type === "record") {
+      const found = records.find(row => row.kind === item.kind && row.id === item.recordId), library = found?.library ?? (item.kind === "item" ? "equipment" : item.kind);
+      return { item, library, kind: LIBRARIES[library].one, name: found?.name ?? "No longer available", detail: found?.note ?? "", official: found?.official };
+    }
     if (item.type === "world") return { item, kind: "World", name: worlds.find(row => row.id === item.worldId)?.name ?? "World", detail: "Use it in your own Campaigns" };
     if (item.type === "file") { const file = files.find(row => row.id === item.fileId); return { item, kind: "File", name: file?.name ?? "File", detail: "Download", bytes: file?.bytes }; }
     if (item.type === "product") { const part = products.find(row => row.id === item.productId); return { item, kind: "Product", name: part?.title ?? "Product", detail: "Included in this set", slug: part?.slug }; }
@@ -126,18 +133,38 @@ export async function savePrice(actorId: string, productId: string, priceCents: 
     if (item.official) await recordEvent(tx, { actorId, action: "store.price-changed", subject: item.title, previous: { cents: item.priceCents }, resulting: { cents: priceCents } });
   });
 }
-export async function changeContents(actorId: string, productId: string, change: { add?: Deliverable; remove?: number; notes?: string }) {
-  await db.transaction(async tx => {
+/** `add` and `remove` take several things at once. Returns how many were added. */
+export async function changeContents(actorId: string, productId: string, change: { add?: Deliverable[]; remove?: Deliverable[]; notes?: string }) {
+  const { added, hashes } = await db.transaction(async tx => {
     const item = await ownProduct(tx, actorId, productId), version = await openVersion(tx, item, actorId);
-    let contents = version.contents;
-    if (change.add) {
-      contents = [...contents, change.add];
-      if (contents.length > 50) throw new Refused("A product can include up to 50 things.");
-      await validateContents(tx, { id: item.sellerId }, productId, contents);
-    }
-    if (change.remove !== undefined) contents = contents.filter((_, index) => index !== change.remove);
+    const here = new Set(version.contents.map(entry => JSON.stringify(entry))), gone = new Set(change.remove?.map(entry => JSON.stringify(entry)));
+    const added = (change.add ?? []).filter(entry => !here.has(JSON.stringify(entry)));
+    const contents = [...version.contents, ...added].filter(entry => !gone.has(JSON.stringify(entry)));
+    if (added.length) await validateContents(tx, { id: item.sellerId }, productId, contents);
     await tx.update(productVersion).set({ contents, notes: change.notes ?? version.notes }).where(eq(productVersion.id, version.id));
+    return { added: added.length, hashes: gone.size ? await dropUnusedFiles(tx, productId) : [] };
   });
+  await removeUnusedObjects(hashes);
+  return added;
+}
+
+/** People keep what they have for good, so only a product nobody ever ordered or received can be deleted. */
+export async function deleteProduct(actorId: string, productId: string) {
+  const hashes = await db.transaction(async tx => {
+    const item = await ownProduct(tx, actorId, productId);
+    if ((await tx.execute(sql`select 1 from order_line where product_id=${productId} union all select 1 from entitlement where product_id=${productId} limit 1`)).rows.length)
+      throw new Refused("Someone already ordered or received this product, so it can’t be deleted. Take it off sale instead: new customers won’t see it, and everyone who has it keeps it.");
+    const { rows: [set] } = await tx.execute<{ title: string }>(sql`select p.title from product_version v join product p on p.id=v.product_id where v.contents @> ${JSON.stringify([{ type: "product", productId }])}::jsonb and (v.id=p.live_version_id or v.status<>'approved') limit 1`);
+    if (set) throw new Refused(`“${set.title}” includes this product. Remove it there first.`);
+    await tx.update(product).set({ status: "draft", liveVersionId: null, coverFileId: null }).where(eq(product.id, productId));
+    await tx.delete(productVersion).where(eq(productVersion.productId, productId));
+    await tx.delete(promotion).where(eq(promotion.productId, productId));
+    const files = await tx.delete(productFile).where(eq(productFile.productId, productId)).returning({ hash: productFile.sha256 });
+    await tx.delete(product).where(eq(product.id, productId));
+    if (item.official || item.liveVersionId) await recordEvent(tx, { actorId, targetId: item.official ? null : item.sellerId, action: "store.deleted", subject: item.title });
+    return files.map(file => file.hash);
+  });
+  await removeUnusedObjects(hashes);
 }
 
 export async function submitProduct(actorId: string, productId: string) {
@@ -223,6 +250,20 @@ export const ACCEPTED_FILES = Object.keys(FILE_TYPES).map(name => "." + name).jo
 const storeRoot = () => path.resolve(/* turbopackIgnore: true */ process.env.SERRIAN_STORE_ROOT?.trim() || "storage/store-files");
 export const storedFile = (hash: string) => { if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("Invalid file."); return path.join(/* turbopackIgnore: true */ storeRoot(), "objects", hash.slice(0, 2), hash); };
 
+/** Uploading and deleting the same file at the same moment wait for each other. */
+const holdFile = (tx: Transaction, hash: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"store-file:" + hash}, 0))`);
+/** Files that no version of a product mentions anymore. They would only take up the creator's storage. */
+async function dropUnusedFiles(tx: Transaction, productId: string) {
+  const { rows } = await tx.execute<{ hash: string }>(sql`delete from product_file f where f.product_id=${productId} and f.id is distinct from (select cover_file_id from product where id=${productId})
+    and not exists (select 1 from product_version v where v.product_id=${productId} and (v.listing->>'coverFileId'=f.id::text or v.contents @> jsonb_build_array(jsonb_build_object('type','file','fileId',f.id)))) returning f.sha256 as hash`);
+  return rows.map(row => row.hash);
+}
+async function removeUnusedObjects(hashes: string[]) {
+  for (const hash of new Set(hashes)) await db.transaction(async tx => {
+    await holdFile(tx, hash);
+    if (!(await tx.select({ id: productFile.id }).from(productFile).where(eq(productFile.sha256, hash)).limit(1)).length) await unlink(storedFile(hash)).catch(error => { if (error.code !== "ENOENT") throw error; });
+  });
+}
 async function publishBytes(temporary: string, hash: string) {
   const target = storedFile(hash);
   await mkdir(path.dirname(target), { recursive: true });
@@ -237,6 +278,7 @@ export async function receiveFile(actorId: string, productId: string, rawName: s
   const staging = path.join(/* turbopackIgnore: true */ storeRoot(), "staging"), temporary = path.join(/* turbopackIgnore: true */ staging, randomUUID());
   await mkdir(staging, { recursive: true });
   const file = await open(temporary, "wx"), limit = purpose === "cover" ? 15_000_000 : FILE_LIMIT;
+  let source = temporary;
   try {
     let hash = createHash("sha256"), size = 0;
     for (const reader = body.getReader(); ;) {
@@ -248,30 +290,32 @@ export async function receiveFile(actorId: string, productId: string, rawName: s
     }
     await file.close();
     if (!size) throw new Refused("This file is empty.");
-    let source = temporary, mediaType = FILE_TYPES[extension]!;
+    let mediaType = FILE_TYPES[extension]!;
     if (purpose === "cover") {
       // Redraw the picture so nothing hidden in the original file is ever served.
       source = temporary + ".webp"; mediaType = "image/webp";
       const picture = await sharp(temporary, { limitInputPixels: 40_000_000 }).rotate().resize(1200, 675, { fit: "cover", withoutEnlargement: true }).webp({ quality: 84 }).toBuffer().catch(() => { throw new Refused("This image couldn’t be read."); });
-      const out = await open(/* turbopackIgnore: true */ source, "wx"); try { await out.writeFile(picture); } finally { await out.close(); }
+      await writeFile(/* turbopackIgnore: true */ source, picture, { flag: "wx" });
       hash = createHash("sha256").update(picture); size = picture.length;
     }
     const digest = hash.digest("hex");
-    try { await publishBytes(source, digest); } finally { if (source !== temporary) await unlink(source).catch(() => {}); }
-    return await db.transaction(async tx => {
+    const { id, hashes } = await db.transaction(async tx => {
       const item = await ownProduct(tx, actorId, productId), version = await openVersion(tx, item, actorId);
       if (!item.official) await requireRoom(tx, item.sellerId, "storage", size);
+      if (purpose === "content" && version.contents.length >= CONTENTS_LIMIT) throw new Refused(`A product can include up to ${CONTENTS_LIMIT} things.`);
+      await holdFile(tx, digest);
+      await publishBytes(source, digest);
       const [saved] = await tx.insert(productFile).values({ ownerId: item.sellerId, productId, name, mediaType, bytes: size, sha256: digest }).returning();
       if (purpose === "cover") {
         await tx.update(productVersion).set({ listing: { ...version.listing, coverFileId: saved.id } }).where(eq(productVersion.id, version.id));
         if (!item.liveVersionId) await tx.update(product).set({ coverFileId: saved.id }).where(eq(product.id, productId));
-      } else {
-        if (version.contents.length >= 50) throw new Refused("A product can include up to 50 things.");
-        await tx.update(productVersion).set({ contents: [...version.contents, { type: "file", fileId: saved.id }] }).where(eq(productVersion.id, version.id));
-      }
-      return saved.id;
+      } else await tx.update(productVersion).set({ contents: [...version.contents, { type: "file", fileId: saved.id }] }).where(eq(productVersion.id, version.id));
+      // A new cover replaces the one before it.
+      return { id: saved.id, hashes: purpose === "cover" ? await dropUnusedFiles(tx, productId) : [] };
     });
-  } finally { await file.close().catch(() => {}); await unlink(temporary).catch(() => {}); }
+    await removeUnusedObjects(hashes);
+    return id;
+  } finally { await file.close().catch(() => {}); for (const made of new Set([temporary, source])) await unlink(made).catch(() => {}); }
 }
 
 /** Covers of published products are public. Everything else needs ownership, the seller, or a reviewer. */
@@ -297,23 +341,43 @@ export async function readLibrary(userId: string) {
     const versions = await ownedVersions(db as unknown as Transaction, row.entitlement);
     const contents = [...new Map(versions.toReversed().flatMap(version => version.contents.map(item => [JSON.stringify(item), item]))).values()];
     const { rows: ready } = await db.execute<{ id: string }>(sql`select world_id as id from world_usage_grant where recipient_id=${userId} and state='active' union select id from world where owner_id=${userId} union select collection_id||':'||version from artwork_grant where recipient_id=${userId} and access in ('use','use-and-export') union select c.id||':'||v.version from artwork_collection c join artwork_collection_version v on v.collection_id=c.id where c.owner_id=${userId}`);
-    const available = new Set(ready.map(entry => entry.id));
-    return { ...row, latest: versions.at(-1)?.number ?? 1, contents: (await describeContents(contents)).map(entry => ({ ...entry, ready: entry.item.type === "world" ? available.has(entry.item.worldId) : entry.item.type === "artwork" ? available.has(`${entry.item.collectionId}:${entry.item.version}`) : true })) };
+    const available = new Set(ready.map(entry => entry.id)), given = await db.select().from(libraryGrant).where(eq(libraryGrant.entitlementId, row.entitlement.id));
+    for (const grant of given) available.add(`race:${grant.raceId}`).add(`creature:${grant.creatureId}`).add(`skill:${grant.skillId}`).add(`derivedAbility:${grant.derivedAbilityId}`).add(`item:${grant.itemId}`);
+    return { ...row, latest: versions.at(-1)?.number ?? 1, contents: (await describeContents(contents)).map(entry => ({ ...entry, ready: entry.item.type === "record" ? row.product.sellerId === userId || entry.official || available.has(`${entry.item.kind}:${entry.item.recordId}`) : entry.item.type === "world" ? available.has(entry.item.worldId) : entry.item.type === "artwork" ? available.has(`${entry.item.collectionId}:${entry.item.version}`) : true })) };
   }));
 }
 
 export async function sellerProducts(member: Member, official: boolean) {
-  return db.select({ product, category: productCategory.name, sales: sql<number>`(select count(*)::int from ${orderLine} l join ${storeOrder} o on o.id = l.order_id where l.product_id = ${product.id} and o.status in ('paid','partially-refunded','refunded'))`, reviewing: sql<boolean>`exists (select 1 from ${productVersion} v where v.product_id = ${product.id} and v.status = 'in-review')` })
+  return db.select({ product, category: productCategory.name, sales: sql<number>`(select count(*)::int from ${orderLine} l join ${storeOrder} o on o.id = l.order_id where l.product_id = ${product.id} and o.status in ('paid','partially-refunded','refunded'))`, reviewing: sql<boolean>`exists (select 1 from ${productVersion} v where v.product_id = ${product.id} and v.status = 'in-review')`,
+    ordered: sql<boolean>`exists (select 1 from ${orderLine} l where l.product_id = ${product.id}) or exists (select 1 from ${entitlement} e where e.product_id = ${product.id})` })
     .from(product).innerJoin(productCategory, eq(productCategory.id, product.categoryId)).where(official ? eq(product.official, true) : and(eq(product.official, false), eq(product.sellerId, member.id))).orderBy(desc(product.updatedAt));
 }
-/** Worlds with a published release, and artwork collections, that this seller could offer. */
-export async function offerable(sellerId: string) {
-  const [worlds, collections, products] = await Promise.all([
+/** Records that come along because something in the product needs them. Shown before anyone buys. */
+export const alsoIncluded = (sellerId: string, contents: Deliverable[]) => comesAlong(db, sellerId, contents);
+/** Once someone ordered or received a product it stays, so they can rely on it. */
+export const wasOrdered = async (productId: string) => (await db.execute(sql`select 1 from order_line where product_id=${productId} union all select 1 from entitlement where product_id=${productId} limit 1`)).rows.length > 0;
+/** How the editor's lists name something, read back by the page's action. */
+export const choiceValue = (item: Deliverable) => item.type === "record" ? `${item.kind}|${item.recordId}` : item.type === "world" ? `world|${item.worldId}` : item.type === "artwork" ? `artwork|${item.collectionId}|${item.version}` : item.type === "file" ? `file|${item.fileId}` : `product|${item.productId}`;
+
+/** Everything this seller could put in a product, except what is already in it. */
+export async function offerable(sellerId: string, productId: string, contents: Deliverable[]): Promise<ChoiceGroup[]> {
+  const [creations, worlds, collections, products] = await Promise.all([
+    ownRecords(db, sellerId),
     db.select({ id: world.id, name: world.name, ready: sql<boolean>`exists (select 1 from world_source_release r where r.world_id = world.id and r.published and r.scope = 'ordinary')` }).from(world).where(and(eq(world.ownerId, sellerId), isNull(world.archivedAt), sql`not exists (select 1 from world_campaign_continuity c where c.world_id = ${world.id})`)).orderBy(asc(world.name)),
     db.select({ id: artworkCollection.id, version: artworkCollection.headVersion, name: sql<string>`${artworkCollectionVersion.manifest}->'collection'->>'name'` }).from(artworkCollection).innerJoin(artworkCollectionVersion, and(eq(artworkCollectionVersion.collectionId, artworkCollection.id), eq(artworkCollectionVersion.version, artworkCollection.headVersion))).where(and(eq(artworkCollection.ownerId, sellerId), eq(artworkCollection.archived, false))),
     db.select({ id: product.id, title: product.title }).from(product).where(and(eq(product.sellerId, sellerId), eq(product.status, "published"))).orderBy(asc(product.title)),
   ]);
-  return { worlds, collections, products };
+  const here = new Set(contents.map(choiceValue));
+  const groups: ChoiceGroup[] = [
+    ...creations.map(({ library, records, official }) => ({
+      id: library, label: LIBRARIES[library].many, choices: records.map(record => ({ value: `${record.kind}|${record.id}`, name: record.name, note: record.note ?? "" })),
+      empty: official ? `Your ${official.toLocaleString("en-US")} ${official === 1 ? "one here is" : "here are"} official Serrian Tide content, so everyone already has ${official === 1 ? "it" : "them"} for free.` : "You haven’t made any yet.",
+    })),
+    { id: "world", label: "Worlds", choices: worlds.map(entry => ({ value: `world|${entry.id}`, name: entry.name, note: "", blocked: entry.ready ? undefined : "Publish a release in Worlds first" })), empty: "You haven’t made a World yet." },
+    { id: "artwork", label: "Artwork", choices: collections.map(entry => ({ value: `artwork|${entry.id}|${entry.version}`, name: entry.name, note: `Version ${entry.version}` })), empty: "You haven’t added an artwork collection yet." },
+    { id: "product", label: "Products", choices: products.filter(entry => entry.id !== productId).map(entry => ({ value: `product|${entry.id}`, name: entry.title, note: "Sold as part of this set" })), empty: "Published products appear here, so you can sell several as a set." },
+  ];
+  return groups.map(group => { const left = group.choices.filter(choice => !here.has(choice.value)); return { ...group, choices: left, empty: group.choices.length ? "Everything you have here is already in this product." : group.empty }; });
 }
 export async function earnings(sellerId: string) {
   const [entries, [{ balance }]] = await Promise.all([

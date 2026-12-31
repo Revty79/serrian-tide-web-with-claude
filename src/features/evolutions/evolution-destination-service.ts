@@ -8,6 +8,7 @@ import { creature, creatureEvolutionPath } from "@/db/creature-schema";
 import { race, raceAttributeCap, raceMovementMode, raceSkillLink } from "@/db/race-schema";
 import { raceEvolutionPath } from "@/db/race-evolution-schema";
 import { evolutionDestinationCreation } from "@/db/evolution-destination-schema";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot } from "@/features/authorization/shared-library-access";
 import { copyCreatureDefinitionInTransaction } from "@/features/creatures/creature-clone-service";
 import { readCreatureNpcTemplateInTransaction } from "@/features/creatures/creature-npc-constructor-service";
@@ -93,6 +94,7 @@ export async function createEvolutionDestination(input: CreateEvolutionDestinati
       }
       const result: CreatedEvolutionDestination = {kind:values.kind,sourceId:source.id,sourceName:rootName(source),destinationId,destinationName:values.destinationName,canonicalId:values.canonicalId,pathId:createdPath.id,pathVersion:createdPath.version};
       await tx.insert(evolutionDestinationCreation).values({requestKey:values.requestKey,actorUserId,requestHash,result});
+      await passOnToCustomers(tx,values.kind,source.id);
       return result;
     });
   } catch(error) {

@@ -62,6 +62,7 @@ import {
   resolveSystemAssignedCreatureIds,
 } from "@/features/creatures/creature-canonical-ids";
 import { resolveCreatureHpModel } from "@/features/creatures/creature-size-rules";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot } from "@/features/authorization/shared-library-access";
 import { requireGodOrAdminAccessContext } from "@/lib/server-access";
 
@@ -605,6 +606,7 @@ export async function saveCreature(input: CreatureDraft): Promise<CreatureAggreg
     await assertEvolutionSourceReferences(tx, id!, new Set(normalized.abilities.map(row => row.canonicalId)), new Set(finalForms.map(form => form.key.trim())));
     await assertAuthoredCatalogReferences(tx, { userId: session.user.id, roles }, formsWithAssignedAccessIds, await readCreatureFormsInTransaction(tx, id!));
     await saveCreatureFormsInTransaction(tx, id!, formsWithAssignedAccessIds, { ...normalized, core: { ...normalized.core, parentCreatureName: input.core.parentCreatureName }, derivedCreatures: [] });
+    await passOnToCustomers(tx, "creature", id!);
     return id;
   });
 

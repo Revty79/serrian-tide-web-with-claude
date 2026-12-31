@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { pageMember } from "@/platform/authority/access";
 import { readSettings } from "@/platform/authority/settings";
-import { browseForStaff, describeContents, reviewQueue } from "@/platform/store/catalog";
+import { alsoIncluded, browseForStaff, describeContents, reviewQueue } from "@/platform/store/catalog";
 import { price } from "@/platform/store/money";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { ProductStatusBadge } from "@/platform/ui/product-status";
 import { Badge, bytes, day, Empty, Facts, moment, Panel, styles, Table } from "@/platform/ui/parts";
 import { SceneGrid } from "@/platform/ui/scene-grid";
-import { Cover, shop } from "@/platform/ui/shop-parts";
+import { AlsoIncluded, Cover, RecordLines, shop } from "@/platform/ui/shop-parts";
 import { decide, suspend } from "../actions";
 import { StorePage } from "../store-page";
 
@@ -16,15 +16,15 @@ export const metadata: Metadata = { title: "Product Reviews | Serrian Tide" };
 export default async function ReviewsPage({ searchParams }: { searchParams: Promise<{ search?: string }> }) {
   const member = await pageMember("store.review"), { search } = await searchParams;
   const [queue, products, settings] = await Promise.all([reviewQueue(), browseForStaff(search), readSettings()]), currency = settings["store.currency"];
-  const waiting = await Promise.all(queue.map(async row => ({ ...row, contents: await describeContents(row.version.contents) })));
+  const waiting = await Promise.all(queue.map(async row => ({ ...row, contents: await describeContents(row.version.contents), along: await alsoIncluded(row.product.sellerId, row.version.contents) })));
   return <StorePage member={member} current="/admin/store/reviews">
     {!waiting.length && <Panel title="Waiting for review"><Empty>Nothing is waiting.</Empty></Panel>}
-    <SceneGrid className={styles.stack} scenes={waiting.map(row => row.version.id).join()}>{waiting.map(({ version, product, seller, contents }) => <Panel key={version.id} title={version.listing.title} actions={<Badge tone="warn">{product.liveVersionId ? `Update, version ${version.number}` : "New product"}</Badge>}>
+    <SceneGrid className={styles.stack} scenes={waiting.map(row => row.version.id).join()}>{waiting.map(({ version, product, seller, contents, along }) => <Panel key={version.id} title={version.listing.title} actions={<Badge tone="warn">{product.liveVersionId ? `Update, version ${version.number}` : "New product"}</Badge>}>
       <div className={styles.split}>
         <article className={styles.stack}>
           <Facts items={[["Creator", seller], ["Price", price(product.priceCents, currency)], ["Sent", moment(version.submittedAt)]]} />
           <p>{version.listing.summary}</p><p className={shop.prose}>{version.listing.description}</p>
-          <h3>What customers receive</h3><ul className={styles.lines}>{contents.map((entry, index) => <li key={index}><span>{entry.item.type === "file" ? <a href={`/api/store/files/${entry.item.fileId}`}>{entry.name}</a> : entry.name}{entry.bytes ? <span className={styles.quiet}> {bytes(entry.bytes)}</span> : null}</span><Badge tone="violet">{entry.kind}</Badge></li>)}</ul>
+          <h3>What customers receive</h3><RecordLines entries={contents} open /><AlsoIncluded records={along} /><ul className={styles.lines}>{contents.filter(entry => entry.item.type !== "record").map((entry, index) => <li key={index}><span>{entry.item.type === "file" ? <a href={`/api/store/files/${entry.item.fileId}`}>{entry.name}</a> : entry.name}{entry.bytes ? <span className={styles.quiet}> {bytes(entry.bytes)}</span> : null}</span><Badge tone="violet">{entry.kind}</Badge></li>)}</ul>
           {version.notes && <p className={styles.quiet}>What’s new: {version.notes}</p>}
           <div style={{ maxWidth: "20rem" }}><Cover product={version.listing} /></div>
         </article>

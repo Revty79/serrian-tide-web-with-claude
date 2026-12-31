@@ -2,14 +2,15 @@ import type { PageHelp } from "@/features/guidance/page-help";
 
 /** Help by address. The first match wins, so narrower addresses come first. */
 const guides: [RegExp, PageHelp][] = [
-  [/^\/shop\/sell(?:\/|$)/, { title: "Creator Workspace", introduction: "Prepare something to sell, send it for review and follow what it earns.", steps: ["Create a product and fill in its shop listing.", "Add what customers receive: files, or a World, Adventure or series you own.", "Set a price or offer it free, then send it for review.", "Once approved, it appears in the Shop."], topics: {
+  [/^\/shop\/sell(?:\/|$)/, { title: "Creator Workshop", introduction: "Prepare something to sell, send it for review and follow what it earns.", steps: ["Create a product and fill in its shop listing.", "Add what customers receive: anything you’ve made, one thing or many as a bundle, and any files you upload.", "Set a price or offer it free, then send it for review.", "Once approved, it appears in the Shop."], topics: {
     "Versions": "Customers keep access to what they bought. A new version goes through review first, and the current version stays on sale until the new one is approved.",
-    "What customers receive": "Files are downloads. A World gives the buyer permission to use it in their own Campaigns. Your original stays yours, and their Campaign copy is separate.",
+    "What customers receive": "Files are downloads. A World gives the buyer permission to use it in their own Campaigns, and their Campaign copy is separate. Races, Creatures, Skills, Derived Abilities, Equipment and Inventory Items join their libraries and always show your latest changes. Anything of yours that a creation needs comes along. Your originals stay yours.",
     "Earnings": "Each sale records the share that applied on that day, so a later change to the rules never alters an old sale. The Website Owner arranges payouts and records them here.",
   } }],
-  [/^\/shop(?:\/|$)/, { title: "The Shop", introduction: "Find Worlds, Adventures, books and other material for your table. The shops inside a Campaign are separate and use game money.", steps: ["Browse or search, then open a product to see what's included.", "Add it to your cart and check out.", "Open My Library to download files or use a World."], topics: {
+  [/^\/shop(?:\/|$)/, { title: "The Shop", introduction: "Find Worlds, Adventures, books and other material for your table. The shops inside a Campaign are separate and use game money.", steps: ["Browse or search, then open a product to see what's included.", "Add it to your cart and check out.", "Open My Library to download files, or to open the Worlds and creations you own."], topics: {
     "My Library": "Everything you own is here for as long as the site runs, including free products and gifts from staff.",
     "Using a World": "After you buy a World, choose it as the source when you create a Campaign. Your Campaign gets its own copy.",
+    "Using Races, Creatures and more": "They join your own libraries, marked From the Shop. Use them in any Campaign you run, and your players there can use them too. You can make your own variation of one, but you can’t change or sell the original.",
     "Orders and refunds": "Open an order to see its receipt or ask for a refund. Staff read each request and answer it there.",
     "Test payments": "While the site shows a test payment page, no money moves and no card is needed.",
   } }],

@@ -47,7 +47,7 @@ async function make(seller: string, title: string, cents: number | null, content
   await catalog.saveListing(seller, id, { ...listing, summary: title + " for your table" });
   await catalog.savePrice(seller, id, cents);
   if (contents === "file") await catalog.receiveFile(seller, id, "Guide.pdf", "content", bodyOf("made-up file for " + title));
-  else for (const item of contents) await catalog.changeContents(seller, id, { add: item });
+  else for (const item of contents) await catalog.changeContents(seller, id, { add: [item] });
   return id;
 }
 const publish = async (seller: string, id: string) => {
@@ -184,12 +184,12 @@ let worldId = "";
 test("a World is sold inside a set, works in Campaigns, and personal permission survives a refund", async () => {
   worldId = await createWorld("creator", { name: "The Drowned Coast", description: "", introduction: "", historicalOverview: "", tone: "primary", tagIds: [] });
   const single = await make("creator", "Drowned Coast", 900, []);
-  await assert.rejects(catalog.changeContents("creator", single, { add: { type: "world", worldId } }), /Publish a release/);
+  await assert.rejects(catalog.changeContents("creator", single, { add: [{ type: "world", worldId }] }), /Publish a release/);
   const timeline = await one<{ id: string }>("select id from world_timeline where world_id=$1 and is_primary", [worldId]), hash = createHash("sha256").update("x").digest("hex");
   await rows(`insert into world_source_release (id, world_id, timeline_id, owner_id, actor_id, request_id, input_hash, name, description, timeline_name, scope, published, content_hash, record_count, bytes, counts)
     values ($1,$2,$3,'creator','creator',$4,$5,'The Drowned Coast','','Main','ordinary',true,$5,0,0,'{}')`, [randomUUID(), worldId, timeline.id, randomUUID(), hash]);
-  const stolen = await make("owner", "Not Mine", 100, [], true); await assert.rejects(catalog.changeContents("owner", stolen, { add: { type: "world", worldId } }), /World you own/);
-  await catalog.changeContents("creator", single, { add: { type: "world", worldId } }); await publish("creator", single);
+  const stolen = await make("owner", "Not Mine", 100, [], true); await assert.rejects(catalog.changeContents("owner", stolen, { add: [{ type: "world", worldId }] }), /World you own/);
+  await catalog.changeContents("creator", single, { add: [{ type: "world", worldId }] }); await publish("creator", single);
   const set = await make("creator", "Coast Collection", 1500, [{ type: "product", productId: single }, { type: "product", productId: creatorGuide }]); await publish("creator", set);
   await assert.rejects(assertWorldUsage(db, "friend", worldId), /not authorized/);
   const id = await buy("friend", [set]); await pay(id);

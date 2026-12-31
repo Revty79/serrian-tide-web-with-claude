@@ -73,7 +73,8 @@ export function assertCanEditSharedLibraryRoot(
 }
 
 /** Copying an authorized pattern does not authorize changing its original. */
-export function assertCanUseSharedLibraryPattern(actor: SharedLibraryActor, root: SharedLibraryRootOwnership, label: string): void {
+export function assertCanUseSharedLibraryPattern(actor: SharedLibraryActor, root: SharedLibraryRootOwnership, label: string, fromShop = false): void {
+  if (fromShop && canAccessSharedLibrary(actor)) return;
   if (root.isSystemCanon && actor.roles.some(role=>["player","god","admin"].includes(role))) return;
   assertCanEditSharedLibraryRoot(actor, root, label);
 }

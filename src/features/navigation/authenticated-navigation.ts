@@ -34,7 +34,7 @@ const CONTEXT_ITEMS: Record<AuthenticatedContext, AuthenticatedNavigationItem[]>
     CROSSROADS_ITEM,
     { label: "My Library", href: "/shop/library" },
     { label: "Orders", href: "/shop/orders" },
-    { label: "Creator Workspace", href: "/shop/sell" },
+    { label: "Creator Workshop", href: "/shop/sell" },
     { label: "Cart", href: "/shop/cart" },
   ],
   admin: [

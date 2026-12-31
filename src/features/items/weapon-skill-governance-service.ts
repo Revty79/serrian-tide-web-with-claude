@@ -13,6 +13,7 @@ import {
   weaponSkillPathMapping,
 } from "@/db/item-schema";
 import { skill, skillRelationship } from "@/db/skill-schema";
+import { passOnToCustomers } from "@/platform/store/creations";
 
 import {
   WEAPON_SKILL_GOVERNANCE_REVIEW_STATES,
@@ -370,7 +371,11 @@ export async function saveWeaponSkillGovernance(
   itemId: number,
   input: readonly WeaponSkillPathMappingDraft[],
 ): Promise<WeaponSkillGovernanceReadModel> {
-  return db.transaction((tx) => saveWeaponSkillGovernanceInTransaction(tx, actor, itemId, input));
+  return db.transaction(async (tx) => {
+    const saved = await saveWeaponSkillGovernanceInTransaction(tx, actor, itemId, input);
+    await passOnToCustomers(tx, "item", itemId);
+    return saved;
+  });
 }
 
 export async function readCanonicalSkillPathPreview(

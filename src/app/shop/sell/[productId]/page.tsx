@@ -3,15 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { pageMember } from "@/platform/authority/access";
 import { readSettings } from "@/platform/authority/settings";
-import { ACCEPTED_FILES, describeContents, FILE_LIMIT, listCategories, offerable, readProduct, SCENES } from "@/platform/store/catalog";
+import { ACCEPTED_FILES, alsoIncluded, describeContents, FILE_LIMIT, listCategories, choiceValue, offerable, readProduct, SCENES, wasOrdered } from "@/platform/store/catalog";
 import { price } from "@/platform/store/money";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { FileUpload } from "@/platform/ui/file-upload";
+import { ContentsEditor, ContentsPicker } from "@/platform/ui/product-contents";
 import { ProductStatusBadge } from "@/platform/ui/product-status";
 import { Badge, bytes, day, Empty, Notice, Panel, styles } from "@/platform/ui/parts";
 import { SceneGrid } from "@/platform/ui/scene-grid";
-import { Cover, shop } from "@/platform/ui/shop-parts";
-import { editContents, editListing, editNotes, editPrice, pullProduct, sellProduct, sendProduct } from "../../actions";
+import { AlsoIncluded, Cover, shop } from "@/platform/ui/shop-parts";
+import { editContents, editListing, editNotes, editPrice, pullProduct, removeProduct, sellProduct, sendProduct } from "../../actions";
 
 export const metadata: Metadata = { title: "Edit Product | Serrian Tide" };
 const SCENE_NAMES: Record<(typeof SCENES)[number], string> = {
@@ -24,17 +25,11 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
   const found = /^[0-9a-f-]{36}$/.test(productId) ? await readProduct({ id: productId }) : null;
   if (!found || (found.product.official ? !member.permissions.has("store.products") : found.product.sellerId !== member.id)) notFound();
   const { product, open, live } = found, version = open ?? live!, reviewing = open?.status === "in-review", listing = version.listing;
-  const [contents, offers, categories, settings] = await Promise.all([describeContents(version.contents), offerable(product.sellerId), listCategories(), readSettings()]);
-  const included = new Set(version.contents.map(item => JSON.stringify(item)));
+  const [contents, along, groups, ordered, categories, settings] = await Promise.all([describeContents(version.contents), alsoIncluded(product.sellerId, version.contents), offerable(product.sellerId, product.id, version.contents), wasOrdered(product.id), listCategories(), readSettings()]);
   const id = <input type="hidden" name="id" value={product.id} />;
-  const choices = {
-    worlds: offers.worlds.filter(entry => !included.has(JSON.stringify({ type: "world", worldId: entry.id }))),
-    art: offers.collections.filter(entry => !included.has(JSON.stringify({ type: "artwork", collectionId: entry.id, version: entry.version }))),
-    products: offers.products.filter(entry => entry.id !== product.id && !included.has(JSON.stringify({ type: "product", productId: entry.id }))),
-  };
   return <main className={styles.page}><div className={styles.stack}>
     <div className={`${styles.row} ${styles.between}`}>
-      <div><p><Link href={product.official ? "/admin/store" : "/shop/sell"}>{product.official ? "Official products" : "Creator workspace"}</Link></p><h1 style={{ fontSize: "1.7rem", color: "var(--st-text-strong)" }}>{listing.title}</h1></div>
+      <div><p><Link href={product.official ? "/admin/store" : "/shop/sell"}>{product.official ? "Official products" : "Creator Workshop"}</Link></p><h1 style={{ fontSize: "1.7rem", color: "var(--st-text-strong)" }}>{listing.title}</h1></div>
       <span className={styles.row}><ProductStatusBadge status={product.status} />{product.official && <Badge tone="gold">Official</Badge>}{live && <Link className={`${styles.button} ${styles.small}`} href={`/shop/${product.slug}`}>View in the Shop</Link>}</span>
     </div>
     {product.status === "suspended" && <Notice tone="bad"><strong>This product is suspended.</strong> {product.reviewNote}</Notice>}
@@ -44,16 +39,15 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
     <div className={styles.split}>
       <fieldset disabled={reviewing} className={styles.stack} style={{ border: 0, padding: 0, margin: 0 }}>
         <Panel title="What customers receive"><div className={styles.stack}>
-          {contents.length ? <ul className={styles.lines}>{contents.map((entry, index) => <li key={index}><span>{entry.name} <Badge tone="violet">{entry.kind}</Badge> {entry.bytes ? <span className={styles.quiet}>{bytes(entry.bytes)}</span> : null}</span>
-            <ActionForm action={editContents} className={styles.row}>{id}<input type="hidden" name="remove" value={index} /><Submit small confirm="Remove this?">Remove</Submit></ActionForm></li>)}</ul> : <Empty>Nothing yet. Add a World, artwork, a file or another product.</Empty>}
-          <ActionForm action={editContents} className={styles.toolbar}>{id}<label className={styles.field}>Add from your collection<select name="add" defaultValue="">
-            <option value="">Choose…</option>
-            {choices.worlds.length > 0 && <optgroup label="Worlds">{choices.worlds.map(entry => <option key={entry.id} value={`world|${entry.id}`} disabled={!entry.ready}>{entry.name}{entry.ready ? "" : " (publish a release in Worlds first)"}</option>)}</optgroup>}
-            {choices.art.length > 0 && <optgroup label="Artwork">{choices.art.map(entry => <option key={entry.id} value={`artwork|${entry.id}|${entry.version}`}>{entry.name}, version {entry.version}</option>)}</optgroup>}
-            {choices.products.length > 0 && <optgroup label="Published products, to make a set">{choices.products.map(entry => <option key={entry.id} value={`product|${entry.id}`}>{entry.title}</option>)}</optgroup>}
-          </select></label><Submit>Add</Submit></ActionForm>
-          <FileUpload to={`/api/store/files?product=${product.id}&purpose=content`} accept={ACCEPTED_FILES} label="Or upload a file" note={`PDF, Word, Excel, PowerPoint, e-books, images, audio, text or ZIP, up to ${bytes(FILE_LIMIT)}. Only customers can download it.`} />
+          {contents.length ? <ContentsEditor action={editContents} productId={product.id} entries={contents.map(entry => ({ value: choiceValue(entry.item), name: entry.name, kind: entry.kind, detail: entry.bytes ? bytes(entry.bytes) : entry.item.type === "record" ? entry.detail : "" }))} /> : <Empty>Nothing yet. Choose from your creations below, or upload a file.</Empty>}
+          <AlsoIncluded records={along} />
         </div></Panel>
+        <Panel title="Add your creations" note="Pick one thing, or several to sell as a bundle. Customers use them in the Campaigns they run. The originals stay yours.">
+          <ContentsPicker action={editContents} productId={product.id} groups={groups} included={contents.length} />
+        </Panel>
+        <Panel title="Add a file" note="Something you made elsewhere, such as an adventure or a workbook.">
+          <FileUpload to={`/api/store/files?product=${product.id}&purpose=content`} accept={ACCEPTED_FILES} label="Choose a file" note={`PDF, Word, Excel, PowerPoint, e-books, images, audio, text or ZIP, up to ${bytes(FILE_LIMIT)}. Only customers can download it.`} />
+        </Panel>
         <Panel title="Shop listing"><ActionForm action={editListing} key={version.id}>{id}
           <div className={styles.fields}><label className={styles.field}>Title<input name="title" required maxLength={120} defaultValue={listing.title} /></label>
             <label className={styles.field}>Category<select name="category" defaultValue={listing.categoryId}>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
@@ -73,6 +67,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
             : (open || !live) && !["suspended", "retired"].includes(product.status) && <ActionForm action={sendProduct}>{id}<Submit tone="primary">{product.official ? `Publish version ${version.number}` : "Send for review"}</Submit></ActionForm>}
           {product.status === "published" && <ActionForm action={sellProduct}>{id}<input type="hidden" name="on" value="false" /><Submit confirm="New customers won’t see it.">Take off sale</Submit></ActionForm>}
           {product.status === "retired" && <ActionForm action={sellProduct}>{id}<input type="hidden" name="on" value="true" /><Submit tone="primary">Put back on sale</Submit></ActionForm>}
+          {!ordered && !reviewing && <ActionForm action={removeProduct}>{id}{product.official && <input type="hidden" name="official" value="1" />}<Submit tone="danger" confirm="This can’t be undone. Your creations stay.">Delete product</Submit></ActionForm>}
         </div></Panel>
         {!reviewing && <Panel title="Cover picture"><FileUpload to={`/api/store/files?product=${product.id}&purpose=cover`} accept=".png,.jpg,.jpeg,.webp" label="Choose a picture" note="PNG, JPEG or WebP. It’s cropped to a wide shape." /></Panel>}
         {found.versions.some(entry => entry.status === "approved") && <Panel title="Versions"><ul className={styles.lines}>{found.versions.filter(entry => entry.status === "approved").map(entry => <li key={entry.id}><span>Version {entry.number}</span><span className={styles.quiet}>{day(entry.decidedAt)}</span></li>)}</ul></Panel>}

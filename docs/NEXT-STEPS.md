@@ -14,7 +14,7 @@ Decisions only the owner can make:
 
 Work:
 
-1. **Sell anything made on the site.** Follow the [Shop directions](rules/shop-directions-2026-12-30.md). First Races, Creatures, Skills, Derived Abilities and Items, alone or chosen together. Give a buyer access where each library already decides who sees a record (`src/features/catalog-visibility/`), and let a sold World bring its own records. Adventures follow once the tabletop is settled.
+1. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow once the tabletop is settled. See the [Shop directions](rules/shop-directions-2026-12-30.md).
 2. Bring over what the main site finishes on the tabletop, then walk through a whole Session with real players.
 3. Connect the chosen payment company and repeat the Shop tests in its test mode.
 4. Install the site on its server, restore a backup there, and try an update.

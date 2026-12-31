@@ -61,6 +61,7 @@ import type {
   DerivedAbilityRequirementType,
   DerivedAbilityUseConditionType,
 } from "@/features/derived-abilities/models";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot } from "@/features/authorization/shared-library-access";
 import { requireGodOrAdminAccessContext } from "@/lib/server-access";
 import { lockMechanicsReferenceGraph } from "@/features/special-abilities/reference-service";
@@ -661,6 +662,7 @@ export async function saveDerivedAbility(
         session.user.id,
       );
     }
+    await passOnToCustomers(tx, "derivedAbility", id);
     return id;
   });
 

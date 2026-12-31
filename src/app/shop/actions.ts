@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { act, text, type ActionResult } from "@/platform/action";
 import { currentMember, Refused, requireMember } from "@/platform/authority/access";
 import { requireReason } from "@/platform/authority/accounts";
-import { changeContents, createProduct, saveListing, savePrice, setOnSale, submitProduct, withdrawSubmission } from "@/platform/store/catalog";
+import { changeContents, createProduct, deleteProduct, saveListing, savePrice, setOnSale, submitProduct, withdrawSubmission } from "@/platform/store/catalog";
 import { readMoney } from "@/platform/store/money";
+import { RECORD_KINDS } from "@/platform/store/record-kinds";
 import { addToCart, cancelOrder, checkout, readOrder, receiveNotification, redeliver, removeFromCart, requestRefund } from "@/platform/store/orders";
 import { providerById, sandboxNotification } from "@/platform/store/provider";
 import type { Deliverable } from "@/db/store-schema";
@@ -84,16 +85,31 @@ export async function editPrice(_: ActionResult | null, form: FormData) {
     return "Price saved.";
   }, "/shop/sell/[productId]", "/shop");
 }
+/** What the editor's lists send for each thing, for example "race|12". Whether it may be sold is checked later. */
+function deliverable(value: FormDataEntryValue): Deliverable {
+  const [type, id = "", version] = String(value).split("|"), kind = RECORD_KINDS.find(entry => entry === type), uuid = /^[0-9a-f-]{36}$/.test(id);
+  if (kind && /^[1-9]\d{0,8}$/.test(id)) return { type: "record", kind, recordId: Number(id) };
+  if (type === "world" && id) return { type, worldId: id };
+  if (type === "artwork" && id && /^[1-9]\d{0,8}$/.test(version)) return { type, collectionId: id, version: Number(version) };
+  if (type === "file" && uuid) return { type, fileId: id };
+  if (type === "product" && uuid) return { type, productId: id };
+  throw new Refused("Something you chose isn’t available anymore. Reload the page.");
+}
 export async function editContents(_: ActionResult | null, form: FormData) {
   return act(async () => {
-    const member = await requireMember(), id = text(form, "id"), added = text(form, "add");
-    if (form.has("remove")) { await changeContents(member.id, id, { remove: Number(form.get("remove")) }); return "Removed."; }
-    if (!added) throw new Refused("Choose something to add.");
-    const [type, value, version] = added.split("|");
-    const item: Deliverable = type === "world" ? { type, worldId: value } : type === "artwork" ? { type, collectionId: value, version: Number(version) } : { type: "product", productId: value };
-    await changeContents(member.id, id, { add: item });
-    return "Added.";
+    const member = await requireMember(), id = text(form, "id"), add = form.getAll("add").map(deliverable), remove = form.getAll("remove").map(deliverable);
+    if (!add.length && !remove.length) throw new Refused("Choose something first.");
+    // Only this product's own upload form can add a file.
+    if (add.some(entry => entry.type === "file")) throw new Refused("Upload the file instead.");
+    const added = await changeContents(member.id, id, { add, remove });
+    return remove.length ? "Removed." : `Added ${added}.`;
   }, "/shop/sell/[productId]");
+}
+export async function removeProduct(_: ActionResult | null, form: FormData) {
+  const result = await act(async () => { await deleteProduct((await requireMember()).id, text(form, "id")); return "Deleted."; }, "/shop/sell", "/admin/store", "/shop");
+  // The page being looked at may be the one that is gone.
+  if (result.ok) redirect(form.has("official") ? "/admin/store" : "/shop/sell");
+  return result;
 }
 export async function sendProduct(_: ActionResult | null, form: FormData) {
   return act(async () => submitProduct((await requireMember()).id, text(form, "id")), "/shop/sell/[productId]", "/shop", "/admin/store");

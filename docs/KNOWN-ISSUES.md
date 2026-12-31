@@ -18,5 +18,5 @@
 - **Uploaded files aren't in a database backup.** Copy the original `storage` folder too. The Migration Center lists what is missing.
 - **The tabletop is still being built on the main site.** What was there on December 30, 2026 is here. Later parts are brought over when they're ready.
 - **The Player's old combat page** says "Coming Soon", as in the original. Combat runs in Convergence.
-- **Storage only grows.** Artwork can be archived, not deleted, and an upload that was discarded still counts. Pictures on tabletop handouts are kept in the database and aren't counted yet.
+- **Artwork storage only grows.** Artwork can be archived, not deleted, and an upload that was discarded still counts. Pictures on tabletop handouts are kept in the database and aren't counted yet.
 - **A plan change starts at the next renewal.** Charging the difference in the middle of a period needs a decision and a real payment provider.

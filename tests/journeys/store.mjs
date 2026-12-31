@@ -1,4 +1,4 @@
-// A product is made, bought with a test payment, downloaded, refunded, and a membership is started.
+// A product with a file and two Races is made, bought with a test payment, used, refunded, and a membership is started.
 import assert from "node:assert/strict";
 import { launch, origin, shot, visitor } from "./browser.mjs";
 import { grantRoles, register, testPool } from "./accounts.mjs";
@@ -12,13 +12,25 @@ try {
   await pool.query(`insert into website_owner (singleton, user_id) select true, id from "user" where username=$1`, [boss.username]);
   const confirm = page => page.getByRole("button", { name: /^Yes/ }).click();
 
-  // The Website Owner prepares an official product.
+  const races = ["Lantern Folk", "Shoal Giants"].map(name => name + " " + title.slice(-3));
+  for (const name of races) await pool.query("insert into races (name, size, created_by_user_id) select $1, 'Medium', id from \"user\" where username=$2", [name, boss.username]);
+
+  // A product made by mistake goes away again.
   await owner.page.goto("/admin/store");
+  await owner.page.getByLabel("Title").fill("Made by mistake"); await owner.page.getByRole("button", { name: "Create product" }).click(); await owner.page.waitForURL(/\/shop\/sell\/[0-9a-f-]{36}/);
+  await owner.page.goto("/admin/store"); const mistake = owner.page.getByRole("row", { name: /Made by mistake/ }); assert.equal(await mistake.getByRole("link", { name: "Edit" }).count(), 1);
+  await mistake.getByRole("button", { name: "Delete" }).click(); await confirm(owner.page); await mistake.waitFor({ state: "detached" });
+
+  // The Website Owner prepares an official product.
   await owner.page.getByLabel("Title").fill(title);
   await owner.page.getByRole("button", { name: "Create product" }).click();
   await owner.page.waitForURL(/\/shop\/sell\/[0-9a-f-]{36}/); await owner.page.waitForLoadState("networkidle");
   const product = owner.page.url().split("/").pop();
-  await owner.page.getByLabel("Or upload a file").setInputFiles({ name: "Lantern Coast.pdf", mimeType: "application/pdf", buffer: Buffer.from("made-up adventure") });
+  // Two of their own Races go in together.
+  await owner.page.getByRole("button", { name: /^Races/ }).click(); await owner.page.getByLabel("Search races").fill(title.slice(-3));
+  for (const name of races) await owner.page.getByRole("checkbox", { name: new RegExp(name) }).check();
+  await shot(owner.page, "store-picker", { fullPage: true }); await owner.page.getByRole("button", { name: "Add 2 to this product" }).click(); await owner.page.getByText("Added 2.").waitFor();
+  await owner.page.getByLabel("Choose a file").setInputFiles({ name: "Lantern Coast.pdf", mimeType: "application/pdf", buffer: Buffer.from("made-up adventure") });
   await owner.page.getByText("Lantern Coast.pdf was added.").waitFor();
   await owner.page.getByLabel("Summary").fill("A haunted shoreline adventure for four to six Characters.");
   await owner.page.getByLabel("Description").fill("Three nights on a coast where the lighthouses light themselves.\n\nIncludes a printable guide.");
@@ -29,7 +41,7 @@ try {
 
   // A visitor can look, but needs an account to buy.
   await stranger.page.goto("/shop"); await stranger.page.getByRole("link", { name: title }).click();
-  await stranger.page.getByRole("heading", { name: title, level: 1 }).waitFor(); await shot(stranger.page, "store-visitor");
+  await stranger.page.getByRole("heading", { name: title, level: 1 }).waitFor(); await stranger.page.getByText("2 Races", { exact: true }).waitFor(); await shot(stranger.page, "store-visitor", { fullPage: true });
   const { rows: [file] } = await pool.query("select id from product_file where product_id=$1", [product]);
   assert.equal((await stranger.page.request.get("/api/store/files/" + file.id)).status(), 404);
   assert.equal((await buyer.page.request.get("/api/store/files/" + file.id)).status(), 404, "a customer can't download before paying");
@@ -47,6 +59,9 @@ try {
   await buyer.page.goto("/shop/library"); await buyer.page.getByRole("link", { name: title }).waitFor(); await shot(buyer.page, "store-library");
   const [download] = await Promise.all([buyer.page.waitForEvent("download"), buyer.page.getByRole("link", { name: "Download" }).click()]);
   assert.equal(download.suggestedFilename(), "Lantern Coast.pdf");
+  // The Races are in the customer's own library, marked as bought.
+  await buyer.page.getByRole("link", { name: "Open Races" }).click(); await buyer.page.waitForURL(/\/heavens\/races/); await buyer.page.getByText(races[0]).first().waitFor(); await buyer.page.getByText("From the Shop", { exact: true }).first().waitFor(); await shot(buyer.page, "store-bought-race");
+  await buyer.page.getByText(races[0]).first().click(); await buyer.page.waitForLoadState("networkidle"); await shot(buyer.page, "store-bought-race-open");
   await stranger.page.goto(order); assert.match(stranger.page.url(), /\/login/, "receipts are private");
   const forged = await buyer.page.request.post("/api/store/notifications/sandbox", { data: JSON.stringify([{ id: "x", type: "payment.succeeded", reference: "y" }]), headers: { "x-serrian-signature": "00".repeat(32) } });
   assert.equal(forged.status(), 400);

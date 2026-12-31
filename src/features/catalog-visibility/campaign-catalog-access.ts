@@ -1,12 +1,14 @@
 import "server-only";
 import { eq, or, sql } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { skill } from "@/db/skill-schema";
 import { derivedAbility } from "@/db/derived-ability-schema";
+import { boughtWhere } from "./bought-records";
+import type { CatalogTable } from "./catalog-query";
 
 /** Callers must authorize Campaign membership first. Preferences never change gameplay access. */
-export function campaignCatalogWhere(table: { isSystemCanon: AnyPgColumn; createdByUserId: AnyPgColumn }, campaignId: number) {
-  return or(eq(table.isSystemCanon, true), sql`${table.createdByUserId} = (select created_by_user_id from campaign where id = ${campaignId})`)!;
+export function campaignCatalogWhere(table: CatalogTable, campaignId: number) {
+  const creator = sql`(select created_by_user_id from campaign where id = ${campaignId})`;
+  return or(eq(table.isSystemCanon, true), sql`${table.createdByUserId} = ${creator}`, boughtWhere(table, creator))!;
 }
 
 /** Retained assignments and racial/Creature grants belong to the Campaign, even after reclassification. */

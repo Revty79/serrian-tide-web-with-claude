@@ -6,6 +6,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { race } from "@/db/race-schema";
 import { raceEvolutionPath as path } from "@/db/race-evolution-schema";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot, canEditSharedLibraryRoot, type SharedLibraryActor } from "@/features/authorization/shared-library-access";
 import { catalogBrowseWhere, getCatalogBrowseState } from "@/features/catalog-visibility/catalog-query";
 import { normalizeEvolutionPath, requireEvolutionId, type RaceEvolutionPath, type EvolutionDestination, type EvolutionPathInput } from "./race-evolutions";
@@ -94,6 +95,7 @@ export async function saveRaceEvolution(input: EvolutionPathInput, actor: Shared
     } else {
       await insertRaceEvolutionInTransaction(tx, input);
     }
+    await passOnToCustomers(tx, "race", values.sourceRaceId);
     return readRaceEvolutionsInTransaction(tx, values.sourceRaceId);
   });
 }
@@ -157,6 +159,7 @@ export async function saveEvolutionRequirements(input: { sourceRaceId: number; p
     const value = await validateEvolutionReferences(tx, input.sourceRaceId, input.requirements, previous, actor.userId);
     await saveEvolutionRequirementRows(tx, stored.id, value);
     await tx.update(path).set({ requirementMode: value.mode, version: stored.version + 1, updatedAt: new Date() }).where(eq(path.id, stored.id));
+    await passOnToCustomers(tx, "race", input.sourceRaceId);
     return readRaceEvolutionsInTransaction(tx, input.sourceRaceId);
   });
 }

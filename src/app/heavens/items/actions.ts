@@ -1,5 +1,5 @@
 "use server";
-import { catalogReadWhere, assertAuthoredCatalogReferences, assertCatalogRootReadable, assertNewCatalogReferences } from "@/features/catalog-visibility/catalog-access";
+import { catalogReadWhere, assertAuthoredCatalogReferences, assertCatalogRootReadable, assertNewCatalogReferences, hasFromShop } from "@/features/catalog-visibility/catalog-access";
 import { normalizeWeaponDamageType, normalizeArmorDamageTypes } from "@/features/items/item-damage-types";
 import type { AdminCatalogBrowse } from "@/features/catalog-visibility/admin-catalog-browse";
 import { loadItemCatalog, loadItemFacets, itemTagDiscoveryWhere } from "@/features/catalog-visibility/item-catalog-service";
@@ -90,6 +90,7 @@ import {
   encodeMechanicalEffect,
   type MechanicalEffect,
 } from "@/features/mechanical-effects";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot, assertCanUseSharedLibraryPattern } from "@/features/authorization/shared-library-access";
 import { requireGodOrAdminAccessContext } from "@/lib/server-access";
 
@@ -1413,6 +1414,7 @@ async function saveItemDefinition(input: ItemDraft, allowUnreviewedNewModes: boo
     await saveMagazineCatalogInTransaction(tx, id!, input.magazineProfile ?? null, input.weaponProfile?.compatibleMagazines ?? []);
     // Older callers may omit the profile; preserve it rather than disabling a container.
     if (input.containerProfile !== undefined) await saveContainerProfileInTransaction(tx, id!, input.containerProfile);
+    await passOnToCustomers(tx, "item", id!);
     return id;
   });
 
@@ -1439,6 +1441,7 @@ export async function createItemVariant(parentItemId: number, variantName: strin
       sourceSystem: parent.core.sourceSystem,
     },
     "Item",
+    await hasFromShop(db, session.user.id, "item", parentItemId),
   );
   if (parent.archivedAt) throw new Error("Restore the parent Item before creating a Variant.");
   const name = required(variantName, "Variant Name");

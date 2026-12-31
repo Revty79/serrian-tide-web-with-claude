@@ -4,6 +4,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { catalogVisibilityScopeActivation } from "@/db/catalog-preferences-schema";
 import { item } from "@/db/item-schema";
+import { boughtWhere } from "./bought-records";
 import { bindCatalogPreferenceOperations } from "./catalog-preference-service";
 import { classifyCatalogContent, type CatalogKey, type CatalogContentSource, type CatalogVisibilityMode } from "./catalog-visibility";
 
@@ -19,13 +20,16 @@ export async function getCatalogBrowseState(currentUserId: string, catalog: Cata
   return { mode: preferences[catalog], enabled: activation.length === 1 };
 }
 
-export function catalogVisibilityPredicate(table: { isSystemCanon: AnyPgColumn; createdByUserId: AnyPgColumn }, currentUserId: string, mode: CatalogVisibilityMode): SQL {
+export type CatalogTable = { id: AnyPgColumn; isSystemCanon: AnyPgColumn; createdByUserId: AnyPgColumn };
+
+export function catalogVisibilityPredicate(table: CatalogTable, currentUserId: string, mode: CatalogVisibilityMode): SQL {
   const canon = eq(table.isSystemCanon, true);
-  const mine = eq(table.createdByUserId, currentUserId);
+  // What someone made, and what they have from the Shop.
+  const mine = or(eq(table.createdByUserId, currentUserId), boughtWhere(table, currentUserId))!;
   return mode === "canon" ? canon : mode === "mine" ? mine : or(canon, mine)!;
 }
 
-export function catalogBrowseWhere(table: { isSystemCanon: AnyPgColumn; createdByUserId: AnyPgColumn }, currentUserId: string, state: CatalogBrowseState, ...conditions: (SQL | undefined)[]) {
+export function catalogBrowseWhere(table: CatalogTable, currentUserId: string, state: CatalogBrowseState, ...conditions: (SQL | undefined)[]) {
   const creatorId = state.admin?.options.creatorId;
   return and(...conditions,
     state.admin?.options.all ? undefined : catalogVisibilityPredicate(table, currentUserId, state.enabled || state.admin ? state.mode : "canon-and-mine"),
@@ -33,7 +37,7 @@ export function catalogBrowseWhere(table: { isSystemCanon: AnyPgColumn; createdB
 }
 
 /** Context may ignore a display preference, but never the catalog's access boundary. */
-export function catalogContextWhere(table: { isSystemCanon: AnyPgColumn; createdByUserId: AnyPgColumn }, currentUserId: string, state: CatalogBrowseState) {
+export function catalogContextWhere(table: CatalogTable, currentUserId: string, state: CatalogBrowseState) {
   return state.admin ? undefined : catalogVisibilityPredicate(table, currentUserId, "canon-and-mine");
 }
 
@@ -47,7 +51,7 @@ export async function itemDiscoveryWhere(currentUserId: string, ...conditions: (
 }
 
 /** Caller supplies stored references separately from new, active discovery choices. */
-export async function catalogCandidateWhere(catalog: CatalogKey, table: { id: AnyPgColumn; isSystemCanon: AnyPgColumn; createdByUserId: AnyPgColumn }, currentUserId: string, retainedIds: readonly number[], ...conditions: (SQL | undefined)[]) {
+export async function catalogCandidateWhere(catalog: CatalogKey, table: CatalogTable, currentUserId: string, retainedIds: readonly number[], ...conditions: (SQL | undefined)[]) {
   const state = await getCatalogBrowseState(currentUserId, catalog);
   return or(catalogBrowseWhere(table, currentUserId, state, ...conditions), retainedIds.length ? inArray(table.id, [...retainedIds]) : undefined);
 }

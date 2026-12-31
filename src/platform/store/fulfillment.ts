@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { artworkCollection, artworkGrant } from "@/db/artwork-library-schema";
 import { user } from "@/db/auth-schema";
 import { userRole } from "@/db/authorization-schema";
-import { entitlement, product, productVersion, type Deliverable } from "@/db/store-schema";
+import { entitlement, libraryGrant, product, productVersion, type Deliverable } from "@/db/store-schema";
 import { world } from "@/db/world-schema";
 import { worldSourceRelease } from "@/db/world-continuity-schema";
 import { worldUsageChange, worldUsageGrant } from "@/db/world-usage-schema";
@@ -16,6 +16,8 @@ import { editorTokenHash } from "@/features/worlds/world-access-service";
 import { isCampaignContinuityWorld } from "@/features/worlds/world-continuity-state";
 import { Refused, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";
+import { assertRecordsCanBeSold, giveRecords } from "./creations";
+import { CONTENTS_LIMIT } from "./record-kinds";
 
 const NOTE = "Shop: ";
 
@@ -46,9 +48,12 @@ async function assertArtworkCanBeSold(tx: Transaction, sellerId: string, collect
 
 export async function validateContents(tx: Transaction, seller: { id: string }, productId: string, contents: Deliverable[]) {
   if (!contents.length) throw new Refused("Add what customers receive.");
+  if (contents.length > CONTENTS_LIMIT) throw new Refused(`A product can include up to ${CONTENTS_LIMIT} things.`);
   if (new Set(contents.map(item => JSON.stringify(item))).size !== contents.length) throw new Refused("Something is included twice.");
+  await assertRecordsCanBeSold(tx, seller.id, contents);
   try {
     for (const item of contents) {
+      if (item.type === "record") continue;
       if (item.type === "world") await assertWorldCanBeSold(tx, item.worldId, seller.id);
       else if (item.type === "artwork") await assertArtworkCanBeSold(tx, seller.id, item.collectionId, item.version);
       else if (item.type === "file") {
@@ -127,8 +132,10 @@ export async function ownedVersions(tx: Transaction, row: { productId: string; v
 export async function deliver(tx: Transaction, entitlementId: string, note: string): Promise<string[]> {
   const [row] = await tx.select().from(entitlement).where(eq(entitlement.id, entitlementId)).for("update");
   if (!row || row.revokedAt) return [];
-  const problems: string[] = [];
-  for (const version of await ownedVersions(tx, row)) for (const item of version.contents) {
+  const problems: string[] = [], versions = await ownedVersions(tx, row);
+  if (await giveRecords(tx, row, versions.flatMap(version => version.contents))) await giveCreatorAccess(tx, row.userId);
+  for (const version of versions) for (const item of version.contents) {
+    if (item.type === "record") continue;
     if (item.type === "product") {
       const [part] = await tx.select().from(product).where(eq(product.id, item.productId));
       if (!part?.liveVersionId) { problems.push("A product in this set is unavailable."); continue; }
@@ -152,6 +159,7 @@ export async function withdraw(tx: Transaction, entitlementId: string, reason: s
   const [row] = await tx.select().from(entitlement).where(eq(entitlement.id, entitlementId)).for("update");
   if (!row || row.revokedAt) return;
   await tx.update(entitlement).set({ revokedAt: new Date(), revokedReason: reason }).where(eq(entitlement.id, row.id));
+  await tx.delete(libraryGrant).where(eq(libraryGrant.entitlementId, row.id));
   for (const child of await tx.select({ id: entitlement.id }).from(entitlement).where(eq(entitlement.parentId, row.id))) await withdraw(tx, child.id, reason);
   // Keep anything they also own through another purchase.
   const others = await tx.select().from(entitlement).where(and(eq(entitlement.userId, row.userId), isNull(entitlement.revokedAt), ne(entitlement.id, row.id)));

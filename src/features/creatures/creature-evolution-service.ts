@@ -5,6 +5,7 @@ import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { creature, creatureEvolutionPath as path } from "@/db/creature-schema";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot, canEditSharedLibraryRoot, type SharedLibraryActor } from "@/features/authorization/shared-library-access";
 import { catalogBrowseWhere, getCatalogBrowseState } from "@/features/catalog-visibility/catalog-query";
 import { normalizeEvolutionPath, requireEvolutionId, type CreatureEvolutionPath, type EvolutionDestination, type EvolutionPathInput } from "./creature-evolutions";
@@ -93,6 +94,7 @@ export async function saveCreatureEvolution(input: EvolutionPathInput, actor: Sh
     } else {
       await insertCreatureEvolutionInTransaction(tx, input);
     }
+    await passOnToCustomers(tx, "creature", values.sourceCreatureId);
     return readCreatureEvolutionsInTransaction(tx, values.sourceCreatureId);
   });
 }
@@ -156,6 +158,7 @@ export async function saveEvolutionRequirements(input: { sourceCreatureId: numbe
     const value = await validateEvolutionReferences(tx, input.sourceCreatureId, input.requirements, previous, actor.userId);
     await saveEvolutionRequirementRows(tx, stored.id, value);
     await tx.update(path).set({ requirementMode: value.mode, version: stored.version + 1, updatedAt: new Date() }).where(eq(path.id, stored.id));
+    await passOnToCustomers(tx, "creature", input.sourceCreatureId);
     return readCreatureEvolutionsInTransaction(tx, input.sourceCreatureId);
   });
 }

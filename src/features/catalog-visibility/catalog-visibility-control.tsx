@@ -7,8 +7,8 @@ import styles from "./catalog-visibility-control.module.css";
 
 export const CATALOG_VISIBILITY_CHOICES: ReadonlyArray<{ mode: CatalogVisibilityMode; label: string; description: string }> = [
   { mode: "canon", label: "Canon Only", description: "Official Serrian Tide content." },
-  { mode: "canon-and-mine", label: "Canon + Mine", description: "Official Serrian Tide content plus content you created." },
-  { mode: "mine", label: "Mine Only", description: "Content you created." },
+  { mode: "canon-and-mine", label: "Canon + Mine", description: "Official Serrian Tide content, plus what you created or have from the Shop." },
+  { mode: "mine", label: "Mine Only", description: "What you created or have from the Shop." },
 ];
 
 /** Controlled native radio group; persistence belongs to the caller. */

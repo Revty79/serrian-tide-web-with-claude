@@ -36,6 +36,7 @@ import {
   type RaceSize,
 } from "@/db/race-schema";
 import { skill } from "@/db/skill-schema";
+import { passOnToCustomers } from "@/platform/store/creations";
 import { assertCanEditSharedLibraryRoot } from "@/features/authorization/shared-library-access";
 import { raceSkillCandidateFilter } from "@/features/races/race-skill-query";
 import { assertRaceSkillsEligible } from "@/features/races/race-skills";
@@ -586,6 +587,7 @@ export async function saveRace(input: RaceDraft): Promise<RaceAggregate> {
       anatomy: savedCore.anatomy, naturalAttacks: await readRaceNaturalAttacksInTransaction(tx, id),
       naturalProtections: await readRaceNaturalProtectionInTransaction(tx, id),
     });
+    await passOnToCustomers(tx, "race", id);
     return id;
   });
 

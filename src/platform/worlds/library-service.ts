@@ -22,6 +22,7 @@ import type { WorldTransaction } from "@/features/worlds/world-access-service";
 import { assertWorldUsage } from "@/features/worlds/world-usage-service";
 import { changeHistoryInTransaction, getWorld, primaryHistoryRows, worldReadAccess, worldWriteTransaction } from "@/features/worlds/world-service";
 import { z } from "zod";
+import { passOnWorldRecords } from "../store/creations";
 import { type ContentKind, type ContentRecord, existsIn, type Moment, MOMENTS, type MomentKind, SYSTEMS, type WorldFill, type WorldLists, worldListsSchema } from "./library";
 
 type Reader = WorldTransaction | typeof db;
@@ -126,7 +127,11 @@ const commandSchema = z.discriminatedUnion("action", [
 ]);
 export async function changeWorldLibrary(userId: string, worldId: string, input: unknown) {
   const command = commandSchema.parse(input);
-  if (command.action === "save") return worldWriteTransaction(userId, worldId, tx => saveLists(tx, userId, worldId, command.revision, command.lists), "peoples");
+  if (command.action === "save") return worldWriteTransaction(userId, worldId, async tx => {
+    const saved = await saveLists(tx, userId, worldId, command.revision, command.lists);
+    await passOnWorldRecords(tx, worldId);
+    return saved;
+  }, "peoples");
   return worldWriteTransaction(userId, worldId, async tx => {
     if (command.action === "undate") {
       // The History entry stays. Only its connection to this record goes.

@@ -36,12 +36,12 @@ after(() => pool.end());
 test("Global Chat and the board are there from the first visit, and come back if a transfer removes them", async () => {
   await Promise.all([rooms.readyRooms(), rooms.readyRooms()]);
   const list = await rooms.listRooms();
-  assert.deepEqual(list.map(room => [room.name, room.board, room.staffOnly]), [["Global Chat", false, false], ["Looking for Group", true, false], ["Game Discussions", true, false], ["World Building", true, false], ["Help and Questions", true, false], ["Announcements", true, true]]);
+  assert.deepEqual(list.map(room => [room.name, room.board, room.staffOnly]), [["Global Chat", false, false], ["Looking for Group", true, false], ["Game Discussions", true, false], ["World Building", true, false], ["Help and Questions", true, false], ["Announcements", true, true], ["Advertisements", true, false]]);
   assert.equal(list[0].id, 1, "the same number the original site gives its shared room");
   for (const change of [{ archived: true }, { staffOnly: true }]) await assert.rejects(rooms.changeRoom("owner", 1, change as { archived: boolean }));
   await rows("delete from chat_room where scope='global'"); await rows("insert into chat_room (id, slug, name, scope) values (1,'crossroads','The Crossroads','global')");
   await say("ada", GLOBAL_CHAT, "An old line"); await rooms.readyRooms();
-  assert.equal((await rooms.listRooms()).length, 6); assert.equal((await rooms.listRooms())[0].name, "Global Chat");
+  assert.equal((await rooms.listRooms()).length, 7); assert.equal((await rooms.listRooms())[0].name, "Global Chat");
   assert.equal((await chat.loadChatHistory("ben", { roomSlug: GLOBAL_CHAT })).messages[0].content, "An old line");
   const help = (await rooms.listRooms()).find(room => room.slug === "commons-help")!;
   await rooms.changeRoom("owner", help.id, { name: "Ask Away", about: "Any question" }); await rooms.changeRoom("owner", help.id, { archived: true }); await rooms.readyRooms();
