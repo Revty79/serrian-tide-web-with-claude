@@ -19,8 +19,13 @@ try {
   await shot(owner.page, "admin");
 
   await owner.page.goto("/admin/users?search=" + person.username);
-  await owner.page.getByRole("button", { name: "G.O.D. +" }).click();
-  await owner.page.getByRole("button", { name: "G.O.D. ✓" }).waitFor();
+  for (const [level, name] of [["creator", "Creator"], ["ascendant", "Ascendant"], ["god", "G.O.D."]]) {
+    await owner.page.getByLabel("Level").last().selectOption(level); await owner.page.getByRole("button", { name: "Set", exact: true }).click(); await owner.page.getByRole("status").filter({ hasText: `Level set: ${name}` }).waitFor(); assert.equal(await owner.page.getByLabel("Level").last().inputValue(), level);
+    await member.page.goto("/profile"); await member.page.getByText(new RegExp(`You are an? ${name.replaceAll(".", "\\.")}`)).waitFor();
+    if (level === "creator") { await member.page.goto("/shop/sell"); assert.equal(await member.page.getByRole("button", { name: "Create product" }).isEnabled(), true, "a Creator can sell"); await shot(member.page, "level-creator-workspace"); }
+  }
+  await member.page.goto("/shop/sell"); assert.equal(await member.page.getByRole("button", { name: "Create product" }).isEnabled(), false, "a G.O.D. can't sell");
+  await member.page.goto("/heavens"); assert.match(member.page.url(), /\/heavens$/, "a G.O.D. opens The Heavens");
   await shot(owner.page, "admin-users");
 
   await owner.page.goto("/admin/staff");

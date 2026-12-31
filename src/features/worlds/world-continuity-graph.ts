@@ -12,7 +12,7 @@ export function continuityVersionGraph(worldId:string,timelineId:string){
   ), needed(kind,id) as (
     select 'lore',version_id from world_lore_head where world_id=${worldId} and timeline_id=${timelineId} and mode in ('authored','inherited','interpretation')
     union select 'history',version_id from world_history_head where world_id=${worldId} and timeline_id=${timelineId} and mode in ('authored','inherited','partial','interpretation')
-    union select 'lore',v.lore_version_id from world_link_head h join world_link_version v on v.id=h.version_id where h.world_id=${worldId} and h.timeline_id=${timelineId} and h.mode in ('authored','inherited','interpretation') and v.map_id is null
+    union select 'lore',v.lore_version_id from world_link_head h join world_link_version v on v.id=h.version_id where h.world_id=${worldId} and h.timeline_id=${timelineId} and h.mode in ('authored','inherited','interpretation')
     union select e.target_kind,e.target_id from needed n join edges e on e.kind=n.kind and e.id=n.id
   ) select kind,id from needed`;
 }

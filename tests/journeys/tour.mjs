@@ -10,12 +10,12 @@ const file = path.join(root, `.local/play-state-${process.env.SERRIAN_TEST_DATAB
 if (!existsSync(file)) { console.error("Run the play journey first. This one looks at what it made."); process.exit(1); }
 const state = JSON.parse(readFileSync(file, "utf8")), campaign = `campaignId=${state.campaign}`;
 const pages = {
-  guest: ["/", "/login", "/register", "/forgot-password"],
+  guest: ["/", "/login", "/register", "/forgot-password", "/nothing-here"],
   wren: ["/access", "/realms", `/realms/characters/${state.characters.wren}`, "/convergence", "/convergence/play", "/commons", "/commons/people", "/commons/notices", "/profile/settings",
     "/worlds", "/profile", "/profile/membership", "/shop", "/shop/cart", "/shop/library", "/shop/orders", "/shop/sell"],
   god: ["/access", "/heavens", "/heavens/campaigns", "/heavens/campaigns/new", "/heavens/races", "/heavens/skills", "/heavens/creatures", "/heavens/equipment",
     "/heavens/inventory", "/heavens/npcs", "/heavens/derived-abilities", `/heavens/characters/${state.characters.wren}`,
-    "/worlds", `/worlds/${state.world}`, `/worlds/${state.world}/atlas`, "/convergence", "/convergence/god", `/convergence/god/prepare?${campaign}`],
+    "/worlds", `/worlds/${state.world}`, `/worlds/${state.world}?tab=atlas`, "/convergence", "/convergence/god", `/convergence/god/prepare?${campaign}`],
   owner: ["/admin", "/admin/users", "/admin/staff", "/admin/content", "/admin/appearance", "/admin/artwork", "/admin/community", "/admin/history", "/admin/memberships",
     "/admin/system", "/admin/transfer", "/admin/store", "/admin/store/creators", "/admin/store/orders", "/admin/store/promotions", "/admin/store/refunds",
     "/admin/store/reviews", "/admin/store/rules"],
@@ -35,12 +35,12 @@ try {
         wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         moving: document.getAnimations().filter(one => one.playState === "running" && Number(one.effect?.getComputedTiming().duration) > 50).length,
       }));
-      if (response.status() !== 200) faults.push(`${name}: answered ${response.status()}`);
+      if (response.status() !== (url === "/nothing-here" ? 404 : 200)) faults.push(`${name}: answered ${response.status()}`);
       if (who !== "guest" && found.path === "/login") faults.push(`${name}: sent to sign in`);
       if (!found.heading) faults.push(`${name}: no heading`);
       if (found.wide > 1) faults.push(`${name}: ${found.wide}px too wide`);
       if (size === "phone" && found.moving) faults.push(`${name}: ${found.moving} moving parts despite the request for less motion`);
-      for (const problem of problems) faults.push(`${name}: ${problem}`);
+      for (const problem of problems) if (url !== "/nothing-here" || !/status of 404/.test(problem)) faults.push(`${name}: ${problem}`);
       if (process.env.SHOTS) await shot(page, `tour-${size}-${who}${url.replace(/\?.*/, "").replace(/[^a-z]+/gi, "-")}`);
       seen++;
     }

@@ -14,8 +14,11 @@ export async function register(page, name) {
   await page.fill("#confirmPassword", account.password);
   const submit = async () => (await Promise.all([page.waitForResponse(/\/api\/auth\/sign-up/), page.locator("form[method=post] button[type=submit]").click()]))[0];
   // Sign-ups are limited to a few at a time from one address. Wait, then try again as a person would.
+  // Only that refusal is expected, and only here: the same answer anywhere later still counts as a fault.
+  const before = page.problems.length;
   if ((await submit()).status() === 429) { await page.waitForTimeout(11_000); await submit(); }
   await page.waitForURL(url => !/register|login/.test(url.pathname), { timeout: 60000 });
+  page.problems.splice(before, Infinity, ...page.problems.slice(before).filter(text => !/status of 429/.test(text)));
   return account;
 }
 

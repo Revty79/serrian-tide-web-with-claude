@@ -17,7 +17,7 @@ try {
   await home.goto("/profile"); await home.getByRole("link", { name: "Open Account Settings" }).click();
   await home.getByRole("heading", { name: "Account Settings", level: 1 }).waitFor();
   await home.getByText("You’re signed in on 2 devices or browsers.").waitFor();
-  await home.getByLabel("Name", { exact: true }).fill("Isolde of the Lantern");
+  await home.getByLabel(/^Display Name/).fill("Isolde of the Lantern");
   await home.getByLabel("Bio").fill("Plays rangers. Free on Sundays.");
   await home.getByRole("button", { name: "Save profile" }).click();
   await home.getByText("Your profile is saved.").waitFor();
@@ -36,7 +36,7 @@ try {
 
   await home.goto("/profile/settings");
   const next = "Synthetic-changed-1";
-  const change = async (current, again) => { await home.getByLabel("Current password").fill(current); await home.getByLabel("New password", { exact: true }).fill(next); await home.getByLabel("New password again", { exact: true }).fill(again); await home.getByRole("button", { name: "Change password" }).click(); };
+  const change = async (current, again) => { await home.getByLabel("Current password", { exact: true }).fill(current); await home.getByLabel("New password", { exact: true }).fill(next); await home.getByLabel("New password again", { exact: true }).fill(again); await home.getByRole("button", { name: "Change password" }).click(); };
   await change(account.password, "Something-else-1"); await home.getByText("The two new passwords are different.").waitFor();
   await change("Wrong-password-1", next); await home.getByText("Your current password isn’t right.").waitFor();
   await change(account.password, next); await home.getByText("Your password is changed.").waitFor();
@@ -49,12 +49,12 @@ try {
 
   const friend = await person(); await register(friend, "Perrin");
   await friend.goto("/commons/people?find=" + account.username);
-  await friend.getByText("Plays rangers. Free on Sundays.").waitFor();
+  await friend.getByRole("complementary", { name: "People and privacy" }).getByRole("button", { name: new RegExp(account.username) }).click(); await friend.getByText("Plays rangers. Free on Sundays.").waitFor();
   assert.equal((await friend.request.get(`/api/members/${(await pool.query(`select id from "user" where username=$1`, [account.username])).rows[0].id}/portrait`)).headers()["content-type"], "image/webp");
   await shot(friend, "account-friend-view");
   const guest = await person();
   assert.equal((await guest.request.get("/api/members/anyone/portrait")).status(), 401);
-  // Refusals this journey asks for: a wrong password, an unreadable picture, and slowed-down sign-ups.
-  assert.deepEqual(problems.flat().filter(text => !/status of (400|401|429)/.test(text)), []);
+  // Refusals this journey asks for: a wrong password and an unreadable picture.
+  assert.deepEqual(problems.flat().filter(text => !/status of (400|401)/.test(text)), []);
   console.log("Account journey passed.");
 } catch (error) { console.error(error, problems.flat()); process.exitCode = 1; } finally { await browser.close(); await pool.end(); }

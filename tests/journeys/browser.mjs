@@ -19,7 +19,7 @@ export async function launch() {
 export async function visitor(browser, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: origin, ...options });
   const page = await context.newPage();
-  const problems = [];
+  const problems = page.problems = [];
   page.on("pageerror", error => problems.push("page error: " + error.message));
   page.on("console", message => { if (message.type() === "error") problems.push("console: " + message.text()); });
   page.on("response", response => { if (response.status() >= 500) problems.push(`${response.status()} ${response.url()}`); });

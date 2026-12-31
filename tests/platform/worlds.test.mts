@@ -140,6 +140,30 @@ test("a failed Campaign leaves no World copy behind", async () => {
   assert.equal((await rows("select id from world")).length, before.length); assert.equal((await rows("select id from world_continuity_preview where campaign_id=$1", [campaignId])).length, 0);
 });
 
+test("someone's own copy of an official World gets its places, without the secret notes", async () => {
+  const { changeWorldCanon, createPersonalCanonWorld } = await import("@/features/worlds/world-canon-service");
+  await rows("insert into user_role (user_id, role) values ('other','admin')");
+  const official = await as("maker", () => worlds.createWorld("maker", { name: "The Official World" }));
+  const place = async (name: string, context: string, parent: string | null, archived = false) => { const id = randomUUID(); await rows("insert into world_geography (id,world_id,parent_id,name,description,kind,context,archived_at) values ($1,$2,$3,$4,'Seen by everyone','location',$5,case when $6 then now() end)", [id, official, parent, name, context, archived]); return id; };
+  const region = await place("The North", "region", null), town = await place("Harbor Town", "settlement", region), inn = await place("The Rusty Hook", "building site", town);
+  await place("A Lost Village", "settlement", region, true);
+  await rows("insert into world_settlement_profile (geography_id,world_id,category,population,god_notes) values ($1,$2,'Town',900,'The mayor is a spy')", [town, official]);
+  await rows("insert into world_town_place (geography_id,world_id,town_id,place_kind,god_notes) values ($1,$2,$3,'building','A hidden cellar')", [inn, official, town]);
+
+  await refused(as("maker", () => changeWorldCanon("maker", official, { requestId: randomUUID(), revision: 0, isCanon: true, confirm: true, note: "Ready" })), /Only an Administrator/);
+  const { revision } = await as("other", () => changeWorldCanon("other", official, { requestId: randomUUID(), revision: 0, isCanon: true, confirm: true, note: "Ready" })) as { revision: number };
+  const request = { requestId: randomUUID(), revision, name: "My Own Copy" };
+  const copy = await as("other", () => createPersonalCanonWorld("other", official, request));
+  assert.deepEqual(await as("other", () => createPersonalCanonWorld("other", official, request)), copy);
+
+  const copied = await rows<{ id: string; name: string; parent: string | null; description: string }>("select g.id, g.name, p.name as parent, g.description from world_geography g left join world_geography p on p.id=g.parent_id where g.world_id=$1 order by g.name", [copy.id]);
+  assert.deepEqual(copied.map(({ name, parent }) => [name, parent]), [["Harbor Town", "The North"], ["The North", null], ["The Rusty Hook", "Harbor Town"]]);
+  assert.equal(copied.some(({ id }) => [region, town, inn].some(old => old === id)), false);
+  assert.deepEqual(await rows("select category, population, god_notes from world_settlement_profile where world_id=$1", [copy.id]), [{ category: "Town", population: "900", god_notes: "" }]);
+  assert.deepEqual(await rows("select t.place_kind, t.god_notes, g.name as town from world_town_place t join world_geography g on g.id=t.town_id where t.world_id=$1", [copy.id]), [{ place_kind: "building", god_notes: "", town: "Harbor Town" }]);
+  assert.equal((await rows("select id from world_geography where world_id=$1", [official])).length, 4);
+});
+
 test("a Campaign's lists can start a World's list", async () => {
   const campaignId = await campaign("maker", "Copied From");
   await rows("insert into campaign_race (campaign_id, race_id, sort_order) values ($1,$2,0)", [campaignId, ids.tidefolk]); await rows("insert into campaign_allowed_race (campaign_id, race_id, sort_order) values ($1,$2,0)", [campaignId, ids.tidefolk]);

@@ -19,7 +19,8 @@ try {
   const room = (page, name) => rooms(page).getByRole("button", { name: new RegExp(name) }), tab = (page, name) => side(page).getByRole("group", { name: "People" }).getByRole("button", { name: new RegExp("^" + name) });
   const heading = (page, text) => page.locator("#active-room-title").filter({ hasText: text });
   const seen = (page, text) => page.locator("[data-chat-history]").getByText(text, { exact: true }), message = (page, text) => page.locator("[data-message-id]").filter({ hasText: text });
-  const send = async (page, text) => { await page.locator("#chat-message").fill(text); await page.getByRole("button", { name: "Send", exact: true }).click(); await seen(page, text).waitFor(); };
+  // The site asks for a second between two messages from one person.
+  const last = new Map(), send = async (page, text) => { await page.waitForTimeout(Math.max(0, (last.get(page) ?? 0) + 1200 - Date.now())); last.set(page, Date.now()); await page.locator("#chat-message").fill(text); await page.getByRole("button", { name: "Send", exact: true }).click(); await seen(page, text).waitFor(); };
   const act = async (page, text, action) => { await message(page, text).getByLabel(/^Message actions/).click(); await message(page, text).getByRole("button", { name: action, exact: true }).click(); };
   const find = async (page, name) => { await tab(page, "Members").click(); await side(page).getByLabel("Find a member").fill(account[name].username); await side(page).getByRole("button", { name: "Find", exact: true }).click(); await side(page).getByRole("button", { name: new RegExp(account[name].username) }).click(); await side(page).getByRole("heading", { name: account[name].name }).waitFor(); };
   const yes = page => page.getByRole("button", { name: /^Yes/ }).click();
@@ -42,7 +43,7 @@ try {
   // Global Chat updates live. A reply shows what it answers, and an edit reaches everyone.
   await send(wren.page, greeting); await seen(tamsin.page, greeting).waitFor();
   await act(rook.page, greeting, "Reply"); await send(rook.page, "Welcome aboard " + run); await message(tamsin.page, "Welcome aboard " + run).getByRole("button", { name: new RegExp(greeting) }).waitFor();
-  await rook.page.waitForTimeout(1200); await send(rook.page, rudeText); for (const page of [wren.page, tamsin.page]) await seen(page, rudeText).waitFor();
+  await send(rook.page, rudeText); for (const page of [wren.page, tamsin.page]) await seen(page, rudeText).waitFor();
 
   // A report with a block hides the author at once.
   await act(tamsin.page, rudeText, "Report"); const rude = message(tamsin.page, rudeText);
@@ -56,11 +57,11 @@ try {
   await room(tamsin.page, "Looking for Group").click(); await tamsin.page.getByRole("list", { name: "Posts" }).getByRole("button", { name: new RegExp(title) }).click(); await heading(tamsin.page, title).waitFor();
   await tamsin.page.getByLabel("Reply to this post").waitFor(); await act(tamsin.page, "Two seats open", "Reply"); await send(tamsin.page, "I’ll take one!"); await seen(wren.page, "I’ll take one!").waitFor(); await shot(tamsin.page, "community-post");
   await wren.page.getByRole("button", { name: "← Looking for Group" }).click(); await wren.page.getByRole("list", { name: "Posts" }).getByRole("listitem").filter({ hasText: title }).getByText(/1 reply/).waitFor(); await shot(wren.page, "community-board");
-  await tab(wren.page, "Notices").click(); const answered = side(wren.page).getByRole("list", { name: "Notices" }).getByRole("listitem").filter({ hasText: `${account.tamsin.name} replied to you` });
+  await tab(wren.page, "Notices").click(); const answered = side(wren.page).getByRole("list", { name: "Notices" }).getByRole("listitem").filter({ hasText: `${account.tamsin.username} replied to you` });
   await answered.waitFor({ timeout: 25_000 }); await shot(wren.page, "community-notices"); await answered.getByRole("button").click(); await heading(wren.page, title).waitFor(); await seen(wren.page, "I’ll take one!").waitFor();
 
   // Counts, drafts, mentions, search, muting and hiding.
-  const tides = tamsin.page, friend = account.wren.name;
+  const tides = tamsin.page, friend = account.wren.username;
   await room(tides, "Global Chat").click(); await heading(tides, "Global Chat").waitFor();
   await room(tides, friend).getByText("1 new message").waitFor({ timeout: 20_000 }); await room(tides, friend).getByTitle("Online").waitFor({ timeout: 20_000 }); await shot(tides, "community-unread");
   await tides.locator("#chat-message").fill("Half a thought"); await room(tides, friend).click(); await seen(tides, "Private hello").waitFor(); assert.equal(await tides.locator("#chat-message").inputValue(), "", "unsent words stay in their own conversation");
@@ -72,7 +73,7 @@ try {
   await tides.getByRole("button", { name: "Mute", exact: true }).click(); await room(tides, "Global Chat").getByText("Muted").waitFor(); await tides.getByRole("button", { name: "Unmute" }).click(); await tides.getByRole("button", { name: "Mute", exact: true }).waitFor();
   await tab(tides, "Notices").click(); await side(tides).getByRole("listitem").filter({ hasText: "mentioned you in Global Chat" }).waitFor({ timeout: 25_000 }); await tides.reload(); await heading(tides, "Global Chat").waitFor(); assert.equal(await room(tides, friend).count(), 0, "still hidden after a reload");
   await tab(tides, "Privacy").click(); await side(tides).getByLabel(/^Show me as/).selectOption("invisible"); await side(tides).getByRole("button", { name: "Save choices" }).click(); await side(tides).getByRole("status").filter({ hasText: /saved/i }).waitFor();
-  await room(wren.page, account.tamsin.name).getByTitle("Online").waitFor({ state: "detached", timeout: 25_000 });
+  await room(wren.page, account.tamsin.username).getByTitle("Online").waitFor({ state: "detached", timeout: 25_000 });
   // The addresses people already saved still lead to the right panel.
   await tides.goto("/commons/notices"); assert.equal(await tab(tides, "Notices").getAttribute("aria-pressed"), "true"); await tides.goto("/commons/people"); assert.equal(await tab(tides, "(Members|Friends)").first().isVisible(), true);
 
@@ -105,6 +106,6 @@ try {
     await one.context.close();
   }
 
-  for (const [name, one] of Object.entries(people)) assert.deepEqual(one.problems.filter(text => !/status of 429/.test(text)), [], name + " saw no errors");
+  for (const [name, one] of Object.entries(people)) assert.deepEqual(one.problems, [], name + " saw no errors");
   console.log("Community journey finished on " + origin);
 } finally { await pool.end(); await browser.close(); }

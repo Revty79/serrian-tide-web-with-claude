@@ -24,10 +24,6 @@ async function person(key) {
 async function join(key, name, roles) {
   const page = await person(key);
   state.accounts[key] = await register(page, name);
-  // Several sign-ups in a row from one address are slowed down on purpose, and register() waits and tries again.
-  // Only that is expected, and only here: the same answer anywhere later still fails the journey.
-  const list = problems.find(([who]) => who === key)[1];
-  for (let index = list.length - 1; index >= 0; index--) if (/status of 429/.test(list[index])) list.splice(index, 1);
   await grantRoles(pool, state.accounts[key].username, roles);
   state.sessions[key] = await page.context().storageState();
   return page;

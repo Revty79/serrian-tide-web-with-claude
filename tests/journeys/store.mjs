@@ -53,7 +53,7 @@ try {
   for (const page of ["/admin/store", "/admin/memberships", "/admin/system", "/admin/store/orders"]) { await buyer.page.goto(page); assert.match(buyer.page.url(), /\/access$/, page + " is for staff"); }
 
   // Refund.
-  await buyer.page.goto(order); await buyer.page.getByText("Ask for a refund").click(); await buyer.page.getByLabel("What went wrong?").fill("Bought it twice at the table"); await buyer.page.getByRole("button", { name: "Send request" }).click(); await buyer.page.getByText("Refund requested").waitFor();
+  await buyer.page.goto(order); await buyer.page.getByText("Ask for a refund", { exact: true }).click(); await buyer.page.getByLabel("What went wrong?").fill("Bought it twice at the table"); await buyer.page.getByRole("button", { name: "Send request" }).click(); await buyer.page.getByText("Refund requested").waitFor();
   await owner.page.goto("/admin/store/refunds"); await shot(owner.page, "store-refunds");
   await owner.page.getByLabel("Access").selectOption("remove"); await owner.page.getByLabel("Note to the customer").first().fill("Refunded, sorry about that"); await owner.page.getByRole("button", { name: "Refund", exact: true }).click();
   await owner.page.getByText("No refunds are waiting.").waitFor();
@@ -72,7 +72,7 @@ try {
   assert.deepEqual(await (await stranger.page.request.get("/api/health")).json(), { ok: true, reason: "ready" });
 
   for (const [name, one] of Object.entries({ owner, buyer, stranger })) {
-    const unexpected = one.problems.filter(text => !/status of 40[0-4]/.test(text));
+    const unexpected = one.problems.filter(text => !/status of 40[0-4]/.test(text)); // Refusals this journey asks for.
     assert.deepEqual(unexpected, [], name + " saw no errors");
   }
   console.log("Store journey finished on " + origin + " as " + customer.name);
