@@ -103,10 +103,11 @@ function ContainerPreview({
       : selection.damageApplication === "later"
         ? "Later, only when something happens"
         : undefined;
+    const sideDetail = selection.affects === "allies" ? "Allies only" : selection.affects === "enemies" ? "Enemies only" : undefined;
     return {
       key: selection.id,
       name: rule?.name ?? selection.ruleId,
-      detail: [quantityDetail, damageDetail, healingDetail].filter(Boolean).join(" · ") || undefined,
+      detail: [quantityDetail, damageDetail, healingDetail, sideDetail].filter(Boolean).join(" · ") || undefined,
       description: selection.description,
       cost: rule ? calculateRuleCost(rule.cost, selection.quantity) : 0,
     };

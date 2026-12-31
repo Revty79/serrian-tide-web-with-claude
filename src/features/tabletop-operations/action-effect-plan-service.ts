@@ -27,6 +27,8 @@ import { lockActiveHealthInTransaction } from "@/features/active-state/active-he
 import { persistPlannedMechanicalEffectInTransaction } from "@/features/active-state/mechanical-effect-service";
 import {
   planMechanicalEffect,
+  type HealthDamageEffect,
+  type HealthHealEffect,
   type MechanicalEffect,
   type MechanicalEffectApplication,
   validateMechanicalEffect,
@@ -46,6 +48,8 @@ import {
   assertFrozenActionSourceSnapshot,
   buildActionEffectPlanProposal,
   frozenAoeSelections,
+  onlyAffected,
+  type Stance,
   type ActionEffectPlanStatus,
   type ActionEffectSourceKind,
   type ActionEffectStatus,
@@ -60,6 +64,7 @@ import {
   assertActionChoiceAuthority,
   type ActionDeclarationActor,
 } from "./action-declaration-service";
+import { confirmMeasuredRanges } from "./construction-effect-range";
 import { resolveLockedActionSourceInTransaction } from "./action-source-resolver-service";
 import { bindPersistedEffectDurationInTransaction } from "./duration-lifecycle-service";
 import { bindPeriodicHealthEffectInTransaction } from "./duration-lifecycle-service";
@@ -73,9 +78,18 @@ import { buildOrdinaryAttackConsequenceProposalInTransaction, isSimpleAdditiveWe
 import { recordCombatDamageOutcomeInTransaction } from "./combat-damage-outcome-service";
 import { resolveSpellHitLocationsInTransaction } from "./combat-spell-location-service";
 import { resolveIncomingEffectPlanInTransaction } from "@/features/incoming-effects/effect-proposal-service";
+import { partAmounts } from "@/features/incoming-effects/whole-body";
+import { isPoison } from "@/features/poison/poison";
 import { storedIncomingResolution, recalculateFrozenIncoming, proposalFromEffectRow, incomingProposalFields, resolveIncomingEffectProposal } from "@/features/incoming-effects/effect-proposal";
 import { applyDirectCreatureHealthInTransaction } from "./direct-creature-health-service";
 import { availableWeaponHitSource, unavailableWeaponHitPowers } from "./weapon-hit-resource-service";
+
+/** What the table itself knows: who is on which side, and the distances the map measured. */
+export type TableFacts = { stance: Stance; measured: Readonly<Record<string, number>> };
+function atTable(source: FrozenActionSourceSnapshot, facts?: TableFacts): FrozenActionSourceSnapshot {
+  const reached = onlyAffected(source, facts?.stance);
+  return facts ? { ...reached, effects: confirmMeasuredRanges(reached.effects, facts.measured) } : reached;
+}
 
 export type ActionEffectPlanTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type GodActionEffectActor = Extract<ActionDeclarationActor, { authority: "god-owner" }>;
@@ -291,6 +305,7 @@ async function currentSourceDivergence(
   weapon: ReturnType<typeof parseLockedActionDeclarationSnapshot>["weapon"],
   governing: ReturnType<typeof parseLockedActionDeclarationSnapshot>["governing"],
   aoeSelections: Readonly<Record<string, readonly number[]>> = {},
+  facts?: TableFacts,
 ): Promise<Record<string, unknown> | null> {
   try {
     const draft = parseActionDeclarationDraft(draftJson);
@@ -312,7 +327,7 @@ async function currentSourceDivergence(
       { ...draft, sourcePayload: payload },
       { weapon, governing },
     );
-    if (sameJson(current.snapshot, frozen)) return null;
+    if (sameJson(atTable(current.snapshot, facts), frozen)) return null;
     return {
       status: "changed",
       frozenIdentity: frozen.identity,
@@ -337,6 +352,7 @@ async function generateActionEffectPlanInternal(
   declarationIdInput: number,
   ordinaryRuling?: OrdinaryAttackRuling,
   aoeSelections: Readonly<Record<string, readonly number[]>> = {},
+  facts?: TableFacts,
 ): Promise<number> {
   const declarationId = positiveId(declarationIdInput, "Action declaration");
   const [declaration] = await tx.select().from(campaignSessionEncounterActionDeclaration).where(and(
@@ -385,6 +401,7 @@ async function generateActionEffectPlanInternal(
     if (Object.keys(aoeSelections).some((id) => !areaGroups.some((group) => isRecord(group) && group.id === id))) throw new Error("Unknown frozen area target group.");
     source = { ...source, effects: [...source.effects.filter(({ instruction }) => instruction.targetGroupKind !== "aoe"), ...selectedEffects] };
   }
+  source = atTable(source, facts);
   const [pending] = await tx.select().from(campaignSessionEncounterPendingAction).where(and(
     eq(campaignSessionEncounterPendingAction.id, declaration.pendingActionId),
     eq(campaignSessionEncounterPendingAction.encounterId, context.encounterId),
@@ -460,6 +477,7 @@ async function generateActionEffectPlanInternal(
     locked.weapon,
     locked.governing,
     frozenAoeSelections(source),
+    facts,
   );
   const [created] = await tx.insert(campaignSessionEncounterEffectPlan).values({
     declarationId: declaration.id,
@@ -687,8 +705,13 @@ export async function ruleIncomingActionEffectInTransaction(tx: ActionEffectPlan
     const effect: MechanicalEffect = input.disposition === "healing" ? { kind: "health.heal", amount: input.amount!, scope: "area" }
       : { ...original, amount: input.amount! };
     if (effect.kind === "health.damage" && effect.application !== "full-body" && !application.poolKey) throw new Error("Localized damage requires its exact frozen HP pool.");
-    proposed = { ...proposed, effectType: effect.kind, finalValue: input.amount === 0 ? null : { effect, application },
-      applicationSupported: input.amount !== 0, status: input.amount === 0 ? "declined" : "calculated" };
+    // The ruling settles the parts that armor covers only partly. The others keep what was worked out.
+    const parts = effect.kind === "health.damage" && effect.application === "full-body" ? partAmounts(resolution, input.amount) : undefined;
+    if (parts) application.partAmounts = parts;
+    const nothing = input.amount === 0 && !parts;
+    if (effect.kind === "health.damage" && parts) effect.amount = Math.max(...Object.values(parts));
+    proposed = { ...proposed, effectType: effect.kind, finalValue: nothing ? null : { effect, application },
+      applicationSupported: !nothing, status: nothing ? "declined" : "calculated" };
   } else if (input.disposition === "prevent") proposed = { ...proposed, finalValue: null, applicationSupported: false, status: "declined" };
   else if (original.kind === "health.damage") throw new Error("Choose an explicit damage or healing amount for this incoming damage ruling.");
   await tx.update(campaignSessionEncounterEffect).set({ ...incomingProposalFields(proposed), authoredValueJson: row.authoredValueJson,
@@ -1121,12 +1144,11 @@ async function applyCharacterEffect(
       applicationKey: `action-effect:${effectRow.id}`,
       effectKind: final.effect.kind,
       amount: final.effect.amount,
-      application: final.effect.kind === "health.heal" ? final.effect.scope : final.effect.application,
-      poolKey: final.application.poolKey ?? null,
-      hitLocationNumber: final.application.hitLocationNumber ?? null,
+      ...repeatsWhere(final.effect, final.application),
       frequency: final.effect.timing.frequency!,
       applications: final.effect.timing.applications!,
       firstApplication: final.effect.timing.firstApplication!,
+      poison: poisonOf(effectRow, source.displayName),
       npcKind: target.npcKind,
     });
     return { kind: "periodic-health-bound", periodicId, summary: planned.summary, persistedIdentity: null, healthResult: null };
@@ -1151,10 +1173,21 @@ function localApplication(value: unknown): Record<string, unknown> {
   return isRecord(value) && isRecord(value.application) ? value.application : {};
 }
 
+/** An attack always names the part it hit. An effect that goes through the whole body has nothing to do with it. */
+function repeatsWhere(effect: HealthDamageEffect | HealthHealEffect, place: { poolKey?: unknown; hitLocationNumber?: unknown }) {
+  const application = effect.kind === "health.heal" ? effect.scope : effect.application;
+  return application === "full-body" ? { application } : { application, poolKey: place.poolKey as string | null | undefined, hitLocationNumber: place.hitLocationNumber as number | null | undefined };
+}
+
+/** The name of the poison that this effect is, or nothing. */
+const poisonOf = (effectRow: LoadedEffect, source: string) =>
+  isPoison(storedIncomingResolution(effectRow.authoredValueJson)?.input.source.damageType) ? source : null;
+
 async function applyDirectCreatureEffect(
   tx: ActionEffectPlanTransaction,
   context: OwnedEncounterRuntimeContext,
   effectRow: LoadedEffect,
+  sourceName: string,
 ): Promise<Record<string, unknown>> {
   if (effectRow.targetParticipantId >= 0) throw new Error("Direct Creature state requires its negative occurrence-local participant key.");
   const [participant] = await tx.select({
@@ -1179,9 +1212,9 @@ async function applyDirectCreatureEffect(
     const periodicId = await bindPeriodicHealthEffectInTransaction(tx, { campaignId: context.campaignId, sessionId: context.sessionId, sceneId: context.sceneId, encounterId: context.encounterId, roundNumber: initiative.roundNumber, stepNumber: initiative.stepNumber }, {
       characterId: effectRow.targetParticipantId, sourceKind: "action-effect", sourceId: `action-effect:${effectRow.id}`, applicationKey: `action-effect:${effectRow.id}`,
       effectKind: final.effect.kind, amount: final.effect.amount,
-      application: final.effect.kind === "health.heal" ? final.effect.scope : final.effect.application,
-      poolKey: application.poolKey as string | null | undefined, hitLocationNumber: application.hitLocationNumber as number | null | undefined,
+      ...repeatsWhere(final.effect, application),
       frequency: final.effect.timing.frequency!, applications: final.effect.timing.applications!, firstApplication: final.effect.timing.firstApplication!, npcKind: "creature",
+      poison: poisonOf(effectRow, sourceName),
     });
     return { kind: "periodic-health-bound", periodicId };
   }
@@ -1197,6 +1230,7 @@ async function applyDirectCreatureEffect(
       participantId: effectRow.targetParticipantId, effectKind: final.effect.kind, amount: final.effect.amount,
       application: final.effect.kind === "health.heal" ? final.effect.scope : final.effect.application === "full-body" ? "full-body" : "area",
       poolKey: application.poolKey as string | null | undefined, hitLocationNumber: application.hitLocationNumber as number | null | undefined,
+      partAmounts: final.application.partAmounts,
     });
   }
   if (final.effect.kind === "condition.apply") {
@@ -1322,7 +1356,7 @@ async function applySupportedEffects(
       throw new Error("The area report must come from its frozen spell result.");
     }
     const result = areaReport ? { kind: "spell-area-report", report: effectRow.finalValueJson, combatantsAffected: false } : effectRow.targetParticipantId < 0
-      ? await applyDirectCreatureEffect(tx, context, effectRow)
+      ? await applyDirectCreatureEffect(tx, context, effectRow, assertFrozenActionSourceSnapshot(plan.sourceSnapshotJson).displayName)
       : await applyCharacterEffect(tx, context, plan, effectRow);
     await tx.update(campaignSessionEncounterEffect).set({
       status: "applied",
@@ -1522,10 +1556,10 @@ export async function readActionEffectWorkspaceInTransaction(
 }
 
 export async function generateActionEffectPlanInTransaction(tx: ActionEffectPlanTransaction, context: OwnedEncounterRuntimeContext,
-  actor: GodActionEffectActor, declarationId: number, ruling?: OrdinaryAttackRuling, aoeSelections: Readonly<Record<string, readonly number[]>> = {}): Promise<number> {
+  actor: GodActionEffectActor, declarationId: number, ruling?: OrdinaryAttackRuling, aoeSelections: Readonly<Record<string, readonly number[]>> = {}, facts?: TableFacts): Promise<number> {
   if (context.encounterId != null) await assertCombatWritableInTransaction(tx, context.encounterId);
   assertGod(context, actor);
-  return generateActionEffectPlanInternal(tx, context, actor, declarationId, ruling, aoeSelections);
+  return generateActionEffectPlanInternal(tx, context, actor, declarationId, ruling, aoeSelections, facts);
 }
 
 export async function applyActionEffectPlanInTransaction(tx: ActionEffectPlanTransaction, context: OwnedEncounterRuntimeContext,

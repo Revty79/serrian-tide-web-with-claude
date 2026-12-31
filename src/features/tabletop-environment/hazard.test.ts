@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {allowed,known,occupants,overlap} from "./hazard-policy";
+import {allowed,identity,known,occupants,overlap,standing} from "./hazard-policy";
 import {hazard,type Hazard} from "./hazard-model";
 import {canHandle,reset} from "./hazard-policy";
 import type {Room} from "@/features/tabletop-map/model";
@@ -28,8 +28,9 @@ test("the exact observer owns discovery and safe passage, including after a tran
 });
 test("area effects intersect the participant footprint and require the right map, position and owner",()=>{
   const h=trap();
-  assert.deepEqual(occupants(h,[a,b],room),[a]);
-  assert.deepEqual(occupants(h,[{...a,owner:"out"}],room),[]);
+  const people=[a,b].flatMap(m=>standing(m,room));
+  assert.deepEqual(occupants(h,people).map(identity),[a]);
+  assert.deepEqual(standing({...a,owner:"out"},room),[]);
   assert.equal(overlap(h,{x:0,y:0},{width:2,height:2}),true);
   assert.equal(overlap(h,{x:0,y:0},{width:1,height:2}),false);
 });

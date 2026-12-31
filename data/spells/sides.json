@@ -1,0 +1,256 @@
+[
+ { "id": "spell-aecb7f5757a4677846dc", "name": "Aria of Sacred Union", "parts": [
+   { "part": "effect-16638899dbe1c33aacb2", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-c454bea804035b76fc21", "name": "Battle Hymn of Fury", "parts": [
+   { "part": "effect-c2535ddf790b76e9ebd1", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-9cfa93df05c7f6d089f5", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-0beae100100f1d902de9", "name": "Biofeedback Field", "parts": [
+   { "part": "effect-4e90f80a22a9009e12a6", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-e6bea7a61e15d09d4b91", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-406b55961eb93632545b", "name": "Cacophony of Nightmares", "parts": [
+   { "part": "effect-713da8bdfdca7bc50db0", "ruleId": "spatial-bubble", "affects": "enemies" }
+ ] },
+ { "id": "spell-952e71be8fc06ac65393", "name": "Carnival of Courage", "parts": [
+   { "part": "effect-94c54bb6a1b7f71d5eb7", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-abe4f238e6efaf61fad7", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-37015c248c3c94097fcb", "name": "Chains of Dread", "parts": [
+   { "part": "effect-acbf39ea0647c515ebc5", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-d8c860da5e1a16adc086", "name": "Chord of Coherence", "parts": [
+   { "part": "effect-1a590b2593ac82c288e4", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-451acc6418472d14ed71", "name": "Chorus of Delight", "parts": [
+   { "part": "effect-2abb98d441f70ccb7348", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-84f084a46ca8082c0afa", "ruleId": "accelerate-hasten", "affects": "allies" }
+ ] },
+ { "id": "spell-27c0c7cda25e36a6a30d", "name": "Chrono-Burst", "parts": [
+   { "part": "effect-9f7371152ff1fbacd52e", "ruleId": "accelerate-hasten", "affects": "allies" },
+   { "part": "effect-f763038e79878748b722", "ruleId": "decelerate-slow", "affects": "enemies" }
+ ] },
+ { "id": "spell-5bbd3c8aedc3b0d61e78", "name": "Concord of Ten Thousand", "parts": [
+   { "part": "effect-60f70564b328570fbd84", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-ec1dbde9f472be6cd4c3", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-6725749cde40954dd391", "name": "Concordance of One Heart", "parts": [
+   { "part": "effect-16086074b0e4d5035610", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-caadcf8d9f843078c7d9", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-7409356a64fe6e61b96e", "ruleId": "healing", "affects": "allies" },
+   { "part": "effect-8e0d5a036f0e9fa8c878", "ruleId": "link-bind", "affects": "allies" }
+ ] },
+ { "id": "spell-18c2eefe057ad2d85e12", "name": "Cycle of Rebirth", "parts": [
+   { "part": "effect-4b5cacdb5320badd92f4", "ruleId": "healing", "affects": "allies" },
+   { "part": "effect-0ba54e402e6d26418469", "ruleId": "transfer-life-force", "affects": "enemies" }
+ ] },
+ { "id": "spell-ff906e8dbdcf405fa8bd", "name": "Cyclone Prison", "parts": [
+   { "part": "effect-cdf90c5477e0d76d41ca", "ruleId": "damage", "affects": "enemies" }
+ ] },
+ { "id": "spell-c0fbf145ec22d04166fb", "name": "Dirge of Weariness", "parts": [
+   { "part": "effect-d77a72b577844a49a924", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-67a89162fffadcc14382", "name": "Dominion of the Heart", "parts": [
+   { "part": "effect-0e42457eb6606ccc34c4", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-53024122935133a110df", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-5263a468a46b561c81ff", "name": "Eclipse of Eternity", "parts": [
+   { "part": "effect-4a3c6df646d241bca001", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-e583e25f3de6b2f7ce8a", "name": "Eclipse of Truth", "parts": [
+   { "part": "effect-d8a4303640c491d6a7c9", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-33f6c352240db8192026", "name": "Elegy of Despair", "parts": [
+   { "part": "effect-01b0bad1ce16fdd71bed", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-5a55aad972423b2e15ca", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-498ad2888eff441aa780", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-33d584eca69e1a3438f3", "name": "Ember of Fury", "parts": [
+   { "part": "effect-74b1e7e76c6392dbbbf4", "ruleId": "accelerate-hasten", "affects": "allies" }
+ ] },
+ { "id": "spell-c58d39e00a6dc0f1beac", "name": "Eternal Bloom", "parts": [
+   { "part": "effect-740fcf9e91d2e0ec133b", "ruleId": "healing", "affects": "allies" },
+   { "part": "effect-6d45c259ef2b30e7b7f4", "ruleId": "counter-cancel", "affects": "allies" }
+ ] },
+ { "id": "spell-6d5a12391a575d79f9a2", "name": "Eternal Concord of Realms", "parts": [
+   { "part": "effect-f612764491917a0f119f", "ruleId": "spatial-bubble", "affects": "enemies" },
+   { "part": "effect-01e48eb233cce8c9ff9b", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-12a8c5bd36e6ec6215fb", "ruleId": "accelerate-hasten", "affects": "allies" },
+   { "part": "effect-b80e17a461fda569e10a", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-e03d5437e0a67f97806a", "ruleId": "decelerate-slow", "affects": "enemies" }
+ ] },
+ { "id": "spell-16f46d0635c8fe2f1395", "name": "Eternal Jubilee", "parts": [
+   { "part": "effect-1a5e449a18bc09325fb2", "ruleId": "buff", "affects": "allies" },
+   { "part": "spell-16f46d0635c8fe2f1395-part-1", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-f0871c8b845d8fcde3b7", "name": "Eternal Vow", "parts": [
+   { "part": "effect-cc11102404325618ecfa", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-ebecf8ff28b033d96394", "ruleId": "link-bind", "affects": "allies" }
+ ] },
+ { "id": "spell-104543d55446249869b4", "name": "Eye of Secrets", "parts": [
+   { "part": "effect-4191c8a823c5ab089a2e", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-eee9bb06a6d3b6b45fd8", "name": "Eyes Beyond Time", "parts": [
+   { "part": "effect-e1a4e328e07cec3d2b92", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-17d3b9dae5771c2b77d5", "name": "Festival Spark", "parts": [
+   { "part": "effect-46f53a076fd5dbb4376b", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-dd7c05916258dbf60f3d", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-64729ce143e4547c7d9b", "name": "Funeral Chains", "parts": [
+   { "part": "effect-31fe67f81e8b0c834701", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-7479ea0358829f8a5c52", "name": "Genesis Dominion", "parts": [
+   { "part": "effect-ef4a259df7fb9da2c00b", "ruleId": "healing", "affects": "allies" },
+   { "part": "effect-6ac5bba1e76188cf0f99", "ruleId": "transfer-life-force", "affects": "enemies" },
+   { "part": "effect-728d4c7d6b64b4395e6f", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-8944752fe11e921b4f07", "name": "Genesis Renewal", "parts": [
+   { "part": "effect-0b810b001ff28bf92e74", "ruleId": "healing", "affects": "allies" },
+   { "part": "effect-4e92d16bca118ef793a2", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-8547a8769bba72023b17", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-df1eebb71c48bcd0e185", "ruleId": "damage", "affects": "enemies" }
+ ] },
+ { "id": "spell-e21612ee3a93a1a52ef8", "name": "Guardian Spirit", "parts": [
+   { "part": "effect-6f1126c2564d86872bd0", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-6957c5f7c837b84d0da1", "name": "Harmonic Shielding", "parts": [
+   { "part": "effect-69418c2016369b7495d8", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-5d321a50b04134e09faf", "name": "Harmony’s Veil", "parts": [
+   { "part": "effect-2cd716b0c9c441778f6a", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-de519a10b24076a355ef", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-795838f9d9a997608d13", "name": "Healing Chorus", "parts": [
+   { "part": "effect-582693f4dc3ab183ae28", "ruleId": "healing", "affects": "allies" }
+ ] },
+ { "id": "spell-63c55df413dbfd8c7576", "name": "Maze of Mirrors", "parts": [
+   { "part": "effect-712e94dc5790e5bdc207", "ruleId": "illusion-mask", "affects": "enemies" }
+ ] },
+ { "id": "spell-76f3d87840a64e056659", "name": "Mending Serenade", "parts": [
+   { "part": "effect-1b4ceff979b0c8e56701", "ruleId": "healing", "affects": "allies" }
+ ] },
+ { "id": "spell-240111e9819fbf061779", "name": "Metabolic Dominion", "parts": [
+   { "part": "effect-a8c316510b3029962f32", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-bed483be72380c1ba0fa", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-530761280d6cd4390021", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-4619ea3ba5599695a702", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-c58482cc564cc518581d", "name": "Nightmare Dominion", "parts": [
+   { "part": "effect-06bf9d73d186664a0dbb", "ruleId": "damage", "affects": "enemies" }
+ ] },
+ { "id": "spell-22648deebf8003bf9bda", "name": "Nightmare Menagerie", "parts": [
+   { "part": "effect-ed829ae5eabdb28bed9e", "ruleId": "illusion-mask", "affects": "enemies" }
+ ] },
+ { "id": "spell-365078eb7df98e042d80", "name": "Pale Legion", "parts": [
+   { "part": "effect-b56b24925b0428a45909", "ruleId": "damage", "affects": "enemies" },
+   { "part": "effect-a501fd4c03039cd99ed8", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-73dbf0f4cf3fa4d02c72", "name": "Phantasmal Army", "parts": [
+   { "part": "effect-d1762155e9e32c7c18af", "ruleId": "illusion-mask", "affects": "enemies" },
+   { "part": "effect-c565dadeb1c74a151d46", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-4c095ddf4c565b4fa87a", "name": "Phantasmal Host", "parts": [
+   { "part": "effect-b1261bdac9d9173d1ff6", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-1cee1129ccea6a409699", "name": "Plagueform Wave", "parts": [
+   { "part": "effect-7f99fd8e6c248429d936", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-307f4a6ddfac2c20ea97", "name": "Quantum Chorus", "parts": [
+   { "part": "effect-57588d3bcb5de44c2e8c", "ruleId": "decelerate-slow", "affects": "enemies" },
+   { "part": "effect-c8122c313c34da96b591", "ruleId": "accelerate-hasten", "affects": "allies" }
+ ] },
+ { "id": "spell-dbda3a8f0c4647d1f532", "name": "Quantum Convergence", "parts": [
+   { "part": "effect-39a7ad2870f432964b96", "ruleId": "damage", "affects": "enemies" },
+   { "part": "effect-a83404d5ef185ffdf558", "ruleId": "decelerate-slow", "affects": "enemies" },
+   { "part": "effect-755ecc8862403bd5a7e1", "ruleId": "accelerate-hasten", "affects": "allies" },
+   { "part": "effect-68fa46d22f90bb7c6fff", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-35b91ab1a34ba406307a", "name": "Radiant Harmony", "parts": [
+   { "part": "effect-903db0355d8625114ed6", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-6cf396cc9a43d4eed34c", "name": "Rage Dominion", "parts": [
+   { "part": "effect-0d25240d2ffb19a1431f", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-ef5e15818d409d17cd3d", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-801433c7b39d528eb662", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-33bd5cafedaa0f7313be", "name": "Rallying Cry", "parts": [
+   { "part": "effect-4bde82ac14777ad364d6", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-9075daa8ac188ef2a970", "name": "Renewing Wave", "parts": [
+   { "part": "effect-986a9e93edd50e8ee28f", "ruleId": "healing", "affects": "allies" }
+ ] },
+ { "id": "spell-cbb5aafd50be0dc522f9", "name": "Revelation Aria", "parts": [
+   { "part": "effect-dc038cb3882c4468dd78", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-dc08dcd14a18e9546365", "name": "Revelation of Eternity", "parts": [
+   { "part": "effect-64c9fcbf63f002a978a5", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-49b745e8841d5b714148", "ruleId": "decelerate-slow", "affects": "enemies" }
+ ] },
+ { "id": "spell-b6ec8c221fe2804fa2d5", "name": "Seal of the Eclipsed Gate", "parts": [
+   { "part": "effect-44ab7ee88f5b645b2dac", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-9b5c4f2fef7b6f4ca398", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-a929e6f5e25246addf3f", "name": "Seismic Fury", "parts": [
+   { "part": "effect-c8892ec227c7be4295d4", "ruleId": "damage", "affects": "enemies" }
+ ] },
+ { "id": "spell-d1a387cd4a82e74725b2", "name": "Soothing Presence", "parts": [
+   { "part": "effect-a876c08f89337f52f2b1", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-2308d45720f04d99a4f9", "name": "Soul Lock", "parts": [
+   { "part": "effect-44cba72be1d5d3ffa21d", "ruleId": "link-bind", "affects": "enemies" }
+ ] },
+ { "id": "spell-b0a2db92c1dd1ae08799", "name": "Stoke the Line", "parts": [
+   { "part": "effect-56960945a7ffca8dd7aa", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-61cffbb2b9382a0b211a", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-70c73fa500a99f9df77c", "name": "Symphony of Alignment", "parts": [
+   { "part": "effect-12698dba77bb0a4908d4", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-db6e5d122bbba39bdfb3", "ruleId": "decelerate-slow", "affects": "enemies" }
+ ] },
+ { "id": "spell-40ee7b1610b434667fd5", "name": "Symphony of Devotion", "parts": [
+   { "part": "effect-9fb70da8aecad64db549", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-e791acc85f35a8af6493", "name": "Symphony of Exultation", "parts": [
+   { "part": "effect-f64ad1c53902d28f261e", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-11550aa5ad5d226657e4", "ruleId": "accelerate-hasten", "affects": "allies" },
+   { "part": "effect-23f2b2c45ea286f3aeb6", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-6d1d2cc8fc705fbaebc6", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-ab235e9ac0eab983c2ad", "name": "Symphony of Souls", "parts": [
+   { "part": "effect-93c13bd6e953c8d5d758", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-804798d05a61d60c343f", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-a2ba2a3f8a2619a4d34d", "name": "Tempest Crown", "parts": [
+   { "part": "effect-47c36e4bde0f86be5617", "ruleId": "damage", "affects": "enemies" },
+   { "part": "effect-ced9e3a61d64965a95ce", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-0f814c332d12ffaf22bf", "name": "Threads of Destiny", "parts": [
+   { "part": "effect-1a45c9e3ff4c396cb7d9", "ruleId": "buff", "affects": "allies" }
+ ] },
+ { "id": "spell-5c14177614499a7b12ef", "name": "Verdant Bastion", "parts": [
+   { "part": "effect-a6352b9935d2bd15a17f", "ruleId": "healing", "affects": "allies" },
+   { "part": "effect-d3b22cb4b75be3ec33e9", "ruleId": "counter-cancel", "affects": "allies" }
+ ] },
+ { "id": "spell-1886335244abb0daceab", "name": "Vexing Aria", "parts": [
+   { "part": "effect-f341193e2bbcd2327b75", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-02e11f8aa7580824207d", "ruleId": "decelerate-slow", "affects": "enemies" }
+ ] },
+ { "id": "spell-8dff814a19dc933b43ee", "name": "Vital Genesis", "parts": [
+   { "part": "effect-09baee9a94e9b8e1a3fe", "ruleId": "healing", "affects": "allies" }
+ ] },
+ { "id": "spell-70419e4f17d9eeeb75d9", "name": "Wail of the Forsaken", "parts": [
+   { "part": "effect-3ca0b874db3fb61033a2", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-8feb9dfb53e86b43af14", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-24c533b48587166332a9", "name": "Wailing Legion", "parts": [
+   { "part": "effect-272ec091b8901800a63d", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-45c4408cfd6753e5f2b3", "name": "Worldshaper’s Bastion", "parts": [
+   { "part": "effect-539e11ce13cfda7c26f9", "ruleId": "damage", "affects": "enemies" }
+ ] },
+ { "id": "spell-d05412eb0b4408b97e98", "name": "Wrath Unleashed", "parts": [
+   { "part": "effect-64d4c3d02474921f7bbf", "ruleId": "debuff", "affects": "enemies" }
+ ] }
+]

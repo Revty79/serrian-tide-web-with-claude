@@ -2,6 +2,9 @@ import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
 import {actor,checkpoints,nextEvent,initiative,ordinary,ready,requireRule,settleFreeParticipants,type Battle,type Entry,type Locked} from "./state";
 
+/** What it costs to break free from someone who is paralyzed. */
+export const FREE_ESCAPE=1;
+
 export function choices(b:Battle,id:number){
   const p=initiative(b,id);
   if(!ready(actor(b,id))||b.ended||b.paused)return [];
@@ -9,9 +12,10 @@ export function choices(b:Battle,id:number){
   if(p.participationStatus==="holding"&&!b.sealed.length)return [pass];
   if(!ordinary(b).includes(id))return [];
   const held=actor(b,id).heldBy;
-  const contests=held?["Strength","Grappling"]:["Grapple"];
+  const limp=!!held&&!!actor(b,held).frozen;
+  const contests=held?limp?["Strength"]:["Strength","Grappling"]:["Grapple"];
   return [{source:"hold",label:"Hold",cost:0},pass,...b.field&&!held?[{source:"move",label:"Move",cost:0}]:[],
-    ...contests.map(source=>({source,label:held?"Escape · "+source:source,cost:0})),...b.offers.filter(o=>o.actor===id)
+    ...contests.map(source=>({source,label:limp?"Break free":held?"Escape · "+source:source,cost:limp?FREE_ESCAPE:0})),...b.offers.filter(o=>o.actor===id)
     .map(o=>({source:o.id,label:o.label,cost:o.cost}))];
 }
 

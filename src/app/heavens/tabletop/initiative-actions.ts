@@ -43,7 +43,6 @@ import {
   setCurrentInitiative,
   settleDeferredInitiativeCost,
   abandonPendingInitiativeAction,
-  type CapacityChangeMode,
   type InitiativeEngineState,
   type InitiativeParticipationStatus,
   type InitiativeRuntimeStatus,
@@ -545,7 +544,6 @@ export async function overrideNormalEncounterInitiative(
   encounterId: number,
   characterId: number,
   normalTotalInitiative: number,
-  mode: CapacityChangeMode,
 ): Promise<InitiativeRuntimeView> {
   await requireCombatUnavailable();
   assertCombatParticipantKey(characterId);
@@ -553,14 +551,12 @@ export async function overrideNormalEncounterInitiative(
     state,
     characterId,
     normalTotalInitiative,
-    mode,
   ));
 }
 
 export async function refreshEncounterInitiativeCapacity(
   encounterId: number,
   characterId: number,
-  mode: CapacityChangeMode,
   movementMode?: string,
 ): Promise<InitiativeRuntimeView> {
   await requireCombatUnavailable();
@@ -571,7 +567,6 @@ export async function refreshEncounterInitiativeCapacity(
       state,
       characterId,
       capacity.normalTotalInitiative,
-      mode,
       capacity.movementMode,
     );
   });

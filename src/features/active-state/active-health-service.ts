@@ -27,6 +27,10 @@ import {
 import { canReadActiveState } from "./authorization";
 import { canManageCharacterSheet } from "@/features/characters/character-sheet-access";
 import {
+  applyAreaDamage,
+  applyAreaHealing,
+  applyFullBodyDamage,
+  applyFullBodyHealing,
   createEmptyActiveHealthState,
   resolveActiveHealthView,
   resolveLocalizedDamageTarget,
@@ -524,25 +528,25 @@ export async function applyLocalizedDamageInTransaction(
   return (await readActiveHealthInTransaction(tx, command.characterId, npcKind)).view;
 }
 
+/** Works out a change with the pure rules while the health row is locked, then saves it. */
+async function changeHealth(
+  tx: ActiveHealthTransaction,
+  characterId: number,
+  npcKind: string,
+  change: (state: ActiveHealthState, anatomy: ActiveHealthAnatomy) => ActiveHealthState,
+): Promise<ActiveHealthView> {
+  await assertCharacterCombatWritableInTransaction(tx, characterId);
+  const { anatomy, state } = await lockActiveHealthInTransaction(tx, characterId, npcKind);
+  return persistActiveHealthStateInTransaction(tx, anatomy, change(state, anatomy));
+}
+
 export async function healFullBodyInTransaction(
   tx: ActiveHealthTransaction,
   characterId: number,
   npcKind: string,
-  amountInput: number,
+  amount: number,
 ): Promise<ActiveHealthView> {
-  await assertCharacterCombatWritableInTransaction(tx, characterId);
-  const amount = positiveAmount(amountInput, "Healing");
-  await lockActiveHealthInTransaction(tx, characterId, npcKind);
-  const now = new Date();
-  await tx.update(campaignCharacterActiveHealth).set({
-    totalDamage: sql`greatest(0, ${campaignCharacterActiveHealth.totalDamage} - ${amount})`,
-    updatedAt: now,
-  }).where(eq(campaignCharacterActiveHealth.characterId, characterId));
-  await tx.update(campaignCharacterActiveHealthPool).set({
-    damage: sql`greatest(0, ${campaignCharacterActiveHealthPool.damage} - ${amount})`,
-    updatedAt: now,
-  }).where(eq(campaignCharacterActiveHealthPool.characterId, characterId));
-  return (await readActiveHealthInTransaction(tx, characterId, npcKind)).view;
+  return changeHealth(tx, characterId, npcKind, (state) => applyFullBodyHealing(state, amount));
 }
 
 export async function healAreaInTransaction(
@@ -550,39 +554,18 @@ export async function healAreaInTransaction(
   characterId: number,
   npcKind: string,
   poolKey: string,
-  amountInput: number,
+  amount: number,
 ): Promise<ActiveHealthView> {
-  await assertCharacterCombatWritableInTransaction(tx, characterId);
-  const amount = positiveAmount(amountInput, "Healing");
-  const context = await lockActiveHealthInTransaction(tx, characterId, npcKind);
-  const pool = context.anatomy.pools.find((entry) => entry.key === poolKey);
-  if (!pool) throw new Error(`HP Pool ${JSON.stringify(poolKey)} is not part of the current anatomy.`);
-  await tx.update(campaignCharacterActiveHealthPool).set({
-    poolNameSnapshot: pool.name,
-    damage: sql`greatest(0, ${campaignCharacterActiveHealthPool.damage} - ${amount})`,
-    updatedAt: new Date(),
-  }).where(and(
-    eq(campaignCharacterActiveHealthPool.characterId, characterId),
-    eq(campaignCharacterActiveHealthPool.poolKey, pool.key),
-  ));
-  return (await readActiveHealthInTransaction(tx, characterId, npcKind)).view;
+  return changeHealth(tx, characterId, npcKind, (state, anatomy) => applyAreaHealing(state, anatomy, poolKey, amount));
 }
 
 export async function damageFullBodyInTransaction(
   tx: ActiveHealthTransaction,
   characterId: number,
   npcKind: string,
-  amountInput: number,
+  amount: number,
 ): Promise<ActiveHealthView> {
-  await assertCharacterCombatWritableInTransaction(tx, characterId);
-  const amount = positiveAmount(amountInput, "Damage");
-  const context = await lockActiveHealthInTransaction(tx, characterId, npcKind);
-  const now = new Date();
-  await tx.update(campaignCharacterActiveHealth).set({ totalDamage: sql`${campaignCharacterActiveHealth.totalDamage} + ${amount}`, updatedAt: now }).where(eq(campaignCharacterActiveHealth.characterId, characterId));
-  for (const pool of context.anatomy.pools) {
-    await tx.insert(campaignCharacterActiveHealthPool).values({ characterId, poolKey: pool.key, poolNameSnapshot: pool.name, damage: amount, updatedAt: now }).onConflictDoUpdate({ target: [campaignCharacterActiveHealthPool.characterId, campaignCharacterActiveHealthPool.poolKey], set: { poolNameSnapshot: pool.name, damage: sql`${campaignCharacterActiveHealthPool.damage} + ${amount}`, updatedAt: now } });
-  }
-  return (await readActiveHealthInTransaction(tx, characterId, npcKind)).view;
+  return changeHealth(tx, characterId, npcKind, (state, anatomy) => applyFullBodyDamage(state, anatomy, amount));
 }
 
 export async function damageAreaInTransaction(
@@ -590,17 +573,9 @@ export async function damageAreaInTransaction(
   characterId: number,
   npcKind: string,
   poolKey: string,
-  amountInput: number,
+  amount: number,
 ): Promise<ActiveHealthView> {
-  await assertCharacterCombatWritableInTransaction(tx, characterId);
-  const amount = positiveAmount(amountInput, "Damage");
-  const context = await lockActiveHealthInTransaction(tx, characterId, npcKind);
-  const pool = context.anatomy.pools.find((entry) => entry.key === poolKey);
-  if (!pool) throw new Error(`HP Pool ${JSON.stringify(poolKey)} is not part of the current anatomy.`);
-  const now = new Date();
-  await tx.update(campaignCharacterActiveHealth).set({ totalDamage: sql`${campaignCharacterActiveHealth.totalDamage} + ${amount}`, updatedAt: now }).where(eq(campaignCharacterActiveHealth.characterId, characterId));
-  await tx.insert(campaignCharacterActiveHealthPool).values({ characterId, poolKey: pool.key, poolNameSnapshot: pool.name, damage: amount, updatedAt: now }).onConflictDoUpdate({ target: [campaignCharacterActiveHealthPool.characterId, campaignCharacterActiveHealthPool.poolKey], set: { poolNameSnapshot: pool.name, damage: sql`${campaignCharacterActiveHealthPool.damage} + ${amount}`, updatedAt: now } });
-  return (await readActiveHealthInTransaction(tx, characterId, npcKind)).view;
+  return changeHealth(tx, characterId, npcKind, (state, anatomy) => applyAreaDamage(state, anatomy, poolKey, amount));
 }
 
 export async function addInjuryInTransaction(

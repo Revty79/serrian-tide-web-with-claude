@@ -9,7 +9,7 @@ const snapshot = { core: { canonicalName: "Dragonkin" }, hitLocations: [
 const race = { id: 12, name: "Scaled folk", protections: [{ key: "hide", name: "Scaled Hide", naturalSoak: 1, coverage: { kind: "all" as const }, sortOrder: 0 },
   { key: "shell", name: "Shell", naturalSoak: 2, coverage: { kind: "locations" as const, locationKeys: ["8", "9"] }, sortOrder: 1 }] };
 const worn: WornProtection = { ownershipKey: "stack:5", instanceId: null, itemId: 5, itemName: "Breastplate", activeQuantity: 1, baseSoak: 5,
-  coverage: "Chest", coveredLocationKeys: ["9"], armorType: "Plate", rulesText: "Authored armor", damageModifiersSourceText: "Fire +2", damageModifiers: [{ id: 7, damageType: "Fire", modifier: "+2", modifierText: "Fire +2", notes: "Keep descriptive" }] };
+  coverage: "Chest", coveredLocationKeys: ["9"], armorType: "Plate", armorLayer: "", rulesText: "Authored armor", damageModifiersSourceText: "Fire +2", damageModifiers: [{ id: 7, damageType: "Fire", modifier: "+2", modifierText: "Fire +2", notes: "Keep descriptive" }] };
 const ward = { label: "Temporary Ward", channel: "soak", targetKey: "self", amount: 1, effectPlanEffectId: 44, sourceIdentity: { name: "Ward spell" }, duration: { kind: "scene" } };
 
 test("named worn armor follows the actual Race and Creature body location", () => {

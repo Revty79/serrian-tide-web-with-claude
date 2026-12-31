@@ -56,7 +56,7 @@ export async function reconcileCombatModifierTimingInTransaction(tx: RuntimeInte
     const participant = before.participants.find(({ characterId }) => characterId === captured.participantId)!;
     // Apply only the real modifier difference, preserving assigned starting
     // Initiative and any existing debt. Temporary recovery is never deferred.
-    const after = changeNormalTotalInitiative(before, captured.participantId, participant.normalTotalInitiative + difference, "ordinary", captured.movementMode);
+    const after = changeNormalTotalInitiative(before, captured.participantId, participant.normalTotalInitiative + difference, captured.movementMode);
     await persistInitiativeEngineInTransaction(tx, captured.context, before, after);
   }
 }

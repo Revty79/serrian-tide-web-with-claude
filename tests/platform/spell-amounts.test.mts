@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Member } from "@/platform/authority/core";
 import { amountCorrections, amountState } from "@/features/spell-construction/amount-corrections";
+import { calculateSpell } from "@/features/spell-construction/engine/calculateSpell";
+import { spellSides } from "@/features/spell-construction/spell-sides";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import { loadEnvironment } from "../../tools/lib/database.mjs";
 import { createTestDatabase } from "../../tools/test-database.mjs";
@@ -10,14 +12,14 @@ import { imported, named } from "../fixtures/imported-spell";
 
 process.env.DATABASE_URL = await createTestDatabase("spells", loadEnvironment());
 const { db, pool } = await import("@/db");
-const { correctSpellAmounts, spellAmounts } = await import("@/platform/system/spell-amounts");
+const { correctSpellAmounts, setSpellSides, spellAmounts, spellSidesReport } = await import("@/platform/system/spell-amounts");
 const { authorityOf } = await import("@/platform/authority/core");
 const rows = async (text: string, values: unknown[] = []) => (await pool.query(text, values)).rows;
 const member = async (id: string): Promise<Member> => ({ id, name: id, username: id, email: id + "@example.test", ...await authorityOf(db, id) });
 const names = async (state: string) => (await spellAmounts()).filter(spell => spell.state === state).map(({ name }) => name);
 const saved = async (name: string) => parseSpellDocument((await rows("select data_json from skill_extension e join skill s on s.id=e.skill_id where s.name=$1 and s.created_by_user_id is null and extension_type='spell-construction'", [name]))[0].data_json);
 const others = "select md5(string_agg(md5(e::text), '' order by e.id)) as sum from skill_extension e join skill s on s.id=e.skill_id where not (s.name = any($1) and s.created_by_user_id is null and e.extension_type='spell-construction')";
-const wrong = ["Cataclysm", "Edge Sigil", "Lightning Chain", "Scorching Ray", "Storm Nexus"];
+const wrong = ["Cataclysm", "Edge Sigil", "Lightning Chain", "Pale Legion", "Scorching Ray", "Storm Nexus", "Vital Wellspring"];
 let backups = 0;
 const backUp = async () => { backups++; return "site-20270101000000"; };
 
@@ -41,23 +43,47 @@ test("a site with the old amounts sees what is wrong, and only an administrator 
   }
   // Someone gave this one their own amount.
   await pool.query("update skill_extension set data_json=replace(data_json, '\"quantity\":1', '\"quantity\":6') where extension_type='spell-construction' and skill_id in (select id from skill where name='Scorching Ray')");
-  assert.deepEqual(await names("waiting"), ["Cataclysm", "Edge Sigil", "Lightning Chain", "Storm Nexus"]);
+  assert.deepEqual(await names("waiting"), ["Cataclysm", "Edge Sigil", "Lightning Chain", "Pale Legion", "Storm Nexus", "Vital Wellspring"]);
   assert.deepEqual(await names("changed"), ["Scorching Ray"]);
   const [sigil] = (await spellAmounts()).filter(({ name }) => name === "Edge Sigil");
   assert.deepEqual([sigil.before, sigil.after], [["1 damage"], ["+6 damage. Resonant, each hit: one weapon"]]);
+  const [legion, wellspring] = (await spellAmounts()).filter(({ name }) => ["Pale Legion", "Vital Wellspring"].includes(name));
+  assert.deepEqual(legion.before.slice(0, 2), ["1 damage", "50% bonus"]); assert.match(legion.after[1], /^\+10% morale and attack/); assert.match(wellspring.after.join("\n"), /\nGrand Master: 10 healed\. /);
   assert.equal(sigil.mana.after - sigil.mana.before, 10); assert.equal(sigil.mana.sheet, 21);
   await assert.rejects(correctSpellAmounts(await member("guide"), backUp), /Only an administrator/);
 });
+test("who each part is for waits until the amounts are right", async () => {
+  await assert.rejects(setSpellSides(await member("owner"), backUp), /Correct the amounts first/);
+});
 test("without a backup nothing changes", async () => {
   await assert.rejects(correctSpellAmounts(await member("owner"), async () => { throw new Error("disk full"); }), /backup didn’t work, so no Spell was changed/);
-  assert.equal((await names("waiting")).length, 4);
+  assert.equal((await names("waiting")).length, 6);
 });
 test("one click corrects them all, leaves everything else alone and is recorded", async () => {
   const [{ sum }] = await rows(others, [wrong]), ray = await saved("Scorching Ray");
-  assert.equal(await correctSpellAmounts(await member("owner"), backUp), 4); assert.equal(backups, 1);
+  assert.equal(await correctSpellAmounts(await member("owner"), backUp), 6); assert.equal(backups, 1);
   assert.equal((await rows(others, [wrong]))[0].sum, sum); assert.deepEqual(await saved("Scorching Ray"), ray);
   for (const name of wrong) if (name !== "Scorching Ray") assert.equal(amountState(await saved(name), named(name)), "done", name);
   assert.deepEqual(await names("waiting"), []);
-  assert.deepEqual(await rows("select actor_id, subject, resulting from admin_event where action='system.spells-corrected'"), [{ actor_id: "owner", subject: "4 Spells", resulting: { corrected: 4, backup: "site-20270101000000" } }]);
+  assert.deepEqual(await rows("select actor_id, subject, resulting from admin_event where action='system.spells-corrected'"), [{ actor_id: "owner", subject: "6 Spells", resulting: { corrected: 6, backup: "site-20270101000000" } }]);
   await assert.rejects(correctSpellAmounts(await member("owner"), backUp), /nothing left to correct/);
+});
+test("then one more click tells allies from enemies, and leaves everything else alone", async () => {
+  // Someone made this one work for enemies already.
+  await pool.query("update skill_extension set data_json=replace(data_json, '\"ruleId\":\"healing\"', '\"ruleId\":\"healing\",\"affects\":\"enemies\"') where extension_type='spell-construction' and skill_id in (select id from skill where name='Healing Chorus')");
+  const report = await spellSidesReport(), listed = spellSides.map(({ name }) => name);
+  assert.deepEqual([report.length, report.filter(({ state }) => state === "waiting").length], [listed.length, listed.length - 1]);
+  assert.deepEqual(report.filter(({ state }) => state === "changed").map(({ name }) => name), ["Healing Chorus"]);
+  const dominion = report.find(({ name }) => name === "Genesis Dominion")!;
+  assert.deepEqual([dominion.allies.length, dominion.enemies.length], [1, 2]); assert.match(dominion.allies[0], /^Healing 8/); assert.match(dominion.text, /^Allies heal 8 HP/);
+  await assert.rejects(setSpellSides(await member("guide"), backUp), /Only an administrator/);
+  const [{ sum }] = await rows(others, [listed]), before = await saved("Genesis Dominion"), chorus = await saved("Healing Chorus");
+  assert.equal(await setSpellSides(await member("owner"), backUp), listed.length - 1);
+  const after = await saved("Genesis Dominion"), told: unknown[] = [];
+  assert.deepEqual(JSON.parse(JSON.stringify(after.containers, (key, value) => key === "affects" ? (told.push(value), undefined) : value)), JSON.parse(JSON.stringify(before.containers)));
+  assert.deepEqual([calculateSpell(after).baseSpellManaCost, after.modifiers], [calculateSpell(before).baseSpellManaCost, before.modifiers]);
+  assert.deepEqual(told, ["allies", "enemies", "enemies"]);
+  assert.equal((await rows(others, [listed]))[0].sum, sum); assert.deepEqual(await saved("Healing Chorus"), chorus);
+  assert.deepEqual((await spellAmounts()).filter(({ state }) => state === "waiting"), []);
+  await assert.rejects(setSpellSides(await member("owner"), backUp), /nothing left to correct/);
 });

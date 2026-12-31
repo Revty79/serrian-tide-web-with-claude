@@ -31,39 +31,27 @@ export function combatConditionState(local: unknown): CombatConditionState {
     reason: record.defeat ? String(combatObject(record.defeat).reason ?? "Recorded defeat requires a specific G.O.D. recovery ruling.") : "" };
 }
 
+/** Nothing keeps them unconscious any more. Whether they wake is decided by a recovery roll or the G.O.D. */
+export const recoveryDue = (blocker: CombatBlocker) => blocker.evidence?.rule === "recovery-due";
+export function mayWake(local: unknown): boolean {
+  const open = combatBlockers(local).filter((blocker) => !blocker.resolvedAt);
+  return open.length > 0 && open.every(recoveryDue);
+}
+
+/** Whether the latest time they went down took away the Initiative they had left. */
+export function lostInitiative(local: unknown): boolean {
+  const history = combatObject(combatObject(local).combatCondition).history;
+  let down = false;
+  for (const entry of (Array.isArray(history) ? history.map(combatObject) : []).reverse()) {
+    const request = combatObject(entry.request);
+    if (!down && (request.status ?? entry.status) === "able") continue;
+    down = true;
+    if (request.initiativeTreatment === "zero") return true;
+    if (combatObject(entry.previous).status === "able") return false;
+  }
+  return false;
+}
+
 export function combatConditionMessage(state: CombatConditionState): string | null {
   return state.status === "able" ? null : `${state.status === "dead" ? "Dead" : state.status === "incapacitated" ? "Incapacitated" : "Defeated"}: ${state.reason} Cannot act or defend until this condition is resolved.`;
-}
-
-type AnatomyLocation = { name: string; poolKey: string | null; specialEffect?: unknown };
-/** Current accumulated head damage governs condition: 0 HP is unconscious,
- * -1 HP or lower is dead. Exceptional/shared/multiple-head anatomy still needs
- * its own supported rule. The severing example is not the death threshold. */
-export function headDamageCondition(input: {
-  poolDamage: number; poolKey: string | null; poolName: string; maximumHp: number | null;
-  location: AnatomyLocation | undefined; locations: AnatomyLocation[];
-}): "unconscious" | "dead" | null {
-  const isHead = (name: string) => name.trim().toLowerCase() === "head";
-  const supported = input.poolKey !== null && input.maximumHp !== null && Number.isFinite(input.maximumHp) && input.maximumHp > 0
-    && Number.isFinite(input.poolDamage) && input.poolDamage >= 0 && isHead(input.poolName)
-    && input.location !== undefined && isHead(input.location.name) && !input.location.specialEffect
-    && input.locations.filter(({ name }) => /head/i.test(name)).length === 1
-    && input.locations.filter(({ name }) => /head/i.test(name)).every((location) => isHead(location.name) && location.poolKey === input.poolKey && !location.specialEffect)
-    && input.locations.filter(({ poolKey }) => poolKey === input.poolKey).every(({ name }) => isHead(name));
-  if (!supported) return null;
-  const remaining = input.maximumHp! - input.poolDamage;
-  return remaining <= -1 ? "dead" : remaining <= 0 ? "unconscious" : null;
-}
-
-/** One authored pool covering the whole body, including repeated Roll
- * locations that all refer to the same Body (as on Slime). */
-export function wholeBodyDamageCondition(input: {
-  poolKey: string | null; poolCount: number; poolDamage: number; maximumHp: number | null;
-  totalMaximumHp: number | null; locations: AnatomyLocation[];
-}): "incapacitated" | "dead" | null {
-  if (input.poolKey === null || input.poolCount !== 1 || input.maximumHp === null || !Number.isFinite(input.maximumHp)
-    || input.maximumHp <= 0 || input.maximumHp !== input.totalMaximumHp || !Number.isFinite(input.poolDamage)
-    || !input.locations.length || !input.locations.every((entry) => entry.poolKey === input.poolKey && !entry.specialEffect)) return null;
-  const remaining = input.maximumHp - input.poolDamage;
-  return remaining <= -1 ? "dead" : remaining <= 0 ? "incapacitated" : null;
 }

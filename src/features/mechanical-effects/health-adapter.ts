@@ -60,7 +60,7 @@ export function resolveHealthMechanicalEffect(
       ? applyLocalizedDamage(state, anatomy, { amount: effect.amount, hitLocationNumber: application.hitLocationNumber, poolKey: application.poolKey })
       : effect.application === "area"
         ? applyAreaDamage(state, anatomy, application.poolKey?.trim() ?? "", effect.amount)
-        : applyFullBodyDamage(state, anatomy, effect.amount);
+        : applyFullBodyDamage(state, anatomy, effect.amount, application.partAmounts);
   }
 
   const before = resolveActiveHealthView(anatomy, state);

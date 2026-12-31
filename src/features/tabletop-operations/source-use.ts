@@ -40,12 +40,12 @@ export function stableSourceUseJson(value: unknown): string {
 export function spellUseSnapshot(plan: SpellCastPlan): SourceUseSnapshot {
   return {
     name: plan.spell.name,
-    cost: `${plan.finalManaCost} Mana; ${plan.finalOutOfCombatCastingTimeSeconds} seconds`,
+    cost: `${plan.finalManaCost} Mana; ${plan.finalOutOfCombatCastingTimeSeconds} seconds${plan.check?.target ? `; rolls ${plan.check.target} or higher` : ""}`,
     targets: plan.targetResults.map(({ characterId, name }) => ({ characterId, name })),
     automaticEffects: plan.automaticEffects.map(({ summary }) => summary),
     manualEffects: plan.manualEffects.map(({ title, description }) => ({ title, description })),
     signature: stableSourceUseJson({ source: plan.source, spell: plan.spell, caster: plan.caster,
-      cost: plan.finalManaCost, time: plan.finalOutOfCombatCastingTimeSeconds,
+      cost: plan.finalManaCost, roll: plan.check?.target ?? null, time: plan.finalOutOfCombatCastingTimeSeconds,
       initiative: plan.finalInitiativeCost, groups: plan.targetGroups, manual: plan.manualEffects,
       automatic: plan.automaticEffects, applications: plan.automaticApplications.map((entry) => ({
         key: entry.applicationKey, target: entry.targetCharacterId, effect: entry.plan.effect,

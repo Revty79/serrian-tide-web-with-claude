@@ -59,6 +59,7 @@ import {
   interruptPendingInitiativeAction,
   getNextInitiativeTimelineEvent,
   hasUnfinishedInitiativeAction,
+  tooBusyToRespond,
   restartPendingInitiativeAction,
   resumePendingInitiativeAction,
   startInitiativeAction,
@@ -805,7 +806,7 @@ async function insertObjectiveOpportunities(
   const window = expectedCompletionInitiative === undefined ? originalWindow
     : { ...originalWindow, nominalCompletionInitiative: expectedCompletionInitiative };
   const engine = await loadInitiativeEngineInTransaction(tx, context.encounterId);
-  const candidates = deriveResponderCandidates(window, snapshot.actorCharacterId, participants, engine.pendingActions)
+  const candidates = deriveResponderCandidates(window, snapshot.actorCharacterId, participants, engine.pendingActions, snapshot.targetCharacterIds)
     .filter(({ included, characterId }) => included && !excludedResponderIds.has(characterId));
   if (candidates.length) {
     await tx.insert(campaignSessionEncounterResponderOpportunity).values(candidates.map((candidate) => ({
@@ -878,7 +879,7 @@ async function commitActionDeclarationInternal(
   }
   if (snapshot.actionKind === "combat-melee-draw") {
     const { validateMeleeDrawCommit } = await import("./combat-melee-draw-service");
-    await validateMeleeDrawCommit(tx, snapshot);
+    await validateMeleeDrawCommit(tx, context.encounterId, snapshot);
   }
   const injuryTiming = snapshot.authoredSource?.authoredData.injuryTiming;
   if (snapshot.weapon && !snapshot.actionKind.startsWith("firearm-preparation:") && !["firearm-trigger", "firearm-sustained"].includes(snapshot.windowKind)) {
@@ -1077,13 +1078,15 @@ export async function reconcileActionResponseWindowsInTransaction(
     const [row] = await tx.select().from(campaignSessionEncounterActionDeclaration)
       .where(eq(campaignSessionEncounterActionDeclaration.pendingActionId, action.id)).limit(1);
     if (!row) continue;
+    const targets = row.lockedSnapshotJson === null ? [] : parseLockedActionDeclarationSnapshot(row.lockedSnapshotJson).targetCharacterIds;
     const opportunities = await tx.select().from(campaignSessionEncounterResponderOpportunity)
       .where(eq(campaignSessionEncounterResponderOpportunity.declarationId, row.id));
     const candidates = after.participants.filter((participant) => participant.characterId !== action.actorCharacterId
-      && !hasUnfinishedInitiativeAction(after.pendingActions, participant.characterId)
+      && !tooBusyToRespond(after.pendingActions, participant.characterId, targets.includes(participant.characterId))
       && ["active", "holding"].includes(participant.participationStatus) && participant.currentInitiative > 0
       && (participant.participationStatus === "holding" && participant.currentInitiative >= after.runtime.timelineInitiative
-        || participant.currentInitiative <= action.startTimelineInitiative && participant.currentInitiative >= action.expectedCompletionInitiative));
+        || (participant.currentInitiative <= action.startTimelineInitiative || hasUnfinishedInitiativeAction(after.pendingActions, participant.characterId))
+          && participant.currentInitiative >= action.expectedCompletionInitiative));
     const timingReason = "Response window changed with current Initiative.";
     const historicalTimingReason = "Response window changed with current Initiative; awareness must be confirmed separately.";
     for (const opportunity of opportunities) {
@@ -1124,10 +1127,11 @@ export async function reconcileUnavailableResponderOpportunitiesInTransaction(
   if (await readOpenDeclarationCheckpoint(tx, context.encounterId)) return;
   const engine = await loadInitiativeEngineInTransaction(tx, context.encounterId, true);
   const actions = pendingActions ?? engine.pendingActions;
-  const exclusions = new Map<number, { event: string; reason: string }>();
+  const exclusions = new Map<number, { event: string; reason: string; unlessTargeted?: boolean }>();
   for (const participant of engine.participants) {
     if (hasUnfinishedInitiativeAction(actions, participant.characterId)) exclusions.set(participant.characterId, {
-      event: "busy-responder-excluded", reason: "This combatant is committed to an unfinished action and cannot respond or intervene." });
+      event: "busy-responder-excluded", reason: "This combatant is committed to an unfinished action and cannot respond or intervene.",
+      unlessTargeted: !tooBusyToRespond(actions, participant.characterId, true) });
     else if (!["active", "holding"].includes(participant.participationStatus) || participant.currentInitiative <= 0) exclusions.set(participant.characterId, {
       event: "unavailable-responder-excluded", reason: participant.participationStatus === "passed"
         ? "This combatant chose Pass for the round; its unanswered response opportunity is closed."
@@ -1141,8 +1145,10 @@ export async function reconcileUnavailableResponderOpportunitiesInTransaction(
     inArray(campaignSessionEncounterResponderOpportunity.responderCharacterId, [...exclusions.keys()]),
   )).for("update");
   for (const opportunity of opportunities) {
-    const { event, reason } = exclusions.get(opportunity.responderCharacterId)!;
+    const { event, reason, unlessTargeted } = exclusions.get(opportunity.responderCharacterId)!;
     const row = await lockDeclaration(tx, context, opportunity.declarationId);
+    if (unlessTargeted && row.lockedSnapshotJson !== null
+      && parseLockedActionDeclarationSnapshot(row.lockedSnapshotJson).targetCharacterIds.includes(opportunity.responderCharacterId)) continue;
     const now = new Date();
     await tx.update(campaignSessionEncounterResponderOpportunity).set({
       status: "ineligible", requiresGodConfirmation: false, rulingReason: reason,

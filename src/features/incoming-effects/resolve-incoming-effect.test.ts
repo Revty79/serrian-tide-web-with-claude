@@ -9,7 +9,7 @@ const fire: InteractionCondition = { key: "fire", kind: "damage-type", damageTyp
 const magic: InteractionCondition = { key: "magic", kind: "magical", magical: true };
 const silver: InteractionCondition = { key: "silver", kind: "item-property", propertyName: "Material", value: "Silver" };
 const rule = (ruleType: InteractionRule["ruleType"], percentage: number | null = null, overrides: Partial<InteractionRule> = {}): InteractionRule => ({ key: "rule", name: `Fire ${ruleType}`, ruleType, percentage, conditions: [fire], scope: "damage", match: "ALL", notes: "", sortOrder: 0, ...overrides });
-const worn = (baseSoak = 3): WornProtection => ({ ownershipKey: "stack:1", instanceId: null, itemId: 1, itemName: "Breastplate", activeQuantity: 1, baseSoak, coverage: "Chest", coveredLocationKeys: ["9"], armorType: "Plate", rulesText: "", damageModifiersSourceText: "", damageModifiers: [] });
+const worn = (baseSoak = 3): WornProtection => ({ ownershipKey: "stack:1", instanceId: null, itemId: 1, itemName: "Breastplate", activeQuantity: 1, baseSoak, coverage: "Chest", coveredLocationKeys: ["9"], armorType: "Plate", armorLayer: "", rulesText: "", damageModifiersSourceText: "", damageModifiers: [] });
 function input(rules: InteractionRule[] = [], amount = 12): IncomingEffectInput {
   return { effect: { label: "Incoming Fire", amount, harmful: null }, source: { damageType: "Fire", magical: false, sourceKind: "weapon", weaponFamily: "none", itemProperties: [{ name: "Material", value: "Steel" }], itemTags: [], mechanicalEffectKind: "health.damage", conditionName: null },
     target: { ruleSource: { kind: "race", id: "race:1", name: "Test Race" }, interactionRules: { schemaVersion: 1, rules }, protection: buildProtectionLayers({ target: { kind: "character", characterId: 1 } }) }, hitLocationKey: "9" };
@@ -203,6 +203,20 @@ test("single/no worn, exact coverage and zero floors", () => {
   const value = input([], 2); assert.equal(resolveIncomingEffect(value).finalEffect?.damage, 2);
   value.target.protection.worn = [worn(3)]; assert.equal(resolveIncomingEffect(value).finalEffect?.damage, 0);
   value.hitLocationKey = "0"; assert.equal(resolveIncomingEffect(value).finalEffect?.damage, 2);
+});
+test("armor on different layers protects in full, and an unnamed or shared layer asks the G.O.D.", () => {
+  const value = input([], 12), piece = (baseSoak: number, armorLayer: string) => ({ ...worn(baseSoak), itemName: armorLayer, ownershipKey: "stack:" + armorLayer, armorLayer });
+  value.target.protection.worn = [piece(2, "Padding"), piece(6, "Plate")];
+  assert.equal(resolveIncomingEffect(value).finalEffect?.damage, 4, "padding 2 and plate 6 stop 8");
+  value.effect.amount = 10.1; value.target.protection.worn = [piece(2.3, "Padding"), piece(6.5, "Plate")];
+  assert.equal(resolveIncomingEffect(value).finalEffect?.damage, 2, "1.3 is rounded up once, at the end");
+  value.effect.amount = 5;
+  assert.equal(resolveIncomingEffect(value).finalEffect?.damage, 0);
+  value.hitLocationKey = "0"; assert.equal(resolveIncomingEffect(value).finalEffect?.damage, 5, "neither covers the head"); value.hitLocationKey = "9";
+  for (const layer of ["", " PADDING "]) {
+    value.target.protection.worn = [piece(2, "Padding"), { ...piece(6, layer), ownershipKey: "stack:2" }];
+    assert.equal(resolveIncomingEffect(value).issues[0].code, "multiple-worn");
+  }
 });
 test("multiple worn sources, unknown coverage and malformed modifiers remain explicit rulings", () => {
   const value = input(); value.target.protection.worn = [worn(3), { ...worn(5), ownershipKey: "stack:2" }];

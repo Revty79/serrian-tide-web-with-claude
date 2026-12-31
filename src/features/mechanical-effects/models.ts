@@ -42,6 +42,8 @@ export type HealthDamageEffect = {
   amount: number;
   application: "localized" | "area" | "full-body";
   timing?: HealthEffectTiming;
+  /** The type of this effect alone, for example venom in a bite that pierces. Without one, it has the type of its source. */
+  damageType?: string;
 };
 
 export type HealthEffectTiming = {
@@ -62,6 +64,7 @@ export type ConditionApplyEffect = {
   name: string;
   description: string;
   duration: RuntimeDuration;
+  damageType?: string;
 };
 
 export type ModifierApplyEffect = {
@@ -71,6 +74,7 @@ export type ModifierApplyEffect = {
   targetKey: string;
   amount: number;
   duration: RuntimeDuration;
+  damageType?: string;
 };
 
 export type MechanicalEffect =
@@ -98,6 +102,8 @@ export type MechanicalEffectApplication = {
   targetCharacterId?: number | null;
   poolKey?: string | null;
   hitLocationNumber?: number | null;
+  /** Whole-body damage where armor stopped a different share in each part. */
+  partAmounts?: Record<string, number>;
 };
 
 export type MechanicalEffectHealthContext = {
@@ -132,6 +138,7 @@ export type MechanicalEffectValidationIssue = {
     | "invalid-modifier-target"
     | "invalid-modifier-amount"
     | "invalid-duration"
+    | "invalid-damage-type"
     | "invalid-target-character"
     | "invalid-pool-key"
     | "invalid-hit-location"

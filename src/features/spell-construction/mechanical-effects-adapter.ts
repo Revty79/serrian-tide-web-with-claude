@@ -16,6 +16,7 @@ import type {
   EffectSelection,
   SpellContainer,
   SpellDocument,
+  SpellSide,
 } from "./models/spell";
 
 export type SpellMechanicalEffectAdapterIssue = {
@@ -42,6 +43,7 @@ export type AdaptedSpellMechanicalEffect = {
   damageType?: string;
   harmful?: boolean;
   scaling?: 'fixed' | 'per-success';
+  affects?: SpellSide;
 };
 
 /** Frozen per-effect source metadata; the universal Health effect stays unchanged. */
@@ -51,6 +53,7 @@ export function spellEffectSourceMetadata(entry: AdaptedSpellMechanicalEffect) {
     ruleId: entry.ruleId,
     containerPath: entry.containerPath,
     ...(entry.harmful === undefined ? {} : { harmful: entry.harmful }),
+    ...(entry.affects ? { affects: entry.affects } : {}),
     construction: true,
     ...(entry.ruleId === "damage" ? { damageType: entry.damageType ?? "" } : {}),
   };
@@ -271,6 +274,7 @@ export function adaptSpellToMechanicalEffects(
       containerId: located.containerId,
       containerPath: located.containerPath,
       scaling,
+      ...(located.effect.affects ? { affects: located.effect.affects } : {}),
       ...(located.effect.runtimeApplication?.harmful === undefined ? {} : { harmful: located.effect.runtimeApplication.harmful }),
       ...(located.effect.ruleId === "damage" && located.effect.damageType !== undefined ? {
         damageType: normalizeDamageTypes(located.effect.damageType, { multiple: true }),

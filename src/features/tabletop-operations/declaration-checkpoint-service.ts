@@ -1,14 +1,14 @@
 import "server-only";
 import { assertCombatWritableInTransaction } from "./combat-freeze-service";
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { db } from "@/db";
 import {
   campaignSessionEncounterDeclarationCheckpoint as checkpoint,
   campaignSessionEncounterInitiative,
   campaignSessionRoll,
 } from "@/db/tabletop-operations-schema";
-import { getNextInitiativeTimelineEvent, hasUnfinishedInitiativeAction, type InitiativeEngineState } from "./initiative-runtime";
+import { getNextInitiativeTimelineEvent, hasUnfinishedInitiativeAction, tooBusyToRespond, type InitiativeEngineState } from "./initiative-runtime";
 import { readActiveManaInTransaction } from "@/features/active-state/active-mana-service";
 import { loadInitiativeEngineInTransaction, type OwnedEncounterRuntimeContext } from "./runtime-integration-service";
 
@@ -59,7 +59,7 @@ export async function beginDeclarationCheckpointInTransaction(
   // All choices serialize on the same runtime before capturing membership.
   await tx.select({ id: campaignSessionEncounterInitiative.encounterId }).from(campaignSessionEncounterInitiative)
     .where(eq(campaignSessionEncounterInitiative.encounterId, encounterId)).for("update");
-  if (hasUnfinishedInitiativeAction(engine.pendingActions, participantId)) {
+  if (tooBusyToRespond(engine.pendingActions, participantId, response)) {
     throw new Error("An unfinished action prevents this combatant from choosing another action, defense or intervention.");
   }
   const existing = await readOpenDeclarationCheckpoint(tx, encounterId);
@@ -141,15 +141,15 @@ export async function assertNoOpenDeclarationCheckpoint(tx: Transaction, encount
 }
 
 // Applied before SQL pagination, to both Player and G.O.D. ledger projections.
-export function revealedCombatRollPredicate() {
+export function revealedCombatRollPredicate(action: SQL = sql`${campaignSessionRoll.pendingActionId}`, reaction: SQL = sql`${campaignSessionRoll.reactionId}`) {
   return sql`NOT EXISTS (
     SELECT 1 FROM campaign_session_encounter_action_declaration declaration
     JOIN campaign_session_encounter_declaration_checkpoint boundary ON boundary.id = declaration.checkpoint_id
-    WHERE declaration.pending_action_id = ${campaignSessionRoll.pendingActionId} AND (boundary.revealed_at IS NULL OR boundary.before_state_json ? 'withdrawal')
+    WHERE declaration.pending_action_id = ${action} AND (boundary.revealed_at IS NULL OR boundary.before_state_json ? 'withdrawal')
   ) AND NOT EXISTS (
     SELECT 1 FROM campaign_session_encounter_reaction reaction
     JOIN campaign_session_encounter_declaration_checkpoint boundary ON boundary.id = reaction.checkpoint_id
-    WHERE reaction.id = ${campaignSessionRoll.reactionId} AND (boundary.revealed_at IS NULL OR boundary.before_state_json ? 'withdrawal')
+    WHERE reaction.id = ${reaction} AND (boundary.revealed_at IS NULL OR boundary.before_state_json ? 'withdrawal')
   )`;
 }
 

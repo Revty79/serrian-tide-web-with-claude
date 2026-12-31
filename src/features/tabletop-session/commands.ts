@@ -3,7 +3,7 @@ import {environment} from "@/features/tabletop-environment/model";
 import {battle} from "@/features/tabletop-battle/model";
 import {interaction} from "@/features/tabletop-interaction/model";
 import {mapOperation,selection} from "@/features/tabletop-map/model";
-import {sheetParts} from "@/features/tabletop-multiplayer/model";
+import {rollPolicies,rollReaches,sheetParts} from "@/features/tabletop-multiplayer/model";
 import { z } from "zod";
 
 const integer = (min:number,max=2147483647) => z.union([z.number(), z.string().regex(/^(0|[1-9][0-9]{0,9})$/)])
@@ -27,6 +27,8 @@ export const command = z.discriminatedUnion("kind",[
   z.object({kind:z.literal("sheetAccess"),characters:ids,revision:amount,policy:amount,review:z.string().regex(/^[a-f0-9]{64}$/),
     parts:z.array(z.enum(sheetParts)).max(sheetParts.length).refine(v=>new Set(v).size===v.length),confirmed}),
   z.object({kind:z.literal("result"),roll:id,characters:ids,revision:amount,confirmed}),
+  z.object({kind:z.literal("rollPolicy"),mode:z.enum(rollPolicies),revision:amount}),
+  z.object({kind:z.literal("rollReach"),to:z.enum(rollReaches),characters:ids,revision:amount}),
   z.object({kind:z.literal("transfer"),character:id,destination:id,confirmed}),
   z.object({kind:z.literal("invite"), username:handle}),
   z.object({kind:z.literal("invitation"), invite:id, revision:id, answer:z.enum(["accept","decline","revoke","resend"])}),

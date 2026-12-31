@@ -1,8 +1,10 @@
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
-import {beginRound, later, suspend, recoverBalance, type Grant, type Point as Fraction} from "@/features/tabletop-operations/round-continuity";
+import {beginRound, suspend, recoverBalance, type Grant} from "@/features/tabletop-operations/round-continuity";
 import type {ResolvedInitiativeCapacity} from "@/features/tabletop-operations/initiative-capacity-service";
 import type {measurePath} from "@/features/tabletop-operations/tactical-path";
 import type {Point,Selection} from "@/features/tabletop-map/model";
+import type {AreaShape} from "@/features/spell-construction/area-shape";
+import type {Spot} from "./area";
 import type {Entrant,Order,PickAction} from "./model";
 
 export type Actor={
@@ -10,20 +12,31 @@ export type Actor={
   id:number; name:string; player?:string; side:Entrant["side"]; hidden:boolean;
   width:number; height:number; at?:Point; capacity:ResolvedInitiativeCapacity;
   ruling?:string; absent?:boolean; waiting?:boolean; unable?:string;
+  /** Nothing keeps them unconscious any more. A recovery roll or the G.O.D. decides. */
+  mayWake?:boolean;
   frozen?:{reason:string;aware:boolean;action?:number};
   disposition?:number;
   heldBy?:number;
   grappling?:{value:number;reason:string};
   hands?:"one-handed"|"two-handed";
+  /** The G.O.D. decided how much Movement is left, in percent, with what they carry or drag. */
+  load?:{movement:number;reason:string};
 };
 export type Field=Selection&{feet:number;scaleReason?:string};
 export type Route=ReturnType<typeof measurePath>&{through:number};
 export type Contest={kind:"Grapple"|"Strength"|"Grappling";target:number;cost:number;cell?:Point;
-  attempt?:number;resistance?:number};
+  attempt?:number;resistance?:number;
+  /** The holder is paralyzed, so breaking free takes 1 Initiative and no roll (ruling 13). */
+  free?:boolean};
 export type Measure={key:string;name:string;actor:number;target:number;distance:number;unit:string;firingMode?:number};
 export type Distance=Measure&{id:number;accepted?:boolean;reason?:string;modifier?:number};
-export type TargetGroup={id:string;label:string;range:string|null;area:boolean;self:boolean;capacity:number|null};
-export type Review={position?:string;areas?:TargetGroup[];targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:{label:string;value:number}[];
+export type TargetGroup={id:string;label:string;range:string|null;area:boolean;self:boolean;capacity:number|null;
+  /** The range in feet when the rules give one, and the area's form. "centered" starts at the caster. */
+  rule?:string;limit?:number|null;shape?:AreaShape;centered?:boolean};
+export type Area=TargetGroup&{spot?:Spot};
+export type Review={position?:string;areas?:Area[];
+  /** Distances the map measured when it began, in feet, for ranges that are met. */
+  measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:{label:string;value:number}[];
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};
 export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review};
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};
@@ -41,10 +54,14 @@ export type Battle={
   oppose?:Record<number,number>;
   reach?:Record<string,{actor:number;foe:number;from?:Point;to?:Point}>;
   interventions?:Record<number,{actor:number;input:import("@/features/tabletop-operations/defense-intervention-service").DefenseDeclarationInput}>;
+  /** Sizes the G.O.D. gave this fight for areas the rules leave open, by form and step. */
+  sizes?:Record<string,number>;
+  /** How the Combat Casting roll went, for a response that is still open. */
+  casting?:Record<number,"success"|"failure">;
   responding?:{remaining:number[];prior:Record<number,number>;events:Entry[]};
   rulings?:{work:number;reason:string}[];
   conflict?:{ids:number[];tied:number[];rolls:Record<string,number>};
-  point:Fraction;allocated:number[];grants:Grant[];paused:boolean;ended:boolean;reconciled:boolean;
+  allocated:number[];grants:Grant[];paused:boolean;ended:boolean;reconciled:boolean;
 };
 
 export function requireRule(value:unknown,reason:string):asserts value {
@@ -74,7 +91,7 @@ export function ready(a:Actor){
 export function start(encounter:number,scene:number,title:string,people:Actor[],token:string,field?:Field,prepared?:number):Battle{
   const engine=clock.initializeInitiativeRuntime(encounter,people.map(a=>a.capacity));
   return {encounter,scene,title,prepared,token,engine,actors:people,field,sealed:[],offers:[],work:[],paused:false,ended:false,
-    reconciled:false,point:{round:1,remaining:1,parts:1},allocated:people.map(a=>a.id),grants:[]};
+    reconciled:false,allocated:people.map(a=>a.id),grants:[]};
 }
 export function add(b:Battle,a:Actor,nextRound:boolean){
   requireRule(!b.actors.some(x=>x.id===a.id),"Use Return for an existing participant.");
@@ -97,7 +114,6 @@ export function boundary(b:Battle){
   const r=b.engine.runtime;
   r.timelineInitiative=Math.max(r.timelineInitiative,...waiting.map(a=>a.capacity.normalTotalInitiative));
   b.allocated=b.engine.participants.filter(p=>p.participationStatus!=="suspended").map(p=>p.characterId);
-  b.point={round:r.roundNumber,remaining:1,parts:1};
   b.grants=[];
 }
 export function checkpoints(b:Battle){
@@ -166,10 +182,7 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"return"|"balance"
     case "recover":{
       const f=a.frozen;
       requireRule(f&&!a.unable&&!a.absent,"Resolve the other conditions, or bring them back, before recovering from paralysis.");
-      const point={round:b.engine.runtime.roundNumber,parts:cmd.parts,remaining:cmd.remaining};
-      requireRule(!later(b.point,point),"The shared Round cannot rewind.");
-      const recovered=recoverBalance(b.engine,id,point,b.allocated,b.grants);
-      b.point=point;
+      const recovered=recoverBalance(b.engine,id,b.allocated.includes(id),b.grants);
       b.engine=recovered.engine;
       if(recovered.grant)b.grants.push(recovered.grant);
       delete a.frozen;

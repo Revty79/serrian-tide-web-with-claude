@@ -265,6 +265,8 @@ export const campaignCharacterProfile = pgTable(
     heightFeet: integer("height_feet"),
     heightInches: integer("height_inches"),
     fatePoints: integer("fate_points"),
+    /** The Character's one 1d10 roll for Fate Points, when the Campaign rolls them. */
+    fateRoll: integer("fate_roll"),
     hpMultiplierSteps: integer("hp_multiplier_steps").default(0).notNull(),
     baseMovementSteps: integer("base_movement_steps").default(0).notNull(),
     baseMagicSteps: integer("base_magic_steps").default(0).notNull(),
@@ -306,6 +308,10 @@ export const campaignCharacterProfile = pgTable(
     check(
       "campaign_character_profile_fate_valid",
       sql`${table.fatePoints} IS NULL OR ${table.fatePoints} >= 0`,
+    ),
+    check(
+      "campaign_character_profile_fate_roll_valid",
+      sql`${table.fateRoll} IS NULL OR ${table.fateRoll} BETWEEN 1 AND 10`,
     ),
     check(
       "campaign_character_profile_hp_multiplier_steps_valid",

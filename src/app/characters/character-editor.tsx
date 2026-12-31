@@ -22,7 +22,8 @@ import {
 
 import "./character-sheet.css";
 
-import { getAllowedRaceForCharacter, getCharacter, saveCharacter } from "./actions";
+import { getAllowedRaceForCharacter, getCharacter, rollFatePoints, saveCharacter } from "./actions";
+import { describeFateRoll, rollsFatePoints } from "@/features/characters/fate-points";
 import { getActiveHealth } from "./active-health-actions";
 import { getActiveMana } from "./active-mana-actions";
 import { getActiveEffects } from "./active-effects-actions";
@@ -854,6 +855,21 @@ export function CharacterEditor({
     });
   }
 
+  async function rollFate() {
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const rolled = await rollFatePoints(aggregate.character.id, accessAsManager);
+      setAggregate((current) => ({ ...current, profile: { ...current.profile, ...rolled } }));
+      setDraft((current) => ({ ...current, profile: { ...current.profile, fatePoints: rolled.fatePoints } }));
+      setFeedback({ kind: "success", message: `You rolled ${rolled.fateRoll}. That gives ${rolled.fatePoints} Fate Point${rolled.fatePoints === 1 ? "" : "s"}.` });
+    } catch (error) {
+      setFeedback({ kind: "error", message: error instanceof Error ? error.message : "The roll could not be made. Reload and try again." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function refreshAfterRuntimeMutation() {
     await preserveScroll(async () => {
       const [refreshed, refreshedHealth, refreshedMana, refreshedEffects, refreshedEquipmentState, refreshedChargeState] = await Promise.all([
@@ -950,7 +966,7 @@ export function CharacterEditor({
         </nav>
         <section className="character-editor" role="tabpanel" id={`character-panel-${activeTab}`} aria-labelledby={`character-tab-${activeTab}`} tabIndex={0}>
           {godMode ? canOperateRuntime ? <aside className="character-admin-notice"><strong>G.O.D. administrative access is active.</strong><span>You may edit the full record even after Player creation is complete.</span></aside> : <aside className="character-admin-notice is-locked"><strong>Administrator record access is active.</strong><span>Live Campaign state is read-only. Only a G.O.D. who owns this Campaign can operate Health, Mana, effects, Equipment State, Item Charges, Items, or Abilities.</span></aside> : playerLocked ? <aside className="character-admin-notice is-locked"><strong>Character creation is complete.</strong><span>Identity, Attributes, starting Skills, Story, and starting Equipment are read-only.</span></aside> : null}
-          {activeTab === "identity" ? <IdentityTab draft={draft} aggregate={aggregate} selectedRace={selectedRace} disabled={editorDisabled} godMode={godMode} raceLoading={raceLoading} onChange={change} onChooseRace={chooseRace} /> : null}
+          {activeTab === "identity" ? <IdentityTab draft={draft} aggregate={aggregate} selectedRace={selectedRace} disabled={editorDisabled} godMode={godMode} raceLoading={raceLoading} onChange={change} onChooseRace={chooseRace} onRollFate={() => void rollFate()} /> : null}
           {activeTab === "appearance" && <>
             {appearanceRaceNotice && <p role="status">The previous body doesn’t fit the new race. Choose a compatible sprite, or leave the appearance unassigned.</p>}
             <AppearancePanel key={`${aggregate.character.id}:${aggregate.spriteAppearance?.revision ?? 0}`} actorId={viewerUserId} subject={{ kind: "character", id: aggregate.character.id }} disabled={saving || recoveryBusy || raceLoading || archivedNpc} draftFoundation={selectedRace?.spriteFoundation ?? null}
@@ -991,10 +1007,11 @@ function tabStatus(tab: CharacterCreationTab, readiness: CharacterReadiness) {
   return readiness.ready;
 }
 
-function IdentityTab({ draft, aggregate, selectedRace, disabled, godMode, raceLoading, onChange, onChooseRace }: { draft: CharacterDraft; aggregate: CharacterAggregate; selectedRace: CharacterRaceAggregate | null; disabled: boolean; godMode: boolean; raceLoading: boolean; onChange: (updater: (current: CharacterDraft) => CharacterDraft) => void; onChooseRace: (value: string) => Promise<void> }) {
+function IdentityTab({ draft, aggregate, selectedRace, disabled, godMode, raceLoading, onChange, onChooseRace, onRollFate }: { draft: CharacterDraft; aggregate: CharacterAggregate; selectedRace: CharacterRaceAggregate | null; disabled: boolean; godMode: boolean; raceLoading: boolean; onRollFate: () => void; onChange: (updater: (current: CharacterDraft) => CharacterDraft) => void; onChooseRace: (value: string) => Promise<void> }) {
   const profile = draft.profile;
   const setProfile = (update: Partial<CharacterDraft["profile"]>) => onChange((current) => ({ ...current, profile: { ...current.profile, ...update } }));
   const race = selectedRace?.race;
+  const fateSetup = { fatePointMethod: aggregate.campaign.fatePointMethod, fatePointShare: aggregate.campaign.fatePointShare ?? null, fatePointRounding: aggregate.campaign.fatePointRounding ?? null };
   return <div className="character-section character-form-grid">
     <SectionHeading eyebrow="PERSONAL RECORD" title="Identity" detail="Fields marked Required determine readiness." wide />
     <section className="character-tracking character-field--wide" aria-label="Character tracking totals">
@@ -1014,7 +1031,8 @@ function IdentityTab({ draft, aggregate, selectedRace, disabled, godMode, raceLo
     <Field label="Eye Color · Required"><input disabled={disabled} value={profile.eyeColor} onChange={(event) => setProfile({ eyeColor: event.target.value })} /></Field>
     <Field label="Hair Color · Required"><input disabled={disabled} value={profile.hairColor} onChange={(event) => setProfile({ hairColor: event.target.value })} /></Field>
     <Field label="Deity · Required"><input disabled={disabled} value={profile.deity} placeholder="Enter None if the Character has no deity" onChange={(event) => setProfile({ deity: event.target.value })} /></Field>
-    <Field label={`Fate Points${aggregate.campaign.fatePointMethod === "Rolled" && !godMode ? " · Rolled Result · Required" : ""}`}><OptionalNumber disabled={disabled || (!godMode && aggregate.campaign.fatePointMethod === "Assigned")} min={0} step={1} value={profile.fatePoints} onChange={(fatePoints) => setProfile({ fatePoints: fatePoints === null ? null : Math.max(0, Math.trunc(fatePoints)) })} /><small>{aggregate.campaign.fatePointMethod === "Assigned" ? `Assigned by this Campaign${godMode ? "; G.O.D. may override it" : ""}.` : "Enter the result rolled for this Character."}</small></Field>
+    {rollsFatePoints(fateSetup) && (!godMode || aggregate.profile.fateRoll == null && !aggregate.profile.creationCompletedAt) ? <div className="character-fate-roll"><span>Fate Points · {aggregate.profile.fatePoints === null ? "Required" : "Rolled"}</span><div>{aggregate.profile.fatePoints === null || godMode ? <button type="button" className="st-button" disabled={disabled} onClick={onRollFate}>Roll 1d10</button> : <strong>{aggregate.profile.fatePoints}</strong>}</div><small>{describeFateRoll(fateSetup)}{aggregate.profile.fateRoll != null ? `. You rolled ${aggregate.profile.fateRoll}.` : ". You roll once."}</small></div> : null}
+    {godMode || !rollsFatePoints(fateSetup) ? <Field label={`Fate Points${aggregate.campaign.fatePointMethod === "Rolled" && !godMode ? " · Rolled Result · Required" : ""}`}><OptionalNumber disabled={disabled || (!godMode && aggregate.campaign.fatePointMethod === "Assigned")} min={0} step={1} value={profile.fatePoints} onChange={(fatePoints) => setProfile({ fatePoints: fatePoints === null ? null : Math.max(0, Math.trunc(fatePoints)) })} /><small>{aggregate.campaign.fatePointMethod === "Assigned" ? `Assigned by this Campaign${godMode ? "; G.O.D. may override it" : ""}.` : aggregate.profile.fateRoll != null ? `Rolled ${aggregate.profile.fateRoll}. You may override the result.` : "Enter the result rolled for this Character."}</small></Field> : null}
     <Field label="Defining Marks & Character Quirks · Required" wide><textarea disabled={disabled} rows={3} value={profile.definingMarks} placeholder="Enter None if there are no defining marks or quirks" onChange={(event) => setProfile({ definingMarks: event.target.value })} /></Field>
     {race ? <section className="character-race-card character-field--wide"><header><div><p>RACE RECORD</p><h3>{race.name}</h3></div></header><div className="character-race-summary"><div><span>Size</span><strong>{race.size || "Not recorded"}</strong></div><div><span>Base Magic</span><strong>{displayNumber(getCharacterBaseMagic(race.baseMagic, profile.baseMagicSteps))}</strong><small>Racial {race.baseMagic ?? "not recorded"} · Character +{displayNumber(getCharacterBaseMagicBonus(profile.baseMagicSteps))}</small></div><div className="is-wide"><span>Racial Quirk</span><strong>{race.racialQuirkName || "None recorded"}</strong><small>{[race.quirkSuccessEffect, race.quirkFailureEffect].filter(Boolean).join(" · ")}</small></div></div><div className="character-race-grid"><section><h4>Movement Modes</h4>{selectedRace.movementModes.length ? selectedRace.movementModes.map((mode) => <p key={mode.movementMode}>{mode.movementMode} · Base {displayNumber(getCharacterMovementBaseValue(mode.baseValue, profile.baseMovementSteps))} <small>Racial {displayNumber(mode.baseValue)} · Character +{displayNumber(getCharacterBaseMovementBonus(profile.baseMovementSteps))}</small>{mode.notes ? ` · ${mode.notes}` : ""}</p>) : <p>No movement modes recorded.</p>}</section><section><h4>Racial Skill Links</h4>{selectedRace.skillLinks.length ? selectedRace.skillLinks.map((link) => <p key={`${link.skillId}:${link.linkType}`}>{link.skillName} · {link.linkType}{link.value === null ? "" : ` ${displayNumber(link.value)}`}</p>) : <p>No racial Skill links recorded.</p>}</section></div></section> : null}
   </div>;

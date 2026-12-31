@@ -34,6 +34,7 @@ export function incomingFactsForEffect(source: FrozenIncomingSourceFacts, effect
   // Only this exact frozen Spell effect can override its source's type; never mutate the source.
   const spellDamage = effect.kind === "health.damage" && instruction.ruleId === "damage"
     && typeof instruction.spellEffectId === "string" && typeof instruction.damageType === "string";
-  return { ...structuredClone(source), ...(spellDamage ? { damageType: text(instruction.damageType) } : {}),
+  const own = "damageType" in effect ? text(effect.damageType) : null;
+  return { ...structuredClone(source), ...(spellDamage ? { damageType: text(instruction.damageType) } : own ? { damageType: own } : {}),
     mechanicalEffectKind: effect.kind, conditionName: effect.kind === "condition.apply" ? effect.name : null };
 }

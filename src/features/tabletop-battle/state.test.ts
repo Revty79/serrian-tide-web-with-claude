@@ -46,7 +46,7 @@ test("a faster actor can spend repeatedly, the slower opportunity interrupts wor
   assert.equal(initiative(b,1).currentInitiative,5);
   assert.equal(initiative(b,2).currentInitiative,5);
 });
-test("preserve signed debt through departure, re-entry and paralysis, then grant a common fraction only once",()=>{
+test("preserve signed debt through departure, re-entry and paralysis, then grant half only once",()=>{
   const b=setup(member(1),member(2));
   const actor=1;
   adjust(b,{op:"balance",actor,value:-2,reason});
@@ -57,11 +57,10 @@ test("preserve signed debt through departure, re-entry and paralysis, then grant
   adjust(b,{op:"freeze",actor,aware:false,reason});
   choice(b,2,"hold");boundary(b);
   assert.equal(initiative(b,1).currentInitiative,-2);
-  const recover={op:"recover" as const,actor,remaining:1,parts:2,mayStop:false,reason};
+  const recover={op:"recover" as const,actor,mayStop:false,reason};
   adjust(b,recover);
   assert.throws(()=>adjust(b,recover));
   adjust(b,{op:"freeze",actor,aware:true,reason});
-  assert.throws(()=>adjust(b,{...recover,remaining:3,parts:4}));
   adjust(b,recover);
   assert.equal(initiative(b,1).currentInitiative,4);
   assert.equal(roundedDecimalShare(2.5,1,5),1);
@@ -74,12 +73,12 @@ test("incomplete commitment keeps its original cost, elapsed work and controller
   cost(b,1,9);choice(b,1,"work1");advance(b);
   adjust(b,{op:"freeze",actor:1,aware:false,reason});
   choice(b,2,"pass");boundary(b);finish(b);
-  adjust(b,{op:"recover",actor:1,parts:3,remaining:1,mayStop:false,reason});
+  adjust(b,{op:"recover",actor:1,mayStop:false,reason});
   assert.equal(b.actors[0].disposition,1);
   assert.equal(b.engine.pendingActions[0].remainingInitiativeCost,5);
   adjust(b,{op:"disposition",actor:1,resume:false});
   assert.equal(b.engine.pendingActions[0].initiativeSpent,4);
-  assert.equal(initiative(b,1).currentInitiative,12);
+  assert.equal(initiative(b,1).currentInitiative,14);
 });
 
 test("late participant does not displace an earlier opportunity or accrue a second allocation",()=>{

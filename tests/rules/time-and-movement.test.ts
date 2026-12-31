@@ -33,8 +33,7 @@ function work(b:Battle,id:number,cost:number){
 }
 const action=(b:Battle,id:number)=>b.engine.pendingActions.findLast(p=>p.actorCharacterId===id)!;
 const freeze=(b:Battle,actor:number)=>adjust(b,{op:"freeze",actor,aware:true,reason});
-const recover=(b:Battle,actor:number,remaining:number,parts:number,mayStop=false)=>
-  adjust(b,{op:"recover",actor,remaining,parts,mayStop,reason});
+const recover=(b:Battle,actor:number,mayStop=false)=>adjust(b,{op:"recover",actor,mayStop,reason});
 const set=(b:Battle,actor:number,value:number)=>adjust(b,{op:"balance",actor,value,reason});
 
 const board={width:40,height:40,feet:3,footprint:{width:1,height:1},obstacles:[] as Square[]};
@@ -115,20 +114,35 @@ test("nobody can choose while the G.O.D. has paused the fight, and the balance a
 
 // ---- Paralysis
 
-test("paralysis freezes the balance: -2 stays -2 for two Rounds, then half a Round left adds 6 once and leaves 4",()=>{
+test("paralysis freezes the balance: -2 stays -2 for two Rounds, then recovery adds half of 12 once and leaves 4",()=>{
   const b=fight(person(1),person(2));
   set(b,1,-2);freeze(b,1);
   for(let i=0;i<2;i++){choose(b,2,"pass");boundary(b);assert.equal(has(b,1),-2);}
-  recover(b,1,1,2);assert.equal(has(b,1),4);
-  freeze(b,1);recover(b,1,1,2);assert.equal(has(b,1),4);
+  recover(b,1);assert.equal(has(b,1),4);
+  freeze(b,1);recover(b,1);assert.equal(has(b,1),4);
 });
 
-test("the share on recovery rounds to the nearest whole point, halves up",()=>{
-  for(const [remaining,parts,share] of [[1,2,3],[1,4,1],[1,10,1],[1,20,0],[3,10,2],[1,1,5]]){ // of an allocation of 5
-    const b=fight(person(1,20,1),person(2));
-    set(b,1,0);freeze(b,1);choose(b,2,"pass");boundary(b);
-    recover(b,1,remaining,parts);assert.equal(has(b,1),share,remaining+"/"+parts);
-  }
+test("paralyzed and recovered in the same Round: 12 with 4 spent goes on with 8, and nothing is added",()=>{
+  const b=fight(person(1),person(2,10,3));
+  work(b,1,4);advance(b);choose(b,2,"pass");advance(b);assert.equal(has(b,1),8);
+  freeze(b,1);assert.equal(has(b,1),8);
+  recover(b,1);assert.equal(has(b,1),8);
+  freeze(b,1);recover(b,1);assert.equal(has(b,1),8);
+});
+
+test("paralyzed over the start of a Round: half on recovery, and the whole allocation again in the next Round",()=>{
+  const b=fight(person(1),person(2));
+  freeze(b,1);choose(b,2,"pass");boundary(b);assert.equal(has(b,1),12);
+  recover(b,1);assert.equal(has(b,1),18);
+  choose(b,2,"pass");advance(b);choose(b,1,"pass");
+  boundary(b);assert.equal(has(b,1),30);
+  freeze(b,1);recover(b,1);assert.equal(has(b,1),30);
+});
+
+test("half of an odd allocation rounds up: 5 gives 3",()=>{
+  const b=fight(person(1,20,1),person(2));
+  set(b,1,0);freeze(b,1);choose(b,2,"pass");boundary(b);
+  recover(b,1);assert.equal(has(b,1),3);
 });
 
 test("a suspended action keeps what was spent and what is left: 8 with 3 spent still needs 5",()=>{
@@ -137,14 +151,14 @@ test("a suspended action keeps what was spent and what is left: 8 with 3 spent s
   assert.deepEqual([action(b,1).initiativeSpent,action(b,1).remainingInitiativeCost,has(b,1)],[3,5,9]);
   freeze(b,1);choose(b,2,"pass");boundary(b);
   assert.deepEqual([action(b,1).initiativeSpent,action(b,1).remainingInitiativeCost,has(b,1)],[3,5,9]);
-  recover(b,1,1,2);assert.equal(has(b,1),15); // 9 + 6
+  recover(b,1);assert.equal(has(b,1),15); // 9 + 6
   choose(b,2,"pass");advance(b);
   assert.deepEqual([action(b,1).status,has(b,1)],["completed",10]);
 });
 
 test("someone aware may give up a suspended action on recovery when the G.O.D. allows it, with nothing refunded",()=>{
   const b=fight(person(1),person(2,10,3));
-  work(b,1,8);advance(b);freeze(b,1);recover(b,1,0,2,true);
+  work(b,1,8);advance(b);freeze(b,1);recover(b,1,true);
   assert.throws(()=>advance(b));
   adjust(b,{op:"disposition",actor:1,resume:false});
   assert.deepEqual([action(b,1).status,action(b,1).initiativeSpent,has(b,1)],["abandoned",3,9]);
@@ -286,6 +300,14 @@ test("a move interrupted partway through a step pays for all of that step and no
   assert.deepEqual(b.actors[0].at,{x:0,y:0});
 });
 
+test("ruling 18: with 1 of a 3 point step paid, a forced stop takes 2 more",()=>{
+  const b=fight(person(1,25,2,{x:0,y:0}),person(2,25,2,{x:9,y:9}));
+  set(b,2,11);walk(b,1,{x:1,y:1},{x:2,y:2}); // 3 + 3
+  advance(b);assert.equal(has(b,1),11);
+  interrupt(b,1,"Grappled");
+  assert.equal(has(b,1),9);
+});
+
 test("two people reaching one square roll percentile for it, and an exact tie is left to the G.O.D.",()=>{
   const b=fight(person(1,25,2,{x:0,y:0}),person(2,25,2,{x:2,y:0}));
   walk(b,1,{x:1,y:0});walk(b,2,{x:1,y:0});advance(b);
@@ -351,8 +373,3 @@ test("choices at the same Initiative work in either order when one person's bala
   }
 });
 
-test("paralysis can't pay twice: with this Round's 12 already received, recovering in the same Round adds nothing",{todo:"question for the owner: the game adds another 6"},()=>{
-  const b=fight(person(1),person(2));
-  freeze(b,1);recover(b,1,1,2);
-  assert.equal(has(b,1),12);
-});

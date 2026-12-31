@@ -14,18 +14,19 @@ import {roster} from "@/features/tabletop-session/authority";
 import {store} from "@/features/tabletop-map/records";
 import {arrive} from "@/features/tabletop-map/motion-path";
 import {site,occupies,type Site} from "./admission";
-import {movement} from "./conditions";
+import {pace} from "./load";
 import {recognized,actor,type Actor,type Battle,type Entry,type Locked} from "./state";
 import {arrivals,competing,contest,land,overlaps} from "./travel";
 
 type Board=NonNullable<Site>;
-function layout(s:Board,b:Battle,a:Actor,preview:boolean){
+// "leaving" are those whose squares are free by the time this one gets there.
+function layout(s:Board,b:Battle,a:Actor,preview:boolean,leaving:number[]=[]){
   const {area,field,table,scene}=s;
   const viewer=preview&&a.player?{id:a.id,owner:a.player}:undefined;
   const visible=a.player&&a.at?s.vision(a.at,{id:a.id,owner:a.player}):undefined;
-  const occupants=b.actors.filter(p=>p.id!==a.id&&!p.waiting&&!p.absent&&(!viewer||recognized(p,a)));
+  const occupants=b.actors.filter(p=>p.id!==a.id&&!leaving.includes(p.id)&&!p.waiting&&!p.absent&&(!viewer||recognized(p,a)));
   const occupied=new Set<number>();
-  for(const [id,p] of Object.entries(table.locations))if(p.map===field.map&&Number(id)!==a.id)occupied.add(index(p,area.width));
+  for(const [id,p] of Object.entries(table.locations))if(p.map===field.map&&Number(id)!==a.id&&!leaving.includes(Number(id)))occupied.add(index(p,area.width));
   for(const t of scene.targets){
     if(t.type!=="person"||t.where?.map!==field.map||viewer&&!canSee(t,viewer))continue;
     if(!b.actors.some(p=>p.id===t.person?.npc||p.id===t.saved))occupied.add(index(t.where,area.width));
@@ -45,10 +46,13 @@ export async function planRoutes(tx:Tx,c:Context,b:Battle,group:Locked[]){
     if(d.pick.source!=="move")continue;
     const a=actor(b,d.actor);
     ensure(a.at&&d.pick.path?.length);
-    a.capacity=await movement(tx,c,a,b);
+    const {capacity,load,speed}=await pace(tx,c,b,a);
+    ensure(!load.unknown,load.note+" Ask the G.O.D. to set how fast "+a.name+" can move.");
+    ensure(speed>0,a.name+" carries too much to move.");
+    a.capacity=capacity;
     const limbs=await readTimingLimbsInTransaction(tx,b.encounter,a.id);
     try{
-      const plan=measurePath(layout(s,b,a,true),[a.at,...d.pick.path],a.capacity.baseMovement,limbs);
+      const plan=measurePath(layout(s,b,a,true),[a.at,...d.pick.path],speed,limbs);
       ensure(!d.route||d.route.cost===plan.cost);
       d.route={...plan,through:0};
     }catch{
@@ -56,6 +60,8 @@ export async function planRoutes(tx:Tx,c:Context,b:Battle,group:Locked[]){
     }
   }
 }
+
+const captives=(b:Battle,a:Actor)=>b.actors.filter(p=>p.heldBy===a.id&&p.at&&!p.absent&&!p.waiting);
 
 export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number;reason:string}){
   const due=arrivals(b);
@@ -68,6 +74,13 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
     if(!a.at||!same(m.step.from,a.at))return false;
     try{
       measurePath(layout(s,b,a,false),[a.at,m.step.to],a.capacity.baseMovement,[]);
+      // Whoever they are holding comes along, each into the space just left.
+      let spot=m.step.from;
+      const held=captives(b,a);
+      for(const p of held){
+        measurePath(layout(s,b,p,false,[a.id,...held.map(h=>h.id)]),[spot],1,[]);
+        spot=p.at!;
+      }
       return true;
     }catch{return false;}
   });
@@ -100,23 +113,31 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
     logs.push(land(b,m.work,move));
     if(!move)continue;
     const a=actor(b,m.id);
-    const trip=await enterHazards(tx,c,s.scene,{id:a.id,owner:a.player??""},s.field.map,m.step.to,m.step.from,b.encounter,a);
-    if(trip.changed){
-      environment=true;
-      logs.push({actors:[a.id],summary:"Entered an environmental effect.",private:true,evidence:{at:m.step.to,stop:trip.stop}});
-      if(trip.stop&&m.work.route){
-        if(b.engine.pendingActions.some(p=>p.id===m.work.id&&p.status==="active"))b.engine=endPendingInitiativeAction(b.engine,m.work.id);
-        m.work.route.through=m.work.route.steps.length;
-      }
+    const moves=[{a,from:m.step.from,to:m.step.to}];
+    for(const p of captives(b,a)){
+      moves.push({a:p,from:p.at!,to:moves.at(-1)!.from});
+      logs.push({actors:[p.id],summary:p.name+" was dragged along by "+a.name+".",evidence:{to:moves.at(-1)!.to},private:p.hidden||a.hidden});
     }
-    if(a.player){
-      const p=s.table.locations[a.id];
-      ensure(p&&p.owner===a.player&&p.map===s.field.map&&same(p,m.step.from));
-      arrive(s.table,p,m.step.to,s.pin.revision,s.area.width,s.wrap,players,s.vision);
-      changed=true;
-    }else{
-      const t=s.scene.targets.find(t=>t.type==="person"&&(t.person?.npc===a.id||t.saved===a.id));
-      if(t?.where){Object.assign(t.where,m.step.to);npcs=true;}
+    for(const {a,from,to} of moves){
+      a.at=to;
+      const trip=await enterHazards(tx,c,s.scene,{id:a.id,owner:a.player??""},s.field.map,to,from,b.encounter,a);
+      if(trip.changed){
+        environment=true;
+        logs.push({actors:[a.id],summary:"Entered an environmental effect.",private:true,evidence:{at:to,stop:trip.stop}});
+        if(trip.stop&&m.work.route){
+          if(b.engine.pendingActions.some(p=>p.id===m.work.id&&p.status==="active"))b.engine=endPendingInitiativeAction(b.engine,m.work.id);
+          m.work.route.through=m.work.route.steps.length;
+        }
+      }
+      if(a.player){
+        const p=s.table.locations[a.id];
+        ensure(p&&p.owner===a.player&&p.map===s.field.map&&same(p,from));
+        arrive(s.table,p,to,s.pin.revision,s.area.width,s.wrap,players,s.vision);
+        changed=true;
+      }else{
+        const t=s.scene.targets.find(t=>t.type==="person"&&(t.person?.npc===a.id||t.saved===a.id));
+        if(t?.where){Object.assign(t.where,to);npcs=true;}
+      }
     }
   }
   if(changed||npcs)await observe(tx,c,s.table,s.scene,s,players);

@@ -3,12 +3,17 @@ import type { SpellTargetGroup } from './spell-target-groups';
 export type SpellRangeEvidence = { distanceFeet?: number; confirmed?: boolean };
 export type SpellRangeSelections = Record<string, SpellRangeEvidence>;
 
+/** How far a range reaches in feet, or null when the rules give no number. */
+export function rangeLimit(rule: string | null | undefined): number | null {
+  return rule === 'short' ? 30 : rule === 'medium' ? 60 : rule === 'long' ? 120 : null;
+}
+
 /** No coordinates or prose-derived distances. Evidence is supplied by the owning G.O.D. */
 export function resolveSpellCombatRange(group: Pick<SpellTargetGroup, 'rangeRuleId' | 'kind'>, evidence: SpellRangeEvidence | undefined, godAuthority: boolean) {
   const rule = group.rangeRuleId;
   if (!rule || rule === 'unlimited' || rule === 'self') return { requiresRuling: false, reason: '', evidence: null };
   const frozen = godAuthority && evidence ? structuredClone(evidence) : null;
-  const limit = rule === 'short' ? 30 : rule === 'medium' ? 60 : rule === 'long' ? 120 : null;
+  const limit = rangeLimit(rule);
   if (limit !== null && frozen?.distanceFeet !== undefined) {
     if (!Number.isFinite(frozen.distanceFeet) || frozen.distanceFeet < 0) throw new Error('Spell distance must be a finite nonnegative number of feet.');
     if (frozen.distanceFeet > limit) throw new Error(`Spell ${rule} range is limited to ${limit} feet.`);

@@ -13,6 +13,7 @@ export async function recordPlayerTabletopFreeRoll(
   input: {
     method: RollMethod;
     visibility: Exclude<RollVisibility, "god-only">;
+    viewers?: number[];
     enteredTotal?: number | null;
     label?: string;
     idempotencyKey: string;

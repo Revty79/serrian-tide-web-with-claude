@@ -13,7 +13,7 @@ export function combatRecoverySpellAuthority(authored: Record<string, unknown>) 
   if (authored.catalogSourceId === RECOVERY_SPELL_SOURCES.wellspring) return {
     name: "Vital Wellspring", level, reviveHp: rank === 4 ? 1 : null,
     maximumRevivedTargets: 1, temporary: false, conditionRemoval: rank >= 1,
-    explanation: "Only Grand Master revives one fallen ally at 1 HP. Poison/disease cleansing starts at Novice. Imported progression has no structured changes: exact recovery requires a source-linked G.O.D. ruling.",
+    explanation: "Only Grand Master revives one fallen ally at 1 HP. Poison/disease cleansing starts at Novice. The Spell heals more at each level by itself. Cleansing and revival need a source-linked G.O.D. ruling.",
   };
   if (authored.catalogSourceId === RECOVERY_SPELL_SOURCES.cycle) return {
     name: "Cycle of Rebirth", level, reviveHp: rank >= 3 ? 5 : null,

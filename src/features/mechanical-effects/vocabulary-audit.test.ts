@@ -224,7 +224,7 @@ test("12.13 Item automatic Health still plans through the common bridge", () => 
   const planned = itemPlan([{ kind: "health.heal", amount: 4, scope: "full-body" }]);
   assert.equal(planned.ready, true);
   assert.equal(planned.initialHealth.totalDamage, 10);
-  assert.equal(planned.finalHealth.totalDamage, 6);
+  assert.equal(planned.finalHealth.totalDamage, 2); // 4 in the torso and 4 of what belongs to no part
 });
 
 test("12.14 Item Condition and Modifier effects still plan without mutating Health", () => {

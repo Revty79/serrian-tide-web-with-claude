@@ -6,7 +6,8 @@ import { fieldHelp } from "@/features/guidance/field-help";
 import { CampaignSkillSelector } from "../campaign-skill-selector";
 import type { CampaignSkillExclusion } from "@/features/campaigns/campaign-skill-access";
 import type { CampaignSystem } from "@/db/campaign-schema";
-import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import type { FateShare } from "@/features/characters/fate-points";
+import { useCallback, useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from "react";
 
 import { getCampaignControlHref } from "@/features/campaigns/campaign-workflow";
 
@@ -59,6 +60,7 @@ export function CampaignCreateForm({
       "Credits",
     );
 
+  const [fateShare, setFateShare] = useState<FateShare | "">("");
   const [fateMethod, setFateMethod] =
     useState<"Assigned" | "Rolled">(
       "Assigned",
@@ -473,23 +475,30 @@ export function CampaignCreateForm({
               "
             >
               <option value="Assigned">
-                Assigned
+                Given · the same for everyone
               </option>
 
               <option value="Rolled">
-                Rolled
+                Rolled · 1d10 for each Character
               </option>
             </select>
           </label>
         </div>
 
-        {fateMethod === "Assigned" && (
+        {fateMethod === "Assigned" ? (
           <div className="mt-5 max-w-md">
             <Field
               label="Assigned Fate Points"
               name="assignedFatePoints"
               type="number"
             />
+          </div>
+        ) : (
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            <Choice label="How much of the roll counts" name="fatePointShare" value={fateShare} onChange={(value) => setFateShare(value as FateShare)}
+              options={[["full", "Full · a 7 gives 7"], ["half", "Half"]]} />
+            {fateShare === "half" && <Choice label="Half is rounded" name="fatePointRounding"
+              options={[["up", "Up · a 7 gives 4"], ["down", "Down · a 7 gives 3"]]} />}
           </div>
         )}
       </section>
@@ -800,6 +809,23 @@ const inputClass = `
   transition
   focus:border-amber-300/50
 `;
+
+function Choice({ label, name, options, value, onChange }: { label: string; name: string; options: ReadonlyArray<readonly [string, string]>; value?: string; onChange?: (value: string) => void }) {
+  return (
+    <label className="block">
+      <span className="text-sm text-slate-300">{label}</span>
+      <select
+        name={name}
+        required
+        {...(onChange ? { value, onChange: (event: ChangeEvent<HTMLSelectElement>) => onChange(event.target.value) } : { defaultValue: "" })}
+        className="mt-2 h-11 w-full rounded-xl border border-white/15 bg-black/50 px-4 text-sm text-slate-100 outline-none transition focus:border-amber-300/50"
+      >
+        <option value="" disabled>Choose</option>
+        {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+      </select>
+    </label>
+  );
+}
 
 function Field({
   label,

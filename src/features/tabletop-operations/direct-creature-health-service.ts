@@ -3,6 +3,8 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { db } from "@/db";
 import { campaignSessionEncounterParticipant } from "@/db/tabletop-operations-schema";
+import { applyAreaDamage, applyAreaHealing, applyFullBodyDamage, applyFullBodyHealing } from "@/features/active-state/health-rules";
+import type { ActiveHealthAnatomy, ActiveHealthState } from "@/features/active-state/models";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type JsonObject = Record<string, unknown>;
@@ -29,6 +31,19 @@ function assertPool(snapshot: JsonObject, poolKey: string): void {
   }
 }
 
+/** A Creature in a fight keeps its Health with the fight. Same body and state as everyone else's, so the same rules apply. */
+function creatureOccurrenceBody(participantId: number, snapshot: JsonObject, health: JsonObject): { anatomy: ActiveHealthAnatomy; state: ActiveHealthState } {
+  const amount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+  const pools = (Array.isArray(snapshot.hpPools) ? snapshot.hpPools.map(object) : []).map((pool, sortOrder) => ({ key: String(pool.canonicalId), name: String(pool.poolName ?? ""),
+    maximumHp: typeof pool.maximumHp === "number" ? pool.maximumHp : null, percentage: null, sortOrder }));
+  const total = object(snapshot.core).totalHp;
+  return {
+    anatomy: { kind: "creature", totalMaximumHp: typeof total === "number" ? total : null, maximumHpNote: null, pools, hitLocations: [] },
+    state: { characterId: participantId, totalDamage: amount(health.totalDamage), injuries: [],
+      pools: Object.entries(object(health.poolDamage)).map(([poolKey, damage]) => ({ poolKey, poolNameSnapshot: pools.find(({ key }) => key === poolKey)?.name ?? poolKey, damage: amount(damage) })) },
+  };
+}
+
 export async function resolveDirectCreaturePoolInTransaction(
   tx: Transaction,
   input: { encounterId: number; sceneId: number; sessionId: number; campaignId: number; participantId: number; poolKey?: string | null; hitLocationNumber?: number | null },
@@ -50,7 +65,7 @@ export async function resolveDirectCreaturePoolInTransaction(
 
 export async function applyDirectCreatureHealthInTransaction(
   tx: Transaction,
-  input: { encounterId: number; sceneId: number; sessionId: number; campaignId: number; participantId: number; effectKind: "health.damage" | "health.heal"; amount: number; application: "area" | "full-body"; poolKey?: string | null; hitLocationNumber?: number | null },
+  input: { encounterId: number; sceneId: number; sessionId: number; campaignId: number; participantId: number; effectKind: "health.damage" | "health.heal"; amount: number; application: "area" | "full-body"; poolKey?: string | null; hitLocationNumber?: number | null; partAmounts?: Record<string, number> },
 ): Promise<Record<string, unknown>> {
   if (input.participantId >= 0) throw new Error("Direct Creature state requires its negative occurrence-local participant key.");
   const [participant] = await tx.select({ kind: campaignSessionEncounterParticipant.participantKind, snapshot: campaignSessionEncounterParticipant.creatureSnapshotJson, localState: campaignSessionEncounterParticipant.localStateJson })
@@ -66,31 +81,18 @@ export async function applyDirectCreatureHealthInTransaction(
   const snapshot = object(participant.snapshot);
   const next = structuredClone(object(participant.localState));
   const health = object(next.health);
-  const totalDamage = typeof health.totalDamage === "number" && Number.isFinite(health.totalDamage) && health.totalDamage >= 0 ? health.totalDamage : 0;
-  const rawPoolDamage = object(health.poolDamage);
-  const poolDamage: Record<string, number> = {};
-  for (const [key, value] of Object.entries(rawPoolDamage)) if (typeof value === "number" && Number.isFinite(value) && value >= 0) poolDamage[key] = value;
-
-  let result: Record<string, unknown>;
-  if (input.application === "full-body") {
-    const before = totalDamage;
-    const after = input.effectKind === "health.damage" ? before + input.amount : Math.max(0, before - input.amount);
-    health.totalDamage = after;
-    if (input.effectKind === "health.heal") {
-      health.poolDamage = Object.fromEntries(Object.entries(poolDamage).map(([key, damage]) => [key, Math.max(0, damage - input.amount)]));
-    }
-    result = { kind: input.effectKind, scope: "full-body", before, after };
-  } else {
-    const key = poolKeyForSelection(snapshot, input.poolKey, input.hitLocationNumber);
-    assertPool(snapshot, key);
-    const before = poolDamage[key] ?? 0;
-    const after = input.effectKind === "health.damage" ? before + input.amount : Math.max(0, before - input.amount);
-    health.poolDamage = { ...poolDamage, [key]: after };
-    health.totalDamage = input.effectKind === "health.damage"
-      ? totalDamage + (after - before)
-      : Math.max(0, totalDamage - (before - after));
-    result = { kind: input.effectKind, poolKey: key, before, after, totalDamage: health.totalDamage };
-  }
+  const { anatomy, state } = creatureOccurrenceBody(input.participantId, snapshot, health);
+  const poolKey = input.application === "full-body" ? null : poolKeyForSelection(snapshot, input.poolKey, input.hitLocationNumber);
+  if (poolKey !== null) assertPool(snapshot, poolKey);
+  const after = input.effectKind === "health.damage"
+    ? poolKey === null ? applyFullBodyDamage(state, anatomy, input.amount, input.partAmounts) : applyAreaDamage(state, anatomy, poolKey, input.amount)
+    : poolKey === null ? applyFullBodyHealing(state, input.amount) : applyAreaHealing(state, anatomy, poolKey, input.amount);
+  health.totalDamage = after.totalDamage;
+  health.poolDamage = Object.fromEntries(after.pools.map((pool) => [pool.poolKey, pool.damage]));
+  const lost = (pools: ActiveHealthState["pools"]) => pools.find((pool) => pool.poolKey === poolKey)?.damage ?? 0;
+  const result: Record<string, unknown> = poolKey === null
+    ? { kind: input.effectKind, scope: "full-body", before: state.totalDamage, after: after.totalDamage }
+    : { kind: input.effectKind, poolKey, before: lost(state.pools), after: lost(after.pools), totalDamage: after.totalDamage };
   next.health = health;
   const updated = await tx.update(campaignSessionEncounterParticipant).set({ localStateJson: next, updatedAt: new Date() }).where(and(
     eq(campaignSessionEncounterParticipant.encounterId, input.encounterId),

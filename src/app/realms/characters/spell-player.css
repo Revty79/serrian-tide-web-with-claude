@@ -216,7 +216,7 @@
 .spell-player-empty--large p { max-width: 520px; }
 .spellbook-detail,
 .spell-calculator-editor { min-width: 0; }
-.spellbook-detail { display: grid; gap: 16px; }
+.spellbook-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .spellbook-detail__source { display: flex; padding: 16px 20px; border: 1px solid color-mix(in srgb, var(--st-secondary) 34%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--st-surface) 88%, transparent); flex-direction: column; }
 .spellbook-detail__source span { color: var(--st-secondary-soft-text); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 .spellbook-detail__source strong { margin-top: 4px; color: var(--st-secondary-soft-text); font: 600 1.55rem Arial, Helvetica, sans-serif; }

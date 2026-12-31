@@ -35,6 +35,7 @@ import {
   adaptCreatureAbilityToMechanicalEffects,
   normalizeCreatureAbilityDefinition,
 } from "@/features/creatures/creature-ability";
+import { abilityRoll } from "./ability-roll";
 import { loadCharacterDerivedAbilitiesInTransaction } from "@/features/derived-abilities/character-derived-ability-service";
 import { adaptDerivedAbilityToMechanicalEffects } from "@/features/derived-abilities/derived-ability-effects";
 import {
@@ -931,13 +932,14 @@ async function resolveDerivedAbility(
     commitAt: "declaration",
   }));
   const initiative = ability.costs.filter(({ costType }) => costType === "initiative").reduce((sum, cost) => sum + cost.amount, 0);
+  const automatic = abilityRoll(null, ability.description, ability.mechanicalEffect) === "automatic";
   return {
     authoritativeInitiativeCost: initiative > 0 ? initiative : null,
-    governing: {
+    governing: automatic ? null : {
       status: "needs-god-ruling",
       source: null,
       rollOverTarget: null,
-      explanation: "This Derived Ability has authored activation, costs, limits, and effects, but no canonical Roll resolution-mode field. Acquisition requirements and prose were not used to infer one.",
+      explanation: "This Derived Ability's text speaks of a roll, but no roll target is recorded. The G.O.D. names it.",
     },
     snapshot: snapshot({
       kind: "derived-ability",
@@ -948,13 +950,13 @@ async function resolveDerivedAbility(
       displayName: ability.name,
       authoringHref: `/heavens/derived-abilities?ability=${ability.id}`,
       liveRevision: null,
-      resolutionMode: "manual-god-ruling",
+      resolutionMode: automatic ? "automatic-no-roll" : "manual-god-ruling",
       governingSource: null,
       governingSnapshot: null,
       authoredData: { ability, resolvedStatus: status },
       resourceCosts,
       effects,
-      warnings: ["Missing canonical Derived Ability execution mode; G.O.D. ruling required."],
+      warnings: automatic ? [] : ["This Derived Ability's text speaks of a roll; G.O.D. ruling required."],
     }),
   };
 }
@@ -1104,7 +1106,7 @@ async function resolveCreatureSource(
       ), ...(entry.construction ? { scaling: entry.construction.scaling, requiresGodReview: entry.construction.requiresGodReview || !ability.authoring || ability.authoring.resolutionMode === 'manual' } : {}) })))
     : [manualEffect("creature-ability-invalid", ability.abilityName, { issues: adapted.issues }, targets)];
   const directOccurrence = participant.participantKind === "creature";
-  const authoredMode = ability.authoring?.resolutionMode;
+  const authoredMode = abilityRoll(ability.authoring, ability.activation, ability.requirements, ability.description, ability.mechanicalEffect);
   const fixed = authoredMode === "fixed-roll" && ability.authoring?.fixedRollTarget != null
     ? { kind: "manual" as const, label: ability.abilityName, originalTarget: ability.authoring.fixedRollTarget } : null;
   return {

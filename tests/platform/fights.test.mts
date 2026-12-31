@@ -1,92 +1,21 @@
 // Whole fights at the live table against a disposable database: what the server
 // decides, not what a screen shows. The rulings are in docs/rules.
 import assert from "node:assert/strict";
-import crypto, { randomUUID } from "node:crypto";
-import { syncBuiltinESMExports } from "node:module";
+import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import { loadEnvironment } from "../../tools/lib/database.mjs";
-import { createTestDatabase } from "../../tools/test-database.mjs";
+import { horse, human, initiative, openTable, slime, who } from "../fixtures/table.mjs";
 
-// Every roll is 95, so a fight goes the same way every time.
-crypto.randomInt = ((from: number, to: number) => { assert.ok(from <= 95 && 95 < to); return 95; }) as typeof crypto.randomInt;
-syncBuiltinESMExports();
-
-process.env.DATABASE_URL = await createTestDatabase("fights", loadEnvironment());
-const { db, pool } = await import("@/db");
-const { executeCommand } = await import("@/features/tabletop-session/service");
-const { readActiveHealthInTransaction, applyLocalizedDamageInTransaction } = await import("@/features/active-state/active-health-service");
-const { current } = await import("@/features/tabletop-battle/records");
-const { authorize } = await import("@/features/tabletop-session/authority"), { list, inspectSource } = await import("@/features/tabletop-battle/source");
+const table = await openTable("fights"), { battle, campaign, character, db, headOf, hazard, health, insert, log, open, order, pool, rows, seen, start, strike } = table;
+const { applyLocalizedDamageInTransaction } = await import("@/features/active-state/active-health-service");
 const { resolveCreatureTotalMaximumHp, resolveEffectiveCreatureStatistics } = await import("@/features/creatures/creature-size-rules");
 const { createCreatureNpcInTransaction, readCreatureNpcTemplateInTransaction } = await import("@/features/creatures/creature-npc-constructor-service");
 const { issueCalledCheckInTransaction } = await import("@/features/tabletop-operations/called-check-service");
 const { windows } = await import("@/features/tabletop-battle/response"), { decisions } = await import("@/features/tabletop-battle/resolve");
-type Order = import("@/features/tabletop-battle/model").Order;
 type CreatureDraft = import("@/features/creatures/models").CreatureDraft;
 type Battle = import("@/features/tabletop-battle/state").Battle;
 
-const rows = async <T = Record<string, unknown>,>(text: string, values: unknown[] = []) => (await pool.query(text, values)).rows as T[];
-const insert = async (table: string, values: Record<string, unknown>) => (await rows<{ id: number }>(
-  `insert into ${table} (${Object.keys(values)}) values (${Object.keys(values).map((_, i) => "$" + (i + 1))}) returning *`, Object.values(values)))[0].id;
-
-let campaign = 0, session = 0, scene = 0, turn = 0;
-const human = 1, horse = 1, slime = 7;
-async function character(name: string, owner: string, attributes: Partial<Record<"STR" | "DEX" | "CON" | "INT" | "WIS" | "CHR", number>> = {}, npc = false) {
-  const id = await insert("campaign_character", { campaign_id: campaign, player_user_id: owner, name, is_npc: npc, npc_build_mode: npc ? "simple" : null });
-  await insert("campaign_character_profile", { character_id: id, race_id: human });
-  for (const [key, value] of Object.entries({ STR: 25, DEX: 25, CON: 25, INT: 25, WIS: 25, CHR: 25, ...attributes }))
-    await insert("campaign_character_attribute", { character_id: id, attribute_key: key, value });
-  return id;
-}
-/** A Session with one Scene that everyone named is in, ready for a fight without a map. */
-async function open(...characters: number[]) {
-  turn++;
-  for (const table of ["campaign_session_encounter", "campaign_session_scene", "campaign_session"]) await rows(`update ${table} set status='completed', completed_at=now() where status='active'`);
-  session = await insert("campaign_session", { campaign_id: campaign, title: "Session " + turn, sequence_number: turn, status: "active", started_at: new Date() });
-  scene = await insert("campaign_session_scene", { campaign_id: campaign, session_id: session, title: "The yard", sequence_number: 1, status: "active", started_at: new Date() });
-  for (const id of characters) {
-    await insert("campaign_session_roster", { campaign_id: campaign, session_id: session, character_id: id });
-    await insert("campaign_session_scene_member", { campaign_id: campaign, session_id: session, scene_id: scene, character_id: id });
-  }
-}
-const at = () => ({ campaign, session, scene });
-const battle = async () => (await db.transaction(tx => current(tx, { ...at(), user: "god" })))!.data;
-const order = async (order: Order, player?: { id: number; user: string }) => executeCommand(player?.user ?? "god",
-  { ...at(), player: player?.id, request: randomUUID(), action: { kind: "battle", token: turn && (await db.transaction(tx => current(tx, { ...at(), user: "god" })))?.data.token, order } });
-const start = (...people: (number | { creature: number })[]) => order({ op: "start", title: "Fight " + turn, people: people.map(who => ({
-  ...typeof who === "number" ? { character: who } : who, side: "neutral" as const, hidden: false, width: 1, height: 1 })) });
-const hazard = async (order: import("@/features/tabletop-environment/hazard-model").Order) => executeCommand("god", { ...at(), request: randomUUID(), action: { kind: "hazard", order } });
-const seen = <T,>(look: (tx: import("@/features/tabletop-session/authority").Tx, c: import("@/features/tabletop-session/authority").Context, b: Battle) => Promise<T>) => db.transaction(async tx => {
-  const c = await authorize(tx, { ...at(), user: "god" }, "owner");
-  return look(tx, c, (await current(tx, c))!.data);
-});
-/** The Creature's first close attack, ready to choose. */
-const strike = (actor: number, target: number) => seen(async (tx, c, b) => {
-  const source = (await list(tx, c, b, actor)).options.find(o => o.kind === "creature-attack" && !o.unavailable && o.rangeMode !== "ranged")!;
-  const use = { key: source.key, target, mode: source.rangeMode === "hybrid" ? "melee" as const : undefined, distance: 1, ...source.position ? { position: "Close enough to kick" } : {} };
-  const { review } = await inspectSource(tx, c, b, actor, use);
-  return { op: "choose" as const, actor, pick: { source: "authored", use: { ...use, review: review.review } } };
-});
-const who = (b: Battle, name: string) => b.actors.find(a => a.name.startsWith(name))!;
-const initiative = (b: Battle, id: number) => b.engine.participants.find(p => p.characterId === id)!;
-const health = (id: number) => db.transaction(tx => readActiveHealthInTransaction(tx, id, "race"));
-const log = async () => (await rows<{ summary: string }>("select e->>'summary' summary from tabletop_map_state m, jsonb_array_elements(m.details->'events') e where m.session_id=$1 and m.subject like 'scene:combat-log:%' order by m.id", [session])).map(row => row.summary);
-const headOf = async (id: number) => (await health(id)).anatomy.pools.find(p => p.name === "Head")!;
-
 let ann = 0, bob = 0, guard = 0;
-before(async () => {
-  for (const [id, role] of [["god", "god"], ["ann", "player"], ["bob", "player"]] as const) {
-    await rows(`insert into "user" (id, name, email, username, display_username) values ($1,$1,$2,$1,$1)`, [id, id + "@example.test"]);
-    await insert("user_role", { user_id: id, role });
-  }
-  campaign = await insert("campaign", { name: "Harbor", created_by_user_id: "god", attribute_points: 150, skill_points: 50, max_starting_skill: 25,
-    points_to_unlock_next_tier: 25, max_points_in_skill: 100, starting_credit_amount: 100, currency_system: "Credits", fate_point_method: "Assigned", assigned_fate_points: 1 });
-  for (const id of ["god", "ann", "bob"]) await insert("campaign_player", { campaign_id: campaign, user_id: id, is_npc_controller: id === "god" });
-  await rows("update creatures set is_system_canon=true, canon_marked_by_user_id='god', canon_marked_at=now() where id=any($1)", [[horse, slime]]);
-  await insert("campaign_creature_selection", { campaign_id: campaign });
-  for (const id of [horse, slime]) await insert("campaign_creature", { campaign_id: campaign, creature_id: id });
-  ann = await character("Ann", "ann"); bob = await character("Bob", "bob"); guard = await character("Guard", "god", {}, true);
-});
+before(async () => { ann = await character("Ann", "ann"); bob = await character("Bob", "bob"); guard = await character("Guard", "god", {}, true); });
 after(() => pool.end());
 
 test("someone who arrives with a ruined head cannot act", async () => {
@@ -114,7 +43,7 @@ test("a trap in the middle of a fight knocks someone out, and a worse one kills"
   const add = (damage: number) => hazard({ op: "add", kind: "Trap", name: "Falling stone", publicName: "Stone", detail: "It falls", reason: "Test", trigger: "manual", once: false,
     hidden: false, stop: false, blocked: false, reveal: true, damage, location, automatic: [] });
   const drop = async () => {
-    const [{ stone }] = await rows<{ stone: { id: string; version: number } }>("select details->'hazards'->-1 stone from tabletop_map_state where session_id=$1 and details ? 'hazards' order by id desc limit 1", [session]);
+    const [{ stone }] = await rows<{ stone: { id: string; version: number } }>("select details->'hazards'->-1 stone from tabletop_map_state where session_id=$1 and details ? 'hazards' order by id desc limit 1", [table.session]);
     await hazard({ op: "manage", id: stone.id, version: stone.version, decision: "Trigger", character: caught, reason: "It gives way" });
   };
   await add(head.maximumHp!); await drop();
@@ -151,7 +80,7 @@ test("what an earlier G.O.D. left behind does nothing, and doesn't stop the figh
   const hurt = await round();
   assert.ok(hurt > 0, "the gas works while its own G.O.D. runs the Campaign");
   // The Campaign changes hands: the gas still says who placed it.
-  await rows("update tabletop_map_state set details=jsonb_set(details, '{hazards,-1,by}', '\"ann\"') where session_id=$1 and details ? 'hazards'", [session]);
+  await rows("update tabletop_map_state set details=jsonb_set(details, '{hazards,-1,by}', '\"ann\"') where session_id=$1 and details ? 'hazards'", [table.session]);
   assert.equal(await round(), hurt);
 });
 
@@ -261,7 +190,7 @@ test("someone who arrives late with more Initiative and someone already there ma
 
 /** What the G.O.D. sees when calling a Check: the number to roll, before any changes. */
 async function needs(character: number, source: import("@/features/tabletop-operations/called-check-service").CalledCheckIssueInput["source"]) {
-  const batch = await db.transaction(tx => issueCalledCheckInTransaction(tx, "god", { sessionId: session, sceneId: scene, source, purpose: "Test", recipientScope: "one",
+  const batch = await db.transaction(tx => issueCalledCheckInTransaction(tx, "god", { sessionId: table.session, sceneId: table.scene, source, purpose: "Test", recipientScope: "one",
     recipientCharacterIds: [character], visibility: "god-only", idempotencyKey: randomUUID() }));
   return (await rows<{ target: number }>("select original_target target from campaign_session_called_check_request where batch_id=$1", [batch]))[0].target;
 }

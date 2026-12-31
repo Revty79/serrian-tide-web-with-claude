@@ -21,6 +21,8 @@ export const SPELL_CASTING_SYSTEMS = [
 
 export type SpellCastingSystem = (typeof SPELL_CASTING_SYSTEMS)[number];
 
+export type SpellSide = 'allies' | 'enemies';
+
 export interface EffectSelection {
   id: string;
   ruleId: string;
@@ -31,6 +33,9 @@ export interface EffectSelection {
   /** Without this, casting the Spell deals the damage. "weapon-hits" adds it to
    * each hit with a weapon. "later" is only dealt when its description happens. */
   damageApplication?: 'weapon-hits' | 'later';
+  /** Without this, everyone the Spell reaches. In combat, "allies" is the caster's
+   * side with the caster, and "enemies" the other side. */
+  affects?: SpellSide;
   healingScope?: 'full-body' | 'area';
   /** Optional explicit consequence; the construction rule still owns calculation. */
   runtimeApplication?: {

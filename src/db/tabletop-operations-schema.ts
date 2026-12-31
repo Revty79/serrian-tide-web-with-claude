@@ -1811,6 +1811,8 @@ export const campaignSessionPeriodicHealthEffect = pgTable(
     applicationKey: text("application_key").notNull(),
     sourceKind: text("source_kind").notNull(),
     sourceId: text("source_id").notNull(),
+    /** The name of the poison or venom, when this is one. */
+    poison: text("poison"),
     effectKind: text("effect_kind").notNull(),
     amount: doublePrecision("amount").notNull(),
     application: text("application").notNull(),
@@ -1841,6 +1843,7 @@ export const campaignSessionPeriodicHealthEffect = pgTable(
     check("periodic_health_effect_remaining_valid", sql`${table.remainingApplications} >= 0`),
     check("periodic_health_effect_status_valid", sql`${table.status} IN ('active','completed','closed')`),
     check("periodic_health_effect_source_kind_nonblank", sql`length(trim(${table.sourceKind})) > 0`),
+    check("periodic_health_effect_poison_valid", sql`${table.poison} IS NULL OR (length(trim(${table.poison})) > 0 AND ${table.effectKind} = 'health.damage')`),
     check("periodic_health_effect_source_id_nonblank", sql`length(trim(${table.sourceId})) > 0`),
     check("periodic_health_effect_application_key_nonblank", sql`length(trim(${table.applicationKey})) > 0`),
     check("periodic_health_effect_step_positive", sql`${table.nextStep} > 0`),

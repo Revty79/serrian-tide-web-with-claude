@@ -47,8 +47,8 @@ export async function reviewAction(input:unknown){
       if(opportunity){
         const response=pending.find(w=>w.id===opportunity&&w.responder===id&&!w.requiresReview);
         ensure(response&&!b.paused);
-        const {choices}=await withBattleRules(tx,c,b,()=>prepareResponses(tx,c,b,response));
-        return {kind:"responses" as const,choices:choices.map(({key,label,cost})=>({key,label,cost}))};
+        const {choices,note}=await withBattleRules(tx,c,b,()=>prepareResponses(tx,c,b,response));
+        return {kind:"responses" as const,note,choices:choices.map(({key,label,cost})=>({key,label,cost}))};
       }
       ensure(!b.ended&&!pending.length);
       if(gear||choice?.gear){
@@ -58,7 +58,7 @@ export async function reviewAction(input:unknown){
           if(result.kind==="cost")return {kind:"cost" as const,key:result.move.requestKey,name:result.name};
           return {kind:"review" as const,review:result.review};
         }
-        const {options,containers}=await inventory(tx,id,who.userId);
+        const {options,containers}=await inventory(tx,id,who.userId,b.encounter);
         return {kind:"gear" as const,containers:containers.filter(c=>c.open),
           options:options.map(({key,name,details,max,instanceId})=>({key,name,max,instanceId,
             unavailable:details.kind!=="handle"&&details.cost===null,stow:details.kind==="handle"&&details.operation==="stow",fill:details.kind==="fill"}))};

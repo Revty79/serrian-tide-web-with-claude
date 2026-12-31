@@ -5,7 +5,9 @@ import { assertCharacterCombatWritableInTransaction } from "@/features/tabletop-
 import { equipmentWindow } from "@/features/tabletop-multiplayer/intent";
 import { publishCharacterStateInvalidationInTransaction } from "@/features/tabletop-operations/tabletop-live-events";
 import "server-only";
+import { ensure } from "@/features/tabletop-session/refusal";
 import { armorCoverageDraftKey } from "./armor-coverage";
+import { layerClash } from "./armor-layers";
 
 import { and, asc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 
@@ -476,6 +478,7 @@ export async function readCharacterEquipmentStateInTransaction(
         coverage: profile.coverage,
         coveredLocationKeys: locationsByItem.get(entry.itemId) ?? [],
         armorType: profile.armorType,
+        armorLayer: profile.armorLayer,
         rulesText: profile.rulesText,
       }] : [];
     }),
@@ -491,6 +494,7 @@ export async function readCharacterEquipmentStateInTransaction(
         coverage: profile.coverage,
         coveredLocationKeys: locationsByItem.get(entry.itemId) ?? [],
         armorType: profile.armorType,
+        armorLayer: profile.armorLayer,
         rulesText: profile.rulesText,
       }] : [];
     }),
@@ -838,6 +842,13 @@ export async function readyOwnedWeapon(command: ReadyOwnedWeaponCommand, stamp?:
   return withEquipmentMutationAccess(command.characterId, ({ tx }) => readyOwnedWeaponInTransaction(tx, command, command.formEquipmentReason ? { userId: session.user.id, reason: command.formEquipmentReason } : null),false,stamp);
 }
 
+/** Two pieces on the same armor layer can't cover the same part. */
+function assertArmorLayers(equipment: CharacterEquipmentStateView, ownershipKey: string) {
+  const piece = equipment.wornArmor.find((armor) => armor.ownershipKey === ownershipKey);
+  const other = piece && layerClash(piece, equipment.wornArmor);
+  ensure(!other, piece && other ? `${other.itemName} already covers the same part on the ${other.armorLayer} layer. Take it off before wearing ${piece.itemName}.` : "");
+}
+
 export async function setStackEquipmentStateInTransaction(
   tx: EquipmentStateTransaction,
   command: SetStackEquipmentStateCommand,
@@ -886,6 +897,7 @@ export async function setStackEquipmentStateInTransaction(
   }
   await reconcileItemPassiveEffectsInTransaction(tx, command.characterId, [command.itemId]);
   const equipmentState = await readCharacterEquipmentStateInTransaction(tx, command.characterId);
+  if (command.state === "worn" && command.quantity > 0) assertArmorLayers(equipmentState, `stack:${command.itemId}`);
   const activeEffects = await readActiveEffectsInTransaction(tx, command.characterId, command.includeEffectHistory ?? false);
   return { equipmentState, activeEffects };
 }
@@ -966,6 +978,7 @@ export async function setInstanceEquipmentStateInTransaction(
   ));
   await reconcileItemPassiveEffectsInTransaction(tx, command.characterId, [owned.itemId]);
   const equipmentState = await readCharacterEquipmentStateInTransaction(tx, command.characterId);
+  if (state === "worn") assertArmorLayers(equipmentState, `instance:${command.instanceId}`);
   const activeEffects = await readActiveEffectsInTransaction(tx, command.characterId, command.includeEffectHistory ?? false);
   return { equipmentState, activeEffects };
 }

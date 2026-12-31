@@ -126,6 +126,11 @@ test("each success puts one bullet on target and each defense success takes one 
   const result = allocateFirearmBullets({ delivery, resolution: roll(72, 40).resolution, calledShot: false,
     defenses: [{ reactionId: 1, defenderParticipantId: 9, defenseRollId: 2, defenseTotalSuccesses: 1, applicable: true }] });
   assert.deepEqual([result.initialBulletHits, result.bulletsCancelled, result.survivingBulletHits, result.overflowDamage], [3, 1, 2, 0]);
+  // Ruling 47: five fired, four successes and a defense with two leave 2. A better defense leaves 0, never less.
+  const five = planFirearmDelivery({ deliveryCadence: "per-trigger", roundsPerCadence: 5, loadedRounds: 5, targetCount: 1 });
+  const left = (defenseTotalSuccesses: number) => allocateFirearmBullets({ delivery: five, resolution: roll(72, 40).resolution, calledShot: false,
+    defenses: [{ reactionId: 1, defenderParticipantId: 9, defenseRollId: 2, defenseTotalSuccesses, applicable: true }] }).survivingBulletHits;
+  assert.deepEqual([left(2), left(9)], [2, 0]);
 });
 
 test("a firing portion counts only once its whole Initiative has passed", () => {
@@ -256,6 +261,7 @@ test("casting in combat takes half the Mana cost in Initiative, rounded up, and 
   };
   assert.deepEqual(cast(12), [12, 6, 12]);
   assert.deepEqual(cast(13), [13, 7, 13]);
+  assert.deepEqual(cast(15), [15, 8, 15]); // ruling 43
   assert.deepEqual(cast(1), [1, 1, 1]);
   assert.deepEqual(cast(12, 2), [12, 8, 12]); // Concentration's added Initiative goes on top
 });

@@ -2,6 +2,7 @@ import type { SavedRaceForm } from "@/features/races/race-forms";
 import type { RaceNaturalAttack } from "@/features/races/race-natural-attacks";
 import type { RaceNaturalProtection } from "@/features/races/race-natural-protection";
 import type { InteractionRuleProfile } from "@/features/interaction-rules/interaction-rules";
+import type { FateSetup } from "./fate-points";
 import type { CampaignSystem } from "@/db/campaign-schema";
 import type { RaceAnatomy } from "@/features/races/race-anatomy";
 import type {
@@ -69,6 +70,7 @@ export type CharacterProfile = {
   baseMovementSteps: number;
   baseMagicSteps: number;
   fatePoints: number | null;
+  fateRoll?: number | null;
   creditsRemaining: number;
   commerceVersion?: number;
   creationCompletedAt: string | null;
@@ -167,6 +169,8 @@ export type CharacterCampaignRules = {
   currencySystem: "Credits" | "Derived Currency";
   fatePointMethod: "Assigned" | "Rolled";
   assignedFatePoints: number | null;
+  fatePointShare?: FateSetup["fatePointShare"];
+  fatePointRounding?: FateSetup["fatePointRounding"];
   allowedSystems: CampaignSystem[];
   skillExclusions?: import("@/features/campaigns/campaign-skill-access").CampaignSkillExclusion[];
   derivedCurrencies: Array<{
@@ -283,6 +287,7 @@ export type CharacterAuthorizedItem = {
   longRangeDistance?: number | null;
   weaponRulesText: string | null;
   armorType: string | null;
+  armorLayer?: string | null;
   coverage: string | null;
   baseSoak: number | null;
   armorDamageModifiers: string | null;

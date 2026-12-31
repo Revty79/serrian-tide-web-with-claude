@@ -2,6 +2,7 @@ import { assertFormEquipmentUseInTransaction, readFormEquipmentApprovalInTransac
 import { effectiveAttributeInTransaction } from '@/features/forms/effective-form-service';
 import { assertExactInventoryAvailable } from "@/features/items/inventory-access-service";
 import { armorCoversLocation } from "@/features/items/armor-coverage";
+import { layersCombine } from "@/features/items/armor-layers";
 import { assertCombatWritableInTransaction } from "./combat-freeze-service";
 import "server-only";
 import { playerIncomingAuthoredValue } from "@/features/incoming-effects/public-evidence";
@@ -1143,13 +1144,14 @@ async function persistentCharacterProtection(
   const itemIds = [...new Set(relevantArmor.map(({ itemId }) => itemId))];
   const damageModifiers = itemIds.length ? await tx.select().from(itemArmorDamageModifier)
     .where(inArray(itemArmorDamageModifier.itemId, itemIds)).orderBy(asc(itemArmorDamageModifier.itemId), asc(itemArmorDamageModifier.sortOrder), asc(itemArmorDamageModifier.id)) : [];
-  if (relevantArmor.length > 1) reasons.push("Multiple worn armor sources cover this Hit Location; no stacking rule was invented.");
+  const combined = layersCombine(relevantArmor);
+  if (!combined) reasons.push("Several pieces of armor cover this Hit Location, and they are not all on different armor layers.");
   if (relevantArmor.some(({ baseSoak }) => baseSoak === null)) reasons.push("Location-relevant armor has no authored numeric base soak.");
   if (damageModifiers.length) reasons.push("Authored free-text armor damage-type modifiers require a G.O.D. ruling.");
   const activeEffects = await readActiveEffectsInTransaction(tx, preview.target.participantId);
   const activeSoak = getActiveModifierTotal(activeEffects.modifiers, "soak", "self");
   if (activeSoak < 0) reasons.push("A negative active soak modifier requires a G.O.D. ruling for firearm protection.");
-  const armor = relevantArmor.length === 0 ? 0 : relevantArmor.length === 1 ? relevantArmor[0]!.baseSoak : null;
+  const armor = combined && relevantArmor.every(({ baseSoak }) => baseSoak !== null) ? relevantArmor.reduce((sum, { baseSoak }) => sum + baseSoak!, 0) : null;
   return {
     armor,
     soak: activeSoak >= 0 ? activeSoak : null,
@@ -1608,8 +1610,9 @@ async function createFirearmEffectPlan(
       const temporary = layers.temporary.filter(({ coverage, modifier }) => !modifier.endedAt && !modifier.expiredAt && (coverage.kind === "all" || coverage.kind === "locations" && coverage.locationKeys.includes(locationKey ?? "")));
       // Compatibility summary only: the frozen incoming trace owns the actual
       // order and damage. Reuse its effective Worn Soak, including typed modifiers.
-      const wornSoak = worn.length === 0 ? 0 : resolution.stages.find(({ key }) => key === "worn")?.entries.find(({ operation }) => operation === "subtract-worn-soak")?.value ?? null;
-      const armor = natural.length <= 1 && worn.length <= 1 && natural.every(({ armor }) => armor !== null) && wornSoak !== null
+      const layered = resolution.stages.find(({ key }) => key === "worn")?.entries.filter(({ operation }) => operation === "subtract-worn-soak") ?? [];
+      const wornSoak = layered.length === worn.length ? layered.reduce((sum, { value }) => sum + (value ?? 0), 0) : null;
+      const armor = natural.length <= 1 && natural.every(({ armor }) => armor !== null) && wornSoak !== null
         ? (natural[0]?.armor ?? 0) + wornSoak : null;
       const soak = natural.length <= 1 && natural.every(({ soak }) => soak !== null) && temporary.every(({ amount }) => amount !== null)
         ? (natural[0]?.soak ?? 0) + temporary.reduce((sum, { amount }) => sum + amount!, 0) : null;

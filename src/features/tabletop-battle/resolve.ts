@@ -1,6 +1,8 @@
 import "server-only";
 import {sql} from "drizzle-orm";
+import {manualPart} from "@/features/mechanical-effects/manual";
 import {ensure,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
+import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {resolveDeclaredDefensesIfReadyInTransaction,ruleOnDefenseInterventionInTransaction} from "@/features/tabletop-operations/defense-intervention-service";
 import {generateActionEffectPlanInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
@@ -10,22 +12,28 @@ import {reconcileFirearmPreparationAfterResponderInTransaction} from "@/features
 import {controller} from "./source";
 import {runtime} from "./clock";
 import {endWork} from "./contact";
+import {site} from "./admission";
 import {areas} from "./magic";
+import {sizeKey,stance} from "./landing";
 import {actor,unresolved,type Battle,type Entry,type Work} from "./state";
 import type {Order} from "./model";
 
 async function effects(tx:Tx,b:Battle,plan:number){
-  const result=await rows<{original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
+  const result=await rows<{title:string|null;description:string|null;choice:boolean;original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
     authored_value_json#>>'{incomingOriginalEffect,kind}' as original,
     authored_value_json#>>'{incomingOriginalEffect,amount}' as base,
     final_value_json#>>'{effect,amount}' as final,
+    authored_value_json#>>'{effect,title}' as title,authored_value_json#>>'{effect,description}' as description,
+    jsonb_exists(coalesce(authored_value_json,'{}'::jsonb),'allocationBoundaryKey') as choice,
     authored_value_json#>'{incomingEffectResolution,issues}' as explanation,
     target_participant_id target,applied_result_json->>'summary' summary,amendment_reason reason,
     effect_key=('ordinary-attack:target:'||target_participant_id) as ordinary,application_supported as supported,
     authored_value_json#>'{incomingEffectResolution,input,target,applicationLocations}' as locations,
     coalesce(final_value_json,authored_value_json)->'application'->'hitLocationNumber' as location,coalesce(final_value_json,calculated_value_json) amount,applied_result_json result
     from campaign_session_encounter_effect where plan_id=${plan} and encounter_id=${b.encounter} order by id`);
-  return result.map(({locations,explanation,...e})=>({...e,
+  return result.map(({locations,explanation,title,description,...e})=>({...e,
+    waiting:e.status==="requires-god-ruling"||e.status==="approved"&&!e.supported,
+    manual:e.kind==="manual"&&!e.original?manualPart(title??"Something to do by hand",description??""):undefined,
     explanation:Array.isArray(explanation)?explanation.flatMap(v=>typeof v==="string"?[v]:typeof v?.message==="string"?[v.message]:[]):[],
     locations:locations?.filter(l=>!!l.poolKey).map(({number,name})=>({number,name}))??null}));
 }
@@ -35,7 +43,7 @@ export async function decisions(tx:Tx,b:Battle){
   for(const w of unresolved(b)){
     const plan=w.plan;
     results.push({work:w.id,label:actor(b,w.actor).name+" · "+w.label,defense:w.defense,
-      away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:w.review?.areas,plan,effects:plan?await effects(tx,b,plan):[]});
+      away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:w.review?.areas?.map(g=>({...g,size:g.shape?.missing?b.sizes?.[sizeKey(g)]:undefined})),caster:w.actor,plan,effects:plan?await effects(tx,b,plan):[]});
   }
   return results;
 }
@@ -96,7 +104,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     const w=due.find(w=>w.id===order.work);
     ensure(w?.plan&&w.declaration);
     const e=(await effects(tx,b,w.plan)).find(item=>item.id===order.effect&&!item.ordinary&&item.original);
-    ensure(e&&e.status==="requires-god-ruling","Check which incoming effect still needs a ruling.");
+    ensure(e?.waiting,"Check which incoming effect still needs a ruling.");
     ensure((order.decision==="damage"||order.decision==="healing")===(order.amount!==undefined),"Specify the amount for this ruling.");
     ensure(order.decision!=="location"||order.location!==undefined,"Choose a location to recheck.");
     if(order.location!==undefined)ensure(e.locations?.some(l=>l.number===order.location),"Choose an available location.");
@@ -121,14 +129,19 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       await declineActionEffectPlanInTransaction(tx,ctx,god,w.plan,order.reason);
       logs.push(await report(tx,b,w,"declined",order.reason));
     }else if(order.decision==="record"){
-      ensure(order.effect&&order.outcome);
-      await resolveManualActionEffectInTransaction(tx,ctx,god,w.plan,order.effect,order.outcome,order.reason);
+      // One part, or everything the G.O.D. carries out at the table. What the site can do itself comes first.
+      ensure(!order.effect||order.outcome,"Write down what happened.");
+      const failed=!order.effect&&await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason)==="application-failed";
+      const parts=order.effect?[order.effect]:failed?[]:(await effects(tx,b,w.plan)).filter(e=>e.manual&&e.waiting&&!e.choice).map(e=>e.id);
+      for(const id of parts)await resolveManualActionEffectInTransaction(tx,ctx,god,w.plan,id,order.outcome??order.reason,order.reason);
       const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_effect_plan where id=${w.plan}`);
       logs.push(await report(tx,b,w,row.status,order.reason));
     }else{
       logs.push(await report(tx,b,w,await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason),order.reason));
     }
   }else{
+    const s=due.some(w=>!w.plan&&w.review?.areas?.length)&&b.field?await site(tx,c,b.field):undefined;
+    const grid=s&&{width:s.area.width,height:s.area.height,wrap:s.wrap,feet:s.field.feet};
     const selected=new Map(order.areas?.map(s=>[s.work,s.groups]));
     ensure(selected.size===(order.areas?.length??0)&&[...selected.keys()].every(id=>due.some(w=>w.id===id&&!w.plan&&w.review?.areas?.length)));
     ensure(due.some(w=>!w.plan&&!w.defense?.length),"Resolve the outstanding rulings first.");
@@ -164,14 +177,20 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
         if(w.shot){
           const a=actor(b,w.actor);
           const result=await fireFirearmAttackInTransaction(tx,ctx,controller(a,ctx.ownerUserId),w.shot,
-            {method:"random",visibility:a.player?"private":"god-only"},true);
+            {method:"random",visibility:await rollVisibility(tx,c.session!,a)},true);
           ensure(!result.waitingForDefenseRolls,"Resolve the remaining responses first.");
           if(result.effectPlanId)w.plan=result.effectPlanId;
           else if(result.reused&&result.status==="fired-awaiting-timing")
             w.plan=await finalizeFirearmAttackConsequencesInTransaction(tx,ctx,c.user,w.shot);
           logs.push({summary:w.label+" · "+result.roundsConsumed+" fired",actors:[w.actor],evidence:result});
-        }else w.plan=await generateActionEffectPlanInTransaction(tx,ctx,god,w.declaration!,undefined,
-          areas(b,w.review?.areas??[],selected.get(w.id)??[]));
+        }else{
+          const zones=w.review?.areas??[];
+          const inside=areas(b,w.actor,zones,selected.get(w.id)??zones.map(()=>({})),grid);
+          w.plan=await generateActionEffectPlanInTransaction(tx,ctx,god,w.declaration!,undefined,inside,
+            {stance:stance(b,w.actor),measured:w.review?.measured??{}});
+          if(zones.length)logs.push({summary:w.label+" reaches "+([...new Set(Object.values(inside).flat())].map(id=>actor(b,id).name).join(", ")||"nobody")+".",
+            actors:[w.actor],private:true,evidence:{areas:zones,inside}});
+        }
       }
       for(const w of pending){
         if(!w.plan)continue;
@@ -184,7 +203,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       for(const w of due.filter(w=>w.shot&&w.aim)){
         const a=actor(b,w.actor);
         const next=await commitFirearmAttackTriggerInTransaction(tx,ctx,controller(a,ctx.ownerUserId),w.shot!,
-          {method:"random",visibility:a.player?"private":"god-only"});
+          {method:"random",visibility:await rollVisibility(tx,c.session!,a)});
         const [declaration]=await rows<{id:number}>(tx,sql`select id from campaign_session_encounter_action_declaration
           where pending_action_id=${next} and encounter_id=${b.encounter}`);
         ensure(declaration&&w.review);

@@ -127,6 +127,21 @@ export type ActionEffectPlanInput = Readonly<{
   initiativeComplete: boolean;
 }>;
 
+/** Which side a participant is on, seen from whoever acts. */
+export type Stance = (participantId: number) => "ally" | "enemy" | "neutral";
+
+/** Drops what a Spell part would do to the other side ("Who it affects"). */
+export function onlyAffected<T extends Pick<FrozenActionSourceSnapshot, "effects">>(source: T, stance?: Stance): T {
+  if (!source.effects.some(({ instruction }) => instruction.affects)) return source;
+  if (!stance) throw new Error("Say who are allies and who are enemies before resolving this Spell.");
+  return { ...source, effects: source.effects.flatMap((effect) => {
+    const { affects } = effect.instruction;
+    if (!affects || !effect.targetParticipantIds.length) return [effect];
+    const targetParticipantIds = effect.targetParticipantIds.filter((id) => stance(id) === (affects === "allies" ? "ally" : "enemy"));
+    return targetParticipantIds.length ? [{ ...effect, targetParticipantIds }] : [];
+  }) };
+}
+
 export function frozenAoeSelections(
   source: Pick<FrozenActionSourceSnapshot, "effects">,
 ): Record<string, number[]> {
@@ -135,7 +150,8 @@ export function frozenAoeSelections(
     const groupId = effect.instruction.targetGroupKind === "aoe" && typeof effect.instruction.targetGroupId === "string"
       ? effect.instruction.targetGroupId
       : null;
-    if (groupId && !selections[groupId]) selections[groupId] = [...effect.targetParticipantIds];
+    // One part of a Spell may reach only allies and another only enemies.
+    if (groupId) selections[groupId] = [...new Set([...selections[groupId] ?? [], ...effect.targetParticipantIds])];
   }
   return selections;
 }

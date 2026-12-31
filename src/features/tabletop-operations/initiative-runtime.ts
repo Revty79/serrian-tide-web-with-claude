@@ -9,7 +9,6 @@ export const PENDING_ACTION_STATUSES = ["active", "interrupted", "completed", "a
 export type InitiativeRuntimeStatus = (typeof INITIATIVE_RUNTIME_STATUSES)[number];
 export type InitiativeParticipationStatus = (typeof INITIATIVE_PARTICIPATION_STATUSES)[number];
 export type PendingInitiativeActionStatus = (typeof PENDING_ACTION_STATUSES)[number];
-export type CapacityChangeMode = "ordinary" | "penalty-recovery";
 
 export type InitiativeRuntimeState = {
   encounterId: number;
@@ -121,6 +120,18 @@ export function hasUnfinishedInitiativeAction(
 ): boolean {
   return pendingActions.some((action) => action.actorCharacterId === characterId
     && (action.status === "active" || action.status === "interrupted"));
+}
+
+/** A Spell on its way. Its caster can still defend against what is aimed at them (rulings 23-27). */
+export function isCasting(action: Pick<PendingInitiativeActionState, "status" | "actionKind">): boolean {
+  return action.status === "active" && action.actionKind === "spell-cast";
+}
+
+/** Unfinished work keeps someone from answering an action, unless it is a Spell and they are the target. */
+export function tooBusyToRespond(
+  pendingActions: readonly PendingInitiativeActionState[], characterId: number, targeted: boolean,
+): boolean {
+  return hasUnfinishedInitiativeAction(targeted ? pendingActions.filter((action) => !isCasting(action)) : pendingActions, characterId);
 }
 
 function actionById(state: InitiativeEngineState, actionId: number): PendingInitiativeActionState {
@@ -580,23 +591,21 @@ export function applyDirectInitiativeDelta(
   return replaceParticipant(state, { ...participant, currentInitiative: decimalAdd(participant.currentInitiative, delta) });
 }
 
+/** A change in Dexterity or Movement moves the current Initiative by the same amount at once, up or down, also in debt (ruling 49). */
 export function changeNormalTotalInitiative(
   state: InitiativeEngineState,
   characterId: number,
   newNormalTotalInitiative: number,
-  mode: CapacityChangeMode,
   movementMode?: string,
 ): InitiativeEngineState {
   requireActiveRuntime(state);
   const newTotal = positive(newNormalTotalInitiative, "Normal Total Initiative");
-  if (mode !== "ordinary" && mode !== "penalty-recovery") throw new Error("Capacity change mode is invalid.");
   const participant = participantById(state, characterId);
   const difference = decimalSubtract(newTotal, participant.normalTotalInitiative);
-  const deferRecovery = mode === "penalty-recovery" && difference > 0 && participant.currentInitiative < 0;
   return replaceParticipant(state, {
     ...participant,
     normalTotalInitiative: newTotal,
-    currentInitiative: deferRecovery ? participant.currentInitiative : decimalAdd(participant.currentInitiative, difference),
+    currentInitiative: decimalAdd(participant.currentInitiative, difference),
     movementMode: movementMode?.trim() || participant.movementMode,
   });
 }
@@ -612,6 +621,19 @@ export function addDeferredInitiativeCost(
   return replaceParticipant(state, {
     ...participant,
     deferredInitiativeCost: decimalAdd(participant.deferredInitiativeCost, amount),
+  });
+}
+
+/** Gives Initiative back. What was not paid yet simply isn't owed any more. */
+export function refundInitiative(state: InitiativeEngineState, characterId: number, amount: number): InitiativeEngineState {
+  requireActiveRuntime(state);
+  positive(amount, "Initiative refund");
+  const participant = participantById(state, characterId);
+  const owed = Math.min(amount, participant.deferredInitiativeCost);
+  return replaceParticipant(state, {
+    ...participant,
+    deferredInitiativeCost: decimalSubtract(participant.deferredInitiativeCost, owed),
+    currentInitiative: decimalAdd(participant.currentInitiative, decimalSubtract(amount, owed)),
   });
 }
 

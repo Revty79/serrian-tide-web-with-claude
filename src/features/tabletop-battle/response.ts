@@ -5,14 +5,16 @@ import {readAbilityResponseChoicesInTransaction} from "@/features/tabletop-opera
 import {readOpenDeclarationCheckpoint} from "@/features/tabletop-operations/declaration-checkpoint-service";
 import {reconcileResponderOpportunityInTransaction} from "@/features/tabletop-operations/action-declaration-service";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
-import {hasUnfinishedInitiativeAction} from "@/features/tabletop-operations/initiative-runtime";
+import {tooBusyToRespond} from "@/features/tabletop-operations/initiative-runtime";
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
+import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {recognized,actor,initiative,ready,type Battle,type Entry} from "./state";
 import {runtime} from "./clock";
 import {index} from "@/features/tabletop-map/model";
 import {site} from "./admission";
 import {controller} from "./source";
+import {casting,interruptedCaster} from "./casting";
 import type {Order} from "./model";
 
 type Opportunity={id:number;responder:number;work:number;confirmation:boolean;at:number};
@@ -31,9 +33,9 @@ export async function windows(tx:Tx,b:Battle,c:Context){
     if(p.currentInitiative<b.engine.runtime.timelineInitiative&&span.status!=="completed")return [];
     const a=actor(b,o.responder),w=b.work.find(w=>w.id===o.work);
     if(!w?.review)return [];
-    const blocked=hasUnfinishedInitiativeAction(b.engine.pendingActions,a.id)||!ready(a)||
-      !["active","holding"].includes(p.participationStatus)||p.currentInitiative<=0;
     const target=w.contact??w.review.target;
+    const blocked=tooBusyToRespond(b.engine.pendingActions,a.id,target===a.id)||!ready(a)||
+      !["active","holding"].includes(p.participationStatus)||p.currentInitiative<=0;
     const attacker=actor(b,w.actor);
     const unseen=board&&(!attacker.at||!a.at||!board.vision(a.at,{id:a.id,owner:a.player??""}).has(index(attacker.at,board.area.width)));
     const uncertain=o.confirmation||unseen||!recognized(attacker,a)||target!==o.responder;
@@ -43,10 +45,13 @@ export async function windows(tx:Tx,b:Battle,c:Context){
 }
 export type Window=Awaited<ReturnType<typeof windows>>[number];
 
+/** Without input, it changes what they can do next instead of answering. */
+type Candidate={key:string;label:string;input?:DefenseDeclarationInput};
 async function alternatives(tx:Tx,b:Battle,response:Window){
   const base={opportunityId:response.id,protectedTargetCharacterId:response.target,...response.opposes?{opposesReactionId:response.opposes}:{}};
-  const candidates:{key:string;label:string;input:DefenseDeclarationInput}[]=[
-    {key:"decline",label:"No defense",input:{...base,reactionType:"no-reaction"}}
+  const spell=await casting(tx,b,response.responder,response.id);
+  const candidates:Candidate[]=[
+    {key:"decline",label:spell?"No defense · keep casting":"No defense",input:{...base,reactionType:"no-reaction"}}
   ];
   const grant=b.interventions?.[response.id];
   if(grant?.actor===response.responder&&grant.input.protectedTargetCharacterId===response.target&&(grant.input.reactionType!=="tackle"||response.partner)){
@@ -55,6 +60,10 @@ async function alternatives(tx:Tx,b:Battle,response:Window){
       (input.rollRequired?" · Roll "+input.manualTarget+" or higher":""),input});
   }
   if(response.target!==response.responder||b.work.find(w=>w.id===response.work)?.aim)return candidates;
+  if(spell){
+    if(spell.canRoll)candidates.push({key:"combat-casting",label:"Combat Casting · Roll "+spell.target+" or higher"});
+    if(!spell.canDefend)return [...candidates,{key:"stop-casting",label:"Give up "+spell.work.label+" to defend"}];
+  }
   candidates.push({key:"dodge",label:"Dodge",input:{...base,reactionType:"dodge"}});
   if(response.responder>0){
     const gear=await readCharacterEquipmentStateInTransaction(tx,response.responder);
@@ -69,6 +78,10 @@ async function alternatives(tx:Tx,b:Battle,response:Window){
       candidates.push({key:reactionType+"-"+attack.canonicalId,label:(reactionType==="block"?"Block":"Parry")+" · "+attack.attackName,
         input:{...base,reactionType,sourceRef:String(attack.canonicalId)}});
   }
+  if(spell)for(const item of candidates)if(item.key!=="decline"&&item.key!=="approved"&&item.input){
+    item.label+=" · keep casting"+(spell.bonus[0]?" · +"+spell.bonus[0].magnitude+"%":"");
+    item.input={...item.input,explicitModifiers:spell.bonus};
+  }
   return candidates;
 }
 
@@ -76,8 +89,10 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
   const context=await runtime(tx,c,b.encounter);
   const who=controller(actor(b,response.responder),context.ownerUserId);
   const choices=[];
+  let note:string|undefined;
   const candidates=await alternatives(tx,b,response);
-  const abilities=response.opposes?[]:await readAbilityResponseChoicesInTransaction(tx,context,who,response.responder,response.id);
+  const busy=tooBusyToRespond(b.engine.pendingActions,response.responder,false);
+  const abilities=response.opposes||busy?[]:await readAbilityResponseChoicesInTransaction(tx,context,who,response.responder,response.id);
   for(const ability of abilities){
     if(ability.status==="unavailable")continue;
     candidates.push({label:ability.name,key:"react-"+ability.kind+"-"+ability.ref,input:{opportunityId:response.id,
@@ -85,15 +100,20 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
       sourceKind:ability.kind,sourceRef:ability.ref,derivedAbilityId:ability.kind==="derived-ability"?Number(ability.ref.split(":")[1]):undefined}});
   }
   for(const item of candidates){
+    if(!item.input){
+      choices.push({...item,cost:0});
+      continue;
+    }
     try{
       const checked=await previewDefenseInterventionInTransaction(tx,context,who,item.input);
       choices.push({...item,cost:checked.initiativeCost});
     }catch(error){
       if(item.key==="decline"||!(error instanceof Error)||"query" in error)throw error;
       // An incomplete or unavailable defense is never a free roll.
+      if(item.key==="dodge"&&response.responder>0)note="Dodge can’t be used until an administrator chooses its Skill under Admin → System → Dodge.";
     }
   }
-  return {context,who,choices};
+  return {context,who,choices,note};
 }
 
 export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract<Order,{op:"awareness"|"respond"}>):Promise<Entry[]>{
@@ -112,14 +132,16 @@ export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract
   const {context,who,choices}=await prepareResponses(tx,c,b,window);
   const choice=choices.find(item=>item.key===o.choice);
   ensure(choice,"That response is no longer available.");
+  if(!choice.input)return interruptedCaster(tx,c,b,a.id,window.id,choice.key as "stop-casting"|"combat-casting");
   const before=initiative(b,a.id).currentInitiative;
   const reaction=await declareDefenseInterventionInTransaction(tx,context,who,choice.input,
-    {method:"random",visibility:a.player?"private":"god-only"});
+    {method:"random",visibility:await rollVisibility(tx,c.session!,a)});
   b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   if(choice.input.reactionType==="tackle"){
     ensure(window.partner,"A Tackle needs an open response for the target.");
     (b.oppose??={})[window.partner]=reaction;
   }
+  if(b.casting)delete b.casting[window.id];
   if(b.oppose)delete b.oppose[window.id];
   if(b.interventions)delete b.interventions[window.id];
   const events=[...b.responding?.events??[],{summary:a.name+" · "+choice.label,actors:[a.id],

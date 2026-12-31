@@ -61,6 +61,13 @@ export async function persist(tx:Tx,c:Context,revision:number,b:Battle){
   ensure(saved.length===1,"The encounter changed. Review the current decision.");
 }
 
+/** Waking up is settled after the encounter itself was saved. */
+export async function saveGrants(tx:Tx,c:Context,b:Battle){
+  const saved=await rows(tx,sql`update tabletop_map_state set details=jsonb_set(details,'{grants}',${JSON.stringify(b.grants)}::jsonb)
+    where campaign_id=${c.campaign} and session_id=${c.session} and subject=${head(c.session!)} returning id`);
+  ensure(saved.length===1);
+}
+
 export async function recordEvents(tx:Tx,c:Context,revision:number,b:Battle,events:Entry[]){
   ensure(c.session&&c.scene===b.scene);
   const {roundNumber:round,timelineInitiative:point}=b.engine.runtime;

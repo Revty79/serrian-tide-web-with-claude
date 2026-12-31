@@ -79,6 +79,9 @@ export const campaign = pgTable(
     ).notNull(),
 
     assignedFatePoints: integer("assigned_fate_points"),
+    /** For rolled Fate Points: how much of the 1d10 counts, and how half of it is rounded. */
+    fatePointShare: text("fate_point_share", { enum: ["full", "half"] }),
+    fatePointRounding: text("fate_point_rounding", { enum: ["up", "down"] }),
 
     legacyDerivedAbilityCompatibilityResolved: boolean(
       "legacy_derived_ability_compatibility_resolved",
@@ -117,6 +120,12 @@ export const campaign = pgTable(
       table.archivedAt,
       table.name,
       table.id,
+    ),
+    check(
+      "campaign_fate_point_roll_valid",
+      sql`(${table.fatePointShare} IS NULL AND ${table.fatePointRounding} IS NULL)
+        OR (${table.fatePointMethod} = 'Rolled' AND ((${table.fatePointShare} = 'full' AND ${table.fatePointRounding} IS NULL)
+          OR (${table.fatePointShare} = 'half' AND ${table.fatePointRounding} IN ('up', 'down'))))`,
     ),
     check(
       "campaign_archive_state_valid",

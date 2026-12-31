@@ -154,6 +154,31 @@
   ]
  },
  {
+  "id": "spell-07fe37f9a5785a4077ef",
+  "name": "Crown of Thorns",
+  "parts": [
+   {
+    "part": "effect-115420a172572df32f6c",
+    "was": { "ruleId": "debuff", "quantity": 1 },
+    "now": { "ruleId": "debuff", "quantity": 2, "description": "−10% will, each time they resist, and it adds up: one target" }
+   },
+   {
+    "part": "effect-95eb5ab25547cf30464e",
+    "was": { "ruleId": "debuff", "quantity": 1 },
+    "now": { "ruleId": "debuff", "quantity": 2, "description": "−10% coordination, each time they resist, and it adds up: one target" }
+   },
+   {
+    "part": "effect-a17efb5fb8e4de514002",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Psychic, each time they resist: one target", "damageApplication": "later" }
+   }
+  ],
+  "text": {
+   "was": "Force obedience with pain; resisted actions cause psychic damage and stacking penalties.",
+   "now": "Forces obedience with pain for 3 Rounds. Each time the target resists, they take 1 psychic damage and another −10% to will and coordination."
+  }
+ },
+ {
   "id": "spell-7d7cc0f9ec639614ea2e",
   "name": "Crushing Grasp",
   "parts": [
@@ -394,6 +419,39 @@
   ]
  },
  {
+  "id": "spell-fd02f5f1a667fe002013",
+  "name": "Hive Dominion",
+  "parts": [
+   {
+    "part": "effect-586122c1bee04723d47c",
+    "was": { "ruleId": "debuff", "quantity": 1 },
+    "now": { "ruleId": "debuff", "quantity": 5, "description": "−25% resistance, while it lasts: every mind in the zone" },
+    "in": "calculator-container-bbf20887de4222ad1710"
+   },
+   {
+    "part": "effect-fa28cec51c73328d48e2",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Psychic, once: every mind in the zone" },
+    "in": "calculator-container-bbf20887de4222ad1710"
+   },
+   {
+    "part": "effect-5ab866e8cc244cb3aba5",
+    "was": { "ruleId": "buff", "quantity": 25 },
+    "now": { "ruleId": "buff", "quantity": 5, "description": "+25% when the linked minds act together, while it lasts" }
+   },
+   {
+    "part": "effect-9284e09cc6377497f40e",
+    "was": { "ruleId": "transfer-life-force", "quantity": 1 },
+    "now": { "ruleId": "transfer-life-force", "quantity": 1, "description": "Once: every mind in the zone. The caster gains it." },
+    "in": "calculator-container-bbf20887de4222ad1710"
+   }
+  ],
+  "text": {
+   "was": "All minds in radius are linked, compelled, drained of vitality, and reshaped into a hive chorus under the caster.",
+   "now": "All minds within 1 mile are linked and compelled under the caster for 2 Rounds and 10 more Steps. Each takes 1 psychic damage, loses 1 Health to the caster and has −25% resistance."
+  }
+ },
+ {
   "id": "spell-a73bab53acea849e3dab",
   "name": "Hypermetabolic Overdrive",
   "parts": [
@@ -569,6 +627,26 @@
     "now": { "ruleId": "transfer-life-force", "quantity": 2, "description": "Each Round: everyone in the zone. The caster regains half of everything drained." }
    }
   ]
+ },
+ {
+  "id": "spell-365078eb7df98e042d80",
+  "name": "Pale Legion",
+  "parts": [
+   {
+    "part": "effect-b56b24925b0428a45909",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Spirit, once: enemies in the radius" }
+   },
+   {
+    "part": "effect-a501fd4c03039cd99ed8",
+    "was": { "ruleId": "buff", "quantity": 10 },
+    "now": { "ruleId": "buff", "quantity": 2, "description": "+10% morale and attack, 1 Round: allies in the radius" }
+   }
+  ],
+  "text": {
+   "was": "Summons a spectral host that harms enemies and bolsters allies within a 30 ft radius zone for 1 round.",
+   "now": "Summons a spectral host within 30 ft for 1 Round. Enemies take 1 spirit damage. Allies have +10% morale and attack."
+  }
  },
  {
   "id": "spell-fc25358b11a32689dda7",
@@ -930,6 +1008,93 @@
     "now": { "ruleId": "transfer-life-force", "quantity": 2, "description": "Once: from the caster to one target" }
    }
   ]
+ },
+ {
+  "id": "spell-488f266cb4773622e703",
+  "name": "Vital Wellspring",
+  "parts": [
+   {
+    "part": "effect-73af37dd013c6fb38678",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 1, "description": "Once: one ally" }
+   },
+   {
+    "part": "effect-e77371df6e1c323afaaf",
+    "was": { "ruleId": "buff", "quantity": 1 },
+    "now": { "ruleId": "buff", "quantity": 1, "description": "+5% resilience, 1 Step: one ally" }
+   }
+  ],
+  "tiers": [
+   {
+    "level": "Novice",
+    "changes": [
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-73af37dd013c6fb38678", "ruleId": "healing", "quantity": 2, "description": "Once: one ally" } },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-e77371df6e1c323afaaf", "ruleId": "buff", "quantity": 1, "description": "+5% resilience, 1 Round: one ally" } },
+     { "kind": "add-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "spell-488f266cb4773622e703-ward", "ruleId": "counter-cancel", "quantity": 1, "description": "Ends poison and disease: one ally" } },
+     { "kind": "set-duration", "containerId": "calculator-container-17a11e3f1570300873b3", "duration": { "id": "duration-a72e5e2dba760c84bfd3", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round" } }
+    ]
+   },
+   {
+    "level": "Master",
+    "changes": [
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-73af37dd013c6fb38678", "ruleId": "healing", "quantity": 3, "description": "Once: up to 3 allies" } },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-e77371df6e1c323afaaf", "ruleId": "buff", "quantity": 1, "description": "+1 Constitution, 1 Round: up to 3 allies" } },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "spell-488f266cb4773622e703-ward", "ruleId": "counter-cancel", "quantity": 1, "description": "Ends poison and disease: up to 3 allies" } },
+     { "kind": "set-multi-target", "containerId": "calculator-container-17a11e3f1570300873b3", "multiTarget": { "ruleId": "multi-target", "additionalTargets": 2, "description": "Up to 3 allies" } }
+    ]
+   },
+   {
+    "level": "High Master",
+    "changes": [
+     { "kind": "set-container-rule", "containerId": "calculator-container-17a11e3f1570300873b3", "containerRuleId": "aoe" },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-73af37dd013c6fb38678", "ruleId": "healing", "quantity": 5, "description": "Once: allies in the radius", "affects": "allies" } },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-e77371df6e1c323afaaf", "ruleId": "buff", "quantity": 1, "description": "+1 Constitution, 1 Hour: allies in the radius", "affects": "allies" } },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "spell-488f266cb4773622e703-ward", "ruleId": "counter-cancel", "quantity": 1, "description": "Ends poison and disease, and wards against poison, disease and curses for 1 Hour: allies in the radius", "affects": "allies" } },
+     { "kind": "set-shape", "containerId": "calculator-container-17a11e3f1570300873b3", "shape": { "id": "spell-488f266cb4773622e703-shape", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft" } },
+     { "kind": "set-duration", "containerId": "calculator-container-17a11e3f1570300873b3", "duration": { "id": "duration-a72e5e2dba760c84bfd3", "ruleId": "lingering", "quantity": 1, "description": "1 Hour" } },
+     { "kind": "set-multi-target", "containerId": "calculator-container-17a11e3f1570300873b3" }
+    ]
+   },
+   {
+    "level": "Grand Master",
+    "changes": [
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-73af37dd013c6fb38678", "ruleId": "healing", "quantity": 10, "description": "Once: allies in the sphere", "affects": "allies" } },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "effect-e77371df6e1c323afaaf", "ruleId": "buff", "quantity": 2, "description": "+2 Constitution, 1 Day, and lost Constitution comes back: allies in the sphere", "affects": "allies" } },
+     { "kind": "set-effect", "containerId": "calculator-container-17a11e3f1570300873b3", "effect": { "id": "spell-488f266cb4773622e703-ward", "ruleId": "counter-cancel", "quantity": 1, "description": "Ends poison and disease, and wards against poison, disease and curses for 1 Day: allies in the sphere. One fallen ally comes back to life with 1 Health.", "affects": "allies" } },
+     { "kind": "set-shape", "containerId": "calculator-container-17a11e3f1570300873b3", "shape": { "id": "spell-488f266cb4773622e703-shape", "ruleId": "sphere-cube-zone", "quantity": 0, "description": "Sphere 100 ft" } },
+     { "kind": "set-duration", "containerId": "calculator-container-17a11e3f1570300873b3", "duration": { "id": "duration-a72e5e2dba760c84bfd3", "ruleId": "lingering", "quantity": 1, "description": "1 Day" } }
+    ]
+   }
+  ],
+  "text": {
+   "was": "Healing, Buffs to vitality, Wards, Revival at top tiers",
+   "now": "Heals 1 at Apprentice, 2 at Novice, 3 at Master, 5 at High Master and 10 at Grand Master. Each level also reaches further and protects better."
+  }
+ },
+ {
+  "id": "spell-a033876072c6e75dce8c",
+  "name": "Weapon Spark",
+  "parts": [
+   {
+    "part": "effect-b1ffc6af2052dbfe5605",
+    "was": { "ruleId": "buff", "quantity": 1 },
+    "now": { "ruleId": "buff", "quantity": 1, "description": "Makes the weapon hit harder. That is the 1 damage of this Spell, not another 1." }
+   },
+   {
+    "part": "effect-59233a450e35862f74bc",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": null
+   },
+   {
+    "part": "effect-7bfa31a8cb016592047d",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Fire, frost, lightning or arcane, chosen when casting. Each hit: one weapon that isn’t enchanted yet", "damageApplication": "weapon-hits" }
+   }
+  ],
+  "text": {
+   "was": "Temporarily enhances weapon with elemental damage.",
+   "now": "For 1 Round, each hit with one weapon does 1 extra damage: fire, frost, lightning or arcane, chosen when casting."
+  }
  },
  {
   "id": "spell-d86e3f4cd4235934c428",

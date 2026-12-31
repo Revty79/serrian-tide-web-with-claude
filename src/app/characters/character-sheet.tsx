@@ -10,6 +10,7 @@ import {
   type CharacterAggregate,
   type CharacterDraft,
 } from "@/features/characters/models";
+import { overloadLabel } from "@/features/characters/carrying";
 import {
   CHARACTER_ATTRIBUTE_REFERENCE_KEYS,
   getAttributeReference,
@@ -327,7 +328,7 @@ export function CharacterSheet({ viewerUserId, onInventoryVersionChange, aggrega
                   {key === "STR" ? (
                     <div>
                       <dt>Encumbrance</dt>
-                      <dd>{locations.view ? displayMeasurement(locations.view.carriedWeight, "lb") : displayEncumbrance(encumbrance)}</dd>
+                      <dd>{locations.view ? [displayMeasurement(locations.view.carriedWeight, "lb"), overloadLabel(locations.view.carriedWeight.known, reference?.maxCarry)].filter(Boolean).join(" · ") : displayEncumbrance(encumbrance)}</dd>
                     </div>
                   ) : null}
                 </dl>

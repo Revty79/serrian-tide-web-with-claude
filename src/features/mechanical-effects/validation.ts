@@ -1,3 +1,4 @@
+import { parseDamageTypes } from "@/features/damage-types/damage-types";
 import type {
   MechanicalEffect,
   MechanicalEffectValidationIssue,
@@ -88,6 +89,12 @@ export function validateMechanicalEffect(input: unknown): MechanicalEffectValida
       issues.push(invalid("invalid-duration", "timing", "Over Time health effects require a frequency, positive applications, and a first-application rule."));
     }
   }
+  const ownType = input.damageType === undefined || input.damageType === "" ? undefined : input.damageType;
+  if (ownType !== undefined && (input.kind === "health.damage" || input.kind === "condition.apply" || input.kind === "modifier.apply")) {
+    const parsed = typeof ownType === "string" ? parseDamageTypes(ownType) : null;
+    if (!parsed || parsed.unrecognized.length || parsed.types.length !== 1) issues.push(invalid("invalid-damage-type", "damageType", "Choose one approved Damage Type for this effect, or leave it empty."));
+  }
+  const typed = ownType === undefined ? {} : { damageType: ownType as string };
   switch (input.kind) {
     case "health.heal":
       issues.push(...validateAmount(input.amount));
@@ -179,6 +186,7 @@ export function validateMechanicalEffect(input: unknown): MechanicalEffectValida
         amount: input.amount as number,
         application: input.application as "localized" | "area" | "full-body",
         ...(input.timing ? { timing: input.timing as import("./models").HealthEffectTiming } : {}),
+        ...typed,
       };
       break;
     case "condition.apply":
@@ -187,6 +195,7 @@ export function validateMechanicalEffect(input: unknown): MechanicalEffectValida
         name: (input.name as string).trim(),
         description: input.description as string,
         duration: normalizeRuntimeDuration(input.duration),
+        ...typed,
       };
       break;
     case "modifier.apply":
@@ -197,6 +206,7 @@ export function validateMechanicalEffect(input: unknown): MechanicalEffectValida
         targetKey: (input.targetKey as string).trim(),
         amount: input.amount as number,
         duration: normalizeRuntimeDuration(input.duration),
+        ...typed,
       };
       break;
     case "manual":

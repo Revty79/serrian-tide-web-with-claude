@@ -5,6 +5,7 @@ import {sql} from "drizzle-orm";
 import {ensure,notify,one,roster,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {grant,conclude} from "./rewards";
 import {guardPlay} from "@/features/tabletop-multiplayer/state";
+import {lastFightRoll,shareFightRolls} from "@/features/tabletop-multiplayer/privacy";
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import type {Command,Order} from "./model";
@@ -12,7 +13,7 @@ import {actor,adjust,boundary,finish,unresolved,type Battle,type Entry} from "./
 import {initiate,reinforce,placement,site} from "./admission";
 import {gripTarget,settleContests,ruleGrip} from "./grapple";
 import {settleContact,endWork} from "./contact";
-import {depart} from "./departure";
+import {depart,giveUp} from "./departure";
 import {interrupt} from "./travel";
 import {resolve} from "./resolve";
 import {handleRequest} from "./inventory";
@@ -21,7 +22,8 @@ import {balances} from "./timeline";
 import {correct} from "./corrections";
 import {approved,configure} from "./automation";
 import {answer,permit,windows} from "./response";
-import {ruleCondition,reviewHealth} from "./conditions";
+import {cure,poison} from "./poison";
+import {ruleCondition,ruleWake,reviewHealth,wake} from "./conditions";
 import {ruleSource} from "./source-ruling";
 import {choose} from "./declare";
 import {settlePaths} from "./path-service";
@@ -29,10 +31,10 @@ import {advance} from "./flow";
 import {withBattleRules} from "./authority";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {persistClock} from "./clock";
-import {current,persist,recordEvents} from "./records";
+import {current,persist,recordEvents,saveGrants} from "./records";
 
 // Orders that bring someone into the fight, move the clock or land a blow.
-const hurts=new Set<Order["op"]>(["start","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect"]);
+const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect"]);
 
 async function close(tx:Tx,c:Context,b:Battle){
   ensure(!c.player&&c.session&&b.ended&&!b.reconciled);
@@ -47,9 +49,9 @@ async function close(tx:Tx,c:Context,b:Battle){
 async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"}>):Promise<Entry[]>{
   if(o.op==="policy"||o.op==="standing"||o.op==="assign"||o.op==="take")return configure(b,c,o);
   if(c.player){
-    ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="disposition"||o.op==="respond")&&o.actor===c.player);
+    ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="disposition"||o.op==="giveUp"||o.op==="respond")&&o.actor===c.player);
     ensure(b.actors.some(a=>a.id===c.player&&a.player===c.user));
-  }else if(o.op==="choose"||o.op==="disposition"){
+  }else if(o.op==="choose"||o.op==="disposition"||o.op==="giveUp"){
     ensure(!actor(b,o.actor).player,"That decision belongs to the Player.");
   }
   if(o.op==="pause"){
@@ -59,6 +61,12 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   }
   ensure(!b.paused,"The G.O.D. paused combat. Pending decisions are saved.");
   if(o.op==="leave")return depart(tx,c,b,o);
+  if(o.op==="side"){
+    const a=actor(b,o.actor);
+    a.side=o.side;
+    return [{summary:a.name+(o.side==="ally"?" now stands with the allies.":o.side==="enemy"?" is now an enemy.":" now stands on neither side."),
+      actors:[a.id],evidence:o,private:a.hidden}];
+  }
   const pending=await windows(tx,b,c);
   if(o.op==="permit")return permit(tx,c,b,pending,o);
   if(o.op==="awareness"||o.op==="respond")return answer(tx,c,b,pending,o);
@@ -80,10 +88,14 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     return [{summary:"G.O.D. reopened the simultaneous choices. Nothing was spent.",actors:[],evidence:o}];
   }
   ensure(!b.sealed.length||o.op==="choose","Waiting for the rest of the simultaneous choices.");
-  ensure(!b.ended||["grant","recover","disposition","step","reconcile","award","stop","release"].includes(o.op),"Combat has ended.");
+  ensure(!b.ended||["grant","recover","disposition","giveUp","step","reconcile","award","stop","release"].includes(o.op),"Combat has ended.");
   switch(o.op){
     case "correct":return correct(tx,c,b,o);
     case "condition":return ruleCondition(tx,c,b,o);
+    case "wake":return ruleWake(tx,c,b,o);
+    case "giveUp":return giveUp(tx,c,b,o);
+    case "poison":return poison(tx,c,b,o);
+    case "cure":return cure(tx,c,b,o);
     case "sourceRule":return ruleSource(tx,c,b,o);
     case "choose":return choose(tx,c,b,{actor:o.actor,pick:o.pick});
     case "step":return [...advance(b),...await settlePaths(tx,c,b),...await settleContests(tx,c,b)];
@@ -97,6 +109,13 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
       const a=actor(b,o.actor);
       a.hands=o.hands;
       return [{summary:"The G.O.D. reviewed grappling anatomy for "+a.name,actors:[o.actor],evidence:o}];
+    }
+    case "load":{
+      const a=actor(b,o.actor);
+      if(o.movement===null)delete a.load;
+      else a.load={movement:o.movement,reason:o.reason};
+      return [{summary:o.movement===null?a.name+"'s load counts again as recorded.":a.name+" moves at "+o.movement+"% with what they carry.",
+        actors:[o.actor],evidence:o,private:a.hidden}];
     }
     case "release":{
       const a=actor(b,o.actor);
@@ -147,6 +166,8 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   let before=saved&&o.op!=="start"?structuredClone(saved.data.engine):undefined;
   const previous=before;
   let b:Battle,events:Entry[];
+  const rolled=saved&&o.op!=="start"?await lastFightRoll(tx,saved.data.encounter):0;
+  const asleep=o.op==="start"?[]:saved?.data.actors.filter(a=>a.unable==="incapacitated").map(a=>a.id)??[];
   if(o.op==="start"){
     ensure(!c.player&&(!saved||saved.data.reconciled));
     b=await initiate(tx,c,o);
@@ -171,7 +192,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
     });
     events=result.entries;
     o=result.order;
-    if(o.op==="correct"||o.op==="condition"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="leave"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
+    if(o.op==="correct"||o.op==="poison"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
     // Other tied clients can commit against the same opportunity. Every
     // other state change invalidates outstanding forms in all windows.
     if(o.op!=="askCost"&&o.op!=="ruleCost"&&o.op!=="range"&&o.op!=="distance"&&(o.op!=="choose"||!b.sealed.length))b.token=randomUUID();
@@ -180,7 +201,11 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   await withBattleRules(tx,c,b,async()=>{
     await persistClock(tx,c,b,before);
     if(hurts.has(o.op))events.push(...await reviewHealth(tx,c,b));
+    const granted=b.grants.length;
+    events.push(...await wake(tx,c,b,asleep));
+    if(b.grants.length>granted)await saveGrants(tx,c,b);
   });
+  await shareFightRolls(tx,{campaign:c.campaign,session:c.session},b.encounter,rolled,b.actors);
   balances(b,previous,events);
   await recordEvents(tx,c,saved?.revision??0,b,events);
   if(b.reconciled)await conclude(tx,c,b);

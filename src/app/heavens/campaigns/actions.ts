@@ -45,6 +45,7 @@ import {
   sortCampaignsByAccess,
   type CampaignAccessDesignation,
 } from "@/features/campaigns/campaign-access-designation";
+import { normalizeFateSetup, type FateSetup } from "@/features/characters/fate-points";
 import { getEffectiveCampaignSystems } from "@/features/campaigns/campaign-systems";
 import { reconcileCharacterDerivedAbilityPassivesInTransaction } from "@/features/derived-abilities/character-derived-ability-service";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
@@ -93,6 +94,8 @@ export type CampaignAdminDraft = {
   currencySystem: "Credits" | "Derived Currency";
   fatePointMethod: "Assigned" | "Rolled";
   assignedFatePoints: number | null;
+  fatePointShare: FateSetup["fatePointShare"];
+  fatePointRounding: FateSetup["fatePointRounding"];
   allowedSystems: CampaignSystem[];
   skillExclusions: CampaignSkillExclusion[];
   skillConflicts: CampaignSkillConflict[];
@@ -249,6 +252,8 @@ export async function getCampaignAdmin(campaignId: number): Promise<CampaignAdmi
     currencySystem: core.currencySystem,
     fatePointMethod: core.fatePointMethod,
     assignedFatePoints: core.assignedFatePoints,
+    fatePointShare: core.fatePointShare,
+    fatePointRounding: core.fatePointRounding,
     allowedSystems: getEffectiveCampaignSystems(
       systems.map(({ system }) => system),
       {
@@ -344,11 +349,7 @@ export async function saveCampaignAdmin(input: CampaignAdminDraft): Promise<Camp
     input.inventoryTagIds,
     input.inventoryItemIds,
   );
-  let assignedFatePoints: number | null = null;
-  if (input.fatePointMethod === "Assigned") {
-    if (!Number.isInteger(input.assignedFatePoints) || (input.assignedFatePoints ?? -1) < 0) throw new Error("Assigned Fate Points must be a whole number zero or greater.");
-    assignedFatePoints = input.assignedFatePoints;
-  }
+  const fate = normalizeFateSetup({ method: input.fatePointMethod, assigned: input.assignedFatePoints, share: input.fatePointShare, rounding: input.fatePointRounding });
   const currencies = input.currencySystem === "Derived Currency" ? input.derivedCurrencies.map((entry, index) => {
     const currencyName = required(entry.name, `Currency ${index + 1} Name`);
     const description = required(entry.description, `Currency ${index + 1} Description`);
@@ -452,8 +453,7 @@ export async function saveCampaignAdmin(input: CampaignAdminDraft): Promise<Camp
       maxPointsInSkill: nonNegative(input.maxPointsInSkill, "Max Points in Skill"),
       startingCreditAmount: nonNegative(input.startingCreditAmount, "Starting Credits"),
       currencySystem: input.currencySystem,
-      fatePointMethod: input.fatePointMethod,
-      assignedFatePoints,
+      ...fate,
       legacyDerivedAbilityCompatibilityResolved: true,
       updatedAt: new Date(),
     }).where(eq(campaign.id, input.id));

@@ -2,22 +2,26 @@ import "server-only";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { db } from "@/db";
 import { campaignSessionEncounter, campaignSessionEncounterParticipant, campaignSessionSceneMember, campaignSessionRoll } from "@/db/tabletop-operations-schema";
-import { assertNoncombatEncounterType, assertNoncombatRollRequest, combatComingSoonMessage } from "./retirement";
+import { assertNoncombatEncounterType, assertNoncombatRollRequest } from "./retirement";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Scope = { campaignId: number; sessionId?: number };
 
+/** The fights this Character is in, or that go on in their Scene. */
+function fightsOf(tx: Pick<Transaction, "select">, id: number) {
+  const participants = tx.select({ id: campaignSessionEncounterParticipant.encounterId }).from(campaignSessionEncounterParticipant).where(eq(campaignSessionEncounterParticipant.characterId, id));
+  const scenes = tx.select({ id: campaignSessionSceneMember.sceneId }).from(campaignSessionSceneMember).where(eq(campaignSessionSceneMember.characterId, id));
+  return tx.select({ id: campaignSessionEncounter.id }).from(campaignSessionEncounter).where(and(
+    eq(campaignSessionEncounter.status, "active"), eq(campaignSessionEncounter.encounterType, "combat"),
+    or(inArray(campaignSessionEncounter.id, participants), inArray(campaignSessionEncounter.sceneId, scenes)),
+  )).orderBy(asc(campaignSessionEncounter.id));
+}
+export const isFighting = async (tx: Pick<Transaction, "select">, characterId: number) => (await fightsOf(tx, characterId)).length > 0;
+
 /** Shared sheet/source-use boundary, including G.O.D. and multi-role callers. */
-export async function assertNoActiveCombatCharacters(tx: Transaction, characterIds: readonly number[]): Promise<void> {
-  for (const id of [...new Set(characterIds)].sort((a, b) => a - b)) {
-    const participants = tx.select({ id: campaignSessionEncounterParticipant.encounterId }).from(campaignSessionEncounterParticipant).where(eq(campaignSessionEncounterParticipant.characterId, id));
-    const scenes = tx.select({ id: campaignSessionSceneMember.sceneId }).from(campaignSessionSceneMember).where(eq(campaignSessionSceneMember.characterId, id));
-    const active = await tx.select({ id: campaignSessionEncounter.id }).from(campaignSessionEncounter).where(and(
-      eq(campaignSessionEncounter.status, "active"), eq(campaignSessionEncounter.encounterType, "combat"),
-      or(inArray(campaignSessionEncounter.id, participants), inArray(campaignSessionEncounter.sceneId, scenes)),
-    )).orderBy(asc(campaignSessionEncounter.id)).for("update");
-    if (active.length) throw new Error(combatComingSoonMessage);
-  }
+export async function assertNoActiveCombatCharacters(tx: Transaction, characterIds: readonly number[],
+  message = "This Character is in a fight. Use the controls on the tabletop until it ends."): Promise<void> {
+  for (const id of [...new Set(characterIds)].sort((a, b) => a - b)) if ((await fightsOf(tx, id).for("update")).length) throw new Error(message);
 }
 
 /** Call inside the existing authorized transaction; scope prevents foreign-ID inspection. */

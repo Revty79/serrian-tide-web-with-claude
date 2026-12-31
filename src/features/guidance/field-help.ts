@@ -202,6 +202,7 @@ const item: Record<string, string> = {
   Compatibility: "Describe compatibility restrictions. Also create the actual ammunition or magazine links needed by the preparation workflow.",
   "Weapon Rules": "Keep the complete tabletop weapon rule here. Supported separate rule fields drive execution; special cases may need a G.O.D. ruling.",
   "Armor Type": "Describe the armor category. Set its reduction in Base Soak and add its protected areas to Covered Body Locations.",
+  "Armor Layer": "Which layer this armor sits on, such as Padding or Plate. Pieces on different layers can cover the same part, and all of them protect. Two pieces on the same layer can't. Left empty, the G.O.D. decides when pieces overlap.",
   "Base Soak": "The damage reduction supplied by this worn armor before applicable damage-type modifiers. The owned copy must be Worn and cover the hit location.",
   Coverage: "Optional description of how the armor fits or covers the body. Add the protected areas to Covered Body Locations; this description alone does not select them.",
   "Body location": "Choose an area and select Add to include it in this armor's coverage. Right Leg and Left Leg each cover both upper and lower leg locations. Remove an entry to stop covering it, then save the Item.",
@@ -233,7 +234,9 @@ const campaign: Record<string, string> = {
   "Points to Unlock Next Tier": "Set how many points a Skill needs before its next tier opens. Points from a Race count too. Magic systems open their Spells at 1 point, whatever you set here.",
   "Max Points in Standard Skill": "Set the campaign's purchase ceiling for a Standard Skill. This does not set the calculated Skill Rank directly.",
   "Starting Credits": "Set the initial Credits budget provided by the campaign's creation rules. Item prices remain separate catalog values.",
-  "Fate Method": "Choose the supported method for determining starting Fate. Assigned methods use Assigned Fate Points.",
+  "Fate Method": "Given: every Character starts with the same number, set in Assigned Fate Points. Rolled: each Player rolls 1d10 once for their Character, and the site works out the result.",
+  "Fate Roll": "Whether the whole 1d10 roll becomes Fate Points, or half of it.",
+  "Fate Rounding": "Which way half of an odd roll goes. A 7 gives 4 rounded up, or 3 rounded down.",
   "Assigned Fate Points": "Enter the starting Fate amount when the selected Fate Method uses a fixed assignment.",
   "Currency System": "Choose the campaign's currency representation. Review denomination values when using a custom system; display names alone do not set exchange values.",
 };

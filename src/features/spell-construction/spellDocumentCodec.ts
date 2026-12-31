@@ -73,6 +73,7 @@ function isSelection(value: unknown): boolean {
 function isEffectSelection(value: unknown): boolean {
   if (!isSelection(value) || !isRecord(value)) return false;
   if (value.damageApplication !== undefined && (value.ruleId !== "damage" || value.damageApplication !== "weapon-hits" && value.damageApplication !== "later")) return false;
+  if (value.affects !== undefined && value.affects !== "allies" && value.affects !== "enemies") return false;
   if (value.healingScope === undefined) return true;
   return (
     value.ruleId === "healing" &&

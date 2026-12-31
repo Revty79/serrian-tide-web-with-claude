@@ -28,7 +28,7 @@ function Configure({item:h,context:p}:{item:Hazard;context:Props}){
   const {scope,refresh,disabled,party,maps}=p;
   const [mode,choose]=useState("Expose");
   const single=["Approve","Decline","Allow retry"].includes(mode);
-  const names=party?.filter(p=>!p.npc)??[];
+  const names=party?.filter(p=>!p.npc||mode==="Trigger")??[];
   const map=h.field&&maps?.find(m=>m.map===h.field?.map);
   return <details>
     <summary>{h.name} · {h.state} {h.attempts.some(a=>a.status==="Review")?"· Needs review":""}</summary>
@@ -37,7 +37,7 @@ function Configure({item:h,context:p}:{item:Hazard;context:Props}){
     <small>{h.publicName} · {h.hidden?"Hidden until found":"Visible nearby"} · {h.damage?
       h.damage+" damage to "+(h.location!==undefined?"location "+h.location:"full body"):"Manual consequence"}</small>
     <p>{h.reason}</p>
-    {h.attempts.map(a=><small key={a.actor.id+":"+a.verb}>{names.find(m=>m.id===a.actor.id)?.name??"Character "+a.actor.id}
+    {h.attempts.map(a=><small key={a.actor.id+":"+a.verb}>{party?.find(m=>m.id===a.actor.id)?.name??"Character "+a.actor.id}
       {" · "}{a.verb} · {a.status}{a.roll?" · Roll "+a.roll:""}</small>)}
     {maps?<Task scope={scope} submit="Remove preparation"
       action={command({op:"manage",id:h.id,version:h.version,decision:"Retire",reason:"Removed in Preparation"})}/>:

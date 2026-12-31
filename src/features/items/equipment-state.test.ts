@@ -225,13 +225,13 @@ test("47-49: Item Use consumes only inactive stack quantity and leaves instance 
 });
 
 test("50-53: worn Armor exposes individual Soak and coverage without folding temporary Soak into base data", () => {
-  const coat: WornArmorRuntimeContext = { ownershipKey: "stack:1", instanceId: null, itemId: 1, itemName: "Coat", activeQuantity: 1, baseSoak: 2, coverage: "Torso", coveredLocationKeys: ["chest"], armorType: "light", rulesText: "" };
-  const helm: WornArmorRuntimeContext = { ownershipKey: "stack:2", instanceId: null, itemId: 2, itemName: "Helm", activeQuantity: 1, baseSoak: 3, coverage: "Head", coveredLocationKeys: ["head"], armorType: "light", rulesText: "" };
+  const coat: WornArmorRuntimeContext = { ownershipKey: "stack:1", instanceId: null, itemId: 1, itemName: "Coat", activeQuantity: 1, baseSoak: 2, coverage: "Torso", coveredLocationKeys: ["chest"], armorType: "light", armorLayer: "", rulesText: "" };
+  const helm: WornArmorRuntimeContext = { ownershipKey: "stack:2", instanceId: null, itemId: 2, itemName: "Helm", activeQuantity: 1, baseSoak: 3, coverage: "Head", coveredLocationKeys: ["head"], armorType: "light", armorLayer: "", rulesText: "" };
   const temporarySoak = { ...activeModifier(3, 300, 4), channel: "soak" as const, targetKey: "self" };
   assert.deepEqual([coat.baseSoak, helm.baseSoak], [2, 3]);
   assert.deepEqual([coat.coverage, helm.coveredLocationKeys], ["Torso", ["head"]]);
   assert.equal(getActiveModifierTotal([temporarySoak], "soak", "self"), 4);
-  assert.match(equipmentPanel, /Base Soak is not summed/);
+  assert.match(equipmentPanel, /Armor on different layers adds up/);
   assert.doesNotMatch(service, /reduce\([^\n]*baseSoak/);
 });
 

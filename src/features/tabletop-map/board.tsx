@@ -14,10 +14,35 @@ import type {MapChoice} from "./publication";
 import type {SurfaceView} from "./view";
 import {Placement,ruler,useTravel,type Board,type Member} from "./roaming";
 import {index,type Point} from "./model";
+import {squares,type Spot} from "@/features/tabletop-battle/area";
+import type {AreaShape} from "@/features/spell-construction/area-shape";
 import {InteractionPanel,interactionLabel} from "@/features/tabletop-interaction/controls";
 import {MapSelection} from "./prepare";
 import { SpriteLayer } from "./sprite-layer";
 import "./board.css";
+
+const steps:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+
+/** The squares a Spell covers. */
+function AreaMark({area,plan,camera,cell}:{area:Shown;plan:Planner;camera:MapCamera;cell:number}){
+  const {grid}=plan;
+  const path=useMemo(()=>grid?squares(area.shape,area.spot,grid,area.own,area.size).map(({x,y})=>`M${x} ${y}h1v1h-1z`).join(""):"",[area,grid]);
+  return <svg aria-hidden className="tt-area" viewBox="0 0 1 1" width={cell} height={cell}
+    style={{left:`calc(50% + ${(area.spot.at.x-camera.x)*cell}px)`,top:`calc(50% + ${(area.spot.at.y-camera.y)*cell}px)`}}><path d={path}/></svg>;
+}
+type Shown={id:string;shape:AreaShape;spot:Spot;own:boolean;size?:number};
+/** Areas being placed, and for the G.O.D. the ones about to land. */
+function shownAreas(plan:Planner,data:Board):Shown[]{
+  const b=data.battle?.kind==="battle"?data.battle:undefined;
+  if(!b||!plan.grid)return [];
+  const show=(id:string,caster:number,shape:AreaShape|undefined,spot?:Partial<Spot>,centered?:boolean,size?:number)=>{
+    const home=b.participants.find(p=>p.id===caster)?.at,at=centered&&home?home:spot?.at;
+    return shape&&at?[{id,shape,spot:{at,toward:spot?.toward},size,own:!!home&&home.x===at.x&&home.y===at.y}]:[];
+  };
+  const {placing}=plan;
+  return [...placing?Object.entries(placing.spots).flatMap(([id,spot])=>show(id,placing.actor,placing.shapes[id],spot)):[],
+    ...b.outcomes.flatMap(o=>o.plan?[]:o.areas?.flatMap((g,i)=>show(o.work+"-"+i,o.caster,g.shape,g.spot,g.centered,g.size))??[])];
+}
 
 function asReader(v:SurfaceView):MapRenderReader{
   const lookup=new Map(v.layers.map(l=>[l.id,l.tiles]));
@@ -46,6 +71,7 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
   const showGrid=lines??data.battle?.kind==="battle";
   const cell=camera.zoom*64;
   const labels=useMemo(()=>namePositions(data.tokens,cell),[data.tokens,cell]);
+  const areas=shownAreas(plan,data);
   const focus=useRef(center);
   const [noStage,fallback]=useState(false);
   function follow(p:Point){
@@ -59,6 +85,7 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
   function pick(p:Point){
     if(p.x<0||p.y<0||p.x>=v.width||p.y>=v.height||!v.known.includes(index(p,v.width)))return;
     if(plan.actor){plan.pick(p);return;}
+    if(plan.placing?.group){plan.put(p);return;}
     const marker=choices.find(t=>t.x===p.x&&t.y===p.y);
     if(mode==="add"){setLocation(p);select("add");tool("walk");}
     else if(mode==="walk"&&marker)open(marker.id);
@@ -101,9 +128,14 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
     onKeyDownCapture={e=>{
       if((e.target as HTMLElement).closest(".tt-actions,.tt-placement"))return;
       if(plan.actor){
-        const step:Record<string,[number,number]>={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+        const step=steps;
         if(e.key==="Escape")plan.cancel();
         if(step[e.key]){e.preventDefault();plan.nudge(...step[e.key]);}
+        return;
+      }
+      if(plan.placing?.group){
+        if(e.key==="Escape")plan.settle();
+        if(steps[e.key]){e.preventDefault();plan.shift(...steps[e.key]);}
         return;
       }
       if(e.key==="Escape"&&mode!=="walk"){tool("walk");mark([]);return;}
@@ -128,6 +160,7 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
           surface.current?.center({x:p.x+.5,y:p.y+.5});
       }}/>
     {!failed&&<><canvas aria-hidden className="tt-fog" ref={fog}/>
+    {areas.map(a=><AreaMark key={a.id} area={a} plan={plan} camera={camera} cell={cell}/>)}
     {plan.path.map((p,i)=><div key={"route"+i} className="tt-marker" style={{left:`calc(50% + ${(p.x+.5-camera.x)*cell}px)`,
       top:`calc(50% + ${(p.y+.5-camera.y)*cell}px)`}}>{i+1}</div>)}
     {points.map((p,i)=><div key={i} className="tt-marker" style={{left:`calc(50% + ${(p.x+.5-camera.x)*cell}px)`,
@@ -180,7 +213,7 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
       disabled={travel.busy||!travel.available} onClick={()=>void travel.go(center,d)}>Enter · {d.label}</button>)}
     {travel.busy&&<button className="st-button" onClick={travel.cancel}>Stop</button>}
     <small role="status">{mode==="measure"?(points.length?ruler(points,target,data):"Choose two known cell centers for distance, area and range."):
-      mode==="fog"&&!plan.actor?"Select a square or opposite corners. Escape closes visibility.":mode==="add"?"Select a map cell to add an object or NPC.":mode==="place"?"Choose a destination cell.":plan.actor?"Choose a route on the map.":data.battle?.kind==="battle"?"Combat · use the Initiative tracker.":data.play.paused?"Paused · chat and tools remain available.":
+      mode==="fog"&&!plan.actor?"Select a square or opposite corners. Escape closes visibility.":mode==="add"?"Select a map cell to add an object or NPC.":mode==="place"?"Choose a destination cell.":plan.actor?"Choose a route on the map.":plan.placing?.group?plan.pointing?"Choose which way it points.":"Choose where it starts.":data.battle?.kind==="battle"?"Combat · use the Initiative tracker.":data.play.paused?"Paused · chat and tools remain available.":
       travel.busy?"Moving…":travel.message||(scope.player?data.aligned?"Click a visible cell or focus the map and use WASD / arrows.":"Ask your G.O.D. for placement on this grid.":"Inspect with the pointer or focus on a Character.")}</small>
   </div></>;
 }

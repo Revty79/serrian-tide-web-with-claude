@@ -1,4 +1,5 @@
 import "server-only";
+import {enterHazards} from "@/features/tabletop-environment/danger";
 import {detectHazards} from "@/features/tabletop-environment/handling";
 import {discover,detect} from "@/features/tabletop-environment/detection";
 import {observe} from "@/features/tabletop-environment/memory";
@@ -224,7 +225,12 @@ export async function interact(tx:Tx,c:Context,a:Command){
     await save(tx,c,a.expected,{mode:a.mode});
     await logEvent(tx,c,"Interaction control",a.mode);
     return {message:"Interaction control updated."};
-  }else if(a.op==="configure")await configure(tx,c,data,a);
+  }else if(a.op==="configure"){
+    const t=await configure(tx,c,data,a),from=prior.get(t.id)?.where,npc=t.person?.npc??t.saved;
+    // An NPC who walks into an armed trap sets it off, like anyone else.
+    if(npc&&t.where&&from?.map===t.where.map&&!same(from,t.where)
+      &&(await enterHazards(tx,c,data,{id:npc,owner:""},t.where.map,t.where,from,undefined,t)).changed)message=t.name+" set off a trap or hazard.";
+  }
   else if(a.op==="merchant"||a.op==="stock"||a.op==="storefront"){
     const t=findTarget(data,a);
     if(t.where)await selected(tx,c,t.where,data);

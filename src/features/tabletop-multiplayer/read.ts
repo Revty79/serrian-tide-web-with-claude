@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { roster, rows, type Context, type Tx } from "@/features/tabletop-session/authority";
 import {sharedSheets} from "./sheets";
 import { results } from "./audience";
+import { rollPolicy, standingReach } from "./privacy";
 import { latest, pauseState, physical } from "./state";
 import type { Submission } from "./model";
 
@@ -32,7 +33,11 @@ export async function readLive(tx:Tx,c:Context) {
   }));
   const table={stamp:{session,scene,revision},paused,pending,
     people:people.map(({id,name})=>({id,name})),cards:await results(tx,c),sheets:await sharedSheets(tx,c,people)};
-  if(player)return {...table,policy:await physical(tx,session,c.user),host:null};
+  const rolls=await rollPolicy(tx,session);
+  if(player){
+    const mine=await standingReach(tx,session,player,c.user);
+    return {...table,rolls:{...rolls,mine:{...mine,people:mine.people.map(p=>p.id)}},policy:await physical(tx,session,c.user),host:null};
+  }
   const owners=[...new Map(people.map(m=>[m.owner,m])).values()];
   const personal=[];
   for(const p of owners)personal.push({character:p.id,name:p.account,...await policy(tx,session,p.owner)});
@@ -44,6 +49,6 @@ export async function readLive(tx:Tx,c:Context) {
       array(select h.name from jsonb_array_elements(d.details->'people') g
         join campaign_character h on h.id=(g->>'id')::int and h.campaign_id=d.campaign_id) as names
       from tabletop_live_decision d where session_id=${session} and kind='audience' and subject ~ '^[0-9]+$' order by d.id desc limit 50`)};
-  return {...table,policy:"allow" as const,host};
+  return {...table,rolls:{...rolls,mine:undefined},policy:"allow" as const,host};
 }
 export type LiveData=Awaited<ReturnType<typeof readLive>>;

@@ -106,7 +106,7 @@ export function OwnedEquipmentList({ locations, aggregate, draft, equipment, dis
             {definition.reachText ? <div><dt>Reach</dt><dd>{definition.reachText}</dd></div> : null}
             {definition.handedness ? <div><dt>Handedness</dt><dd>{definition.handedness}</dd></div> : null}
             {definition.armorDamageModifiers ? <div><dt>Armor damage modifiers</dt><dd>{definition.armorDamageModifiers}</dd></div> : null}
-            {definition.equipmentGroup === "armor" ? <><div><dt>Coverage</dt><dd>{definition.coverage || "Not recorded"}</dd></div><div><dt>Base Soak</dt><dd>{definition.baseSoak ?? "Not recorded"}</dd></div></> : null}
+            {definition.equipmentGroup === "armor" ? <>{definition.armorLayer ? <div><dt>Armor layer</dt><dd>{definition.armorLayer}</dd></div> : null}<div><dt>Coverage</dt><dd>{definition.coverage || "Not recorded"}</dd></div><div><dt>Base Soak</dt><dd>{definition.baseSoak ?? "Not recorded"}</dd></div></> : null}
             {definition.durability !== null ? <div><dt>Durability</dt><dd>{definition.durability}</dd></div> : null}
           </dl> : null}
           {definition?.weaponRulesText || definition?.armorRulesText ? <p>{definition.weaponRulesText || definition.armorRulesText}</p> : null}

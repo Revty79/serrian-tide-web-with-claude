@@ -22,7 +22,7 @@ test("instant timing changes update stored finish and scheduling without rewriti
   assert.equal(state.pendingActions[0].startInitiative, 26);
   state = setInitiativeParticipationStatus(state, -1, "suspended");
   assert.deepEqual(getNextInitiativeTimelineEvent(state), { kind: "pending-completion", initiative: 17, actionIds: [1] });
-  state = changeNormalTotalInitiative(state, 1, 29, "ordinary");
+  state = changeNormalTotalInitiative(state, 1, 29);
   assert.equal(state.pendingActions[0].expectedCompletionInitiative, 20);
   assert.deepEqual(getNextInitiativeTimelineEvent(state), { kind: "pending-completion", initiative: 20, actionIds: [1] });
 });
@@ -43,7 +43,7 @@ test("retained Hold counts with real ongoing progress but repeated reads/status 
 
 test("temporary capacity recovery applies immediately even when current Initiative is negative", () => {
   let state = applyDirectInitiativeDelta(initial(), 1, -30);
-  state = changeNormalTotalInitiative(state, 1, 32, "ordinary");
+  state = changeNormalTotalInitiative(state, 1, 32);
   assert.equal(state.participants[0].currentInitiative, 2);
 });
 

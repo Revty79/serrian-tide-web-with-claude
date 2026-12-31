@@ -2,9 +2,13 @@ import "server-only";
 import type { db } from "@/db";
 import type { ActionEffectPlanProposal, FrozenActionSourceSnapshot } from "@/features/tabletop-operations/action-effect-bridge";
 import type { OwnedEncounterRuntimeContext } from "@/features/tabletop-operations/runtime-integration-service";
+import { isPoison } from "@/features/poison/poison";
+import { readPoisonStanding } from "@/features/poison/poison-service";
+import { incomingFactsForEffect, incomingFactsFromFrozenSource } from "./source-facts";
 import { readIncomingEffectEncounterTargetInTransaction } from "./incoming-effect-target-service";
 import { resolveIncomingEffectProposal, incomingObject } from "./effect-proposal";
 import type { IncomingEffectTarget } from "./models";
+import type { MechanicalEffect } from "@/features/mechanical-effects";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -13,7 +17,7 @@ export async function resolveIncomingEffectPlanInTransaction(tx: Transaction, co
   const targets = new Map<string, IncomingEffectTarget>();
   const effects = [];
   for (const effect of proposal.effects) {
-    const kind = incomingObject(incomingObject(effect.finalValue).effect).kind;
+    const original = incomingObject(effect.finalValue).effect as MechanicalEffect | undefined, kind = original?.kind;
     if (effect.status === "declined" || !["health.damage", "condition.apply", "modifier.apply"].includes(String(kind))) { effects.push(effect); continue; }
     const key = `${effect.targetParticipantId}:${kind === "health.damage"}`;
     let target = targets.get(key);
@@ -21,7 +25,9 @@ export async function resolveIncomingEffectPlanInTransaction(tx: Transaction, co
       target = await readIncomingEffectEncounterTargetInTransaction(tx, context, effect.targetParticipantId, kind === "health.damage");
       targets.set(key, target);
     }
-    effects.push(resolveIncomingEffectProposal(effect, source, target));
+    const facts = incomingFactsForEffect(incomingFactsFromFrozenSource(source), original!, incomingObject(incomingObject(effect.authoredValue).instruction));
+    effects.push(resolveIncomingEffectProposal(effect, source, isPoison(facts.damageType)
+      ? { ...target, poison: await readPoisonStanding(tx, effect.targetParticipantId, context.encounterId) } : target));
   }
   return { ...proposal, effects, status: effects.some(({ status }) => status === "requires-god-ruling") ? "requires-god-ruling" : proposal.status };
 }

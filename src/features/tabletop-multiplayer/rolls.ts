@@ -6,6 +6,7 @@ import { authorize, ensure, notify, one, rows, type Context, type Tx } from "@/f
 import { answerCalledCheckInTransaction, answerHighLowInTransaction } from "@/features/tabletop-operations/called-check-service";
 import { readPlayerTabletopRollContextInTransaction, recordPlayerTabletopFreeRollInTransaction } from "@/features/tabletop-operations/player-tabletop-console-service";
 import { assertNoncombatEncounterInTransaction } from "@/features/convergence/noncombat-service";
+import { allowReach, viewers } from "./privacy";
 import { append, guardPlay, latest, physical } from "./state";
 import type { LiveStamp, ResponseInput, Submission } from "./model";
 
@@ -15,9 +16,11 @@ const fields={
   idempotencyKey:z.string().regex(/^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/),
 };
 const inputSchema=z.discriminatedUnion("kind",[
-  z.object({kind:z.literal("general"),...fields,visibility:z.enum(["table","private"]),label:z.string().trim().max(160).optional()}),
+  z.object({kind:z.literal("general"),...fields,visibility:z.enum(["table","private"]),
+    viewers:z.array(z.number().int().positive()).max(300).refine(v=>new Set(v).size===v.length).optional(),label:z.string().trim().max(160).optional()}),
   z.object({kind:z.enum(["called","high"]),...fields,requestId:z.number().int().positive()}),
-]).refine(v=>(v.method==="entered")===(v.enteredTotal!=null));
+]).refine(v=>(v.method==="entered")===(v.enteredTotal!=null))
+  .refine(v=>v.kind!=="general"||v.visibility==="private"||!v.viewers?.length);
 const hash=(v:unknown)=>createHash("sha256").update(JSON.stringify(v)).digest("hex");
 type Outcome = {status:"recorded";rollId:number;resultTotal:number}|{status:"pending"|"declined"};
 
@@ -48,6 +51,9 @@ async function openSlot(tx:Tx,c:Context,input:Exclude<ResponseInput,{kind:"gener
 }
 
 async function commit(tx:Tx,c:Context,input:ResponseInput):Promise<Outcome>{
+  const chosen=input.kind==="general"?input.viewers??[]:[];
+  if(input.kind==="general")await allowReach(tx,c.session!,chosen.length?"people":input.visibility);
+  const people=chosen.length?await viewers(tx,c,chosen):[];
   const actor={kind:"player" as const,userId:c.user,characterId:c.player!};
   const id=input.kind==="general"
     ? (await recordPlayerTabletopFreeRollInTransaction(tx,{...input,playerUserId:c.user,characterId:c.player!})).rollId
@@ -56,7 +62,8 @@ async function commit(tx:Tx,c:Context,input:ResponseInput):Promise<Outcome>{
   const roll=await one<{total:number;visibility:string}>(tx,sql`select result_total as total,visibility
     from campaign_session_roll where id=${id} and session_id=${c.session} and recorded_by_user_id=${c.user}
     and roller_character_id=${c.player} and visibility<>'god-only'`);
-  await notify(tx,c,roll.visibility==="table"?[]:[c.player!]);
+  if(people.length)await append(tx,c,"audience",String(id),0,{people});
+  await notify(tx,c,roll.visibility==="table"?[]:[c.player!,...people.map(p=>p.id)]);
   return {status:"recorded",rollId:id,resultTotal:roll.total};
 }
 

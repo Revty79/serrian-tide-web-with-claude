@@ -2,13 +2,16 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {sql} from "drizzle-orm";
 import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
-import {combatConditionState} from "@/features/tabletop-operations/combat-condition-state";
+import {combatConditionState,lostInitiative,mayWake} from "@/features/tabletop-operations/combat-condition-state";
 import {ruleCombatConditionInTransaction} from "@/features/tabletop-operations/combat-condition-service";
 import {reviewCombatHealthInTransaction} from "@/features/tabletop-operations/combat-damage-outcome-service";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {resolveInitiativeCapacityInTransaction} from "@/features/tabletop-operations/initiative-capacity-service";
 import {setInitiativeParticipationStatus} from "@/features/tabletop-operations/initiative-runtime";
-import {runtime} from "./clock";
+import {resolvePercentileCheck} from "@/features/tabletop-operations/percentile-resolution";
+import {recoverBalance} from "@/features/tabletop-operations/round-continuity";
+import {persistClock,runtime} from "./clock";
+import {roll} from "./rolls";
 import {actor,initiative,type Actor,type Battle,type Entry} from "./state";
 import type {Order} from "./model";
 
@@ -22,8 +25,10 @@ export async function syncConditions(tx:Tx,b:Battle){
     const a=b.actors.find(p=>p.id===id);
     if(!a)continue;
     const condition=combatConditionState(local);
+    delete a.mayWake;
     if(condition.status==="able"){delete a.unable;continue;}
     a.unable=condition.status;
+    if(mayWake(local))a.mayWake=true;
     delete a.disposition;
     if(a.frozen?.action)delete a.frozen.action;
     for(const other of b.actors)if(other.heldBy===id)delete other.heldBy;
@@ -42,6 +47,48 @@ export async function reviewHealth(tx:Tx,c:Context,b:Battle):Promise<Entry[]>{
     const a=actor(b,participantId);
     return {summary:a.name+" · "+(status==="limb"?reason:status),actors:[a.id],evidence:{status,reason},private:a.hidden};
   });
+}
+
+/** Whoever came round during this command goes on with half their normal
+ * Initiative, once a Round (ruling 10). Someone whose Initiative the G.O.D.
+ * kept, in the Round it was given, still has it and gets nothing on top. */
+export async function wake(tx:Tx,c:Context,b:Battle,asleep:readonly number[]):Promise<Entry[]>{
+  if(!asleep.length)return [];
+  const facts=await syncConditions(tx,b);
+  const before=structuredClone(b.engine);
+  const entries:Entry[]=[];
+  for(const id of asleep){
+    const a=actor(b,id);
+    if(a.unable||a.absent||a.waiting)continue;
+    if(a.frozen){b.engine=setInitiativeParticipationStatus(b.engine,id,"suspended");continue;}
+    if(b.ended)continue;
+    const kept=b.allocated.includes(id)&&!lostInitiative(facts.find(f=>f.id===id)?.local);
+    const recovered=recoverBalance({...b.engine,participants:b.engine.participants.map(p=>
+      p.characterId===id?{...p,participationStatus:"suspended" as const}:p)},id,kept,b.grants);
+    b.engine=recovered.engine;
+    if(recovered.grant)b.grants.push(recovered.grant);
+    entries.push({summary:a.name+" is conscious again"+(recovered.grant?.amount?" · +"+recovered.grant.amount+" Initiative":""),
+      actors:[id],evidence:{grant:recovered.grant,after:initiative(b,id).currentInitiative},private:a.hidden});
+  }
+  await persistClock(tx,c,b,before);
+  return entries;
+}
+
+/** The recovery roll. No ruling names its Attribute or Skill, so the G.O.D.
+ * gives the number to reach. Without one, the G.O.D. simply wakes them. */
+export async function ruleWake(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"wake"}>):Promise<Entry[]>{
+  const a=actor(b,o.actor);
+  ensure(!c.player&&a.mayWake&&!a.absent&&!a.waiting,"Something still keeps them unconscious.");
+  const entries:Entry[]=[];
+  if(o.target!==undefined){
+    const record=await roll(tx,c,b,a.id,"Recovery",o.target);
+    const result=resolvePercentileCheck({originalTarget:o.target,resultTotal:record.resultTotal});
+    entries.push({actors:[a.id],summary:a.name+" rolled "+result.resultTotal+" to wake up"+(result.succeeded?".":" and stays unconscious."),
+      evidence:{record,result},private:a.hidden});
+    if(!result.succeeded)return entries;
+  }
+  return [...entries,...await ruleCondition(tx,c,b,{op:"condition",actor:a.id,status:"able",
+    reason:o.target===undefined?"The G.O.D. decided that they wake up.":"The recovery roll succeeded."})];
 }
 
 export async function movement(tx:Tx,c:Context,a:Actor,b:Battle){

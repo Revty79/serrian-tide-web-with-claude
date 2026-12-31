@@ -6,7 +6,7 @@ import { campaignCharacter, campaignCreatureNpcProfile } from "@/db/realm-schema
 import { campaignSessionEncounterParticipant } from "@/db/tabletop-operations-schema";
 import { readActiveHealthInTransaction, addInjuryInTransaction } from "@/features/active-state/active-health-service";
 import type { OwnedEncounterRuntimeContext } from "./runtime-integration-service";
-import { combatConditionState } from "./combat-condition-state";
+import { combatConditionState, mayWake } from "./combat-condition-state";
 import { combatHealthOutcome, type CombatBody } from "./combat-health-outcome";
 import { recordCombatConditionInTransaction } from "./combat-condition-service";
 import { combatLimbConditions } from "./combat-limb-state";
@@ -60,11 +60,11 @@ function withLimbs(local: Record<string, unknown>, limbs: CombatBody["pools"], e
 }
 
 async function recordFall(tx: Transaction, context: OwnedEncounterRuntimeContext, participantId: number, local: Record<string, unknown>,
-  fall: { dead: boolean; unconscious: boolean; reason: string; requestKey: string; effectId?: number; evidence: Record<string, unknown> }) {
+  fall: { dead: boolean; reason: string; requestKey: string; effectId?: number; evidence: Record<string, unknown> }) {
   const known = combatConditionState(local).status;
   if (known === "dead") return;
   await recordCombatConditionInTransaction(tx, context, { participantId, status: fall.dead ? "dead" : "incapacitated", reason: fall.reason,
-    requestKey: fall.requestKey, initiativeTreatment: fall.unconscious ? "zero" : "preserve", evidence: fall.evidence });
+    requestKey: fall.requestKey, initiativeTreatment: fall.dead ? "preserve" : "zero", evidence: fall.evidence });
   if (!fall.dead && known === "incapacitated") return;
   const { recordCreatureDefeatFameInTransaction } = await import("./combat-fame-service");
   await recordCreatureDefeatFameInTransaction(tx, context, { participantId, effectId: fall.effectId,
@@ -98,13 +98,13 @@ export async function recordCombatDamageOutcomeInTransaction(tx: Transaction, co
   }
   withLimbs(local, found.limbs, effect.id);
   const defeated = ruling.defeated === true || found.dead;
-  const { incapacitated, unconscious } = defeated ? { incapacitated: false, unconscious: false } : found;
+  const unconscious = !defeated && found.unconscious;
   const reason = defeated && !found.dead ? String(ruling.reason) : found.reason;
   const evidence = { effectId: effect.id, damageAmount: object(final.effect).amount, totalDamage: body.totalDamage, totalMaximumHp: body.totalMaximumHp,
     location: application.hitLocationNumber, poolKey: pool?.key ?? poolKey, locationMaximumHp: pool?.maximumHp ?? null, locationDamage: pool?.damage ?? 0,
     locationRemainingHp: pool?.maximumHp == null ? null : pool.maximumHp - pool.damage,
     rule: defeated && !found.dead ? "god-ruling" : found.rule,
-    ruling: Object.keys(ruling).length ? ruling : null, defeated, dead: defeated, incapacitated, unconscious,
+    ruling: Object.keys(ruling).length ? ruling : null, defeated, dead: defeated, unconscious,
     limbIncapacitated: found.limbs.length > 0, limbName: found.limbs.map(({ name }) => name).join(", ") || null,
     locationConsequenceRequiresGodRuling: !defeated && !found.pool && !found.limbs.length && pool?.maximumHp != null && pool.damage >= pool.maximumHp };
   local.damageOutcomes = [...(Array.isArray(local.damageOutcomes) ? local.damageOutcomes : []), evidence];
@@ -113,8 +113,8 @@ export async function recordCombatDamageOutcomeInTransaction(tx: Transaction, co
     defeatValueXp: typeof ruling.defeatValueXp === "number" ? ruling.defeatValueXp : null,
     credit: null, distribution: null, awards: [], recordedAt: new Date().toISOString() };
   await saveLocal(tx, context.encounterId, effect.targetParticipantId, local);
-  if (defeated || incapacitated) await recordFall(tx, context, effect.targetParticipantId, object(participant.local),
-    { dead: defeated, unconscious, reason, requestKey: `damage-effect:${effect.id}`, effectId: effect.id, evidence });
+  if (defeated || unconscious) await recordFall(tx, context, effect.targetParticipantId, object(participant.local),
+    { dead: defeated, reason, requestKey: `damage-effect:${effect.id}`, effectId: effect.id, evidence });
   return { ...result, combatOutcome: evidence };
 }
 
@@ -136,7 +136,7 @@ export async function reviewCombatHealthInTransaction(tx: Transaction, context: 
     if (known.status === "dead") continue;
     const body = await readBody(tx, id, participant), found = combatHealthOutcome(body, null);
     const limbs = withLimbs(local, found.limbs, null);
-    const fell = found.dead || found.incapacitated && known.status === "able";
+    const fell = found.dead || found.unconscious && (known.status === "able" || mayWake(local));
     if (!limbs.length && !fell) continue;
     if (found.dead && !local.defeat) local.defeat = { effectId: null, recordedByUserId: context.ownerUserId, reason: found.reason,
       defeatValueXp: null, credit: null, distribution: null, awards: [], recordedAt: new Date().toISOString() };
@@ -144,10 +144,10 @@ export async function reviewCombatHealthInTransaction(tx: Transaction, context: 
     if (limbs.length) changed.push({ participantId: id, status: "limb", reason: limbs.map(({ name }) => name + " disabled").join(", ") });
     if (!fell) continue;
     changed.push({ participantId: id, status: found.dead ? "dead" : "incapacitated", reason: found.reason });
-    await recordFall(tx, context, id, object(participant.local), { dead: found.dead, unconscious: found.unconscious, reason: found.reason,
+    await recordFall(tx, context, id, object(participant.local), { dead: found.dead, reason: found.reason,
       requestKey: `health:${id}:${known.revision + 1}`, evidence: { effectId: null, totalDamage: body.totalDamage, totalMaximumHp: body.totalMaximumHp,
         poolKey: found.pool?.key ?? null, locationMaximumHp: found.pool?.maximumHp ?? null, locationDamage: found.pool?.damage ?? null, rule: found.rule,
-        defeated: found.dead, dead: found.dead, incapacitated: found.incapacitated, unconscious: found.unconscious } });
+        defeated: found.dead, dead: found.dead, unconscious: found.unconscious } });
   }
   return changed;
 }

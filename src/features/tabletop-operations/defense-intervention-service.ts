@@ -4,6 +4,7 @@ import { creatureAttackRuntime } from "./creature-attack-runtime";
 import { assertCombatWritableInTransaction } from "./combat-freeze-service";
 import "server-only";
 import {atImpact} from "./physical-impact";
+import { abilityRoll } from "./ability-roll";
 import { readAbilityResponseChoicesInTransaction, commitAbilityResponseResourcesInTransaction } from "./ability-response-service";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -77,7 +78,7 @@ import {
   type IndividualDefenseOutcome,
   type OriginalActionDisposition,
 } from "./defense-intervention";
-import { applyDirectInitiativeDelta, canParticipantReactToAction, canHoldingParticipantIntervene, hasUnfinishedInitiativeAction } from "./initiative-runtime";
+import { addDeferredInitiativeCost, applyDirectInitiativeDelta, canParticipantReactToAction, canHoldingParticipantIntervene, isCasting, refundInitiative, tooBusyToRespond } from "./initiative-runtime";
 import type { PercentileTargetModifier } from "./percentile-resolution";
 import { parseRollGoverningSourceSnapshot } from "./roll-mechanical-snapshot";
 import type { RollGoverningSourceRequest } from "./roll-mechanical-snapshot";
@@ -331,7 +332,8 @@ async function loadResponseContext(
     throw new Error("This combatant's choice is sealed until the simultaneous checkpoint is complete.");
   }
   const engine = await loadInitiativeEngineInTransaction(tx, context.encounterId);
-  if (hasUnfinishedInitiativeAction(engine.pendingActions, opportunity.responderCharacterId)) {
+  const lockedAction = await atImpact(tx, declaration);
+  if (tooBusyToRespond(engine.pendingActions, opportunity.responderCharacterId, lockedAction.targetCharacterIds.includes(opportunity.responderCharacterId))) {
     throw new Error("An unfinished action prevents this combatant from responding or intervening.");
   }
   const { assertCombatantCanChooseInTransaction } = await import("./combat-condition-service");
@@ -340,12 +342,15 @@ async function loadResponseContext(
   if (opportunity.source !== "god-exception" && participant && participant.currentInitiative < engine.runtime.timelineInitiative) {
     throw new Error("Advance to this combatant's Initiative opportunity before choosing a response.");
   }
+  // A caster is always at the current point of the Round, even with a higher balance.
+  const position = participant && engine.pendingActions.some((action) => isCasting(action) && action.actorCharacterId === participant.characterId)
+    ? Math.min(participant.currentInitiative, pendingAction.startTimelineInitiative) : participant?.currentInitiative ?? 0;
   if (!participant || !["active", "holding"].includes(participant.participationStatus) || participant.currentInitiative <= 0
-    || opportunity.source !== "god-exception" && !canParticipantReactToAction(pendingAction, participant.currentInitiative)
+    || opportunity.source !== "god-exception" && !canParticipantReactToAction(pendingAction, position)
       && !canHoldingParticipantIntervene(engine.runtime, participant)) {
     throw new Error("The response is outside the current Initiative window; confirm a specific exceptional opportunity if the fiction permits it.");
   }
-  return { opportunity, declaration, pendingAction, lockedAction: await atImpact(tx,declaration) };
+  return { opportunity, declaration, pendingAction, lockedAction };
 }
 
 async function loadDodgeMappings(tx: DefenseInterventionTransaction) {
@@ -376,87 +381,6 @@ async function loadDodgeMappings(tx: DefenseInterventionTransaction) {
     sortOrder: row.sortOrder,
     path: validateCanonicalSkillPath(row.endpointSkillId, skills, relationships),
   }));
-}
-
-export async function saveDodgeSkillPathMappingInTransaction(
-  tx: DefenseInterventionTransaction,
-  context: OwnedEncounterRuntimeContext,
-  actor: Extract<ActionDeclarationActor, { authority: "god-owner" }>,
-  input: {
-    id?: number | null;
-    endpointSkillId: number;
-    conditional: boolean;
-    circumstanceLabel?: string;
-    reviewState: "review-required" | "approved";
-    notes?: string;
-  },
-): Promise<number> {
-  if (context.encounterId != null) await assertCombatWritableInTransaction(tx, context.encounterId);
-  if (actor.userId !== context.ownerUserId) throw new Error("Only the Campaign-owning G.O.D. may author Dodge paths.");
-  const endpointSkillId = positiveId(input.endpointSkillId, "Dodge endpoint Skill");
-  const id = optionalPositiveId(input.id, "Dodge path mapping");
-  const mappings = await loadDodgeMappings(tx);
-  const storedMapping = id === null ? null : mappings.find((mapping) => mapping.id === id) ?? null;
-  if (id !== null && !storedMapping) throw new Error("That Dodge path mapping no longer exists.");
-  const path = storedMapping?.endpointSkillId === endpointSkillId ? storedMapping.path : null;
-  let validation = path;
-  if (!validation) {
-    const skills = await tx.select({ id: skill.id, name: skill.name, classification: skill.classification, tier: skill.tier, primaryAttribute: skill.primaryAttribute, secondaryAttribute: skill.secondaryAttribute }).from(skill).where(isNull(skill.archivedAt));
-    const relationships = await tx.select({ id: skillRelationship.id, skillId: skillRelationship.skillId, relatedSkillId: skillRelationship.relatedSkillId, relationshipType: skillRelationship.relationshipType, sortOrder: skillRelationship.sortOrder }).from(skillRelationship);
-    validation = validateCanonicalSkillPath(endpointSkillId, skills, relationships);
-  }
-  if (input.reviewState === "approved" && !validation.valid) {
-    throw new Error(`An invalid Dodge Skill path cannot be approved: ${validation.problems.map(({ message }) => message).join(" ")}`);
-  }
-  const circumstanceLabel = input.conditional
-    ? boundedText(input.circumstanceLabel, "Conditional Dodge circumstance", 500, true)
-    : "";
-  const notes = boundedText(input.notes, "Dodge mapping notes", 1000);
-  const now = new Date();
-  if (id !== null) {
-    const [updated] = await tx.update(defenseSkillPathMapping).set({
-      endpointSkillId,
-      conditional: input.conditional,
-      circumstanceLabel,
-      reviewState: input.reviewState,
-      notes,
-      updatedByUserId: actor.userId,
-      updatedAt: now,
-    }).where(and(eq(defenseSkillPathMapping.id, id), eq(defenseSkillPathMapping.defenseType, "dodge"))).returning({ id: defenseSkillPathMapping.id });
-    if (!updated) throw new Error("That Dodge path mapping no longer exists.");
-    return updated.id;
-  }
-  const ordered = await tx.select({ sortOrder: defenseSkillPathMapping.sortOrder }).from(defenseSkillPathMapping)
-    .where(eq(defenseSkillPathMapping.defenseType, "dodge"));
-  const [created] = await tx.insert(defenseSkillPathMapping).values({
-    defenseType: "dodge",
-    endpointSkillId,
-    conditional: input.conditional,
-    circumstanceLabel,
-    reviewState: input.reviewState,
-    notes,
-    sortOrder: Math.max(-1, ...ordered.map(({ sortOrder }) => sortOrder)) + 1,
-    updatedByUserId: actor.userId,
-    createdAt: now,
-    updatedAt: now,
-  }).returning({ id: defenseSkillPathMapping.id });
-  if (!created) throw new Error("The Dodge Skill path mapping was not saved.");
-  return created.id;
-}
-
-export async function removeDodgeSkillPathMappingInTransaction(
-  tx: DefenseInterventionTransaction,
-  context: OwnedEncounterRuntimeContext,
-  actor: Extract<ActionDeclarationActor, { authority: "god-owner" }>,
-  mappingId: number,
-): Promise<void> {
-  if (context.encounterId != null) await assertCombatWritableInTransaction(tx, context.encounterId);
-  if (actor.userId !== context.ownerUserId) throw new Error("Only the Campaign-owning G.O.D. may remove Dodge paths.");
-  const removed = await tx.delete(defenseSkillPathMapping).where(and(
-    eq(defenseSkillPathMapping.id, positiveId(mappingId, "Dodge path mapping")),
-    eq(defenseSkillPathMapping.defenseType, "dodge"),
-  )).returning({ id: defenseSkillPathMapping.id });
-  if (!removed[0]) throw new Error("That Dodge path mapping no longer exists.");
 }
 
 async function exactSelectedSource(
@@ -684,7 +608,9 @@ async function buildSourceAndCost(
     const initiativeCost = choice.initiativeCost ?? (typeof choice.ruling?.initiativeCost === "number" ? choice.ruling.initiativeCost : isGod && godReason ? input.initiativeCost ?? null : null);
     if (initiativeCost === null || initiativeCost <= 0) throw new Error("This Ability needs an authored Initiative cost or an explicit G.O.D. timing ruling.");
     if (input.initiativeCost != null && input.initiativeCost !== initiativeCost) throw new Error("A response cannot replace the authoritative Ability Initiative cost.");
-    const mode = creature?.resolutionMode === "automatic" ? "automatic-no-roll" : creature?.resolutionMode === "fixed-roll" ? "fixed-roll" : choice.ruling?.mode;
+    const { definition } = choice;
+    const stated = abilityRoll(creature, ...("abilityName" in definition ? [definition.activation, definition.requirements] : []), definition.description, definition.mechanicalEffect);
+    const mode = stated === "fixed-roll" ? "fixed-roll" : choice.ruling?.mode ?? (stated === "automatic" ? "automatic-no-roll" : undefined);
     let governingSource: RollGoverningSourceRequest | null = creature?.resolutionMode === "fixed-roll"
       ? { kind: "manual", label: choice.name, originalTarget: creature.fixedRollTarget! } : null;
     let governingSnapshot: DefenseSourceSnapshot["governingSnapshot"] = governingSource;
@@ -843,6 +769,11 @@ async function commitResponseInitiative(
   if (amount === 0) return;
   const before = await loadInitiativeEngineInTransaction(tx as RuntimeIntegrationTransaction, context.encounterId);
   const participant = before.participants.find((entry) => entry.characterId === characterId);
+  // Defending while casting never delays the Spell. It is paid when the Spell ends, even below zero.
+  if (before.pendingActions.some((action) => isCasting(action) && action.actorCharacterId === characterId)) {
+    await persistInitiativeEngineInTransaction(tx as RuntimeIntegrationTransaction, context, before, addDeferredInitiativeCost(before, characterId, amount));
+    return;
+  }
   if (!participant || !["active", "holding"].includes(participant.participationStatus) || participant.currentInitiative < amount) {
     throw new Error("The responding Character does not have enough available Initiative for this response.");
   }
@@ -1172,7 +1103,7 @@ async function applyRefunds(
   if (!actual.length) return;
   const before = await loadInitiativeEngineInTransaction(tx as RuntimeIntegrationTransaction, context.encounterId);
   let after = before;
-  for (const refund of actual) after = applyDirectInitiativeDelta(after, refund.characterId, refund.amount);
+  for (const refund of actual) after = refundInitiative(after, refund.characterId, refund.amount);
   await persistInitiativeEngineInTransaction(tx as RuntimeIntegrationTransaction, context, before, after);
 }
 

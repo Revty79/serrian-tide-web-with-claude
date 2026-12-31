@@ -11,7 +11,8 @@ import { bindPersistedEffectDurationInTransaction, closeDurationBindingForEffect
 import { resolveManualActionEffectInTransaction } from "./action-effect-plan-service";
 import { assertFrozenActionSourceSnapshot } from "./action-effect-bridge";
 import { combatRecoverySpellAuthority } from "./combat-recovery-spells";
-import { combatBlockers, combatConditionState, combatObject as object } from "./combat-condition-state";
+import { combatBlockers, combatConditionState, combatObject as object, recoveryDue } from "./combat-condition-state";
+import { wakesUnasked } from "@/features/tabletop-battle/authority";
 import { combatParticipationState } from "./combat-participation-service";
 import { combatLimbConditions } from "./combat-limb-state";
 import { recordCombatConditionInTransaction } from "./combat-condition-service";
@@ -49,7 +50,9 @@ async function conditionEnded(tx: Tx, id: number, conditionId: number, local: Re
 }
 
 /** Recalculate blockers after owning effects finish. Ordinary healing only clears
- * HP exhaustion, never death or an unrelated condition. No action is executed. */
+ * HP exhaustion, never death or an unrelated condition. No action is executed.
+ * Once nothing keeps someone unconscious, they wake at once only where the
+ * G.O.D. automated conditions. Otherwise a recovery roll is due (ruling 9). */
 export async function reconcileCombatRecoveryInTransaction(tx: Tx, context: OwnedEncounterRuntimeContext, participantId?: number) {
   const members = await tx.select({ id: member.characterId }).from(member).where(and(eq(member.encounterId, context.encounterId),
     ...(participantId === undefined ? [] : [eq(member.characterId, participantId)])));
@@ -86,7 +89,7 @@ export async function reconcileCombatRecoveryInTransaction(tx: Tx, context: Owne
       local = { ...local, limbConditions: limbs };
       await tx.update(member).set({ localStateJson: local, updatedAt: new Date() }).where(eq(member.participantId, row.id));
     }
-    for (const blocker of blockers.filter((entry) => !entry.resolvedAt && entry.status === "incapacitated")) {
+    for (const blocker of blockers.filter((entry) => !entry.resolvedAt && entry.status === "incapacitated" && !recoveryDue(entry))) {
       const ended = blocker.conditionId !== undefined && await conditionEnded(tx, id, blocker.conditionId, local);
       const totalRestored = typeof maximum === "number" && typeof damage === "number" && damage < maximum;
       const key = String(blocker.evidence?.poolKey);
@@ -97,6 +100,16 @@ export async function reconcileCombatRecoveryInTransaction(tx: Tx, context: Owne
         && (typeof maximum !== "number" || totalRestored);
       const healed = blocker.evidence?.rule === "total-hp-exhausted" && totalRestored || poolRestored;
       if (ended || healed) { blocker.resolvedAt = new Date().toISOString(); blocker.resolution = "The owning effect/Health service resolved this blocker."; changed = true; }
+    }
+    if (previous.status === "incapacitated" && blockers.every((entry) => entry.resolvedAt || recoveryDue(entry))) {
+      const due = blockers.filter((entry) => !entry.resolvedAt);
+      if (await wakesUnasked(tx, context, id)) for (const blocker of due) {
+        blocker.resolvedAt = new Date().toISOString(); blocker.resolution = "Woke at once, as the G.O.D. automated conditions."; changed = true;
+      } else if (!due.length) {
+        blockers.push({ key: `recovery-due:${previous.revision}`, status: "incapacitated", evidence: { rule: "recovery-due" },
+          reason: "Nothing keeps them unconscious any more. A recovery roll or the G.O.D. decides whether they wake." });
+        changed = true;
+      }
     }
     const active = blockers.filter((entry) => !entry.resolvedAt);
     const status = active.some((entry) => entry.status === "dead") ? "dead" : active.some((entry) => entry.status === "defeated") ? "defeated" : active.length ? "incapacitated" : "able";

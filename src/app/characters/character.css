@@ -172,7 +172,9 @@
   width: min(1380px, 100%);
   margin: 10px auto 0;
   padding: 10px 13px;
+  border: 1px solid var(--st-border);
   border-radius: 10px;
+  background: var(--st-surface);
   font-size: 0.75rem;
 }
 
@@ -302,6 +304,7 @@
 
 .character-field > span,
 .character-height-field > span,
+.character-fate-roll > span,
 .character-skill-row label > span,
 .character-equipment-list label > span {
   display: block;
@@ -342,7 +345,8 @@
   opacity: 0.68;
 }
 
-.character-field small {
+.character-field small,
+.character-fate-roll small {
   display: block;
   margin-top: 5px;
   color:var(--st-muted);

@@ -4,9 +4,10 @@ import { db } from "@/db";
 import { act, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
 import { recordEvent } from "@/platform/authority/history";
+import { addDodgeSkill, removeDodgeSkill } from "@/platform/system/dodge-skills";
 import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
 import { backUpNow } from "@/platform/system/service";
-import { correctSpellAmounts } from "@/platform/system/spell-amounts";
+import { correctSpellAmounts, setSpellSides } from "@/platform/system/spell-amounts";
 
 export async function startBackup() {
   return act(async () => {
@@ -23,6 +24,21 @@ export async function correctSpells() {
     const corrected = await correctSpellAmounts(await requireMember("admin.enter"));
     return `${corrected} ${corrected === 1 ? "Spell is" : "Spells are"} corrected.`;
   }, "/admin/system");
+}
+
+export async function sideSpells() {
+  return act(async () => {
+    const set = await setSpellSides(await requireMember("admin.enter"));
+    return `${set} ${set === 1 ? "Spell now tells" : "Spells now tell"} allies from enemies.`;
+  }, "/admin/system");
+}
+
+export async function chooseDodgeSkill(_: ActionResult | null, form: FormData) {
+  return act(async () => `${await addDodgeSkill(await requireMember("admin.enter"), String(form.get("skill") ?? ""))} now counts for Dodge.`, "/admin/system");
+}
+
+export async function dropDodgeSkill(_: ActionResult | null, form: FormData) {
+  return act(async () => `${await removeDodgeSkill(await requireMember("admin.enter"), Number(form.get("id")))} no longer counts for Dodge.`, "/admin/system");
 }
 
 export async function markOfficial(_: ActionResult | null, form: FormData) {

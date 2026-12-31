@@ -1,7 +1,8 @@
 "use client";
 import { useIntent } from "@/features/tabletop-multiplayer/connection";
 import { useLive, useStamp } from "@/features/tabletop-multiplayer/connection";
-import { policyLabel } from "@/features/tabletop-multiplayer/model";
+import { policyLabel, rollReachLabel, type RollReach } from "@/features/tabletop-multiplayer/model";
+import { Viewers } from "@/features/tabletop-multiplayer/panel";
 
 import { parsePhysicalPercentileInput } from "@/features/tabletop-operations/roll-runtime";
 import { useRouter } from "next/navigation";
@@ -35,7 +36,11 @@ export function PlayerTabletopDice({
   const stamp=useStamp();
   const [method, setMethod] = useState<"random" | "entered">("random");
   const [enteredTotal, setEnteredTotal] = useState("");
-  const [visibility, setVisibility] = useState<"table" | "private">("table");
+  const [wanted, setReach] = useState<RollReach>("table");
+  const [viewers, setViewers] = useState<number[]>([]);
+  const policy = live?.rolls.mode ?? "choose";
+  const reach: RollReach = policy === "choose" ? wanted : policy;
+  const others = live?.people.filter(({ id }) => id !== characterId) ?? [];
   const [label, setLabel] = useState("General percentile Roll");
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, startTransition] = useTransition();
@@ -49,7 +54,9 @@ export function PlayerTabletopDice({
     setMessage(null);
     startTransition(async () => {
       try {
-        const details = { method, visibility, enteredTotal: method === "entered" ? parsePhysicalPercentileInput(enteredTotal) : null, label };
+        const chosen = reach === "people" ? viewers.filter((id) => others.some((person) => person.id === id)) : [];
+        if (reach === "people" && !chosen.length) throw new Error("Choose who may see this roll.");
+        const details = { method, visibility: reach === "table" ? "table" as const : "private" as const, viewers: chosen, enteredTotal: method === "entered" ? parsePhysicalPercentileInput(enteredTotal) : null, label };
         const payload = JSON.stringify([characterId,details]);
         if (retry.current?.payload !== payload) retry.current={payload,key:idempotencyKey()};
         const result = await recordPlayerTabletopFreeRoll(characterId,{...details,idempotencyKey:retry.current.key},stamp);
@@ -74,11 +81,12 @@ export function PlayerTabletopDice({
   return <form className={styles.diceForm} onSubmit={submit}>
     <div className={styles.formGrid}>
       <label className="st-field"><span>Method</span><select className="st-control" value={method} onChange={(event) => setMethod(event.target.value as "random" | "entered")}><option value="random">Website Roll</option><option value="entered" disabled={live?.policy==="website"}>Physical result</option></select></label>
-      <label className="st-field"><span>Visibility</span><select className="st-control" value={visibility} onChange={(event) => setVisibility(event.target.value as "table" | "private")}><option value="table">Table</option><option value="private">Private to you and G.O.D.</option></select></label>
+      <label className="st-field"><span>Who sees it</span><select className="st-control" value={reach} disabled={policy !== "choose"} onChange={(event) => setReach(event.target.value as RollReach)}>{(["table", "private", "people"] as const).map((option) => <option key={option} value={option}>{rollReachLabel[option]}</option>)}</select></label>
       <label className={`st-field ${styles.wideField}`}><span>Label</span><input className="st-control" value={label} maxLength={160} onChange={(event) => setLabel(event.target.value)} /></label>
       {method === "entered" ? <label className="st-field"><span>Physical Roll (1–100)</span><input className="st-control" inputMode="numeric" pattern="[0-9]{1,3}" maxLength={3} required type="text" value={enteredTotal} onChange={(event) => setEnteredTotal(event.target.value)} /></label> : null}
     </div>
-    {live && <p>{policyLabel[live.policy]}</p>}
+    {reach === "people" ? <Viewers people={others} selected={viewers} onChange={setViewers} /> : null}
+    {live && <p>{policyLabel[live.policy]}{policy === "choose" ? "" : ` · The G.O.D. decides who sees rolls in this Session`}</p>}
     <p className={styles.helpText}>A general Roll is logged as free and is not linked to a Called Check, action, target, or consequence.</p>
     <button className="st-button is-primary" type="submit" disabled={busy || !enabled || (method === "entered" && (!enteredTotal || live?.policy==="website"))}>{busy ? "Recording…" : "Roll percentile"}</button>
     {!enabled ? <p className={styles.notice}>This Character must be rostered in an active Session before a Roll can be recorded.</p> : null}
@@ -162,10 +170,7 @@ export function PlayerTabletopSpellUse({
       confirmationLabel={requiresGodRuling ? "Request G.O.D. ruling" : undefined}
       confirmationContent={requiresGodRuling ? ruling.field : undefined}
       onClose={() => setOpen(false)}
-      onCast={() => {
-        setOpen(false);
-        router.refresh();
-      }}
+      onCast={() => router.refresh()}
     /> : null}
   </>;
 }

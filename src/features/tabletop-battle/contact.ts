@@ -2,7 +2,7 @@ import "server-only";
 import {sql} from "drizzle-orm";
 import {campaignSessionEncounterResponderOpportunity} from "@/db/tabletop-operations-schema";
 import {ensure,one,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
-import {canHoldingParticipantIntervene,canParticipantReactToAction,hasUnfinishedInitiativeAction,type InitiativeEngineState} from "@/features/tabletop-operations/initiative-runtime";
+import {canHoldingParticipantIntervene,canParticipantReactToAction,tooBusyToRespond,type InitiativeEngineState} from "@/features/tabletop-operations/initiative-runtime";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {abandonActionDeclarationInTransaction,cancelActionDeclarationInTransaction,recordActionDeclarationAuditEventInTransaction,
   resolveActionDeclarationInTransaction} from "@/features/tabletop-operations/action-declaration-service";
@@ -69,7 +69,8 @@ export async function settleContact(tx:Tx,c:Context,b:Battle,prior:InitiativeEng
     const p=initiative(b,recipient.id);
     // Crossing is inclusive. Someone busy during this Step cannot react
     // retroactively, even if their work finished at the very same point.
-    const opportunity=ready(recipient)&&!hasUnfinishedInitiativeAction([...prior.pendingActions,...b.engine.pendingActions],recipient.id)
+    // Only casting leaves room to defend.
+    const opportunity=ready(recipient)&&!tooBusyToRespond([...prior.pendingActions,...b.engine.pendingActions],recipient.id,true)
       &&["active","holding"].includes(p.participationStatus)&&p.currentInitiative>0&&p.currentInitiative>=b.engine.runtime.timelineInitiative
       &&(canParticipantReactToAction(span,p.currentInitiative)||canHoldingParticipantIntervene(b.engine.runtime,p));
     if(opportunity){

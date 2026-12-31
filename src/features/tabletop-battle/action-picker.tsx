@@ -3,8 +3,10 @@ import {useEffect,useRef,useState} from "react";
 import {Task} from "@/features/tabletop-session/controls";
 import type {AtTable} from "@/features/tabletop-session/commands";
 import type {BattleView} from "./read";
-import type {Review} from "./state";
+import type {Area,Review} from "./state";
 import type {Selection} from "./model";
+import type {Planner} from "./planner";
+import {directed,reached,type Grid,type Spot} from "./area";
 import {reviewAction} from "./actions";
 
 type Table=Extract<BattleView,{kind:"battle"}>;
@@ -12,7 +14,35 @@ type Result=Awaited<ReturnType<typeof reviewAction>>;
 const groupLabel=(g:{label:string})=>g.label==="AoE container"?"Affected area":g.label==="Target container"?"Choose a target":g.label;
 type Source=Extract<Result,{kind:"options"}>["options"][number];
 
-export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Table["participants"][number];scope:AtTable;refresh:()=>void}){
+const sides={ally:"ally",enemy:"enemy",neutral:"neither side"};
+const present=(table:Table)=>table.participants.filter(t=>t.state&&t.state!=="Away"&&t.state!=="Arriving");
+/** Who stands in an area right now, as far as this person can see. */
+function inside(table:Table,caster:number,g:Area,grid?:Grid,size?:number,spot:Partial<Spot>|undefined=g.spot){
+  const a=table.participants.find(p=>p.id===caster);
+  if(!grid||!g.shape||!a?.at||!spot?.at||directed(g.shape)&&!spot.toward)return;
+  return reached(present(table),a,g.shape,{at:g.centered?a.at:spot.at,toward:spot.toward},grid,size);
+}
+const named=(people:Table["participants"])=>people.map(p=>p.name+" ("+sides[p.side]+")").join(", ");
+const open=(g:Area)=>g.shape?.missing==="degrees"?"The G.O.D. says how wide it is when it lands.":g.shape?.missing?"The G.O.D. says how large it is when it lands.":"";
+
+/** Lets the caster put an area on the map before they commit. */
+function PlaceArea({table,actor,group:g,plan}:{table:Table;actor:Table["participants"][number];group:Area;plan:Planner}){
+  const mine=plan.placing?.actor===actor.id?plan.placing:undefined;
+  const spot=mine?.spots[g.id],points=directed(g.shape!),active=mine?.group===g.id;
+  const ready=!!spot?.at&&(!points||!!spot.toward);
+  const people=ready?inside(table,actor.id,g,plan.grid,undefined,spot):undefined;
+  const box=useRef<HTMLFieldSetElement>(null);
+  // On a phone the panel makes room for the map while someone aims, so keep this part in view.
+  useEffect(()=>{if(active)box.current?.scrollIntoView({block:"nearest"});},[active,ready]);
+  if(g.centered&&!points)return <fieldset><legend>{groupLabel(g)} {g.range}</legend><small>It starts at {actor.name} and moves with them. {open(g)}</small></fieldset>;
+  return <fieldset ref={box}><legend>{groupLabel(g)} {g.range}</legend>
+    <button type="button" className="st-button" aria-pressed={active} onClick={()=>plan.place(actor.id,g)}>{ready?"Choose another place":"Choose on the map"}</button>
+    {active&&!ready&&<p role="status">{plan.pointing?"Now choose which way it points.":"Choose the square where it starts. The arrow keys work on the map too."}</p>}
+    {ready&&<p role="status">{people?people.length?"In it now: "+named(people)+".":"Nobody you can see stands in it now.":open(g)}</p>}
+  </fieldset>;
+}
+
+export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;table:Table;actor:Table["participants"][number];scope:AtTable;refresh:()=>void}){
   const [list,show]=useState<Source[]>();
   const [error,warn]=useState("");
   const [spell,setSpell]=useState<Extract<Result,{kind:"spell"}>["groups"]>();
@@ -23,7 +53,7 @@ export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Tabl
   const [pending,wait]=useState(false);
   const [review,preview]=useState<{choice:Selection;facts:Review}>();
   const nonce=useRef(0);
-  function clear(){measure(undefined);nonce.current++;wait(false);warn("");show(undefined);preview(undefined);select(undefined);}
+  function clear(){plan.settle();measure(undefined);nonce.current++;wait(false);warn("");show(undefined);preview(undefined);select(undefined);}
   async function inspect(choice?:Selection,spellKey?:string){
     const request=++nonce.current;
     wait(true);warn("");
@@ -34,12 +64,17 @@ export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Tabl
       if(response.kind==="spell")setSpell(response.groups);
       if(response.kind==="options")show(response.options);
       if(choice&&response.kind==="measure")measure({choice,response});
-      if(choice&&response.kind==="review"){measure(undefined);preview({choice,facts:response.review});}
+      if(choice&&response.kind==="review"){measure(undefined);plan.hold();preview({choice,facts:response.review});}
     }catch{if(request===nonce.current)warn("Reconnect and review the action again.");}
     finally{if(request===nonce.current)wait(false);}
   }
-  const targets=table.participants.filter(t=>t.state&&t.state!=="Away"&&t.state!=="Arriving"&&
-    (t.id!==actor.id||!chosen||!["weapon","creature-attack","race-natural-attack"].includes(chosen.kind)));
+  const targets=present(table).filter(t=>(t.id!==actor.id||!chosen||!["weapon","creature-attack","race-natural-attack"].includes(chosen.kind)));
+  const zones=plan.grid&&chosen?.grouped?spell?.filter(g=>g.area)??[]:[];
+  const spots=plan.placing?.actor===actor.id?plan.placing.spots:undefined;
+  const placed=zones.map(g=>{
+    const s=spots?.[g.id]??(g.centered&&actor.at?{at:actor.at}:undefined);
+    return !g.shape?{at:actor.at!}:s?.at&&(!directed(g.shape)||s.toward)?{at:s.at,toward:s.toward}:undefined;
+  });
   const facts=review?.facts;
   const ranged=chosen?.rangeMode==="ranged"||chosen?.rangeMode==="hybrid"&&mode==="ranged";
   const firingMode=chosen?.modes?.find(m=>m.id===firing);
@@ -61,7 +96,7 @@ export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Tabl
         e.preventDefault();if(!chosen)return;
         const data=new FormData(e.currentTarget);
         const groups=chosen.grouped?spell?.filter(g=>!g.area).map((g,i)=>g.self?[actor.id]:data.getAll("group"+i).map(Number)):undefined;
-        void inspect({key:chosen.key,spell:groups,position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
+        void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
           rounds:data.has("rounds")?Number(data.get("rounds")):undefined,hands:data.has("hands")?Number(data.get("hands")) as 1|2:undefined,
           distance:data.has("distance")?Number(data.get("distance")):undefined,
           firingMode:data.has("firingMode")?Number(data.get("firingMode")):undefined,
@@ -69,7 +104,7 @@ export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Tabl
           mode:data.has("mode")?String(data.get("mode")) as "melee"|"ranged":undefined});
       }}>
         <label className="st-field">Action source<select className="st-control" required disabled={pending} value={chosen?.key??""}
-          onChange={e=>{const next=list.find(s=>s.key===e.target.value);select(next);setSpell(undefined);if(next?.grouped)void inspect(undefined,next.key);changeMode("melee");changeFiring(next?.modes?.[0]?.id??0);warn("");}}>
+          onChange={e=>{const next=list.find(s=>s.key===e.target.value);plan.settle();select(next);setSpell(undefined);if(next?.grouped)void inspect(undefined,next.key);changeMode("melee");changeFiring(next?.modes?.[0]?.id??0);warn("");}}>
           <option value="">Choose a weapon, item or power</option>
           {list.map(s=><option key={s.key} value={s.key}>{s.name}{s.instanceId?" · copy "+s.instanceId:""}</option>)}
         </select></label>
@@ -94,12 +129,13 @@ export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Tabl
               <legend>{groupLabel(g)} {g.range} {g.self?" · Self":g.capacity?" · Up to "+g.capacity:""}</legend>
               {!g.self&&targets.map(t=><label key={t.id}><input type={g.capacity===1?"radio":"checkbox"} name={"group"+i} value={t.id} required={g.capacity===1}/> {t.name} </label>)}
             </fieldset>)}
-            {spell?.filter(g=>g.area).map(g=><small key={g.id}>{groupLabel(g)} {g.range} · The G.O.D. confirms who is in this area at resolution.</small>)}
+            {zones.map(g=>g.shape?<PlaceArea key={g.id} table={table} actor={actor} group={g} plan={plan}/>:null)}
+            {spell?.filter(g=>g.area&&(!plan.grid||!g.shape)).map(g=><small key={g.id}>{groupLabel(g)} {g.range} · The G.O.D. confirms who is in this area at resolution.</small>)}
           </>:chosen.preparation?<><span>{chosen.preparation.stock}</span>
             {chosen.preparation.max&&<label className="st-field">Rounds to load<input name="rounds" className="st-control" type="number" min={1} max={chosen.preparation.max} required defaultValue={1}/></label>}
           </>:<label className="st-field">Target<select name="target" key={chosen.key} className="st-control" disabled={pending} required defaultValue="">
             <option value="">Choose a target</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
-          <button disabled={pending||chosen.grouped&&!spell} type="submit" className="st-button">Review action</button>
+          <button disabled={pending||chosen.grouped&&!spell||placed.some(s=>!s)} type="submit" className="st-button">Review action</button>
         </>}
       </form>:facts&&<>
         <strong>{facts.name} → {facts.targets?.length===0?facts.areas?.length?"Area":"Self":(facts.targets??[facts.target]).map(id=>targets.find(t=>t.id===id)?.name).join(", ")}</strong>
@@ -108,7 +144,11 @@ export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Tabl
         {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value}</span>)}
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}
         {facts.position&&<span>Melee reach · {facts.position}</span>}
-        {facts.areas?.map(g=><span key={g.id}>{groupLabel(g)} · {g.range??"Confirm with the G.O.D."}</span>)}
+        {facts.areas?.map(g=>{
+          const people=inside(table,actor.id,g,plan.grid);
+          return <span key={g.id}>{groupLabel(g)} · {g.range??"Confirm with the G.O.D."}{people?" · in it now: "+(named(people)||"nobody you can see"):g.spot&&open(g)?" · "+open(g):""}</span>;
+        })}
+        {!!facts.areas?.some(g=>g.spot)&&<small>It affects everyone who stands there when it lands.</small>}
         {facts.effects.length>0&&<span>Effects · {facts.effects.join(", ")}</span>}
         <Task scope={scope} submit="Commit action" disabled={facts.cost>(actor.initiative??0)} after={()=>{clear();refresh();}}
           action={{kind:"battle",token:table.token,order:{op:"choose",actor:actor.id,pick:{source:"authored",use:{...review.choice,review:facts.review}}}}}/>
@@ -122,13 +162,13 @@ export function ActionPicker({table,actor,scope,refresh}:{table:Table;actor:Tabl
 type Reaction=Extract<Result,{kind:"responses"}>["choices"][number];
 type Controls={scope:AtTable;refresh:()=>void;table:Table};
 export function Response({table,scope,refresh,request:r}:Controls&{request:Table["responses"][number]}){
-  const [options,set]=useState<Reaction[]>();
+  const [found,set]=useState<Extract<Result,{kind:"responses"}>>();
   const [chosen,choose]=useState<Reaction>();
   const [error,warn]=useState("");
   async function inspect(){
     try{
       const result=await reviewAction({...scope,token:table.token,actor:r.actor,opportunity:r.id});
-      if(result.kind==="responses")set(result.choices);
+      if(result.kind==="responses")set(result);
       else if(result.kind==="error")warn(result.message);
     }catch{warn("Reconnect to review your response.");}
   }
@@ -138,7 +178,8 @@ export function Response({table,scope,refresh,request:r}:Controls&{request:Table
       <Task scope={scope} after={refresh} submit={"Confirm "+chosen.label} action={{kind:"battle",token:table.token,
         order:{op:"respond",actor:r.actor,opportunity:r.id,choice:chosen.key}}}/>
       <button className="st-button" onClick={()=>choose(undefined)}>Back</button></div>:
-      options?<>{options.map(o=><button key={o.key} className="st-button" onClick={()=>choose(o)}>{o.label} · {o.cost} Initiative</button>)}
+      found?<>{found.choices.map(o=><button key={o.key} className="st-button" onClick={()=>choose(o)}>{o.label} · {o.cost} Initiative</button>)}
+        {found.note&&<p>{found.note}</p>}
         <small>Only currently available responses are shown. Ask the G.O.D. about exceptions.</small></>:
         <button className="st-button" onClick={()=>void inspect()}>Review responses</button>:
       !r.review&&<p>Waiting for the Player.</p>}
@@ -204,7 +245,34 @@ export function Distances({scope,refresh,table}:Controls){
     <Reason/>
   </Task>);
 }
-export function Outcomes({scope,refresh,table}:Controls){
+type Outcome=Table["outcomes"][number];
+/** One area that is about to land. The map finds everyone in it. The G.O.D. can still change that. */
+function Landing({table,outcome:o,index:i,grid}:{table:Table;outcome:Outcome;index:number;grid?:Grid}){
+  const g=o.areas![i];
+  const [size,measure]=useState(g.size);
+  const [chosen,choose]=useState<number[]>();
+  const people=inside(table,o.caster,g,grid,size);
+  const mapped=!!grid&&!!g.spot&&!!g.shape;
+  const ids=chosen??(mapped?undefined:[]);
+  return <fieldset>
+    <legend>{o.label} · {groupLabel(g)} {g.range}</legend>
+    <input type="hidden" name={"area"+o.work+"-"+i} value={JSON.stringify(ids??{size})}/>
+    {mapped&&!chosen&&g.shape!.missing&&<label className="st-field">{g.shape!.missing==="degrees"?"How wide is this cone, in degrees?":"How far does it reach from its middle, in feet?"}
+      <input className="st-control" type="number" min={1} max={g.shape!.missing==="degrees"?360:100000} step="any" required value={size??""}
+        onChange={e=>measure(e.target.value?Number(e.target.value):undefined)}/>
+      <small>The rules leave this size open. It is remembered for this fight.</small></label>}
+    {!ids?<>
+      {people&&<p>{people.length?"Reaches "+named(people)+".":"Nobody stands in it."}</p>}
+      <button type="button" className="st-button" onClick={()=>choose(people?.map(p=>p.id)??[])}>Change who it reaches</button>
+    </>:<>
+      {present(table).map(t=><label key={t.id}><input type="checkbox" checked={ids.includes(t.id)}
+        onChange={e=>choose(e.target.checked?[...ids,t.id]:ids.filter(id=>id!==t.id))}/> {t.name} ({sides[t.side]}) </label>)}
+      {mapped?<button type="button" className="st-button" onClick={()=>choose(undefined)}>Use the map again</button>:
+        <label><input type="checkbox" required/> I confirm the selection. No names means the area is empty.</label>}
+    </>}
+  </fieldset>;
+}
+export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
   const review=useRef<{token:string;effect:number}|null>(null);
   const results=useRef<HTMLDivElement>(null);
   const reviewed=(effect:number)=>()=>{
@@ -227,13 +295,8 @@ export function Outcomes({scope,refresh,table}:Controls){
   return <div ref={results}>
     {!!pending.length&&!waiting&&<Task scope={scope} submit="Resolve actions" after={refresh}
       action={f=>({kind:"battle",token:table.token,order:{op:"resolve",areas:pending.flatMap(o=>o.areas?[{work:o.work,
-        groups:o.areas.map((_,i)=>f.getAll("area"+o.work+"-"+i).map(Number))}]:[])}})}>
-      {pending.map(o=>o.areas?.map((g,i)=><fieldset key={o.work+"-"+i}>
-        <legend>{o.label} · {groupLabel(g)} {g.range}</legend>
-        {table.participants.filter(t=>t.state&&t.state!=="Away"&&t.state!=="Arriving").map(t=>
-          <label key={t.id}><input type="checkbox" name={"area"+o.work+"-"+i} value={t.id}/> {t.name} </label>)}
-        <label><input type="checkbox" required/> I confirm the selection. No names means the area is empty.</label>
-      </fieldset>))}
+        groups:o.areas.map((_,i)=>JSON.parse(String(f.get("area"+o.work+"-"+i))))}]:[])}})}>
+      {pending.map(o=>o.areas?.map((_,i)=><Landing key={o.work+"-"+i} table={table} outcome={o} index={i} grid={grid}/>))}
       <p>{pending.map(o=>o.label).join(", ")}</p>
       <small>Check defenses, then apply confirmed costs and supported effects together.</small>
     </Task>}
@@ -249,7 +312,8 @@ export function Outcomes({scope,refresh,table}:Controls){
           <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label><Reason/>
       </Task>)}
       {o.plan&&<details open><summary>{o.label} · review effects</summary>
-        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind} · {table.participants.find(a=>a.id===e.target)?.name} · {e.status==="requires-god-ruling"?"Needs a ruling":e.status}</summary>
+        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.manual?.name??(e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind)} · {table.participants.find(a=>a.id===e.target)?.name} · {e.manual&&e.waiting?"Apply by hand":e.waiting?"Needs a ruling":e.status==="manual-resolved"?"done by hand":e.status}</summary>
+          {e.manual?.notes.map((note,i)=><p key={i}>{note}</p>)}
           {e.final&&["health.damage","health.heal"].includes(e.kind)&&<p>
             {e.location!==null&&e.locations?.some(l=>l.number===e.location)?e.locations.find(l=>l.number===e.location)?.name+" · ":""}
             {e.status==="requires-god-ruling"?"Proposed ":""}{e.kind==="health.damage"?"Damage":"Healing"} {e.final}
@@ -260,7 +324,7 @@ export function Outcomes({scope,refresh,table}:Controls){
           <details><summary>Calculation</summary><pre>{JSON.stringify(e.amount,null,2)}</pre></details>
           {e.ordinary&&e.locations?.length!==0&&["requires-god-ruling","calculated","approved"].includes(e.status)&&
             <HitRuling scope={scope} refresh={reviewed(e.id)} table={table} work={o.work} effect={e}/>}
-          {!e.ordinary&&e.original&&e.status==="requires-god-ruling"&&<Task scope={scope} after={reviewed(e.id)} submit="Review ruling"
+          {!e.ordinary&&e.original&&e.waiting&&<Task scope={scope} after={reviewed(e.id)} submit="Review ruling"
             action={f=>({kind:"battle",token:table.token,order:{op:"incoming",work:o.work,effect:e.id,decision:f.get("decision"),
               location:f.get("location")?Number(f.get("location")):undefined,
               amount:f.get("amount")?Number(f.get("amount")):undefined,reason:f.get("reason")}})}>
@@ -281,7 +345,7 @@ export function Outcomes({scope,refresh,table}:Controls){
             {e.original==="health.damage"&&<label className="st-field">Amount for damage or healing<input className="st-control" type="number" name="amount" step="any" min={0}/></label>}
             <small>Review first, then confirm the remaining effects.</small><Reason/>
           </Task>}
-          {!e.supported&&e.status==="requires-god-ruling"&&<Task scope={scope} after={refresh} submit="Record manual effect"
+          {!e.supported&&e.waiting&&<Task scope={scope} after={refresh} submit="Record manual effect"
             action={f=>({kind:"battle",token:table.token,order:{op:"ruleEffect",work:o.work,effect:e.id,decision:"record",outcome:f.get("outcome"),reason:f.get("reason")}})}>
             <label className="st-field">Table outcome<input name="outcome" required maxLength={600} className="st-control"/></label><Reason/>
           </Task>}
@@ -289,7 +353,10 @@ export function Outcomes({scope,refresh,table}:Controls){
         <Task scope={scope} after={refresh} submit="Confirm decision" action={f=>({kind:"battle",token:table.token,
           order:{op:"ruleEffect",work:o.work,decision:f.get("decision"),reason:f.get("reason")}})}>
           <label className="st-field">Remaining effects<select className="st-control" name="decision" defaultValue="" required>
-            <option value="">Choose</option><option value="approve">Approve and apply</option><option value="decline">Decline this plan</option>
+            <option value="">Choose</option>
+            {o.effects.some(e=>e.manual&&e.waiting&&!e.choice)&&<option value="record">Apply them, and I do the rest by hand</option>}
+            <option value="approve">Approve and apply</option>
+            {!o.effects.some(e=>e.status==="applied")&&<option value="decline">Decline this plan</option>}
           </select></label><Reason/>
         </Task></details>}
     </div>)}

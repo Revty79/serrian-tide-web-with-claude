@@ -106,20 +106,20 @@ test("round advancement preserves positive carryover and signed debt without a c
   assert.equal(participant(debt).currentInitiative, 31);
 });
 
-test("capacity differences preserve spent time and penalty recovery can wait while negative", () => {
+test("capacity differences preserve spent time and count at once, also in debt", () => {
   let engine = setCurrentInitiative(state(35), 1, 20);
-  engine = changeNormalTotalInitiative(engine, 1, 45, "ordinary");
+  engine = changeNormalTotalInitiative(engine, 1, 45);
   assert.equal(participant(engine).currentInitiative, 30);
   engine = setCurrentInitiative(state(35), 1, 5);
-  engine = changeNormalTotalInitiative(engine, 1, 25, "ordinary");
+  engine = changeNormalTotalInitiative(engine, 1, 25);
   assert.equal(participant(engine).currentInitiative, -5);
 
   engine = setCurrentInitiative(state(23), 1, -4);
-  engine = changeNormalTotalInitiative(engine, 1, 35, "penalty-recovery");
+  engine = changeNormalTotalInitiative(engine, 1, 35);
   assert.equal(participant(engine).normalTotalInitiative, 35);
-  assert.equal(participant(engine).currentInitiative, -4);
+  assert.equal(participant(engine).currentInitiative, 8);
   engine = advanceInitiativeRound(engine, true);
-  assert.equal(participant(engine).currentInitiative, 31);
+  assert.equal(participant(engine).currentInitiative, 43);
 });
 
 test("direct Initiative deltas change Current only and may create debt", () => {
@@ -568,16 +568,16 @@ test("canonical stress timeline preserves Hold, Pass, interruption, carryover, a
   assert.equal(engine.runtime.roundNumber, 2);
 });
 
-test("debt stress combines capacity reduction, direct penalty, deferred recovery, and next Round", () => {
+test("debt stress combines capacity reduction, direct penalty, immediate recovery, and next Round", () => {
   let engine = setCurrentInitiative(state(35), 1, 20);
-  engine = changeNormalTotalInitiative(engine, 1, 23, "ordinary");
+  engine = changeNormalTotalInitiative(engine, 1, 23);
   assert.equal(participant(engine).currentInitiative, 8);
   engine = applyDirectInitiativeDelta(engine, 1, -12);
   assert.equal(participant(engine).currentInitiative, -4);
-  engine = changeNormalTotalInitiative(engine, 1, 35, "penalty-recovery");
-  assert.equal(participant(engine).currentInitiative, -4);
+  engine = changeNormalTotalInitiative(engine, 1, 35);
+  assert.equal(participant(engine).currentInitiative, 8);
   engine = advanceInitiativeRound(engine, true);
-  assert.equal(participant(engine).currentInitiative, 31);
+  assert.equal(participant(engine).currentInitiative, 43);
 });
 
 test("Initiative foundation contains no circular clock or one-action-per-Round model", () => {

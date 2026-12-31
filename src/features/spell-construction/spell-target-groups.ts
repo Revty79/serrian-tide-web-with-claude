@@ -1,4 +1,5 @@
 import { rulesById } from "./data/spellRules";
+import { areaShape, type AreaShape } from "./area-shape";
 import type { AdaptedSpellMechanicalEffect } from "./mechanical-effects-adapter";
 import type { SpellContainer } from "./models/spell";
 
@@ -12,6 +13,7 @@ export type SpellTargetGroup = Readonly<{
   rangeLabel: string | null;
   rangeRuleId?: string;
   shapeLabel: string | null;
+  shape?: AreaShape;
   capacity: number | null;
   selfTargeted: boolean;
   automaticEffectIds: readonly string[];
@@ -84,7 +86,9 @@ export function analyzeSpellTargetGroups(
     const { container, path } = location;
     const kind: SpellTargetGroupKind = container.containerRuleId === "aoe" ? "aoe" : "target";
     const rangeRule = container.rangeRuleId ? rulesById.ranges.get(container.rangeRuleId) : null;
+    const shape = kind === "aoe" ? areaShape(container.shape) : undefined;
     const shapeRule = container.shape ? rulesById.shapes.get(container.shape.ruleId) : null;
+    const size = areaShape(container.shape)?.feet;
     return {
       id: groupId,
       kind,
@@ -92,9 +96,12 @@ export function analyzeSpellTargetGroups(
       label: `${kind === "aoe" ? "AoE" : "Target"} container`,
       rangeLabel: rangeRule?.name ?? null,
       ...(container.rangeRuleId ? { rangeRuleId: container.rangeRuleId } : {}),
-      shapeLabel: shapeRule
-        ? `${shapeRule.name}${container.shape && container.shape.quantity > 0 ? ` +${container.shape.quantity} ${shapeRule.incrementLabel ?? 'increments'}` : ""}`
+      // The rule is named after its smallest size, such as "Radius (10 ft)".
+      shapeLabel: shapeRule && size
+        ? `${shapeRule.name.replace(/ \(.*/, "")} ${size} ft`
+        : shapeRule ? `${shapeRule.name}${container.shape && container.shape.quantity > 0 ? ` +${container.shape.quantity} ${shapeRule.incrementLabel ?? 'increments'}` : ""}`
         : null,
+      ...(shape ? { shape } : {}),
       capacity: kind === "target" ? 1 + Math.max(0, container.multiTarget?.additionalTargets ?? 0) : null,
       selfTargeted: kind === "target" && container.rangeRuleId === "self",
       automaticEffectIds,

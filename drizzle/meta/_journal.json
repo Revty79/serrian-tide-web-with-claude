@@ -29,6 +29,13 @@
       "when": 1798734703166,
       "tag": "0003_sharper-figures",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798750934214,
+      "tag": "0004_owner-rulings",
+      "breakpoints": true
     }
   ]
 }

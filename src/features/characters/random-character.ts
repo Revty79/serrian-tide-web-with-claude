@@ -1,6 +1,7 @@
 import { characterCampaignSkillAccess, characterSkillChoiceAccess } from "./character-campaign-skill-access";
 import type { CampaignSystem } from "@/db/campaign-schema";
 import { roundCredits } from "./currency-rules";
+import { rollsFatePoints } from "./fate-points";
 
 import {
   CHARACTER_ATTRIBUTE_KEYS,
@@ -540,7 +541,9 @@ export function generateRandomCharacterDraft(
     warnings.push("No priced Campaign-authorized Equipment was available, so starting Equipment still needs attention.");
   }
   if (aggregate.campaign.fatePointMethod === "Rolled" && baseDraft.profile.fatePoints === null) {
-    warnings.push("Rolled Fate Points remain blank because this Campaign does not define a die formula for the generator.");
+    warnings.push(rollsFatePoints(aggregate.campaign)
+      ? "Fate Points are still to be rolled, under Identity."
+      : "Rolled Fate Points remain blank because this Campaign does not define a die formula for the generator.");
   }
 
   const draft: CharacterDraft = {

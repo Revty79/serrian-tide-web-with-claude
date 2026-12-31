@@ -1,6 +1,6 @@
 import { decimalSubtract } from "@/lib/decimal";
 import type { InitiativeParticipantState, PendingInitiativeActionState } from "./initiative-runtime";
-import { hasUnfinishedInitiativeAction } from "./initiative-runtime";
+import { hasUnfinishedInitiativeAction, tooBusyToRespond } from "./initiative-runtime";
 import type { FrozenActionSourceSnapshot } from "./action-effect-bridge";
 
 export const ACTION_DECLARATION_STATUSES = [
@@ -439,6 +439,7 @@ export function deriveResponderCandidates(
   actorCharacterId: number,
   participants: readonly InitiativeParticipantState[],
   pendingActions: readonly PendingInitiativeActionState[] = [],
+  targetCharacterIds: readonly number[] = [],
 ): ResponderCandidate[] {
   return participants.map((participant): ResponderCandidate => {
     if (participant.characterId === actorCharacterId) {
@@ -450,7 +451,8 @@ export function deriveResponderCandidates(
         requiresGodConfirmation: false,
       };
     }
-    if (hasUnfinishedInitiativeAction(pendingActions, participant.characterId)) {
+    const casting = hasUnfinishedInitiativeAction(pendingActions, participant.characterId);
+    if (tooBusyToRespond(pendingActions, participant.characterId, targetCharacterIds.includes(participant.characterId))) {
       return {
         characterId: participant.characterId,
         initiativePosition: participant.currentInitiative,
@@ -480,7 +482,9 @@ export function deriveResponderCandidates(
     // A participant who held at a higher point may intervene when this
     // action starts. Keep their own balance for the subsequent response.
     const heldAbove = participant.participationStatus === "holding" && participant.currentInitiative > window.startInitiative;
-    const included = heldAbove || initiativePositionIsInActionWindow(window, participant.currentInitiative);
+    // A caster is always at the current point of the Round, even with a higher balance.
+    const position = casting ? Math.min(participant.currentInitiative, window.startInitiative) : participant.currentInitiative;
+    const included = heldAbove || initiativePositionIsInActionWindow(window, position);
     return {
       characterId: participant.characterId,
       initiativePosition: participant.currentInitiative,

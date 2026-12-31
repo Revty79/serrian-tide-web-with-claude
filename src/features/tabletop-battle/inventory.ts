@@ -18,13 +18,13 @@ import {actor,ordinary,type Entry,type Review,type Battle} from "./state";
 import {runtime} from "./clock";
 import type {Selection,Order} from "./model";
 
-type Details={kind:"draw";cost:number|null;before:unknown}|
+type Details={kind:"draw";cost:number|null;note:string;blocker:string|null;before:unknown}|
   {kind:"fill";ammo:number;cost:number|null;loaded:number}|
   {kind:"handle";operation:CombatInventoryCommand["operation"];version:number;from:number|null};
 type Item={key:string;name:string;instanceId:number|null;itemId:number;max:number;details:Details};
 export type Handling={draw:MeleeDrawCommand}|{fill:CombatMagazineFillCommand}|{move:CombatInventoryCommand};
 function hash(value:unknown){return createHash("sha256").update(JSON.stringify(value)).digest("hex");}
-export async function inventory(tx:Tx,id:number,user:string){
+export async function inventory(tx:Tx,id:number,user:string,encounter:number){
   ensure(id>0);
   const options:Item[]=[];
   const add=(name:string,itemId:number,instanceId:number|null,details:Details,max=1)=>{
@@ -33,12 +33,12 @@ export async function inventory(tx:Tx,id:number,user:string){
   };
   const gear=await readPhysicalInventoryInTransaction(tx,user,id);
   ensure(gear.canManage);
-  for(const m of await readMeleeDrawOptions(tx,id)){
+  for(const m of await readMeleeDrawOptions(tx,id,encounter)){
     const access=resolveInventoryAvailability(gear.accessGraph,m.instanceId?{instanceId:m.instanceId}:{itemId:m.itemId,containerInstanceId:null});
     if(access.blocker||access.attached||access.custody!=="carried"||access.containerInstanceId!==null)continue;
     if(m.instanceId===null&&"wielded" in m.before&&
       (gear.stacks.find(s=>s.itemId===m.itemId)?.looseQuantity??0)<=(m.before.wielded??0))continue;
-    add("Draw "+m.name,m.itemId,m.instanceId,{kind:"draw",cost:m.cost,before:m.before});
+    add("Draw "+m.name,m.itemId,m.instanceId,{kind:"draw",cost:m.cost,note:m.note,blocker:m.blocker,before:m.before});
   }
   const magazines=await readMagazineInventoryInTransaction(tx,id,user);
   for(const m of magazines.magazines){
@@ -81,7 +81,7 @@ export async function inventory(tx:Tx,id:number,user:string){
   return {options,containers};
 }
 export async function checkHandling(tx:Tx,b:Battle,context:OwnedEncounterRuntimeContext,who:ActionDeclarationActor,id:number,s:Selection){
-  const {options,containers}=await inventory(tx,id,who.userId);
+  const {options,containers}=await inventory(tx,id,who.userId,b.encounter);
   const item=options.find(o=>o.key===s.key);
   ensure(item&&s.gear&&s.target===id,"Check the current equipment.");
   const {quantity,destination,ruling}=s.gear;
@@ -93,7 +93,8 @@ export async function checkHandling(tx:Tx,b:Battle,context:OwnedEncounterRuntime
   let cost:number|null,handling:Handling;
   let explanation="";
   if(details.kind==="draw"){
-    cost=details.cost;handling={draw:base};
+    ensure(!details.blocker,details.blocker??undefined);
+    cost=details.cost;handling={draw:base};explanation=details.note;
   }else if(details.kind==="fill"){
     ensure(item.instanceId);
     cost=details.cost===null?null:decimalMultiply(details.cost,quantity);

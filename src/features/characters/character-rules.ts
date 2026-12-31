@@ -360,7 +360,7 @@ export function getCreationPurchaseBudget(aggregate: CharacterAggregate): number
 }
 
 export function getRaceAttributeCap(
-  race: CharacterRaceAggregate | null,
+  race: { attributeCaps: ReadonlyArray<Pick<CharacterRaceAggregate["attributeCaps"][number], "attributeKey" | "maxValue">> } | null,
   key: CharacterAttributeKey,
 ) {
   const longName: Record<CharacterAttributeKey, string> = {
@@ -374,8 +374,8 @@ export function getRaceAttributeCap(
   return (
     race?.attributeCaps.find(
       (cap) =>
-        cap.attributeKey.toUpperCase() === key ||
-        cap.attributeKey.toLowerCase() === longName[key].toLowerCase(),
+        cap.attributeKey.trim().toUpperCase() === key ||
+        cap.attributeKey.trim().toLowerCase() === longName[key].toLowerCase(),
     )?.maxValue ?? null
   );
 }
@@ -822,7 +822,7 @@ export function evaluateCharacterReadiness(
       draft.profile.deity.trim() &&
       draft.profile.definingMarks.trim() &&
       (aggregate.campaign.fatePointMethod !== "Rolled" ||
-        draft.profile.fatePoints !== null),
+        (draft.profile.fatePoints ?? aggregate.profile.fatePoints) !== null),
   );
   if (!identityComplete) issues.push("Required Identity fields are incomplete.");
 

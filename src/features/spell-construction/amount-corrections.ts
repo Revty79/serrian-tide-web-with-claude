@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import list from "../../../data/spells/amounts.json";
-import type { EffectSelection, SpellContainer, SpellDocument } from "./models/spell";
+import { PRACTITIONER_LEVELS } from "./models/rules";
+import type { EffectSelection, ProgressiveChange, SpellContainer, SpellDocument } from "./models/spell";
 
 // The first import couldn't read some amounts on the owner's Spell sheet and used 1. These are the amounts, kinds and
 // people the owner's own text gives, agreed on December 31, 2026. Each change names the part it is for and what must
@@ -16,6 +18,10 @@ const correction = z.strictObject({
   fold: z.strictObject({ from: z.string(), into: z.string() }).optional(),
   /** Different damage for the first target and the others needs two groups of targets. */
   split: z.strictObject({ from: z.string(), into: z.string(), additionalTargets: z.number().int() }).optional(),
+  /** What a Spell that grows gains at each level. The import kept only the sentence. */
+  tiers: z.array(z.strictObject({ level: z.enum(PRACTITIONER_LEVELS), changes: z.array(z.custom<ProgressiveChange>()).min(1) })).optional(),
+  /** The short text on the Spell, where it left the amounts out. */
+  text: z.strictObject({ was: z.string(), now: z.string() }).optional(),
 });
 export type AmountCorrection = z.infer<typeof correction>;
 export const amountCorrections = z.array(correction).parse(list);
@@ -23,20 +29,27 @@ export const amountCorrections = z.array(correction).parse(list);
 const everyContainer = (containers: readonly SpellContainer[]): SpellContainer[] => containers.flatMap(entry => [entry, ...everyContainer(entry.children)]);
 const everyPart = (spell: SpellDocument) => new Map(everyContainer(spell.containers).flatMap(entry => entry.effects).map(effect => [effect.id, effect]));
 
+// Reading a saved Spell can add keys without a value.
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as unknown;
+
 /** "waiting" can be corrected, "done" already is, and "changed" is neither. */
-export function amountState(spell: SpellDocument, { id, parts }: AmountCorrection): "waiting" | "done" | "changed" {
+export function amountState(spell: SpellDocument, { id, parts, tiers = [], text }: AmountCorrection): "waiting" | "done" | "changed" {
   const saved = everyPart(spell);
   const is = (part: string, expected: Partial<EffectSelection> | null) => {
     const found = saved.get(part);
     return expected && found ? (Object.keys(expected) as (keyof EffectSelection)[]).every(key => found[key] === expected[key]) : !expected && !found;
   };
+  const grows = (expected: (tier: typeof tiers[number]) => ProgressiveChange[]) => tiers.every(tier => isDeepStrictEqual(plain(spell.progressive.milestones.find(({ level }) => level === tier.level)?.changes), plain(expected(tier))));
   if (spell.id !== id) return "changed";
-  if (parts.every(({ part, now }) => is(part, now))) return "done";
-  return parts.every(({ part, was }) => is(part, was) && !saved.get(part)?.damageType && !saved.get(part)?.damageApplication) ? "waiting" : "changed";
+  if (parts.every(({ part, now }) => is(part, now)) && grows(({ changes }) => changes) && (!text || spell.description === text.now)) return "done";
+  return grows(() => []) && (!text || spell.description === text.was) && parts.every(({ part, was }) => is(part, was) && !saved.get(part)?.damageType && !saved.get(part)?.damageApplication) ? "waiting" : "changed";
 }
 
-export function correctAmounts(spell: SpellDocument, { parts, fold, split }: AmountCorrection): SpellDocument {
+export function correctAmounts(spell: SpellDocument, { parts, fold, split, tiers = [], text }: AmountCorrection): SpellDocument {
   const next = structuredClone(spell);
+  if (text) next.description = text.now;
+  for (const { level, changes } of tiers) next.progressive.milestones.find(tier => tier.level === level)!.changes = structuredClone(changes);
+  const emptied = new Set<SpellContainer>();
   const container = (id: string) => {
     const found = everyContainer(next.containers).find(entry => entry.id === id);
     if (!found) throw new Error(`${spell.name} no longer has the part ${id}.`);
@@ -52,12 +65,17 @@ export function correctAmounts(spell: SpellDocument, { parts, fold, split }: Amo
   for (const { part, now, in: into } of parts) {
     const from = everyContainer(next.containers).find(entry => entry.effects.some(effect => effect.id === part));
     const at = from?.effects.findIndex(effect => effect.id === part) ?? -1;
-    if (from && (!now || into && into !== from.id)) from.effects.splice(at, 1);
+    if (from && (!now || into && into !== from.id)) {
+      from.effects.splice(at, 1);
+      if (!from.effects.length && !from.children.length && from.id !== fold?.from) emptied.add(from);
+    }
     if (!now) continue;
     const effect: EffectSelection = { id: part, ...now };
     if (into && into !== from?.id) container(into).effects.push(effect);
     else if (from) from.effects[at] = effect;
   }
+  // Nothing is left of a target whose only part moved.
+  next.containers = next.containers.filter(entry => !emptied.has(entry) || entry.effects.length);
   if (fold) {
     const from = container(fold.from), into = container(fold.into);
     Object.assign(into, { rangeRuleId: from.rangeRuleId, rangeDescription: from.rangeDescription, durations: from.durations });

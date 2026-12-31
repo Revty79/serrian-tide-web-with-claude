@@ -16,6 +16,7 @@ import {prepareSources} from "./source";
 import {prepareContests} from "./grapple";
 import {planRoutes} from "./path-service";
 import {pendingId,persistClock,runtime} from "./clock";
+import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 
 export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>{
   const remaining=ordinary(b);
@@ -97,7 +98,7 @@ async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[
   for(const {shot,context,who,id,review} of queue){
     if(!shot)continue;
     const {attackId,status}=await declareFirearmAttackInTransaction(tx,context,who,{...shot,idempotencyKey:randomUUID(),
-      roll:{method:"random",visibility:who.authority==="player"?"private":"god-only"}});
+      roll:{method:"random",visibility:await rollVisibility(tx,c.session!,actor(b,id))}});
     const row=await one<{action:number;declaration:number}>(tx,sql`select coalesce(aim_pending_action_id,trigger_pending_action_id) as action,
       coalesce(aim_declaration_id,trigger_declaration_id) as declaration from campaign_session_encounter_firearm_attack
       where encounter_id=${b.encounter} and id=${attackId} and actor_participant_id=${id}`);
@@ -108,7 +109,7 @@ async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[
   }
   for(const {key,context,who,id,review,draft} of drafts){
     const action=await commitActionDeclarationInTransaction(tx,context,who,key,
-      {method:"random",visibility:who.authority==="player"?"private":"god-only"});
+      {method:"random",visibility:await rollVisibility(tx,c.session!,actor(b,id))});
     if(review.approval&&draft.sourceKind==="weapon")await linkPlayerCombatRulingOutcomeInTransaction(tx,context,context.ownerUserId,review.approval,{declarationId:key});
     b.work.push({id:action,actor:id,label:review.name,source:"authored",review,declaration:key,cell:review.melee?actor(b,review.target).at:undefined});
     result.push({summary:actor(b,id).name+" began "+review.name,actors:[id],evidence:{review,action,key}});

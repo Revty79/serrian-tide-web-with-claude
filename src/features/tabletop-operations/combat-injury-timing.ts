@@ -1,3 +1,5 @@
+import { ensure } from "@/features/tabletop-session/refusal";
+
 export type TimingLimb = { key: string; name: string; disabled: boolean };
 export type InjuryTiming = { baseCost: number; multiplier: number; initiativeCost: number; explanation: string | null };
 
@@ -12,15 +14,19 @@ export function weaponInjuryTiming(baseCost: number, handedness: string, limbs: 
   const requiredHands = authored === "twohanded" || authored === "2h" ? 2
     : authored === "onehanded" || authored === "1h" ? 1
     : authored === "versatile" && (chosenHands === 1 || chosenHands === 2) ? chosenHands : null;
-  if (requiredHands === null) throw new Error(authored === "versatile"
+  ensure(requiredHands !== null, authored === "versatile"
     ? "Choose one-handed or two-handed use for this versatile weapon so its injury cost can be checked."
     : "An arm or hand is incapacitated. Set this weapon's Handedness in the Item editor before its Initiative cost can be checked.");
-  if (arms.length !== 2) throw new Error("This arm or hand anatomy needs a specific G.O.D. timing ruling before this weapon action can start.");
+  ensure(arms.length === 2, "This arm or hand anatomy needs a specific G.O.D. timing ruling before this weapon action can start.");
   const functioning = arms.filter(({ disabled }) => !disabled);
-  if (!functioning.length) throw new Error("Both arms or hands are incapacitated. Choose an action that does not require them.");
+  ensure(functioning.length > 0, "Both arms or hands are incapacitated. Choose an action that does not require them.");
   if (requiredHands === 2) return timing(baseCost, 2, "Only one hand is functioning: this two-handed action costs double Initiative.");
   return timing(baseCost, 1, `Use the functioning ${functioning[0].name.toLowerCase()}; this one-handed action keeps its normal Initiative cost.`);
 }
+
+/** Drawing or reloading with one working arm: a two-handed weapon costs double, like its attacks. One hand is enough for
+ * a versatile weapon. */
+export const handlingInjuryTiming = (baseCost: number, handedness: string, limbs: readonly TimingLimb[]) => weaponInjuryTiming(baseCost, handedness, limbs, 1);
 
 export function movementInjuryTiming(baseCost: number, limbs: readonly TimingLimb[]): InjuryTiming {
   const legs = limbs.filter(({ name }) => /\b(?:legs?|forelegs?|hindlegs?)\b/i.test(name));

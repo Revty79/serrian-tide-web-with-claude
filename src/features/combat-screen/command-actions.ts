@@ -105,7 +105,7 @@ export async function readCombatCommandSources(scope: CombatScreenScope, partici
     const checkpoint = await readOpenDeclarationCheckpoint(tx, context.encounterId);
     if (checkpoint && actor.authority === "god-owner" && participantId > 0 && !row.isNpc) throw new Error("Inspect source rulings after simultaneous choices are revealed.");
     const equipment = participantId > 0 ? await readCharacterEquipmentStateInTransaction(tx, participantId) : null;
-    const meleeDraws = participantId > 0 ? await readMeleeDrawOptions(tx, participantId) : [];
+    const meleeDraws = participantId > 0 ? await readMeleeDrawOptions(tx, participantId, context.encounterId) : [];
     const magazines = participantId > 0 ? await readMagazineInventoryInTransaction(tx, participantId, actor.userId) : null;
     const firearms = participantId > 0 ? await readFirearmWorkspaceInTransaction(tx, context, participantId, null, actor.authority === "player" || row.isNpc ? actor : undefined) : null;
     const defenses = checkpoint ? null : await readDefenseInterventionWorkspaceInTransaction(tx, context, actor);

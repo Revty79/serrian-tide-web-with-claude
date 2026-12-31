@@ -439,6 +439,7 @@ export const armorProfile = pgTable(
     id: serial("id").primaryKey(),
     itemId: integer("item_id").notNull().references(() => item.id, { onDelete: "cascade" }),
     armorType: text("armor_type").default("").notNull(),
+    armorLayer: text("armor_layer").default("").notNull(),
     coverage: text("coverage").default("").notNull(),
     baseSoak: doublePrecision("base_soak"),
     damageModifiersSourceText: text("damage_modifiers_source_text").default("").notNull(),

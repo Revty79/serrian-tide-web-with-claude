@@ -5,8 +5,28 @@ import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/
 import {runtime} from "./clock";
 import {endWork} from "./contact";
 import {reveal} from "./declare";
-import {actor,adjust,aimedAt,initiative,ordinary,type Battle,type Entry} from "./state";
+import {abandonPendingInitiativeAction} from "@/features/tabletop-operations/initiative-runtime";
+import {actor,adjust,aimedAt,initiative,ordinary,ready,settleFreeParticipants,type Battle,type Entry} from "./state";
 import type {Order} from "./model";
+
+/** Stopping an action by choice costs what was already spent on it and nothing
+ * more (ruling 19). Mana, ammunition and finished steps stay used. */
+export async function giveUp(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"giveUp"}>):Promise<Entry[]>{
+  const a=actor(b,o.actor);
+  const span=b.engine.pendingActions.find(p=>p.actorCharacterId===a.id&&p.status==="active");
+  const work=span&&b.work.find(w=>w.id===span.id);
+  ensure(ready(a)&&span&&work,a.name+" isn't in the middle of anything.");
+  if(work.declaration){
+    await endWork(tx,c,b,work,true,"Given up by choice.");
+    b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
+  }else{
+    b.engine=abandonPendingInitiativeAction(b.engine,span.id);
+    work.settled=true;
+  }
+  settleFreeParticipants(b);
+  return [{summary:a.name+" gave up "+span.label+".",actors:[a.id],private:a.hidden,
+    evidence:{action:span.id,spent:span.initiativeSpent,after:initiative(b,a.id).currentInitiative}}];
+}
 
 // Anyone can be taken out of the fight at any point, even while others are
 // choosing or they cannot act themselves. Their unfinished work ends and is not

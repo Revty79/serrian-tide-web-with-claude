@@ -109,7 +109,7 @@ test("Total Health remains independent when every area has zero remaining", () =
   assert.deepEqual(view.tracks.map(({ remainingHp }) => remainingHp), [0, 0]);
 });
 
-test("full-body healing independently reduces Total and every damaged Pool", () => {
+test("full-body healing gives every damaged Pool its own share, and Total the sum", () => {
   const state: ActiveHealthState = {
     characterId: 12,
     totalDamage: 20,
@@ -122,11 +122,11 @@ test("full-body healing independently reduces Total and every damaged Pool", () 
     injuries: [],
   };
   const healed = applyFullBodyHealing(state, 5);
-  assert.equal(healed.totalDamage, 15);
+  assert.equal(healed.totalDamage, 7); // 3 + 5 + 5 of the 20
   assert.deepEqual(healed.pools.map(({ damage }) => damage), [0, 3, 0, 6]);
 });
 
-test("area healing changes one Pool and never changes Total Damage", () => {
+test("area healing changes one Pool, and Total by the same amount", () => {
   const state: ActiveHealthState = {
     characterId: 13,
     totalDamage: 15,
@@ -134,7 +134,7 @@ test("area healing changes one Pool and never changes Total Damage", () => {
     injuries: [],
   };
   const healed = applyAreaHealing(state, simpleAnatomy(), "rightArm", 5);
-  assert.equal(healed.totalDamage, 15);
+  assert.equal(healed.totalDamage, 10);
   assert.equal(healed.pools[0]?.damage, 3);
 });
 

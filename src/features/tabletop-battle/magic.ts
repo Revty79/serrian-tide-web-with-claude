@@ -7,8 +7,19 @@ import {resolveItemPowerConstruction} from "@/features/items/item-powers";
 import {analyzeSpellTargetGroups} from "@/features/spell-construction/spell-target-groups";
 import {prepareCharacterSpellCastInTransaction} from "@/features/characters/character-spell-runtime-service";
 import {resolveSpellCastTargetSelection} from "@/features/characters/character-spell-runtime";
+import {rangeLimit} from "@/features/spell-construction/combat-range";
+import {stepVector} from "@/features/tabletop-map/travel";
+import {index} from "@/features/tabletop-map/model";
 import {ensure,type Tx} from "@/features/tabletop-session/authority";
-import type {TargetGroup,Battle} from "./state";
+import {directed,type Grid,type Spot} from "./area";
+import {landing} from "./landing";
+import {actor,type Actor,type Area,type TargetGroup,type Battle} from "./state";
+import type {Site} from "./admission";
+
+type Authored=ReturnType<typeof analyzeSpellTargetGroups>["groups"][number];
+const describe=(g:Authored):TargetGroup=>({id:g.id,label:g.label,range:[g.rangeLabel,g.shapeLabel].filter(Boolean).join(" · ")||null,
+  area:g.kind==="aoe",self:g.selfTargeted,capacity:g.capacity,rule:g.rangeRuleId,limit:rangeLimit(g.rangeRuleId),shape:g.shape,
+  centered:g.kind==="aoe"&&g.rangeRuleId==="self"});
 
 async function itemGroups(tx:Tx,power:number){
   const [source]=await tx.select({document:itemPowerConstruction.documentJson,learned:skillExtension.dataJson,level:itemPower.fixedPowerLevel})
@@ -26,8 +37,7 @@ async function itemGroups(tx:Tx,power:number){
     ensure(magic.adapter.valid,"Check the item’s Magic before using it.");
     for(const g of analyzeSpellTargetGroups(magic.spell,magic.adapter.effects).groups){
       ensure(g.id);
-      list.push({id:g.id,label:g.label,range:[g.rangeLabel,g.shapeLabel].filter(Boolean).join(" · ")||null,
-        area:g.kind==="aoe",self:g.selfTargeted,capacity:g.capacity});
+      list.push(describe(g));
     }
   }
   return list;
@@ -40,10 +50,7 @@ export async function groups(tx:Tx,id:number,user:string,ref:string):Promise<Tar
     casterCharacterId:id,source:{kind:"catalog",allocationId:Number(ref.slice(8))},
     selections:{targetGroups:{},applications:{}}
   },user,true);
-  return result.authoredTargetGroups.map(g=>({
-    id:g.id,label:g.label,range:[g.rangeLabel,g.shapeLabel].filter(Boolean).join(" · ")||null,
-    area:g.kind==="aoe",self:g.selfTargeted,capacity:g.capacity
-  }));
+  return result.authoredTargetGroups.map(describe);
 }
 
 export function selectSpell(id:number,groups:TargetGroup[],inputs:number[][]){
@@ -59,10 +66,44 @@ export function selectSpell(id:number,groups:TargetGroup[],inputs:number[][]){
     spellSelections:{targetGroups:Object.fromEntries(entries.filter(([key])=>key)),applications:{}}};
 }
 
-export function areas(b:Battle,groups:TargetGroup[],inputs:number[][]){
+/** Checks the range of a Spell on the map and where its areas start. Returns the areas and
+ * the distances that meet their range. The G.O.D. still confirms what the map can't tell. */
+export function aim(a:Actor,b:Battle,s:NonNullable<Site>,groups:TargetGroup[],chosen:Record<string,readonly number[]>,spots:Spot[]=[]){
+  const {width,height}=s.area;
+  const measured:Record<string,number>={};
+  const visible=a.at&&a.player?s.vision(a.at,{id:a.id,owner:a.player}):undefined;
+  function measure(g:TargetGroup,key:number|"area",to?:Spot["at"]){
+    if(!g.rule||!a.at||!to)return;
+    const {x,y}=stepVector(a.at,to,width,s.wrap);
+    const feet=Math.hypot(x,y)*s.field.feet;
+    ensure(g.limit==null||feet<=g.limit+1e-6,"Out of range. "+g.range+" reaches "+g.limit+" ft.");
+    // "Touch" and "Melee Reach" have no exact distance in the rules. The next square always counts.
+    const near=Math.max(Math.abs(x),Math.abs(y))<=1;
+    if(g.limit!=null||g.rule==="line-of-sight"||near&&["touch","melee-reach"].includes(g.rule))measured[g.id+":"+key]=Number(feet.toFixed(3));
+  }
+  for(const g of groups)if(!g.area)for(const id of chosen[g.id]??[])measure(g,id,actor(b,id).at);
+  const zones=groups.filter(g=>g.area);
+  ensure(spots.length<=zones.length);
+  const areas=zones.map((g,i):Area=>{
+    ensure(a.at);
+    if(!g.shape)return g;
+    const {at,toward}=spots[i]??{};
+    const spot={at:g.centered?a.at:at,toward};
+    ensure(spot.at,"Choose where this lands on the map.");
+    for(const p of [spot.at,toward])ensure(!p||p.x<width&&p.y<height,"Choose a square on this map.");
+    ensure(!visible||visible.has(index(spot.at,width)),"Choose a visible square.");
+    ensure(!directed(g.shape)||toward&&(toward.x!==spot.at.x||toward.y!==spot.at.y),"Choose which way it points.");
+    measure(g,"area",spot.at);
+    return {...g,spot:{at:spot.at,...directed(g.shape)?{toward}:{}}};
+  });
+  return {areas,measured};
+}
+
+export function areas(b:Battle,caster:number,groups:Area[],inputs:(number[]|{size?:number})[],grid?:Grid){
   ensure(groups.length===inputs.length,"Confirm everyone in each area, even when it is empty.");
   return Object.fromEntries(groups.map((g,i)=>{
-    const ids=inputs[i];
+    const ids=landing(b,caster,g,inputs[i],grid);
+    ensure(ids,!g.shape?.missing||!g.spot?"Choose who is in the area.":"The rules don’t say how "+(g.shape.missing==="degrees"?"wide this cone":"large this area")+" is. Enter it first.");
     ensure(ids.length===new Set(ids).size&&ids.every(id=>b.actors.some(a=>a.id===id&&!a.absent&&!a.waiting)),
       "Choose each present participant only once per area.");
     return [g.id,ids];

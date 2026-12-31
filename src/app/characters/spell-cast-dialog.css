@@ -65,7 +65,7 @@
 .spell-cast-dialog__primary {
   border-color: var(--st-secondary) !important;
   background: var(--st-secondary) !important;
-  color: var(--st-text-strong) !important;
+  color: var(--st-page) !important;
   font-weight: 800 !important;
 }
 
@@ -214,6 +214,10 @@
 
 .spell-cast-dialog__result {
   margin-top: 1.25rem;
+}
+
+.spell-cast-dialog__result > button {
+  margin-top: 1rem;
 }
 
 @media (max-width: 640px) {

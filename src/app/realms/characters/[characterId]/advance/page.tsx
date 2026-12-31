@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 
 import { getCharacter } from "@/app/characters/actions";
 import "@/app/characters/character.css";
+import { db } from "@/db";
+import { isFighting } from "@/features/convergence/noncombat-service";
 import { requirePlayer } from "@/lib/server-access";
 
 import "./advance.css";
@@ -22,5 +24,5 @@ export default async function AdvanceCharacterPage({
     redirect(`/realms/characters/${id}`);
   }
 
-  return <AdvanceWorkspace initialAggregate={aggregate} />;
+  return <AdvanceWorkspace initialAggregate={aggregate} fighting={await isFighting(db, id)} />;
 }

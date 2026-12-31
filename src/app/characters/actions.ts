@@ -77,7 +77,6 @@ import {
 } from "@/db/skill-schema";
 import {
   CHARACTER_ATTRIBUTE_KEYS,
-  CHARACTER_ATTRIBUTE_LABELS,
   type CharacterAggregate,
   type CharacterAttributeKey,
   type CharacterAttributeReferenceKey,
@@ -105,6 +104,8 @@ import {
   getSkillAdvancementCost,
   type CharacterSkillAdvancementRequest,
 } from "@/features/characters/character-advancement-rules";
+import { rollsFatePoints } from "@/features/characters/fate-points";
+import { rollFatePointsInTransaction } from "@/features/characters/fate-point-service";
 import { getEffectiveCampaignSystems } from "@/features/campaigns/campaign-systems";
 import { permanentlyDeleteLifecycleEntityForActor } from "@/features/lifecycle/lifecycle-service";
 import { assertOwnedRootManager } from "@/features/lifecycle/policy";
@@ -121,6 +122,7 @@ import {
   type CharacterQuintessencePurchaseType,
   validateQuintessenceAttributeIncrease,
 } from "@/features/characters/quintessence-rules";
+import { assertNoActiveCombatCharacters } from "@/features/convergence/noncombat-service";
 import { assembleDerivedAbilityCatalog } from "@/features/derived-abilities/derived-ability-catalog";
 import { decodeDerivedAbilityEffectRows } from "@/features/derived-abilities/derived-ability-effects";
 import { resolveCharacterDerivedAbilities } from "@/features/derived-abilities/character-derived-ability-resolver";
@@ -153,6 +155,8 @@ import {
   type ItemUseMode,
 } from "@/features/items/item-runtime";
 import { requireGod, requireGodOrAdminAccessContext, requirePlayer, requireSession } from "@/lib/server-access";
+
+const ADVANCEMENT_WAITS = "Permanent growth waits until the fight is over. During a fight, Quintessence can only buy Fate Points.";
 
 const ammunitionItem = alias(item, "ammunition_item");
 const ammunitionWeaponProfile = alias(weaponProfile, "ammunition_weapon_profile");
@@ -730,6 +734,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       longRangeDistance: weaponProfile.longRangeDistance,
       weaponRulesText: weaponProfile.rulesText,
       armorType: armorProfile.armorType,
+      armorLayer: armorProfile.armorLayer,
       coverage: armorProfile.coverage,
       baseSoak: armorProfile.baseSoak,
       armorDamageModifiers: armorProfile.damageModifiersSourceText,
@@ -829,6 +834,8 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       currencySystem: campaign.currencySystem,
       fatePointMethod: campaign.fatePointMethod,
       assignedFatePoints: campaign.assignedFatePoints,
+      fatePointShare: campaign.fatePointShare,
+      fatePointRounding: campaign.fatePointRounding,
       legacyDerivedAbilityCompatibilityResolved:
         campaign.legacyDerivedAbilityCompatibilityResolved,
     }).from(campaignCharacter)
@@ -986,6 +993,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       baseMovementSteps: profileRow.baseMovementSteps ?? 0,
       baseMagicSteps: profileRow.baseMagicSteps ?? 0,
       fatePoints: profileRow.fatePoints,
+      fateRoll: profileRow.fateRoll,
       creditsRemaining: profileRow.creditsRemaining,
       commerceVersion: profileRow.commerceVersion,
       creationCompletedAt: profileRow.creationCompletedAt?.toISOString() ?? null,
@@ -1049,6 +1057,8 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       currencySystem: core.currencySystem,
       fatePointMethod: core.fatePointMethod,
       assignedFatePoints: core.assignedFatePoints,
+      fatePointShare: core.fatePointShare,
+      fatePointRounding: core.fatePointRounding,
       allowedSystems,
       skillExclusions: await readCampaignSkillExclusions(db, core.campaignId),
       derivedCurrencies: currencies,
@@ -1115,6 +1125,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       longRangeDistance: entry.longRangeDistance,
       weaponRulesText: entry.weaponRulesText,
       armorType: entry.armorType,
+      armorLayer: entry.armorLayer,
       coverage: entry.coverage,
       baseSoak: entry.baseSoak,
       armorDamageModifiers: entry.armorDamageModifiers,
@@ -1310,13 +1321,21 @@ function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, go
     baseMagicSteps: godMode
       ? optionalWholeNonNegative(draft.profile.baseMagicSteps, "Base Magic steps") ?? 0
       : aggregate.profile.baseMagicSteps,
-    fatePoints: godMode || aggregate.campaign.fatePointMethod === "Rolled"
-      ? optionalWholeNonNegative(draft.profile.fatePoints, "Fate Points")
-      : aggregate.campaign.assignedFatePoints ?? 0,
+    fatePoints: !godMode && rollsFatePoints(aggregate.campaign)
+      ? aggregate.profile.fatePoints
+      : godMode || aggregate.campaign.fatePointMethod === "Rolled"
+        ? optionalWholeNonNegative(draft.profile.fatePoints, "Fate Points")
+        : aggregate.campaign.assignedFatePoints ?? 0,
     creditsRemaining: nonNegative(draft.profile.creditsRemaining, "Current funds"),
   };
 
   return { name, npcRoleLabel, profile, attributes, items, itemInstances, currencyHoldings };
+}
+
+/** The Character's one Fate Point roll, for its own Player or the G.O.D. */
+export async function rollFatePoints(characterId: number, godMode = false): Promise<{ fateRoll: number; fatePoints: number }> {
+  await requireCharacterAccess(characterId, godMode);
+  return db.transaction((tx) => rollFatePointsInTransaction(tx, characterId));
 }
 
 export async function saveCharacter(
@@ -1380,6 +1399,7 @@ export async function saveCharacter(
   if (completeCreation && !readiness.ready) {
     throw new Error(readiness.issues.join(" "));
   }
+  if (completeCreation && !godMode && normalized.profile.fatePoints === null) throw new Error("Roll this Character's Fate Points first.");
 
   let creditsRemaining = godMode
     ? normalized.profile.creditsRemaining
@@ -1454,6 +1474,7 @@ export async function saveCharacter(
       totalExperience: campaignCharacterProfile.totalExperience,
       quintessence: campaignCharacterProfile.quintessence,
       totalQuintessence: campaignCharacterProfile.totalQuintessence,
+      fatePoints: campaignCharacterProfile.fatePoints,
     }).from(campaignCharacterProfile)
       .where(eq(campaignCharacterProfile.characterId, characterId))
       .limit(1)
@@ -1483,6 +1504,8 @@ export async function saveCharacter(
     }).where(eq(campaignCharacter.id, characterId));
     await tx.update(campaignCharacterProfile).set({
       ...normalized.profile,
+      // The site's own roll may have landed after this draft was read.
+      ...!canEditRecord && rollsFatePoints(aggregate.campaign) && { fatePoints: lockedProfile.fatePoints },
       creditsRemaining,
       commerceVersion: lockedProfile.commerceVersion + 1,
       creationCompletedAt: lockedProfile.creationCompletedAt ?? (completeCreation ? new Date() : null),
@@ -1755,6 +1778,8 @@ export async function advanceCharacterSkills(
         "Character creation must be completed before Experience can be spent.",
       );
     }
+
+    await assertNoActiveCombatCharacters(tx, [characterId], ADVANCEMENT_WAITS);
 
     const allocationRows = await tx
       .select({
@@ -2233,6 +2258,8 @@ export async function spendCharacterQuintessence(
         "Character creation must be completed before Quintessence can be spent.",
       );
     }
+    // During a fight, Quintessence still buys Fate Points. Permanent growth waits (owner ruling 21).
+    if (purchaseType !== "fatePoints") await assertNoActiveCombatCharacters(tx, [characterId], ADVANCEMENT_WAITS);
     let validatedAttributeFinalValue: number | null = null;
     if (purchaseType === "attribute") {
       const [currentAttribute] = await tx
@@ -2259,12 +2286,7 @@ export async function spendCharacterQuintessence(
           .from(raceAttributeCap)
           .where(eq(raceAttributeCap.raceId, profile.raceId))
           .for("share");
-        const shortKey = attributeKey!.toUpperCase();
-        const longKey = CHARACTER_ATTRIBUTE_LABELS[attributeKey!].toUpperCase();
-        racialMaximum = capRows.find((cap) => {
-          const recordedKey = cap.attributeKey.trim().toUpperCase();
-          return recordedKey === shortKey || recordedKey === longKey;
-        })?.maxValue ?? null;
+        racialMaximum = getRaceAttributeCap({ attributeCaps: capRows }, attributeKey!);
       }
       validatedAttributeFinalValue = validateQuintessenceAttributeIncrease({
         currentAttributeValue: currentAttribute.value,

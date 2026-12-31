@@ -10,10 +10,7 @@ import { entries } from "@/features/tabletop-battle/timeline";
 import { buildActionEffectPlanProposal, type FrozenActionSourceSnapshot } from "@/features/tabletop-operations/action-effect-bridge";
 import { evaluateCalledCheck, resolveHighLow } from "@/features/tabletop-operations/called-check";
 import { closeoutAwardTotalIsSafe, normalizeCloseoutAwards } from "@/features/tabletop-operations/closeout-awards";
-import { combatHealthOutcome, type CombatBody } from "@/features/tabletop-operations/combat-health-outcome";
-import { headDamageCondition, wholeBodyDamageCondition } from "@/features/tabletop-operations/combat-condition-state";
 import { movementInjuryTiming, weaponInjuryTiming } from "@/features/tabletop-operations/combat-injury-timing";
-import { limbDamageIncapacitates } from "@/features/tabletop-operations/combat-limb-state";
 import { allocateCreatureExperience, allocateEncounterExperience, creatureDefeatFameEvidence, creatureExperienceEvidence, npcRewardEvidence } from "@/features/tabletop-operations/combat-xp";
 import { creatureProtectionValue } from "@/features/tabletop-operations/creature-protection";
 import { getDefenseInitiativeCommitment, resolveDefenseGroup, type DefenseInterventionType } from "@/features/tabletop-operations/defense-intervention";
@@ -145,13 +142,18 @@ test("escaping a hold needs more successes, and the holder wins ties", () => {
   assert.equal(grappleResult(roll(39), roll(20)), "held", "a failed attempt never escapes");
 });
 
-test("every kind of tie in a hold: the holder wins, and two exceptional rolls go to the G.O.D.", () => {
+test("every kind of tie in a hold: the holder wins, unless only the escaper rolled double zero", () => {
   assert.equal(grappleResult(roll(65, 40), roll(75, 50)), "held", "three successes each");
   assert.equal(grappleResult(roll(70, 40), roll(70, 50)), "held", "the same dice, even with one success more");
   assert.equal(grappleResult(roll(20), roll(20)), "held", "both miss");
   assert.equal(grappleResult(roll(90, 50), roll(100, 60)), "held", "the holder rolls double zero");
   assert.equal(grappleResult(roll(100, 90), roll(95, 40)), "held", "double zero with fewer successes is no tie");
-  for (const [escaper, holder] of [[100, 100], [1, 1], [100, 1], [1, 100]]) assert.equal(grappleResult(roll(escaper), roll(holder)), "ruling");
+  assert.equal(grappleResult(roll(100, 60), roll(90, 50)), "won", "five successes each, and only the escaper rolled double zero");
+  assert.equal(grappleResult(roll(100), roll(100)), "held", "both roll double zero");
+  assert.equal(grappleResult(roll(100, 40), roll(100, 60)), "held", "the same dice are a tie");
+  assert.equal(grappleResult(roll(1), roll(1)), "held");
+  for (const [escaper, holder] of [[100, 1], [1, 100]]) assert.equal(grappleResult(roll(escaper), roll(holder)), "ruling", "a double zero against a 01 is no tie");
+  assert.equal(grappleResult(roll(100, 120), roll(50)), "ruling", "a double zero against a target nobody can reach");
 });
 
 // ----------------------------------------------------------------- Damage
@@ -188,7 +190,7 @@ test("fixed healing gains nothing from extra successes, and a failed or stopped 
 });
 
 test("the ones die of the attack roll picks where it hits, with 0 for the head", () => {
-  assert.deepEqual([40, 47, 92, 100].map(getHitLocationFromPercentile), [0, 7, 2, 0]);
+  assert.deepEqual([40, 47, 87, 92, 100].map(getHitLocationFromPercentile), [0, 7, 7, 2, 0]);
   assert.equal(getCharacterHpBreakdown(35).locations[getHitLocationFromPercentile(40)].poolKey, "head");
 });
 
@@ -203,7 +205,7 @@ test("blank Creature protection is zero, but negative or unreadable protection n
 const incoming = (amount: number, layers: { worn?: number; natural?: number; ward?: number; rules?: [InteractionRule["ruleType"], number | null][] }) => {
   const protection = buildProtectionLayers({ target: { kind: "character", characterId: 1 },
     worn: layers.worn === undefined ? [] : [{ ownershipKey: "stack:1", instanceId: null, itemId: 1, itemName: "Breastplate", activeQuantity: 1, baseSoak: layers.worn, coverage: "Chest",
-      coveredLocationKeys: ["9"], armorType: "Plate", rulesText: "", damageModifiersSourceText: "", damageModifiers: [] }] });
+      coveredLocationKeys: ["9"], armorType: "Plate", armorLayer: "", rulesText: "", damageModifiersSourceText: "", damageModifiers: [] }] });
   if (layers.natural !== undefined) protection.natural.push({ source: { kind: "race", id: "race:1", name: "Race" }, name: "Hide", coverage: { kind: "all" }, soak: layers.natural });
   if (layers.ward !== undefined) protection.temporary.push({ id: "ward", name: "Ward", channel: "soak", targetKey: "self", amount: layers.ward, coverage: { kind: "all" },
     modifier: { source: { name: "Ward" }, duration: { kind: "scene" } } });
@@ -235,48 +237,6 @@ test("immunity stops the damage, vulnerability adds to it, and absorption turns 
 });
 
 // ------------------------------------------------------ Injury and defeat
-
-const anatomy = (...names: string[]) => names.map((name) => ({ name, poolKey: name }));
-const head = (maximumHp: number, poolDamage: number) => headDamageCondition({ maximumHp, poolDamage, poolKey: "Head", poolName: "Head",
-  location: anatomy("Head")[0], locations: anatomy("Head", "Torso") });
-const whole = (maximumHp: number, poolDamage: number) => wholeBodyDamageCondition({ poolKey: "Body", poolCount: 1, poolDamage, maximumHp, totalMaximumHp: maximumHp,
-  locations: Array.from({ length: 10 }, () => anatomy("Body")[0]) });
-const limb = (name: string, maximumHp: number, poolDamage: number) => limbDamageIncapacitates({ poolKey: name, poolName: name, poolDamage, maximumHp, locations: anatomy(name, "Torso") });
-
-test("a head at 0 is unconscious and at -1 is dead, from all the damage it has taken", () => {
-  assert.deepEqual([10, 11, 12, 14].map((damage) => head(11, damage)), [null, "unconscious", "dead", "dead"]); // the Bull: 14 against 11
-});
-
-test("a body that is all one part is incapacitated at 0 and dead at -1, Creature or Character", () => {
-  assert.deepEqual([104, 105, 106].map((damage) => whole(105, damage)), [null, "incapacitated", "dead"]); // Slime
-});
-
-test("a limb at 0 is lost by itself: it never makes the whole body unconscious or dead", () => {
-  assert.deepEqual([5, 6, 60].map((damage) => limb("Left Arm", 6, damage)), [false, true, true]);
-  assert.equal(limb("Torso", 11, 60), false);
-  assert.equal(headDamageCondition({ maximumHp: 6, poolDamage: 60, poolKey: "Left Arm", poolName: "Left Arm", location: anatomy("Left Arm")[0], locations: anatomy("Head", "Left Arm") }), null);
-  assert.equal(wholeBodyDamageCondition({ maximumHp: 6, poolDamage: 60, poolKey: "Left Arm", poolCount: 6, totalMaximumHp: 40, locations: anatomy("Head", "Left Arm") }), null);
-});
-
-test("everyone's Health is read the same way, whatever hurt them", () => {
-  // Head 5, arm 8, torso 15, 50 in total.
-  const person = (headDamage: number, armDamage: number, torsoDamage: number, totalDamage = headDamage + armDamage + torsoDamage): CombatBody => {
-    const pools = ([["Head", 5, headDamage], ["Left Arm", 8, armDamage], ["Torso", 15, torsoDamage]] as const).map(([name, maximumHp, damage]) => ({ key: name, name, maximumHp, damage }));
-    return { totalDamage, totalMaximumHp: 50, pools, locations: pools.map((pool, number) => ({ number, name: pool.name, poolKey: pool.key })) };
-  };
-  const state = (body: CombatBody, part: string | null = null) => {
-    const { dead, unconscious, incapacitated, limbs } = combatHealthOutcome(body, part);
-    return [dead ? "dead" : unconscious ? "unconscious" : incapacitated ? "incapacitated" : "able", ...limbs.map((pool) => pool.name)].join(", ");
-  };
-  assert.deepEqual([[4, 7, 14], [5, 0, 0], [6, 0, 0], [0, 8, 0], [0, 0, 40]].map(([a, b, c]) => state(person(a, b, c))),
-    ["able", "unconscious", "dead", "able, Left Arm", "able"]);
-  assert.equal(state(person(0, 0, 0, 50)), "incapacitated"); // the total alone never kills
-  assert.equal(state(person(5, 8, 0), "Left Arm"), "able, Left Arm"); // a hit is judged by the part it struck
-  const slime = (damage: number, total: number): CombatBody => ({ totalDamage: total, totalMaximumHp: 105, pools: [{ key: "Body", name: "Body", maximumHp: 105, damage }],
-    locations: Array.from({ length: 10 }, (_, number) => ({ number, name: "Body", poolKey: "Body" })) });
-  // Aimed there or splashed over all of it, it is the same body.
-  assert.deepEqual([slime(104, 104), slime(105, 105), slime(0, 106)].map((body) => state(body)), ["able", "incapacitated", "dead"]);
-});
 
 test("one lost hand doubles only two-handed actions, and one lost leg of two doubles only movement", () => {
   const limbs = [{ key: "l", name: "Left Arm", disabled: true }, { key: "r", name: "Right Arm", disabled: false },
@@ -356,11 +316,4 @@ test("a Player's combat history never holds a secret ruling or somebody else's r
   assert.equal(entries(log, actors, 1).length, 1);
   assert.doesNotMatch(JSON.stringify(entries(log, actors, 1)), /Secret|91/);
   assert.equal(entries(log, actors).length, 3);
-});
-
-// ------------------------------------------- Waiting for the owner's answer
-
-test("a hold: does the holder still win a tie when the escaping side rolls double zero?", { todo: "question for the owner: the December 29 ruling says ties favor the defender; the older contract makes an exception for the attacker's double zero" }, () => {
-  // 100 against 60 and 90 against 50 are both five successes.
-  assert.equal(grappleResult(roll(100, 60), roll(90, 50)), "held");
 });

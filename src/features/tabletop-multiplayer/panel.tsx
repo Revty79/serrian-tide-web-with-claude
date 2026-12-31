@@ -1,7 +1,8 @@
 "use client";
 import type { AtTable } from "@/features/tabletop-session/commands";
 import { Task, when } from "@/features/tabletop-session/controls";
-import { sheetParts, policyLabel, type Mode } from "./model";
+import { useState } from "react";
+import { sheetParts, policyLabel, rollPolicies, rollPolicyLabel, rollReaches, rollReachLabel, type Mode, type RollReach } from "./model";
 import { SheetSections } from "./sheet-sections";
 import { useConnections, useLive } from "./connection";
 import type { LiveData } from "./read";
@@ -42,6 +43,14 @@ export function LiveControls({scope}:{scope:AtTable}){
       <p>{live.sheets.enabled?"Players may choose which details to share. Turning this off ends every share.":"Players’ sheets are private. Allow sharing so each Player can choose who sees their details."}</p>
       <Task scope={scope} guard={false} action={{kind:"sheetPolicy",revision:live.sheets.policy,enabled:!live.sheets.enabled}}
         submit={live.sheets.enabled?"Turn off sheet sharing":"Allow sheet sharing"}/>
+    </section>
+    <section><h3>Who sees rolls</h3>
+      <p>You always see every roll. A new setting applies to new rolls only.</p>
+      <Task key={live.rolls.revision} scope={scope} guard={false} submit="Save roll setting"
+        action={data=>({kind:"rollPolicy",mode:data.get("rolls"),revision:live.rolls.revision})}>
+        <label className="st-field">Players’ rolls<select className="st-control" name="rolls" defaultValue={live.rolls.mode}>
+          {rollPolicies.map(m=><option key={m} value={m}>{rollPolicyLabel[m]}</option>)}</select></label>
+      </Task>
     </section>
     <section><h3>Physical rolls</h3>
       <Setting scope={scope} setting={host.base} key={host.base.revision}/>
@@ -110,6 +119,24 @@ function ResultText({card}:{card:Cards[number]}){
   return <>{card.roller} · Roll #{card.id} · {card.method==="entered"?"Physical entry":"Website roll"} · {card.original}
     {card.corrections.map((v,i)=><span key={i}> → {v}</span>)}{card.voided?" · Voided":""} · {when(card.at)}</>;
 }
+/** Picks the players a roll is shown to. */
+export function Viewers({people,selected,onChange}:{people:{id:number;name:string}[];selected:number[];onChange?:(ids:number[])=>void}){
+  return <fieldset className="stt-list"><legend>Who may see it?</legend>
+    {people.map(p=><label key={p.id}><input type="checkbox" name="viewer" value={p.id}
+      {...onChange?{checked:selected.includes(p.id),onChange:e=>onChange(e.target.checked?[...selected,p.id]:selected.filter(id=>id!==p.id))}:{defaultChecked:selected.includes(p.id)}}/>{p.name}</label>)}
+    {!people.length && <p>No other players are at the table.</p>}
+  </fieldset>;
+}
+
+function Reach({scope,mine,people}:{scope:AtTable;mine:{to:RollReach;people:number[];revision:number};people:{id:number;name:string}[]}){
+  const [to,choose]=useState(mine.to);
+  return <Task scope={scope} guard={false} submit="Save my choice" action={d=>({kind:"rollReach",to,characters:to==="people"?d.getAll("viewer"):[],revision:mine.revision})}>
+    <label className="st-field">Who sees them<select className="st-control" value={to} onChange={e=>choose(e.target.value as RollReach)}>
+      {rollReaches.map(r=><option key={r} value={r}>{rollReachLabel[r]}</option>)}</select></label>
+    {to==="people" && <Viewers people={people} selected={mine.people}/>}
+  </Task>;
+}
+
 export function PlayerResults({scope}:{scope:AtTable}){
   const live=useLive();
   if(!live)return null;
@@ -118,16 +145,18 @@ export function PlayerResults({scope}:{scope:AtTable}){
   return <div className="stt-flow">
     {live.pending.length>0 && <Pending scope={scope}/>}
     <SharedResults cards={live.cards}/>
-    {mine.length>0 && <section><h3>Share a private result</h3>
+    {live.rolls.mine && <section><h3>Rolls in fights and for Spells</h3>
+      {live.rolls.mode==="choose"?<><p>The site makes these rolls for you. The G.O.D. sees all of them.</p>
+        <Reach key={live.rolls.mine.revision} scope={scope} mine={live.rolls.mine} people={eligible}/></>:
+        <p>{live.rolls.mode==="table"?"The G.O.D. shows every roll to the table in this Session.":"The G.O.D. keeps rolls between you and the G.O.D. in this Session."}</p>}
+    </section>}
+    {mine.length>0 && live.rolls.mode!=="private" && <section><h3>Share a private result</h3>
       <p>Only the percentile and its corrections are shared. Clear all selections to withdraw. You and the G.O.D. retain access.</p>
-      {mine.map(card=><details key={card.id}>
-        <summary><ResultText card={card}/> · {card.selected.length?"Shared":"Private"}</summary>
+      {mine.slice(0,30).map(card=><details key={card.id}>
+        <summary>{card.label && card.label+" · "}<ResultText card={card}/> · {card.selected.length?"Shared":"Private"}</summary>
         <Task key={card.revision} scope={scope} submit="Update result access" action={d=>({kind:"result",roll:card.id,
           characters:d.getAll("viewer"),revision:card.revision,confirmed:"yes"})}>
-          <fieldset className="stt-list"><legend>Who may see this result?</legend>
-            {eligible.map(p=><label key={p.id}><input type="checkbox" name="viewer" value={p.id}
-              defaultChecked={card.selected.includes(p.id)}/>{p.name}</label>)}
-          </fieldset>
+          <Viewers people={eligible} selected={card.selected}/>
           <button type="button" className="st-button" onClick={e=>e.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="viewer"]').forEach(i=>{if(!i.checked)i.click();})}>Select everyone here</button>
           <button type="button" className="st-button" onClick={e=>e.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="viewer"]').forEach(i=>{if(i.checked)i.click();})}>Clear selection</button>
         </Task>

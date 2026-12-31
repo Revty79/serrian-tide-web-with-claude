@@ -31,6 +31,8 @@ import {
   type SpellCastRuntimeSelections,
   type SpellCastTargetContext,
 } from "./character-spell-runtime";
+import { spellConstructionScaling } from "@/features/spell-construction/mechanical-effects-adapter";
+import { resolvePercentileCheck } from "@/features/tabletop-operations/percentile-resolution";
 
 function effect(
   id: string,
@@ -334,12 +336,12 @@ test("Full Body Healing changes Total and all damaged Pools", () => {
   });
   assert.equal(plan.status, "ready");
   const after = plan.automaticApplications[0]!.plan.healthResult!.after;
-  assert.equal(after.totalDamage, 5);
+  assert.equal(after.totalDamage, 0); // 5 in each part
   assert.equal(after.tracks.find(({ key }) => key === "head")?.damage, 3);
   assert.equal(after.tracks.find(({ key }) => key === "torso")?.damage, 1);
 });
 
-test("Area Healing changes only the selected actual Pool and not Total Damage", () => {
+test("Area Healing changes only the selected actual Pool, and Total by the same amount", () => {
   const damaged = target(2, "Target", {
     totalDamage: 10,
     pools: [
@@ -357,7 +359,7 @@ test("Area Healing changes only the selected actual Pool and not Total Damage", 
   });
   assert.equal(plan.status, "ready");
   const after = plan.automaticApplications[0]!.plan.healthResult!.after;
-  assert.equal(after.totalDamage, 10);
+  assert.equal(after.totalDamage, 5);
   assert.equal(after.tracks.find(({ key }) => key === "head")?.damage, 3);
   assert.equal(after.tracks.find(({ key }) => key === "torso")?.damage, 6);
 });
@@ -546,6 +548,7 @@ function fakeAtomicRunner(options: {
   plan: SpellCastPlan;
   state: { manaSpent: number; applied: string[] };
   failApplication?: number;
+  rolled?: number;
 }) {
   return async (
     execute: (operations: SpellCastExecutionOperations) => Promise<unknown>,
@@ -561,6 +564,10 @@ function fakeAtomicRunner(options: {
             manaSpent: options.state.manaSpent,
             currentMana: 40 - options.state.manaSpent,
           });
+        },
+        roll: async (plan) => {
+          const resolution = resolvePercentileCheck({ originalTarget: 50, resultTotal: options.rolled ?? 50 });
+          return { resolution, plan: resolution.succeeded ? plan : null };
         },
         applyAutomaticEffect: async (application) => {
           applicationIndex += 1;
@@ -588,6 +595,37 @@ test("Mana and one Health effect commit together", async () => {
   assert.equal(result.finalManaCost, plan.finalManaCost);
   assert.equal(state.manaSpent, plan.finalManaCost);
   assert.deepEqual(state.applied, ["damage:2"]);
+});
+
+test("a failed casting roll spends the Mana and does nothing else", async () => {
+  const plan = readyDamagePlan(), state = { manaSpent: 0, applied: [] as string[] };
+  const result = await executeSpellCastInTransaction(fakeAtomicRunner({ plan, state, rolled: 49 }) as never, true);
+  assert.deepEqual([result.roll.succeeded, result.automaticEffects, result.manualEffects, result.targetResults], [false, [], [], []]);
+  assert.deepEqual(state, { manaSpent: plan.finalManaCost, applied: [] });
+});
+
+test("the casting roll picks the part that is hit, and its successes count", () => {
+  const spell = spellWith(container("root", [effect("hurt", "damage", 2), effect("mend", "healing", 2, "area")]));
+  const plan = (roll?: number, changed = spell) => planSpellCast({
+    source: source(changed), caster: caster(), targets: [target(2, "Target")], check: { label: "Bolt", target: 40, fromGod: false },
+    selections: selections({ root: [2] }, { "mend:2": { poolKey: "head" } }),
+    roll: roll === undefined ? undefined : resolvePercentileCheck({ originalTarget: 40, resultTotal: roll }),
+  });
+  const amounts = (cast: SpellCastPlan) => cast.automaticApplications.map(({ plan: { effect } }) => effect && "amount" in effect && effect.amount);
+  const waiting = plan();
+  assert.deepEqual([waiting.status, waiting.automaticApplications.map(({ awaitsRoll }) => !!awaitsRoll), amounts(waiting)], ["ready", [true, false], [2, 2]]);
+  // 61 against 40 is three successes, and hits the part with number 1. Fixed healing stays as it is.
+  const rolled = plan(61);
+  assert.deepEqual([rolled.automaticApplications[0].application.hitLocationNumber, amounts(rolled)], [1, [4, 2]]);
+  const each = { ...spell, modifiers: [{ id: "per", ruleId: "per-success-assignment", quantity: 1, description: "" }] };
+  assert.equal(spellConstructionScaling(each), "per-success");
+  assert.deepEqual(amounts(plan(61, each)), [6, 6]);
+});
+
+test("a Spell that is not a Skill waits for the G.O.D.'s number", () => {
+  const cast = (number: number | null) => planSpellCast({ source: source(spellWith(container("root", [effect("teleport", "teleportation")]))), caster: caster(),
+    check: { label: "Own Spell", target: number, fromGod: true } }).status;
+  assert.deepEqual([cast(null), cast(45)], ["needs-selection", "ready"]);
 });
 
 test("Mana rolls back when the first Health persistence throws", async () => {
@@ -670,6 +708,7 @@ test("serialized concurrent casts cannot both spend the same remaining Mana", as
           spent += ready.finalManaCost;
           return mana({ maximumMana: castCost, manaSpent: spent, currentMana: castCost - spent });
         },
+        roll: async (ready) => ({ resolution: resolvePercentileCheck({ originalTarget: 50, resultTotal: 50 }), plan: ready }),
         applyAutomaticEffect: async () => {},
       });
     } finally {

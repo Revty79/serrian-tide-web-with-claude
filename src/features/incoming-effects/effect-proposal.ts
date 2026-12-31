@@ -1,9 +1,26 @@
 import type { MechanicalEffect } from "@/features/mechanical-effects";
 import type { ActionEffectProposal, FrozenActionSourceSnapshot } from "@/features/tabletop-operations/action-effect-bridge";
+import { isPoison, poisonQuestions } from "@/features/poison/poison";
 import { interactionRuleInScope, matchInteractionRule } from "./interaction-matcher";
-import type { IncomingEffectResolution, IncomingEffectTarget } from "./models";
+import type { IncomingEffectInput, IncomingEffectResolution, IncomingEffectTarget } from "./models";
 import { resolveIncomingEffect } from "./resolve-incoming-effect";
+import { partAmounts, resolveWholeBodyDamage } from "./whole-body";
 import { incomingFactsForEffect, incomingFactsFromFrozenSource } from "./source-facts";
+
+const calculate = (effect: MechanicalEffect, input: IncomingEffectInput) =>
+  effect.kind === "health.damage" && effect.application === "full-body" && input.hitLocationKey === null ? resolveWholeBodyDamage(input) : resolveIncomingEffect(input);
+
+/** The calculation, unless this is a poison that raises a question no rule answers. */
+function resolveFor(effect: MechanicalEffect, input: IncomingEffectInput): IncomingEffectResolution {
+  const resolution = calculate(effect, input), result = resolution.finalEffect;
+  if (!result || !isPoison(input.source.damageType) || result.disposition === "prevented" || effect.kind === "health.damage" && !result.damage && !result.healing) return resolution;
+  const questions = poisonQuestions(input.target.poison, "timing" in effect && effect.timing?.mode === "over-time");
+  if (!questions.length) return resolution;
+  if (effect.kind === "health.damage") questions.push(`Without a ruling it would be ${result.damage || result.healing} ${result.damage ? "damage" : "healing"}.`);
+  // One amount settles it, for every part alike.
+  return { ...resolution, parts: undefined, status: "requires-god-ruling", finalEffect: null, explanation: [...resolution.explanation, ...questions.map((message) => `G.O.D. review: ${message}`)],
+    issues: questions.map((message) => ({ code: "poison", stage: "final" as const, message, sourceIds: [] })) };
+}
 
 export const incomingObject = (value: unknown): Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
@@ -43,8 +60,12 @@ export function applyIncomingResolution(proposal: ActionEffectProposal, effect: 
       status: "requires-god-ruling", amendmentReason: "Absorption calculated healing; select its exact incoming HP pool before application.",
     };
   } else if (effect.kind === "health.damage") resolvedEffect = { ...effect, amount: result.damage };
+  const parts = partAmounts(resolution);
+  // Damage that repeats is stored as one amount for the whole body.
+  if (parts && effect.kind === "health.damage" && effect.timing?.mode === "over-time") return { ...proposal, authoredValue, applicationSupported: false,
+    godReviewRequired: true, status: "requires-god-ruling", amendmentReason: "Armor protects some parts more than others, and this damage repeats. Decide the amount for every part." };
   return { ...proposal, authoredValue, effectType: resolvedEffect.kind, calculatedValue,
-    finalValue: { ...final, effect: resolvedEffect } };
+    finalValue: { ...final, effect: resolvedEffect, ...(parts ? { application: { ...application, partAmounts: parts } } : {}) } };
 }
 
 /** Optional source contributions can be removed or allocated after planning.
@@ -54,7 +75,7 @@ export function recalculateFrozenIncoming(proposal: ActionEffectProposal, amount
   if (!original) return null;
   const authored = incomingObject(proposal.authoredValue);
   const effect = { ...incomingObject(authored.incomingOriginalEffect), amount } as MechanicalEffect;
-  const resolution = resolveIncomingEffect({ ...original.input, effect: { ...original.input.effect, amount } });
+  const resolution = resolveFor(effect, { ...original.input, effect: { ...original.input.effect, amount } });
   const next = applyIncomingResolution({ ...proposal, applicationSupported: authored.incomingApplicationSupported === true,
     status: "calculated", godReviewRequired: false,
     finalValue: { effect, application: authored.incomingOriginalApplication } }, effect, resolution);
@@ -90,14 +111,14 @@ export function resolveIncomingEffectProposal(proposal: ActionEffectProposal, so
   }
   const instruction = incomingObject(incomingObject(proposal.authoredValue).instruction);
   const facts = incomingFactsForEffect(incomingFactsFromFrozenSource(source), effect, instruction);
-  const harmful = effect.kind === "health.damage" ? true : typeof instruction.harmful === "boolean" ? instruction.harmful : null;
+  const harmful = effect.kind === "health.damage" ? true : typeof instruction.harmful === "boolean" ? instruction.harmful : isPoison(effect.damageType) ? true : null;
   // Unknown harmfulness matters only if an applicable Requirement/Immunity
   // could change this non-damage effect. Beneficial/ordinary state effects keep
   // their existing behavior when no such interaction is possible.
   if (harmful === null && !(target.interactionRules?.rules ?? []).some((rule) =>
     interactionRuleInScope(rule, facts) && (rule.ruleType === "requirement"
       || rule.ruleType === "immunity" && matchInteractionRule(rule, facts).outcome !== "no-match"))) return proposal;
-  const resolution = resolveIncomingEffect({ effect: { label: source.displayName, amount: effect.kind === "health.damage" ? effect.amount : null, harmful },
+  const resolution = resolveFor(effect, { effect: { label: source.displayName, amount: effect.kind === "health.damage" ? effect.amount : null, harmful },
     source: facts, target, hitLocationKey: Number.isInteger(application.hitLocationNumber) ? String(application.hitLocationNumber) : null });
   return applyIncomingResolution(proposal, effect, resolution);
 }

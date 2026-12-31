@@ -27,12 +27,15 @@ export function allowed(data:Scene,map:string,who:Audience,p:Point){
 export function overlap(h:Hazard,p:Point,footprint:{width:number;height:number}){
   return h.field&&p.x<=h.field.to.x&&p.y<=h.field.to.y&&p.x+footprint.width>h.field.from.x&&p.y+footprint.height>h.field.from.y;
 }
-export function occupants(h:Hazard,party:Audience[],room?:Room){
-  return party.filter(m=>{
-    if(!h.field)return !room;
-    const p=room?.locations[m.id];
-    return p&&p.owner===m.owner&&p.map===h.field.map&&inside(h,p);
-  });
+// Anyone a hazard can reach: Characters, NPCs and Creatures alike. Without a map there is no position.
+export type Standing=Audience&{map?:string;at?:Point;width:number;height:number};
+export function occupants(h:Hazard,people:Standing[]){
+  return people.filter(p=>h.field?p.map===h.field.map&&p.at&&overlap(h,p.at,p):!p.map);
+}
+export function standing(m:Audience,room?:Room):Standing[]{
+  const p=room?.locations[m.id];
+  if(room&&p?.owner!==m.owner)return [];
+  return [{...identity(m),map:p?.map,at:p,width:1,height:1}];
 }
 
 export function canHandle(h:Hazard,m:Audience,verb:Action){

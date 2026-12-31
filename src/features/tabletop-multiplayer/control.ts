@@ -8,12 +8,14 @@ import { decide } from "./rolls";
 import { append, pauseState } from "./state";
 import {shareSheet} from "./sheets";
 import { setAudience } from "./audience";
+import { setRollReach } from "./privacy";
 import { withdraw } from "./departure";
 
-export async function control(tx:Tx,c:Context,a:Extract<Operation,{kind:"sheetAccess"|"sheetPolicy"|"result"|"pause"|"physical"|"review"|"transfer"}>){
+export async function control(tx:Tx,c:Context,a:Extract<Operation,{kind:"sheetAccess"|"sheetPolicy"|"rollPolicy"|"rollReach"|"result"|"pause"|"physical"|"review"|"transfer"}>){
   const {session,campaign,scene}=c;
   ensure(session && c.status==="active");
   if(a.kind==="sheetAccess"||a.kind==="sheetPolicy")return shareSheet(tx,c,a);
+  if(a.kind==="rollPolicy"||a.kind==="rollReach")return setRollReach(tx,c,a);
   if(a.kind==="result")return setAudience(tx,c,a);
   ensure(!c.player);
   if(a.kind==="review")return decide(tx,c,a.key,a.accept);

@@ -49,6 +49,7 @@ export type WornArmorRuntimeContext = {
   coverage: string;
   coveredLocationKeys: string[];
   armorType: string;
+  armorLayer: string;
   rulesText: string;
 };
 

@@ -1,20 +1,31 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
-import {ensure,roster,type Tx,type Context} from "@/features/tabletop-session/authority";
+import {ensure,roster,type Tx,type Context,type Member} from "@/features/tabletop-session/authority";
 import {guardPlay} from "@/features/tabletop-multiplayer/state";
 import {current,persist,recordEvents} from "@/features/tabletop-battle/records";
 import {withBattleRules} from "@/features/tabletop-battle/authority";
 import {reviewHealth} from "@/features/tabletop-battle/conditions";
 import type {Entry} from "@/features/tabletop-battle/state";
 import {interactions,logEvent,save} from "@/features/tabletop-interaction/records";
-import {includes} from "@/features/tabletop-interaction/model";
+import {includes,type Scene} from "@/features/tabletop-interaction/model";
 import {catalog} from "@/features/tabletop-interaction/inventory";
 import {selected} from "@/features/tabletop-map/binding";
 import { loadPin, room } from "@/features/tabletop-map/records";
 import {fire} from "./danger";
-import {contact,known,occupants,grant,reset} from "./hazard-policy";
+import {contact,known,occupants,standing,grant,reset,type Standing} from "./hazard-policy";
 import {handle,apply} from "./handling";
 import type {Order,Hazard} from "./hazard-model";
+
+// Outside a fight, an NPC stands where the G.O.D. placed them. Without a map, everyone in the Scene is close.
+function bystanders(cast:Member[],scene:Scene,mapped:boolean):Standing[]{
+  const found=new Map<number,Standing>();
+  if(!mapped)for(const m of cast)if(m.npc)found.set(m.id,{id:m.id,owner:"",width:1,height:1});
+  for(const t of scene.targets){
+    const id=t.person?.npc??t.saved;
+    if(id&&!!t.where===mapped)found.set(id,{id,owner:"",map:t.where?.map,at:t.where,width:t.width,height:t.height});
+  }
+  return [...found.values()];
+}
 
 export async function manageHazards(tx:Tx,c:Context,o:Order){
   ensure(c.session&&c.scene);
@@ -24,7 +35,8 @@ export async function manageHazards(tx:Tx,c:Context,o:Order){
   const stored=await interactions(tx,c);
   const data=stored.data,list=data.hazards??=[];
   const roomState=await room(tx,c);
-  const party=(await roster(tx,c,c.scene)).filter(m=>!m.npc);
+  const cast=await roster(tx,c,c.scene);
+  const party=cast.filter(m=>!m.npc);
   const saved=!prep?await current(tx,c,true):undefined;
   const battle=saved&&!saved.data.reconciled?saved.data:undefined;
   if(battle)ensure(!c.player&&battle.scene===c.scene&&!battle.paused&&!battle.ended&&!battle.sealed.length&&!battle.responding&&!battle.conflict&&!battle.rulings?.length,
@@ -68,7 +80,7 @@ export async function manageHazards(tx:Tx,c:Context,o:Order){
         await selected(tx,c,{map:h.field.map,pin:pin.revision},data);
       }
       const m=party.find(m=>m.id===o.character);
-      ensure(!o.character||m,"Choose a Character in this Scene.");
+      ensure(!o.character||m||d==="Trigger"&&cast.some(p=>p.id===o.character),"Choose a Character in this Scene.");
       ensure(h.state!=="Destroyed"||d==="Retire");
       if(d==="Retire")data.hazards=list.filter(l=>l!==h);
       else if(d==="Destroy")h.state="Destroyed";
@@ -76,15 +88,18 @@ export async function manageHazards(tx:Tx,c:Context,o:Order){
       else if(d==="Reset")reset(h);
       else if(d==="Trigger"||d==="Tick"){
         ensure(!battle||d!=="Tick","During combat, advance environmental time through Initiative.");
-        const targets=occupants(h,party,roomState?.data).filter(x=>!m||m.id===x.id);
-        if(battle)ensure(targets.every(x=>battle.actors.some(a=>a.id===x.id&&a.player===x.owner&&!a.waiting&&!a.absent)));
-        const execute=()=>fire(tx,c,h,targets,d+" · "+o.reason);
+        const fighters=battle?.actors.filter(a=>!a.waiting&&!a.absent)
+          .map(a=>({id:a.id,owner:a.player??"",map:battle.field?.map,at:a.at,width:a.width,height:a.height}));
+        const characters=party.flatMap(p=>standing(p,roomState?.data));
+        if(fighters)ensure(occupants(h,characters).every(p=>includes(fighters,p)),"A Character in this area is outside the fight. Bring them in first.");
+        const targets=occupants(h,fighters??[...characters,...bystanders(cast,data,!!roomState)]).filter(x=>!o.character||x.id===o.character);
+        const execute=()=>fire(tx,c,h,targets,d+" · "+o.reason,battle?.encounter);
         const hit=battle?await withBattleRules(tx,c,battle,async()=>{
           const done=await execute();
           if(done)fallen.push(...await reviewHealth(tx,c,battle));
           return done;
         }):await execute();
-        ensure(hit,"Choose a Character in the area who has not bypassed it.");
+        ensure(hit,"Nobody is in the area, or everyone there has already bypassed it.");
       }else if(d==="Expose"){
         for(const p of m?[m]:party)grant(h.readers,p);
       }else{

@@ -7,6 +7,7 @@ import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initi
 import {actor,initiative,nextEvent,ordinary,ready,unresolved,type Battle,type Actor,type Entry,type Locked} from "./state";
 import {choices} from "./flow";
 import {site} from "./admission";
+import {sizeKey} from "./landing";
 import {list,inspectSource} from "./source";
 import {planRoutes} from "./path-service";
 import {prepareResponses,windows} from "./response";
@@ -138,7 +139,7 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
   }
   const due=unresolved(b);
   if(due.length){
-    if(due.some(w=>w.plan||w.defense?.length||w.away?.length||w.review?.areas?.length))return wait("Review outstanding effects, defenses, areas or targets who left.");
+    if(due.some(w=>w.plan||w.defense?.length||w.away?.length||w.review?.areas?.some(g=>!g.spot||g.shape?.missing&&!b.sizes?.[sizeKey(g)])))return wait("Review outstanding effects, defenses, areas or targets who left.");
     const requires:FunctionKey[]=["attack","defense","damage","armor","conditions","forced"];
     if(due.some(w=>w.review?.targets))requires.push("magic");
     return propose({requires,summary:"Resolve "+due.map(w=>w.label).join(", "),order:{op:"resolve"}});

@@ -3,7 +3,8 @@ import { assertMechanicalWrite } from "@/features/tabletop-battle/authority";
 import { resolveRuntimeMechanicalPlansInTransaction } from "@/features/incoming-effects/runtime-plan-service";
 import { resolveActiveHealthView } from "@/features/active-state/health-rules";
 
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 
 import { db } from "@/db";
 import { userRole } from "@/db/authorization-schema";
@@ -14,6 +15,7 @@ import {
   campaignCharacterSpellDocument,
 } from "@/db/realm-schema";
 import { skill, skillExtension } from "@/db/skill-schema";
+import { campaignSession, campaignSessionRoster, campaignSessionScene, campaignSessionSceneMember } from "@/db/tabletop-operations-schema";
 import {
   lockActiveHealthInTransaction,
   readActiveHealthInTransaction,
@@ -34,6 +36,10 @@ import type {
   SpellCastingSystem,
   SpellDocument,
 } from "@/features/spell-construction/models/spell";
+import { loadCharacterSkillLineageInputInTransaction } from "@/features/items/character-weapon-governance-service";
+import { resolveCharacterSkillLineageSelection } from "@/features/items/character-weapon-governance";
+import type { RollGoverningSourceRequest } from "@/features/tabletop-operations/roll-mechanical-snapshot";
+import { type PercentileResolution, resolvePercentileCheck } from "@/features/tabletop-operations/percentile-resolution";
 import { requireSession } from "@/lib/server-access";
 
 import { getCastingSystemForAllocation } from "./character-spell-casting";
@@ -47,6 +53,7 @@ import {
   type SpellCastAccessEntity,
   type SpellCastAccessSubject,
   type SpellCastExecutionResult,
+  type SpellCastCheck,
   type SpellCastPlan,
   type SpellCastRequest,
   type SpellCastSourceRequest,
@@ -83,7 +90,11 @@ type LoadedRuntimePlan = {
   plan: SpellCastPlan;
   targets: SpellCastTargetContext[];
   authoredTargetGroups: ReturnType<typeof analyzeAuthoredSpellTargetGroups>;
+  /** The plan once the casting roll succeeded. */
+  after: (roll: PercentileResolution) => Promise<SpellCastPlan>;
+  check: CastingCheck;
 };
+type CastingCheck = SpellCastCheck & { source: RollGoverningSourceRequest | null };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -125,6 +136,9 @@ function validateSource(source: SpellCastSourceRequest): SpellCastSourceRequest 
 function validateRequest(input: SpellCastRequest): SpellCastRequest {
   requirePositiveInteger(input.casterCharacterId, "Spell casting requires a saved caster Character.");
   validateSource(input.source);
+  if (input.target !== undefined && (!Number.isInteger(input.target) || input.target < 1 || input.target > 100)) {
+    throw new Error("The number to roll must be from 1 to 100.");
+  }
   if (!isRecord(input.selections)) throw new Error("Spell runtime selections are invalid.");
   if (!isRecord(input.selections.targetGroups) || !isRecord(input.selections.applications)) {
     throw new Error("Spell runtime selections are invalid.");
@@ -136,6 +150,10 @@ function validateRequest(input: SpellCastRequest): SpellCastRequest {
     characterIds.forEach((characterId) => {
       requirePositiveInteger(characterId, "Spell target Character identity is invalid.");
     });
+  }
+  if (input.selections.enemies !== undefined) {
+    if (!Array.isArray(input.selections.enemies)) throw new Error("Spell runtime selections are invalid.");
+    input.selections.enemies.forEach((id) => requirePositiveInteger(id, "Spell target Character identity is invalid."));
   }
   for (const [applicationKey, selection] of Object.entries(input.selections.applications)) {
     if (!applicationKey.trim() || !isRecord(selection)) {
@@ -412,6 +430,15 @@ function resolveCastingSystem(
   return compatible.length === 1 ? compatible[0]! : null;
 }
 
+/** A Spell that is a Skill rolls its own percentage. For any other Spell the G.O.D. says what to roll. */
+async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastRequest, spell: SpellDocument): Promise<CastingCheck> {
+  if (request.source.kind !== "catalog") return { label: spell.name, target: request.target ?? null, fromGod: true, source: null };
+  const skill = resolveCharacterSkillLineageSelection(await loadCharacterSkillLineageInputInTransaction(tx, request.casterCharacterId),
+    { kind: "skill", allocationId: request.source.allocationId });
+  if (!skill) throw new Error("This Spell has no usable percentage. Check its Skill on the character sheet.");
+  return { label: spell.name, target: skill.source.originalTarget, fromGod: false, source: skill.rollGoverningSource };
+}
+
 async function loadSelectedTargets(
   tx: ActiveHealthTransaction,
   subject: SpellCastAccessSubject,
@@ -494,11 +521,14 @@ async function loadAuthoritativePlan(
     practitionerLevel: mana.spellAccessLevel,
     mana,
   };
+  const check = await castingCheck(tx, request, source.spell);
+  const shown: SpellCastCheck = { label: check.label, target: check.target, fromGod: check.fromGod };
   const preliminary = planSpellCast({
     source,
     caster,
     selections: request.selections,
     targets: [],
+    check: shown,
   });
   const targetIds = preliminary.targetGroups.flatMap(
     ({ selectedTargetIds }) => selectedTargetIds,
@@ -511,30 +541,37 @@ async function loadAuthoritativePlan(
     lock,
   );
   await assertMechanicalWrite(tx, targetIds);
-  const plan = planSpellCast({
-    source,
-    caster,
-    selections: request.selections,
-    targets,
-  });
-  const incomingPlans = await resolveRuntimeMechanicalPlansInTransaction(tx, { campaignId: casterEntity.campaignId,
-    source: { kind: "spell", displayName: source.spell.name, authoredData: { spell: source.spell } },
-    health: new Map(targets.map((target) => [target.characterId, { anatomy: target.anatomy, state: target.state }])),
-    entries: plan.automaticApplications.map((entry) => ({ plan: entry.plan, targetId: entry.targetCharacterId,
-      application: { targetCharacterId: entry.targetCharacterId, ...request.selections.applications[entry.applicationKey] } })) });
-  plan.automaticApplications.forEach((entry, index) => { entry.plan = incomingPlans[index]; });
-  for (const target of plan.targetResults) {
-    const state = [...plan.automaticApplications].reverse().find((entry) => entry.targetCharacterId === target.characterId && entry.plan.healthResult)?.plan.healthResult?.nextState
-      ?? targets.find((entry) => entry.characterId === target.characterId)!.state;
-    target.finalHealth = resolveActiveHealthView(target.anatomy, state);
-  }
-  if (incomingPlans.some(({ incomingEffect, status }) => incomingEffect && status === "manual")) {
-    plan.status = "invalid"; plan.ready = false;
-    plan.issues.push(...incomingPlans.filter(({ status }) => status === "manual").map(({ summary }) => summary));
-  }
+  const settle = async (roll?: PercentileResolution): Promise<SpellCastPlan> => {
+    const plan = planSpellCast({
+      source,
+      caster,
+      selections: request.selections,
+      targets,
+      check: shown,
+      roll,
+    });
+    const incomingPlans = await resolveRuntimeMechanicalPlansInTransaction(tx, { campaignId: casterEntity.campaignId,
+      source: { kind: "spell", displayName: source.spell.name, authoredData: { spell: source.spell } },
+      health: new Map(targets.map((target) => [target.characterId, { anatomy: target.anatomy, state: target.state }])),
+      entries: plan.automaticApplications.map((entry) => ({ plan: entry.plan, targetId: entry.targetCharacterId,
+        application: entry.application })) });
+    plan.automaticApplications.forEach((entry, index) => { entry.plan = incomingPlans[index]; });
+    for (const target of plan.targetResults) {
+      const state = [...plan.automaticApplications].reverse().find((entry) => entry.targetCharacterId === target.characterId && entry.plan.healthResult)?.plan.healthResult?.nextState
+        ?? targets.find((entry) => entry.characterId === target.characterId)!.state;
+      target.finalHealth = resolveActiveHealthView(target.anatomy, state);
+    }
+    if (incomingPlans.some(({ incomingEffect, status }) => incomingEffect && status === "manual")) {
+      plan.status = "invalid"; plan.ready = false;
+      plan.issues.push(...incomingPlans.filter(({ status }) => status === "manual").map(({ summary }) => summary));
+    }
+    return plan;
+  };
   return {
     targets,
-    plan,
+    plan: await settle(),
+    after: settle,
+    check,
     authoredTargetGroups: analyzeAuthoredSpellTargetGroups(source.spell, caster.practitionerLevel),
   };
 }
@@ -639,6 +676,14 @@ export async function executeCharacterSpellCastInCallerTransaction(
         system: plan.caster.system,
         amount: plan.finalManaCost,
       }),
+      roll: async (plan) => {
+        const { after, check } = loaded!;
+        const resolution = resolvePercentileCheck({ originalTarget: check.target!, resultTotal: await castingRoll(tx, request, subject, plan, check) });
+        if (!resolution.succeeded) return { resolution, plan: null };
+        const outcome = await after(resolution);
+        if (!outcome.ready) throw new Error(outcome.issues[0] ?? "The Spell reached a part of the body that this Character has no Health for. Ask your G.O.D.");
+        return { resolution, plan: outcome };
+      },
       applyAutomaticEffect: async (application) => {
         const target = loaded?.targets.find(
           ({ characterId }) => characterId === application.targetCharacterId,
@@ -657,6 +702,27 @@ export async function executeCharacterSpellCastInCallerTransaction(
     }),
     confirmed,
   );
+}
+
+/** Rolls for the Spell. During a Session, the roll is kept with the Session's other rolls, for the people the caster chose and the G.O.D. */
+async function castingRoll(tx: ActiveHealthTransaction, request: SpellCastRequest, subject: SpellCastAccessSubject, plan: SpellCastPlan, check: CastingCheck): Promise<number> {
+  const [at] = await tx.select({ session: campaignSession.id, scene: campaignSessionScene.id }).from(campaignSession)
+    .innerJoin(campaignSessionRoster, and(eq(campaignSessionRoster.sessionId, campaignSession.id), eq(campaignSessionRoster.characterId, plan.caster.characterId)))
+    .leftJoin(campaignSessionSceneMember, and(eq(campaignSessionSceneMember.sessionId, campaignSession.id), eq(campaignSessionSceneMember.characterId, plan.caster.characterId)))
+    .leftJoin(campaignSessionScene, and(eq(campaignSessionScene.id, campaignSessionSceneMember.sceneId), eq(campaignSessionScene.status, "active")))
+    .where(and(eq(campaignSession.campaignId, plan.caster.campaignId), eq(campaignSession.status, "active")))
+    .orderBy(asc(campaignSessionScene.id), desc(campaignSession.id)).limit(1);
+  if (!at) return randomInt(1, 101);
+  const { recordRollInTransaction } = await import("@/features/tabletop-operations/roll-runtime-service");
+  const god = subject.roles.includes("god") && (await loadAccessEntity(tx, plan.caster.characterId, subject.userId, false)).campaignOwnerUserId === subject.userId;
+  const { rollVisibility, shareNewRolls } = await import("@/features/tabletop-multiplayer/privacy");
+  const roller = { id: plan.caster.characterId, player: god ? null : subject.userId };
+  const { id, resultTotal } = await recordRollInTransaction(tx, { campaignId: plan.caster.campaignId, userId: subject.userId, readAs: god ? "god-owner" : "player",
+    canRecordGodOnly: god, characterId: god ? null : plan.caster.characterId },
+    { sessionId: at.session, sceneId: at.scene, rollerCharacterId: plan.caster.characterId, method: "random", purposeKind: "skill", visibility: await rollVisibility(tx, at.session, roller),
+      label: `Casting ${plan.spell.name}`, ...(check.source ? { mechanical: { governingSource: check.source, modifiers: [] } } : { targetNumber: check.target }) });
+  await shareNewRolls(tx, { campaign: plan.caster.campaignId, session: at.session }, [{ id, roller }]);
+  return resultTotal;
 }
 
 export async function executeCharacterSpellCast(

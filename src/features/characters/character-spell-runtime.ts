@@ -7,7 +7,9 @@ import type {
 } from "@/features/active-state/models";
 import {
   formatMechanicalEffectSummary,
+  getMechanicalEffectRequirements,
   planMechanicalEffect,
+  type MechanicalEffect,
   type MechanicalEffectApplication,
   type MechanicalEffectPlan,
 } from "@/features/mechanical-effects";
@@ -24,10 +26,13 @@ import {
   adaptSpellToMechanicalEffects,
 } from "@/features/spell-construction/mechanical-effects-adapter";
 import { analyzeSpellTargetGroups } from "@/features/spell-construction/spell-target-groups";
+import { spellConstructionScaling } from "@/features/spell-construction/mechanical-effects-adapter";
 import type { PractitionerLevel } from "@/features/spell-construction/models/rules";
+import { calculatePerSuccessQuantity, type PercentileResolution } from "@/features/tabletop-operations/percentile-resolution";
 import type {
   SpellCastingSystem,
   SpellDocument,
+  SpellSide,
 } from "@/features/spell-construction/models/spell";
 
 export type SpellCastSourceRequest =
@@ -59,13 +64,20 @@ export type SpellCastRuntimeSelections = {
     poolKey?: string | null;
     hitLocationNumber?: number | null;
   }>;
+  /** Chosen targets who are enemies, for Spells that treat the two sides differently. */
+  enemies?: number[];
 };
 
 export type SpellCastRequest = {
   casterCharacterId: number;
   source: SpellCastSourceRequest;
   selections: SpellCastRuntimeSelections;
+  /** What the G.O.D. says to roll, for a Spell that is not a Skill of its own. */
+  target?: number;
 };
+
+/** What the casting roll needs. A Spell that is a Skill uses its own percentage. */
+export type SpellCastCheck = { label: string; target: number | null; fromGod: boolean };
 
 export type SpellCastTargetContext = {
   characterId: number;
@@ -130,7 +142,10 @@ export type PlannedSpellCastApplication = {
   targetCharacterId: number;
   targetName: string;
   order: number;
+  application: MechanicalEffectApplication;
   plan: MechanicalEffectPlan;
+  /** Until the casting roll says which part is hit. */
+  awaitsRoll?: true;
 };
 
 export type PlannedSpellAutomaticEffect = {
@@ -138,6 +153,7 @@ export type PlannedSpellAutomaticEffect = {
   ruleId: string;
   targetGroupId: string | null;
   summary: string;
+  affects?: SpellSide;
 };
 
 export type PlannedSpellManualEffect = {
@@ -176,6 +192,7 @@ export type SpellCastPlan = {
   automaticApplications: PlannedSpellCastApplication[];
   manualEffects: PlannedSpellManualEffect[];
   targetResults: SpellCastTargetResult[];
+  check: SpellCastCheck | null;
 };
 
 export type SpellCastAccessSubject = {
@@ -304,7 +321,16 @@ function emptyPlan(input: {
     automaticApplications: [],
     manualEffects: [],
     targetResults: [],
+    check: null,
   };
+}
+
+/** An effect after a successful casting roll. "Per success" counts every success. Other damage gains one for each
+ * success after the first. Fixed healing and other fixed amounts gain nothing. */
+function withSuccesses(effect: MechanicalEffect, perSuccess: boolean, roll: PercentileResolution): MechanicalEffect {
+  if (effect.kind !== "health.damage" && effect.kind !== "health.heal") return effect;
+  if (perSuccess) return { ...effect, amount: calculatePerSuccessQuantity(roll, effect.amount).appliedQuantity };
+  return effect.kind === "health.damage" ? { ...effect, amount: effect.amount + roll.additionalSuccesses } : effect;
 }
 
 export function planSpellCast(input: {
@@ -312,6 +338,9 @@ export function planSpellCast(input: {
   caster: SpellCasterContext;
   selections?: SpellCastRuntimeSelections;
   targets?: readonly SpellCastTargetContext[];
+  check?: SpellCastCheck;
+  /** Successful. A failed roll has no effects to plan. */
+  roll?: PercentileResolution;
 }): SpellCastPlan {
   const selections = input.selections ?? { targetGroups: {}, applications: {} };
   const progressive = hasProgressiveSpellModifier(input.source.spell)
@@ -359,19 +388,20 @@ export function planSpellCast(input: {
     });
   }
 
-  const automaticEffects = adaptation.effects.filter(
-    ({ definition }) => definition.effect.kind !== "manual",
-  );
+  const perSuccess = spellConstructionScaling(effectiveSpell) === "per-success";
+  // Only damage and healing can be multiplied here. The G.O.D. applies anything else that grows with each success.
+  const byHand = ({ effect }: { effect: MechanicalEffect }) => effect.kind === "manual"
+    || !!input.check && perSuccess && effect.kind !== "health.damage" && effect.kind !== "health.heal";
+  const automaticEffects = adaptation.effects.filter(({ definition }) => !byHand(definition));
   const manualEffects: PlannedSpellManualEffect[] = adaptation.effects.flatMap((adapted) => {
     const effect = adapted.definition.effect;
-    return effect.kind === "manual"
-      ? [{
-          spellEffectId: adapted.spellEffectId,
-          ruleId: adapted.ruleId,
-          title: effect.title,
-          description: effect.description,
-        }]
-      : [];
+    if (!byHand(adapted.definition)) return [];
+    return [{
+      spellEffectId: adapted.spellEffectId,
+      ruleId: adapted.ruleId,
+      ...(effect.kind === "manual" ? { title: effect.title, description: effect.description }
+        : { title: "For each success", description: formatMechanicalEffectSummary(effect) }),
+    }];
   });
   const targetAnalysis = analyzeSpellTargetGroups(effectiveSpell, automaticEffects);
   const issues: string[] = [];
@@ -406,6 +436,7 @@ export function planSpellCast(input: {
       ruleId: adapted.ruleId,
       targetGroupId: targetAnalysis.groupByEffectId.get(adapted.spellEffectId) ?? null,
       summary: formatMechanicalEffectSummary(adapted.definition.effect),
+      ...(adapted.affects ? { affects: adapted.affects } : {}),
     }),
   );
 
@@ -414,6 +445,8 @@ export function planSpellCast(input: {
   const initialStates = new Map<number, ActiveHealthState>();
   const groupsById = new Map(targetGroups.map((group) => [group.id, group]));
   const automaticApplications: PlannedSpellCastApplication[] = [];
+  const enemies = new Set(selections.enemies);
+  if (enemies.has(input.caster.characterId)) issues.push("A caster cannot be their own enemy.");
   let order = 0;
 
   for (const adapted of automaticEffects) {
@@ -421,6 +454,7 @@ export function planSpellCast(input: {
     const group = groupId ? groupsById.get(groupId) : null;
     if (!group || group.missingSelection) continue;
     for (const targetCharacterId of group.selectedTargetIds) {
+      if (adapted.affects && enemies.has(targetCharacterId) !== (adapted.affects === "enemies")) continue;
       const target = targetsById.get(targetCharacterId);
       if (!target) {
         issues.push(
@@ -437,10 +471,13 @@ export function planSpellCast(input: {
         targetCharacterId,
       );
       const selection = selections.applications[applicationKey] ?? {};
+      // The casting roll picks the part that is hit, as it does in a fight.
+      const rolled = !!input.check && adapted.definition.effect.kind === "health.damage"
+        && getMechanicalEffectRequirements(adapted.definition.effect).includes("hit-location-or-hp-pool");
       const application: MechanicalEffectApplication = {
         targetCharacterId,
-        poolKey: selection.poolKey,
-        hitLocationNumber: selection.hitLocationNumber,
+        poolKey: rolled ? null : selection.poolKey,
+        hitLocationNumber: rolled ? input.roll ? input.roll.resultTotal % 10 : null : selection.hitLocationNumber,
       };
       if (!initialStates.has(targetCharacterId)) {
         initialStates.set(targetCharacterId, target.state);
@@ -448,7 +485,7 @@ export function planSpellCast(input: {
       }
       const currentState = workingStates.get(targetCharacterId) ?? target.state;
       const plan = planMechanicalEffect({
-        effect: adapted.definition.effect,
+        effect: input.roll ? withSuccesses(adapted.definition.effect, perSuccess, input.roll) : adapted.definition.effect,
         source: adapted.definition.source,
         application,
         health: { anatomy: target.anatomy, state: currentState },
@@ -461,7 +498,9 @@ export function planSpellCast(input: {
         targetCharacterId,
         targetName: target.name,
         order,
+        application,
         plan,
+        ...(rolled && !input.roll ? { awaitsRoll: true as const } : {}),
       });
       order += 1;
       if (plan.status === "invalid") {
@@ -499,7 +538,8 @@ export function planSpellCast(input: {
   }
 
   const missingSelection = targetGroups.some(({ missingSelection }) => missingSelection)
-    || automaticApplications.some(({ plan }) => plan.status === "needs-selection");
+    || automaticApplications.some(({ plan, awaitsRoll }) => plan.status === "needs-selection" && !awaitsRoll)
+    || input.check?.target === null;
   const insufficientMana = input.caster.mana.currentMana < finalCast.finalCastingMana;
   const status: SpellCastPlanStatus = issues.length
     ? "invalid"
@@ -523,6 +563,7 @@ export function planSpellCast(input: {
     automaticApplications,
     manualEffects,
     targetResults,
+    check: input.check ?? null,
   };
 }
 
@@ -532,6 +573,7 @@ export type SpellCastExecutionResult = {
   caster: SpellCastPlan["caster"];
   source: SpellCastPlan["source"];
   castingCircumstance: RawCastingCircumstanceId;
+  roll: Pick<PercentileResolution, "resultTotal" | "finalTarget" | "succeeded" | "totalSuccesses" | "criticalSuccess" | "criticalFailure">;
   finalManaCost: number;
   finalMana: ActiveManaPool;
   automaticEffects: Array<{
@@ -547,6 +589,8 @@ export type SpellCastExecutionResult = {
 
 export type SpellCastExecutionOperations = {
   loadAndPlan: () => Promise<SpellCastPlan>;
+  /** Makes the casting roll. Only a success leaves something to apply. */
+  roll: (plan: SpellCastPlan) => Promise<{ resolution: PercentileResolution; plan: SpellCastPlan | null }>;
   spendMana: (plan: SpellCastPlan) => Promise<ActiveManaPool>;
   applyAutomaticEffect: (
     application: PlannedSpellCastApplication,
@@ -576,8 +620,10 @@ export async function executeSpellCastInTransaction(
       ));
     }
     const finalMana = await operations.spendMana(plan);
+    // A failed Spell has used its Mana too.
+    const { resolution, plan: outcome } = await operations.roll(plan);
     const automaticEffects: SpellCastExecutionResult["automaticEffects"] = [];
-    for (const application of plan.automaticApplications) {
+    for (const application of outcome?.automaticApplications ?? []) {
       if (application.plan.status !== "ready") {
         throw new Error(
           `Automatic Spell application ${application.applicationKey} is no longer ready.`,
@@ -598,11 +644,13 @@ export async function executeSpellCastInTransaction(
       caster: plan.caster,
       source: plan.source,
       castingCircumstance: plan.castingCircumstance,
+      roll: { resultTotal: resolution.resultTotal, finalTarget: resolution.finalTarget, succeeded: resolution.succeeded, totalSuccesses: resolution.totalSuccesses,
+        criticalSuccess: resolution.criticalSuccess, criticalFailure: resolution.criticalFailure },
       finalManaCost: plan.finalManaCost,
       finalMana,
       automaticEffects,
-      manualEffects: plan.manualEffects,
-      targetResults: plan.targetResults,
+      manualEffects: outcome?.manualEffects ?? [],
+      targetResults: outcome?.targetResults ?? [],
     };
   });
 }

@@ -3,6 +3,7 @@ import {AsyncLocalStorage} from "node:async_hooks";
 import {sql} from "drizzle-orm";
 import {assertNoActiveCombatCharacters} from "@/features/convergence/noncombat-service";
 import {authorize,one,ensure,type Tx,type Context} from "@/features/tabletop-session/authority";
+import {blank,effective,type Control} from "./policy";
 import type {Battle} from "./state";
 
 // Savepoints use different Drizzle objects. Bind nested resource and Form
@@ -41,6 +42,17 @@ export async function assertMechanicalWrite(tx:Tx,ids:readonly number[]){
               or exists(select 1 from campaign_session_scene_member m where m.scene_id=other.scene_id and m.character_id=${id})))
         for update of e,p,c`);
   }
+}
+
+/** Full automation of conditions wakes someone as soon as nothing keeps them
+ * unconscious. Outside a tabletop fight there is no G.O.D. panel to ask. */
+export async function wakesUnasked(tx:Tx,at:{encounterId:number;sessionId:number;campaignId:number},id:number){
+  const [row]=await tx.execute<{control:Control|null}>(sql`select details->'control' control from tabletop_map_state
+    where campaign_id=${at.campaignId} and session_id=${at.sessionId} and subject=${"scene:battle:"+at.sessionId}
+      and details->>'encounter'=${String(at.encounterId)} and details->>'reconciled'='false'`).then(r=>r.rows);
+  if(!row)return true;
+  const control=row.control??blank();
+  return effective(control.settings,["conditions"],control.actors[id])==="automatic";
 }
 
 // A Player can accept only the exact opportunity and intent that the

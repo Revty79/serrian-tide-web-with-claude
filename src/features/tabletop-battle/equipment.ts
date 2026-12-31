@@ -48,7 +48,7 @@ export async function prepare(tx:Tx,b:Battle,context:OwnedEncounterRuntimeContex
     idempotencyKey:"battle-"+b.token+"-"+id+"-"+option.key};
   const {cost,snapshot}=await previewFirearmPreparationInTransaction(tx,context,who,input);
   const review:Review={name:option.name,key:option.key,target:id,cost,modifiers:[],targetNumber:null,
-    effects:[p.stock],resources:pick.rounds?[{name:"Rounds to load",amount:pick.rounds}]:[],
+    effects:[p.stock,...(snapshot.timing.injury?[snapshot.timing.injury]:[])],resources:pick.rounds?[{name:"Rounds to load",amount:pick.rounds}]:[],
     review:createHash("sha256").update(JSON.stringify([option.key,snapshot])).digest("hex")};
   return {review,input};
 }

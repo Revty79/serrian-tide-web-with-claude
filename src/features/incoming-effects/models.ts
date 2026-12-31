@@ -1,5 +1,6 @@
 import type { InteractionRule, InteractionRuleProfile } from "@/features/interaction-rules/interaction-rules";
 import type { MechanicalEffect } from "@/features/mechanical-effects/models";
+import type { PoisonStanding } from "@/features/poison/poison";
 import type { ProtectionLayers } from "@/features/protection/protection-layers";
 import type { ActionEffectSourceKind } from "@/features/tabletop-operations/action-effect-bridge";
 
@@ -26,6 +27,8 @@ export type IncomingEffectTarget = {
   ruleSource: { kind: "race" | "creature-snapshot" | "none"; id: string; name: string };
   /** Absent legacy profiles mean no authored rules, never a master lookup. */
   interactionRules: InteractionRuleProfile | null;
+  /** Read only for a poison. */
+  poison?: PoisonStanding;
 };
 
 export type IncomingEffectInput = {
@@ -102,4 +105,6 @@ export type IncomingEffectResolution = {
     exactHealingBeforeRounding: string;
   };
   explanation: string[];
+  /** Whole-body damage where armor protects some parts more than others. Null waits for the G.O.D. */
+  parts?: { poolKey: string; name: string; damage: number | null }[];
 };

@@ -16,11 +16,11 @@ import {
   campaignAllowedSystem,
   campaignCurrencySystem,
   campaignDerivedCurrency,
-  campaignFatePointMethod,
   campaignSystem,
 } from "@/db/campaign-schema";
 import { item, itemTagCatalog } from "@/db/item-schema";
 import { race } from "@/db/race-schema";
+import { normalizeFateSetup } from "@/features/characters/fate-points";
 import { createCampaignInventoryPersistence } from "@/features/campaigns/campaign-inventory";
 import { getCampaignControlHref } from "@/features/campaigns/campaign-workflow";
 import { synchronizeCampaignGeneralChatRoomInTransaction } from "@/features/chat/chat-service";
@@ -209,41 +209,15 @@ export async function createCampaign(formData: FormData) {
     "fatePointMethod",
   );
 
-  if (
-    !campaignFatePointMethod.enumValues.includes(
-      fatePointMethodValue as
-        (typeof campaignFatePointMethod.enumValues)[number],
-    )
-  ) {
-    throw new Error("Invalid Fate Point Method.");
-  }
-
-  const fatePointMethod =
-    fatePointMethodValue as
-      (typeof campaignFatePointMethod.enumValues)[number];
-
-  let assignedFatePoints: number | null = null;
-
-  if (fatePointMethod === "Assigned") {
-    const text = readText(
-      formData,
-      "assignedFatePoints",
-    );
-
-    const value = Number(text);
-
-    if (
-      !text ||
-      !Number.isInteger(value) ||
-      value < 0
-    ) {
-      throw new Error(
-        "Assigned Fate Points must be a whole number zero or greater.",
-      );
-    }
-
-    assignedFatePoints = value;
-  }
+  // Only the fields of the chosen method are on the form.
+  const fateField = (name: string) => formData.get(name)?.toString().trim() || null;
+  const assignedFateText = fateField("assignedFatePoints");
+  const fate = normalizeFateSetup({
+    method: fatePointMethodValue,
+    assigned: assignedFateText === null ? null : Number(assignedFateText),
+    share: fateField("fatePointShare"),
+    rounding: fateField("fatePointRounding"),
+  });
 
   /*
    * Allowed Systems
@@ -459,8 +433,7 @@ export async function createCampaign(formData: FormData) {
         startingCreditAmount,
 
         currencySystem,
-        fatePointMethod,
-        assignedFatePoints,
+        ...fate,
         legacyDerivedAbilityCompatibilityResolved: true,
 
         /*

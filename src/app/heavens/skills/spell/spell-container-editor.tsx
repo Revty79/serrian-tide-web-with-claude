@@ -94,6 +94,22 @@ function EffectSelectionEditor({
         </GuidedField>
       ) : null}
 
+      <GuidedField label="Who It Affects" help="One Spell can hurt enemies and help allies at the same time. Give each part its own side. In combat the caster counts as an ally. This does not change Mana.">
+        <select
+          value={effect.affects ?? ""}
+          onChange={(event) => onChange({
+            ...effect,
+            affects: event.target.value === "allies" || event.target.value === "enemies"
+              ? event.target.value
+              : undefined,
+          })}
+        >
+          <option value="">Everyone the Spell reaches</option>
+          <option value="allies">Allies only</option>
+          <option value="enemies">Enemies only</option>
+        </select>
+      </GuidedField>
+
       {effect.ruleId === "healing" ? (
         <label>
           <span>Healing Application</span>

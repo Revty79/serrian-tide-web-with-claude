@@ -284,6 +284,7 @@ export async function bindPeriodicHealthEffectInTransaction(
     applications: number;
     firstApplication: "immediate" | "next-interval";
     npcKind: string;
+    poison?: string | null;
   },
 ): Promise<number> {
   await assertCombatWritableInTransaction(tx, context.encounterId);
@@ -345,7 +346,7 @@ export async function bindPeriodicHealthEffectInTransaction(
   }
   const [created] = await tx.insert(campaignSessionPeriodicHealthEffect).values({
     campaignId: context.campaignId, sessionId: context.sessionId, sceneId: context.sceneId, encounterId: context.encounterId,
-    characterId: input.characterId, sourceKind: input.sourceKind.trim(), sourceId: input.sourceId.trim(), applicationKey: input.applicationKey.trim(), effectKind: input.effectKind,
+    characterId: input.characterId, sourceKind: input.sourceKind.trim(), sourceId: input.sourceId.trim(), applicationKey: input.applicationKey.trim(), poison: input.effectKind === "health.damage" ? input.poison?.trim() || null : null, effectKind: input.effectKind,
     amount: input.amount, application, poolKey: frozenPoolKey, frequency: input.frequency,
     remainingApplications: remaining, nextStep: context.stepNumber + 1, nextRound: context.roundNumber + 1,
     status: remaining === 0 ? "completed" : "active", completedAt: remaining === 0 ? new Date() : null,

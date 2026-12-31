@@ -1,4 +1,5 @@
 import "server-only";
+import {manualPart} from "@/features/mechanical-effects/manual";
 import {createHash} from "node:crypto";
 import {previewFirearmAttackInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {choiceDraft,firearmCommand,type CombatChoice} from "@/features/tabletop-operations/authored-choice";
@@ -12,9 +13,9 @@ import {runtime} from "./clock";
 import {site} from "./admission";
 import {checkHandling} from "./inventory";
 import {handling,prepare} from "./equipment";
-import {groups,selectSpell} from "./magic";
+import {aim,groups,selectSpell} from "./magic";
 import {sources} from "./catalog";
-import {recognized,actor,initiative,ordinary,type Actor,type Review,type Measure,type Battle,type Locked} from "./state";
+import {recognized,actor,initiative,ordinary,type Actor,type Review,type Measure,type Battle,type Locked,type Area} from "./state";
 import type {Selection} from "./model";
 
 function convert(feet:number,unit:string){
@@ -59,7 +60,8 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   const choice:CombatChoice={participantId:id,targetIds:[target.id],source,weaponHands:selection.hands};
   const s=b.field&&await site(tx,c,b.field);
   const targeted=source.kind==="spell"||source.kind==="item"&&source.ref.startsWith("item-power:");
-  ensure(targeted||!selection.spell);
+  ensure(targeted||!selection.spell&&!selection.areas);
+  let placed:ReturnType<typeof aim>|undefined;
   if(targeted){
     const spec=await groups(tx,id,who.userId,source.ref);
     const spell=selectSpell(id,spec,selection.spell??[]);
@@ -70,6 +72,8 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
       ensure(p&&(!a.player||recognized(p,a)&&(!s||p.at&&visible?.has(index(p.at,s.area.width)))),"Choose visible spell targets.");
     }
     Object.assign(choice,spell);
+    if(s)placed=aim(a,b,s,spec,{...spell.spellSelections.targetGroups,"":spell.itemTargetIds??[]},selection.areas);
+    else ensure(!selection.areas,"There is no map to place this on.");
   }
   let distance:number|undefined;
   if(s){
@@ -96,7 +100,7 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
       measure={key:source.key,actor:id,target:target.id,name:source.name,distance:measured,unit,firingMode:choice.firearm?.firingModeId};
     }
   }
-  return {context,who,choice,measure,distance,a,target,source,attack};
+  return {context,who,choice,measure,distance,a,target,source,attack,placed};
 }
 
 export function matching(b:Battle,m:Measure){
@@ -110,7 +114,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     ensure(result.kind==="ready","Confirm the handling cost before proceeding.");
     return {context,who,review:result.review,handling:result.handling};
   }
-  const {context,who,choice,measure,distance,a,target,source,attack}=await candidate(tx,c,b,id,selection);
+  const {context,who,choice,measure,distance,a,target,source,attack,placed}=await candidate(tx,c,b,id,selection);
   if(source.preparation){
     const {review,input}=await prepare(tx,b,context,who,id,source,selection);
     return {context,who,review,preparation:input};
@@ -141,19 +145,24 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   ensure(frozen&&snap.governing?.status!=="needs-god-ruling","Ask the G.O.D. to resolve the governing check first.");
   const modifiers=[...snap.explicitModifiers];
   const targetNumber=snap.governing?.rollOverTarget;
-  const areas=Array.isArray(frozen.authoredData.targetGroups)?frozen.authoredData.targetGroups.flatMap(g=>
-    g?.kind==="aoe"&&typeof g.id==="string"?[{id:g.id,label:String(g.label??"Area"),range:[g.rangeLabel,g.shapeLabel].filter(Boolean).join(" · ")||null,area:true,self:false,capacity:null}]:[]):[];
+  const areas:Area[]=(Array.isArray(frozen.authoredData.targetGroups)?frozen.authoredData.targetGroups.flatMap(g=>
+    g?.kind==="aoe"&&typeof g.id==="string"?[{id:g.id,label:String(g.label??"Area"),range:[g.rangeLabel,g.shapeLabel].filter(Boolean).join(" · ")||null,area:true,self:false,capacity:null,shape:g.shape}]:[]):[])
+    .map(g=>placed?.areas.find(p=>p.id===g.id)??g);
+  const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
+    ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
   const data={
-    ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
+    ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),
-    effects:attack?[source.missing?.unarmed?"Base damage "+String(frozen.authoredData.damage)+" blunt":"Check for a hit, location, armor and damage"]:frozen.effects.map(({effect})=>{
+    effects:attack?[source.missing?.unarmed?"Base damage "+String(frozen.authoredData.damage)+" blunt":"Check for a hit, location, armor and damage"]:parts.map(({effect,instruction})=>{
+      const side=instruction.affects==="allies"?" for allies":instruction.affects==="enemies"?" for enemies":"";
       switch(effect?.kind){
-        case "condition.apply":return "Apply "+effect.name;
-        case "modifier.apply":return effect.label;
-        case "health.damage":return "Base damage "+effect.amount;
-        case "health.heal":return "Base healing "+effect.amount;
-        default:return effect?.kind.replace(/[.-]/g," ")??"G.O.D. review";
+        case "condition.apply":return "Apply "+effect.name+side;
+        case "modifier.apply":return effect.label+side;
+        case "health.damage":return "Base damage "+effect.amount+side;
+        case "health.heal":return "Base healing "+effect.amount+side;
+        case "manual":return manualPart(effect.title).name+side+" (by the G.O.D.)";
+        default:return "G.O.D. review";
       }
     }),
     targetNumber:targetNumber==null?null:calculateFinalPercentileTarget(targetNumber,modifiers.map(m=>({

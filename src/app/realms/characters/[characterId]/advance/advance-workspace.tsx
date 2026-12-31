@@ -61,7 +61,7 @@ function displayMultiplier(value: number) {
   return `×${value.toFixed(2)}`;
 }
 
-export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: CharacterAggregate }) {
+export function AdvanceWorkspace({ initialAggregate, fighting }: { initialAggregate: CharacterAggregate; fighting: boolean }) {
   const nextDraftId = useRef(-1);
   const [aggregate, setAggregate] = useState(initialAggregate);
   const [mode, setMode] = useState<AdvancementMode>("paths");
@@ -301,6 +301,8 @@ export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: Chara
 
       {feedback ? <p className={`character-feedback is-${feedback.kind}`}>{feedback.message}</p> : null}
 
+      {fighting ? <p className="character-feedback">{aggregate.character.name} is in a fight. Permanent growth waits until it is over. Quintessence can still buy Fate Points.</p> : null}
+
       {mode === "paths" ? (
         <section className="advancement-choice" aria-labelledby="advancement-choice-heading">
           <header className="advancement-section-heading">
@@ -349,7 +351,7 @@ export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: Chara
               <span>{experiencePlan.entries.length ? `${experiencePlan.entries.length} planned Skill ${experiencePlan.entries.length === 1 ? "change" : "changes"}` : "No Skill changes planned"}</span>
               <strong>{displayNumber(experiencePlan.totalExperienceCost)} XP · {displayNumber(experiencePlan.experienceRemaining)} remaining</strong>
             </div>
-            <button type="button" disabled={busy || !experiencePlan.entries.length} onClick={() => setReviewingExperience(true)}>Review Advancement</button>
+            <button type="button" disabled={busy || fighting || !experiencePlan.entries.length} onClick={() => setReviewingExperience(true)}>Review Advancement</button>
             <button type="button" disabled={busy || !experiencePlan.entries.length} onClick={() => resetExperiencePlan()}>Cancel Plan</button>
           </div>
         </section>
@@ -376,7 +378,7 @@ export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: Chara
               <Field label="Attribute"><select value={attributeKey} onChange={(event) => setAttributeKey(event.target.value as CharacterAttributeKey)}>{CHARACTER_ATTRIBUTE_KEYS.map((key) => <option key={key} value={key}>{CHARACTER_ATTRIBUTE_LABELS[key]}</option>)}</select></Field>
               <QuantityPicker label="Attribute points" value={selectedAttributePurchaseQuantity} maximum={maximumAttributeQuantity} onChange={setAttributeQuantity} disabledMessage={selectedAttributeRacialMaximum !== null && selectedAttributeValue >= selectedAttributeRacialMaximum - 0.000_001 ? `Racial maximum ${displayNumber(selectedAttributeRacialMaximum)} reached.` : undefined} displayZeroWhenDisabled />
               <div className="quintessence-purchase__result"><span>{CHARACTER_ATTRIBUTE_LABELS[attributeKey]}</span><strong>{displayNumber(selectedAttributeValue)} → {displayNumber(selectedAttributeValue + selectedAttributePurchaseQuantity)}</strong></div>
-              <button type="button" disabled={busy || maximumAttributeQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "attribute", quantity: selectedAttributePurchaseQuantity, attributeKey })}>{selectedAttributePurchaseQuantity > 0 ? `Review · ${getQuintessenceCost("attribute", selectedAttributePurchaseQuantity)} Q` : selectedAttributeRacialMaximum !== null && selectedAttributeValue >= selectedAttributeRacialMaximum - 0.000_001 ? "Racial Maximum Reached" : "Not Enough Quintessence"}</button>
+              <button type="button" disabled={busy || fighting || maximumAttributeQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "attribute", quantity: selectedAttributePurchaseQuantity, attributeKey })}>{selectedAttributePurchaseQuantity > 0 ? `Review · ${getQuintessenceCost("attribute", selectedAttributePurchaseQuantity)} Q` : selectedAttributeRacialMaximum !== null && selectedAttributeValue >= selectedAttributeRacialMaximum - 0.000_001 ? "Racial Maximum Reached" : "Not Enough Quintessence"}</button>
             </article>
 
             <article className="quintessence-purchase">
@@ -385,7 +387,7 @@ export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: Chara
               <QuantityPicker label="Multiplier increases" value={selectedHpMultiplierQuantity} maximum={maximumHpMultiplierQuantity} onChange={setHpMultiplierQuantity} displayZeroWhenDisabled />
               <div className="quintessence-purchase__result"><span>HP Multiplier</span><strong>{displayMultiplier(currentHpMultiplier)} → {displayMultiplier(resultingHpMultiplier)}</strong></div>
               <div className="quintessence-purchase__result"><span>Total HP</span><strong>{displayNumber(currentHp)} → {displayNumber(resultingHp)}</strong></div>
-              <button type="button" disabled={busy || maximumHpMultiplierQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "hpMultiplier", quantity: selectedHpMultiplierQuantity, attributeKey: null })}>{selectedHpMultiplierQuantity > 0 ? `Review · ${getQuintessenceCost("hpMultiplier", selectedHpMultiplierQuantity)} Q` : "Not Enough Quintessence"}</button>
+              <button type="button" disabled={busy || fighting || maximumHpMultiplierQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "hpMultiplier", quantity: selectedHpMultiplierQuantity, attributeKey: null })}>{selectedHpMultiplierQuantity > 0 ? `Review · ${getQuintessenceCost("hpMultiplier", selectedHpMultiplierQuantity)} Q` : "Not Enough Quintessence"}</button>
             </article>
 
             <article className="quintessence-purchase">
@@ -393,7 +395,7 @@ export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: Chara
               <p>Permanently increase every movement mode inherited from this Character&apos;s Race. The Race record itself is unchanged.</p>
               <QuantityPicker label="Movement increases" value={selectedBaseMovementQuantity} maximum={maximumBaseMovementQuantity} onChange={setBaseMovementQuantity} displayZeroWhenDisabled />
               {movementPreview.length ? movementPreview.map((movement) => <div className="quintessence-purchase__result" key={movement.movementMode}><span>{movement.movementMode}</span><strong>{displayNumber(movement.current)} → {displayNumber(movement.resulting)}</strong></div>) : <p>No racial movement modes are recorded; purchased steps remain saved for future Race records.</p>}
-              <button type="button" disabled={busy || maximumBaseMovementQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "baseMovement", quantity: selectedBaseMovementQuantity, attributeKey: null })}>{selectedBaseMovementQuantity > 0 ? `Review · ${getQuintessenceCost("baseMovement", selectedBaseMovementQuantity)} Q` : "Not Enough Quintessence"}</button>
+              <button type="button" disabled={busy || fighting || maximumBaseMovementQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "baseMovement", quantity: selectedBaseMovementQuantity, attributeKey: null })}>{selectedBaseMovementQuantity > 0 ? `Review · ${getQuintessenceCost("baseMovement", selectedBaseMovementQuantity)} Q` : "Not Enough Quintessence"}</button>
             </article>
 
             <article className="quintessence-purchase">
@@ -401,7 +403,7 @@ export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: Chara
               <p>Permanently increase this Character&apos;s effective Base Magic. Mana pools and spell access recalculate from the new value.</p>
               <QuantityPicker label="Magic increases" value={selectedBaseMagicQuantity} maximum={maximumBaseMagicQuantity} onChange={setBaseMagicQuantity} displayZeroWhenDisabled />
               <div className="quintessence-purchase__result"><span>Base Magic</span><strong>{displayNumber(currentBaseMagic)} → {displayNumber(resultingBaseMagic)}</strong></div>
-              <button type="button" disabled={busy || maximumBaseMagicQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "baseMagic", quantity: selectedBaseMagicQuantity, attributeKey: null })}>{selectedBaseMagicQuantity > 0 ? `Review · ${getQuintessenceCost("baseMagic", selectedBaseMagicQuantity)} Q` : "Not Enough Quintessence"}</button>
+              <button type="button" disabled={busy || fighting || maximumBaseMagicQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "baseMagic", quantity: selectedBaseMagicQuantity, attributeKey: null })}>{selectedBaseMagicQuantity > 0 ? `Review · ${getQuintessenceCost("baseMagic", selectedBaseMagicQuantity)} Q` : "Not Enough Quintessence"}</button>
             </article>
 
             <article className="quintessence-purchase">
@@ -417,7 +419,7 @@ export function AdvanceWorkspace({ initialAggregate }: { initialAggregate: Chara
               <p>Converted XP remains available; Lifetime Experience does not change until XP is spent.</p>
               <QuantityPicker label="Quintessence to convert" value={experienceQuantity} maximum={maximumExperienceQuantity} onChange={setExperienceQuantity} />
               <div className="quintessence-purchase__result"><span>Available Experience</span><strong>{displayNumber(aggregate.profile.experience)} → {displayNumber(aggregate.profile.experience + getExperienceFromQuintessence(experienceQuantity))}</strong></div>
-              <button type="button" disabled={busy || maximumExperienceQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "experience", quantity: experienceQuantity, attributeKey: null })}>Review · {getQuintessenceCost("experience", experienceQuantity)} Q</button>
+              <button type="button" disabled={busy || fighting || maximumExperienceQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "experience", quantity: experienceQuantity, attributeKey: null })}>Review · {getQuintessenceCost("experience", experienceQuantity)} Q</button>
             </article>
           </div>
         </section>

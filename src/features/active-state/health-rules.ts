@@ -113,37 +113,47 @@ export function applyAreaDamage(
   };
 }
 
+/** Whole-body damage reaches every part once, however many hit locations point
+ * to it, and the total loses the sum. Name the amount for each part when armor
+ * stopped a different share of it. */
 export function applyFullBodyDamage(
   state: ActiveHealthState,
   anatomy: ActiveHealthAnatomy,
   amountInput: number,
+  partAmounts?: Readonly<Record<string, number>>,
 ): ActiveHealthState {
   const amount = requirePositiveAmount(amountInput, "Damage");
-  return {
-    ...state,
-    totalDamage: state.totalDamage + amount,
-    pools: anatomy.pools.reduce((pools, pool) => {
-      const currentDamage = poolDamageMap(state.pools).get(pool.key)?.damage ?? 0;
-      return setPoolDamage(pools, pool.key, pool.name, currentDamage + amount);
-    }, [...state.pools] as ActiveHealthPoolState[]),
-  };
+  if (!anatomy.pools.length) return { ...state, totalDamage: state.totalDamage + amount };
+  const damageByPool = poolDamageMap(state.pools);
+  let pools = [...state.pools], lost = 0;
+  for (const pool of anatomy.pools) {
+    const dealt = partAmounts ? partAmounts[pool.key] ?? 0 : amount;
+    if (!Number.isFinite(dealt) || dealt < 0) throw new Error(`Damage to ${pool.name} must be zero or more.`);
+    if (dealt === 0) continue;
+    pools = setPoolDamage(pools, pool.key, pool.name, (damageByPool.get(pool.key)?.damage ?? 0) + dealt);
+    lost += dealt;
+  }
+  return { ...state, totalDamage: state.totalDamage + lost, pools };
 }
 
+/** Heals every injured part by up to the amount. The total gets back exactly
+ * what the parts did. Damage that belongs to no part heals as one more part. */
 export function applyFullBodyHealing(
   state: ActiveHealthState,
   amountInput: number,
 ): ActiveHealthState {
   const amount = requirePositiveAmount(amountInput, "Healing");
+  const inParts = state.pools.reduce((sum, { damage }) => sum + damage, 0);
+  const healed = state.pools.reduce((sum, { damage }) => sum + Math.min(damage, amount), 0)
+    + Math.min(amount, Math.max(0, state.totalDamage - inParts));
   return {
     ...state,
-    totalDamage: Math.max(0, state.totalDamage - amount),
-    pools: state.pools.map((pool) => ({
-      ...pool,
-      damage: Math.max(0, pool.damage - amount),
-    })),
+    totalDamage: Math.max(0, state.totalDamage - healed),
+    pools: state.pools.map((pool) => ({ ...pool, damage: Math.max(0, pool.damage - amount) })),
   };
 }
 
+/** Heals one part. The total gets back what the part did, and the rest of the treatment is lost. */
 export function applyAreaHealing(
   state: ActiveHealthState,
   anatomy: ActiveHealthAnatomy,
@@ -154,14 +164,11 @@ export function applyAreaHealing(
   const pool = anatomy.pools.find((entry) => entry.key === poolKey);
   if (!pool) throw new Error(`HP Pool ${JSON.stringify(poolKey)} is not part of the current anatomy.`);
   const currentDamage = poolDamageMap(state.pools).get(poolKey)?.damage ?? 0;
+  const healed = Math.min(currentDamage, amount);
   return {
     ...state,
-    pools: setPoolDamage(
-      state.pools,
-      pool.key,
-      pool.name,
-      Math.max(0, currentDamage - amount),
-    ),
+    totalDamage: Math.max(0, state.totalDamage - healed),
+    pools: setPoolDamage(state.pools, pool.key, pool.name, currentDamage - healed),
   };
 }
 

@@ -10,6 +10,7 @@ import {loadCharacterDerivedAbilitiesInTransaction} from "@/features/derived-abi
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {weaponAttackMode} from "@/features/items/weapon-range";
 import {authoritativeCreatureSnapshot,creatureAttackRuntime} from "@/features/tabletop-operations/creature-attack-runtime";
+import {abilityRoll} from "@/features/tabletop-operations/ability-roll";
 import {readRaceAttackSourcesInTransaction} from "@/features/tabletop-operations/race-natural-attack-service";
 import type {CombatSourceChoice} from "@/features/tabletop-operations/authored-choice";
 import type {OwnedEncounterRuntimeContext} from "@/features/tabletop-operations/runtime-integration-service";
@@ -44,10 +45,12 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
       const data=rule&&typeof rule==="object"?rule as Record<string,unknown>:{};
       if(data.activationType==="passive")continue;
       const cost=typeof data.initiativeCost!=="number";
-      const fixed=data.resolutionMode==="fixed-roll"&&typeof data.fixedRollTarget==="number";
-      const auto=data.resolutionMode==="automatic";
+      const target=typeof data.fixedRollTarget==="number"?data.fixedRollTarget:null;
+      const mode=data.resolutionMode==="automatic"||data.resolutionMode==="fixed-roll"?data.resolutionMode:"manual";
+      const roll=abilityRoll(rule?{resolutionMode:mode,fixedRollTarget:target}:null,
+        ...[ability.activation,ability.requirements,ability.description,ability.mechanicalEffect].map(text=>String(text??"")));
       add({name:String(ability.abilityName),kind:"creature-ability",ref:String(ability.canonicalId),
-        missing:!fixed&&(cost||!auto)?{cost,check:auto?"automatic":"choice"}:undefined});
+        missing:roll!=="fixed-roll"&&(cost||roll==="manual")?{cost,check:roll==="manual"?"choice":"automatic"}:undefined});
     }
   }
   if(id<0)return list;
@@ -77,8 +80,10 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
   const derived=await loadCharacterDerivedAbilitiesInTransaction(tx,id,user,false);
   for(const a of derived.catalog){
     const status=derived.resolution.statuses.find(s=>s.abilityId===a.id);
+    const cost=!a.costs.some(c=>c.costType==="initiative"&&c.amount>0);
+    const asks=abilityRoll(null,a.description,a.mechanicalEffect)==="manual";
     if(status?.possessed&&a.activationType!=="passive")add({kind:"derived-ability",name:a.name,
-      missing:{cost:!a.costs.some(c=>c.costType==="initiative"&&c.amount>0),check:"choice"},ref:"derived-ability:"+a.id,unavailable:status.available?undefined:"Unavailable to this Character."});
+      missing:cost||asks?{cost,check:asks?"choice":"automatic"}:undefined,ref:"derived-ability:"+a.id,unavailable:status.available?undefined:"Unavailable to this Character."});
   }
   const fields={itemId:item.id,name:item.name,mode:itemRuntimeProfile.useMode,power:itemPower.id,powerName:itemPower.name,powerTime:itemPower.initiativeCost,method:itemPower.resolutionMode};
   const stacks=await tx.select({...fields,amount:campaignCharacterItem.quantity}).from(campaignCharacterItem)

@@ -10,6 +10,17 @@ test("authored add/set adjustments permanently project saved mechanics without c
   assert.ok(getCharacterHp(45, 4) > getCharacterHp(30, 2)); assert.equal(before.attributes[0].value, 30);
   assert.deepEqual(applyRaceEvolutionTransition(null, before), before);
 });
+test("Evolution stops at the new Race's Attribute limit and never lowers what is already there", () => {
+  const add = (value: number) => ({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR" as const, operation: "add" as const, value }] });
+  const strength = (value: number, limit: number | null) => applyRaceEvolutionTransition(add(value), before, () => limit).attributes[0].value;
+  assert.equal(strength(10, 35), 35);
+  assert.equal(strength(10, 40), 40);
+  assert.equal(strength(10, null), 40);
+  assert.equal(strength(10, 20), 30, "already past the limit");
+  assert.equal(strength(-5, 20), 25, "a decrease still counts");
+  assert.equal(applyRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR", operation: "set", value: 90 }] }, before, () => 50).attributes[0].value, 50);
+  assert.equal(applyRaceEvolutionTransition(add(10), before, (key) => key === "CON" ? 1 : null).attributes[1].value, 30);
+});
 test("history snapshots actual deltas, including signed decreases, unchanged values and Set differences", () => {
   const original = { ...before, attributes: [...before.attributes, { attributeKey: "CHR", value: 30 }] };
   const transition = { ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR" as const, operation: "set" as const, value: 40 }, { key: "CHR" as const, operation: "add" as const, value: -5 }], hpMultiplierSteps: { operation: "set" as const, value: 0 }, baseMagicSteps: { operation: "add" as const, value: 1 } };

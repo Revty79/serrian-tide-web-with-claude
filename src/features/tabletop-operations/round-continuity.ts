@@ -2,17 +2,9 @@ import * as clock from "./initiative-runtime";
 import { roundedDecimalShare } from "@/lib/decimal";
 import {getUniversalNaturalActionInitiativeCost} from "./runtime-integration";
 import {weaponInjuryTiming,type TimingLimb} from "./combat-injury-timing";
-import {compareAttackAndDefense} from "./percentile-resolution";
+import {compareAttackAndDefense,type PercentileResolution} from "./percentile-resolution";
 
-export type Point={round:number;remaining:number;parts:number};
 function ensure(value:unknown,reason:string):asserts value {if(!value)throw new Error(reason);}
-export function validatePoint(p:Point){
-  ensure(Number.isSafeInteger(p.round)&&p.round>0&&Number.isSafeInteger(p.remaining)&&Number.isSafeInteger(p.parts)
-    &&p.parts>0&&p.remaining>=0&&p.remaining<=p.parts,"Shared Round proportion required.");
-}
-export function later(a:Point,b:Point){
-  return a.round>b.round||(a.round===b.round&&BigInt(a.remaining)*BigInt(b.parts)<BigInt(b.remaining)*BigInt(a.parts));
-}
 
 export function beginRound(engine:clock.InitiativeEngineState,closeHolds=false){
   const before=closeHolds ? {...engine,participants:engine.participants.map(row=>
@@ -34,17 +26,16 @@ export function suspend(engine:clock.InitiativeEngineState,actor:number){
 }
 
 export type Grant={actor:number;round:number;amount:number};
-export function recoverBalance(engine:clock.InitiativeEngineState,actor:number,point:Point,
-  allocated:readonly number[],granted:readonly Grant[]){
-  validatePoint(point);
+/** Coming back partway through a Round: half the normal Initiative, once a
+ * Round, added to the balance that was kept (rulings 10 to 12). Someone who
+ * already has this Round's Initiative goes on with what is left of it. */
+export function recoverBalance(engine:clock.InitiativeEngineState,actor:number,received:boolean,granted:readonly Grant[]){
   const row=engine.participants.find(p=>p.characterId===actor);
-  ensure(row?.participationStatus==="suspended"&&point.round===engine.runtime.roundNumber,"No current suspension.");
+  ensure(row?.participationStatus==="suspended","No current suspension.");
   const active=clock.setInitiativeParticipationStatus(engine,actor,"active");
-  const {round,remaining,parts}=point;
-  if((remaining===parts&&allocated.includes(actor))||granted.some(g=>g.actor===actor&&g.round===round)){
-    return {engine:active,grant:undefined};
-  }
-  const amount=roundedDecimalShare(row.normalTotalInitiative,remaining,parts);
+  const round=engine.runtime.roundNumber;
+  if(received||granted.some(g=>g.actor===actor&&g.round===round))return {engine:active,grant:undefined};
+  const amount=roundedDecimalShare(row.normalTotalInitiative,1,2);
   return {engine:clock.applyDirectInitiativeDelta(active,actor,amount),grant:{actor,round,amount}};
 }
 
@@ -54,11 +45,17 @@ export function grappleCost(hands:string,limbs:TimingLimb[]){
   return weaponInjuryTiming(base,hands,limbs).initiativeCost;
 }
 
-export function grappleResult(...inputs:Parameters<typeof compareAttackAndDefense>){
-  const [a,b]=inputs;
-  const result=compareAttackAndDefense(...inputs);
-  if(result.outcome==="god-ruling-required")return "ruling";
-  return a.resultTotal!==b.resultTotal&&result.outcome==="attack-wins"?"won":"held";
+/** The holder wins every tie, also when both roll double zero. Only a double
+ * zero by the escaper alone turns a tie around (rulings 16 and 17). */
+export function grappleResult(escaper:PercentileResolution,holder:PercentileResolution){
+  const beyond=(r:PercentileResolution)=>r.criticalSuccess&&r.impossibleTarget;
+  if(beyond(escaper)||beyond(holder))return "ruling";
+  const successes=(r:PercentileResolution)=>r.succeeded?r.totalSuccesses:0;
+  if(escaper.resultTotal===holder.resultTotal||successes(escaper)===successes(holder)){
+    return escaper.doubleOtt&&!holder.doubleOtt?"won":"held";
+  }
+  const {outcome}=compareAttackAndDefense(escaper,holder);
+  return outcome==="god-ruling-required"?"ruling":outcome==="attack-wins"?"won":"held";
 }
 
 export function rivalClaim(by:number,against:number,a:number,b:number,defender?:number){

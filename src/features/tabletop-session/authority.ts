@@ -1,4 +1,5 @@
 import "server-only";
+import {ensure,Refusal} from "./refusal";
 import { createHash } from "node:crypto";
 import { sql, type SQL } from "drizzle-orm";
 import type { db } from "@/db";
@@ -9,10 +10,7 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type Principal = AtTable & { user:string };
 export type State = "planned"|"active"|"completed";
 export type Context = Principal & { status?:State; sceneStatus?:State; sessionTitle?:string; version?:string };
-export class Refusal extends Error {}
-export function ensure(ok:unknown, reason="This selection has changed or is unavailable. Refresh and choose again."): asserts ok {
-  if (!ok) throw new Refusal(reason);
-}
+export {ensure,Refusal};
 export async function rows<T>(tx:Tx, query:SQL) {
   return (await tx.execute(query)).rows as T[];
 }

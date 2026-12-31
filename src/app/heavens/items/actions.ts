@@ -110,6 +110,7 @@ import { PRACTITIONER_LEVELS, type PractitionerLevel } from "@/features/spell-co
 import { validateStructuredWeaponRange, type WeaponRangeMode } from "@/features/items/weapon-range";
 import { defaultWeaponProfileRecordType, isSupportedWeaponDamageSource, isSupportedWeaponHandedness, isSupportedWeaponProfileRecordType, isSupportedWeaponType } from "@/features/items/weapon-profile-authoring";
 import { armorCoverageDraftKey, normalizeArmorCoverageKeys, STANDARD_ARMOR_LOCATIONS } from "@/features/items/armor-coverage";
+import { normalizeArmorLayer } from "@/features/items/armor-layers";
 import { saveArmorCoverageReferences } from "@/features/items/armor-coverage-service";
 
 export type ItemLibraryFilters = {
@@ -296,6 +297,7 @@ export type ItemDraft = {
   };
   armorProfile: null | {
     armorType: string;
+    armorLayer: string;
     coverage: string;
     baseSoak: number | null;
     damageModifiersSourceText: string;
@@ -449,6 +451,7 @@ function normalize(input: ItemDraft, allowUnreviewedNewModes = false, allowLegac
 
   const armor = input.armorProfile ? {
     armorType: clean(input.armorProfile.armorType),
+    armorLayer: normalizeArmorLayer(clean(input.armorProfile.armorLayer)),
     coverage: clean(input.armorProfile.coverage),
     baseSoak: nonNegative(input.armorProfile.baseSoak, "Base Soak"),
     damageModifiersSourceText: clean(input.armorProfile.damageModifiersSourceText),
@@ -913,7 +916,7 @@ export async function getItem(id: number): Promise<ItemAggregate | null> {
       rulesText: weapon.rulesText,
     } : null,
     armorProfile: armor ? {
-      armorType: armor.armorType, coverage: armor.coverage, baseSoak: armor.baseSoak,
+      armorType: armor.armorType, armorLayer: armor.armorLayer, coverage: armor.coverage, baseSoak: armor.baseSoak,
       damageModifiersSourceText: armor.damageModifiersSourceText,
       damageModifiers: modifiers.map(({ modifierText, damageType, modifier, notes, sortOrder }) => ({ modifierText, damageType, modifier, notes, sortOrder })),
       coveredBodyLocationKeys: locations.map(({ key, label }) => armorCoverageDraftKey(key, label)), rulesText: armor.rulesText,
@@ -1397,7 +1400,7 @@ async function saveItemDefinition(input: ItemDraft, allowUnreviewedNewModes: boo
       }
     }
     if (normalized.armor) {
-      await tx.insert(armorProfile).values({ itemId: id!, armorType: normalized.armor.armorType, coverage: normalized.armor.coverage, baseSoak: normalized.armor.baseSoak, damageModifiersSourceText: normalized.armor.damageModifiersSourceText, rulesText: normalized.armor.rulesText });
+      await tx.insert(armorProfile).values({ itemId: id!, armorType: normalized.armor.armorType, armorLayer: normalized.armor.armorLayer, coverage: normalized.armor.coverage, baseSoak: normalized.armor.baseSoak, damageModifiersSourceText: normalized.armor.damageModifiersSourceText, rulesText: normalized.armor.rulesText });
       if (normalized.armor.damageModifiers.length) await tx.insert(itemArmorDamageModifier).values(normalized.armor.damageModifiers.map((modifier) => ({ itemId: id!, ...modifier })));
       const coverageKeys = await saveArmorCoverageReferences(tx, normalized.armor.coveredBodyLocationKeys);
       if (coverageKeys.length) await tx.insert(armorLocation).values(coverageKeys.map((locationCode, sortOrder) => ({ itemId: id!, locationCode, sortOrder })));

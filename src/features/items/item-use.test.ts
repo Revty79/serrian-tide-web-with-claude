@@ -46,6 +46,7 @@ function state(
 ): ActiveHealthState {
   return {
     characterId,
+    // 8 of the 20 are in the arm. The other 12 belong to no part and heal like one more.
     totalDamage: anatomy.kind === "humanoid" ? 20 : 6,
     pools: anatomy.kind === "humanoid"
       ? [{ poolKey: "rightArm", poolNameSnapshot: "Right Arm", damage: 8 }]
@@ -160,7 +161,7 @@ test("unlimited use executes without changing the required owned stack", () => {
   assert.deepEqual(planned.resource, {
     kind: "stack", useMode: "unlimited", before: 1, after: 1, consumed: 0,
   });
-  assert.equal(planned.finalHealth.totalDamage, 15);
+  assert.equal(planned.finalHealth.totalDamage, 10);
 });
 
 test("manual-only use consumes successfully and returns instructions without health mutation", async () => {
@@ -192,7 +193,7 @@ test("mixed automatic and manual effects apply health and preserve manual instru
     consumeResource: async () => undefined,
     applyAutomaticEffect: async (entry) => { health = entry.plan.healthResult!.nextState.totalDamage; },
   }));
-  assert.equal(health, 15);
+  assert.equal(health, 10);
   assert.equal(result.automaticEffects.length, 1);
   assert.equal(result.manualEffects[0]?.title, "Dreams");
 });
@@ -324,7 +325,7 @@ async function fakeAtomicExecution(input: {
 test("consumable execution commits quantity 3 to 2 and applies Full Body healing", async () => {
   const committed: FakeStore = { quantity: 3, charges: {}, totalDamage: 20 };
   await fakeAtomicExecution({ committed, planned: plan() });
-  assert.deepEqual(committed, { quantity: 2, charges: {}, totalDamage: 15 });
+  assert.deepEqual(committed, { quantity: 2, charges: {}, totalDamage: 10 });
 });
 
 test("consumable execution reaches zero for the server deletion branch", async () => {
@@ -334,7 +335,7 @@ test("consumable execution reaches zero for the server deletion branch", async (
     planned: plan({ resource: { kind: "stack", quantity: 1 } }),
   });
   assert.equal(committed.quantity, 0);
-  assert.equal(committed.totalDamage, 15);
+  assert.equal(committed.totalDamage, 10);
 });
 
 test("multi-quantity and unlimited execution commit the planned resource semantics", async () => {
@@ -347,7 +348,7 @@ test("multi-quantity and unlimited execution commit the planned resource semanti
     }),
   });
   assert.equal(multi.quantity, 3);
-  assert.equal(multi.totalDamage, 15);
+  assert.equal(multi.totalDamage, 10);
 
   const unlimited: FakeStore = { quantity: 1, charges: {}, totalDamage: 20 };
   await fakeAtomicExecution({
@@ -358,7 +359,7 @@ test("multi-quantity and unlimited execution commit the planned resource semanti
     }),
   });
   assert.equal(unlimited.quantity, 1);
-  assert.equal(unlimited.totalDamage, 15);
+  assert.equal(unlimited.totalDamage, 10);
 });
 
 test("fake transaction rolls back resource when health persistence fails", async () => {

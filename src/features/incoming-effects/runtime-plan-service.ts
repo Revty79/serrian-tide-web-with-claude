@@ -3,6 +3,9 @@ import type { db } from "@/db";
 import { planMechanicalEffect, type MechanicalEffectPlan, type MechanicalEffectApplication, type MechanicalEffectHealthContext, type MechanicalEffect } from "@/features/mechanical-effects";
 import type { FrozenActionSourceSnapshot } from "@/features/tabletop-operations/action-effect-bridge";
 import { resolveIncomingEffectProposal, incomingObject, storedIncomingResolution } from "./effect-proposal";
+import { isPoison } from "@/features/poison/poison";
+import { readPoisonStanding } from "@/features/poison/poison-service";
+import { incomingFactsForEffect, incomingFactsFromFrozenSource } from "./source-facts";
 import { readIncomingEffectRuntimeTargetInTransaction } from "./incoming-effect-target-service";
 import type { IncomingEffectTarget } from "./models";
 
@@ -30,7 +33,8 @@ export async function resolveRuntimeMechanicalPlansInTransaction(tx: Tx, input: 
     if (!target) { target = await readIncomingEffectRuntimeTargetInTransaction(tx, input.campaignId, entry.targetId, effect.kind === "health.damage"); targets.set(targetKey, target); }
     const proposal = resolveIncomingEffectProposal({ effectKey: String(plans.length), effectType: effect.kind, targetParticipantId: entry.targetId,
       authoredValue: { effect }, calculatedValue: effect, finalValue: { effect, application: entry.application }, unit: "Effect", resource: "",
-      applicationSupported: entry.plan.status === "ready", godReviewRequired: false, status: "calculated", amendmentReason: "" }, input.source, target);
+      applicationSupported: entry.plan.status === "ready", godReviewRequired: false, status: "calculated", amendmentReason: "" }, input.source,
+      isPoison(incomingFactsForEffect(incomingFactsFromFrozenSource(input.source), effect).damageType) ? { ...target, poison: await readPoisonStanding(tx, entry.targetId) } : target);
     const resolution = storedIncomingResolution(proposal.authoredValue);
     const health = states.get(entry.targetId);
     if (proposal.status === "requires-god-ruling") {

@@ -35,6 +35,7 @@ import { assertInstanceLooseInTransaction } from "@/features/items/containment-o
 import { getStartingItemInstanceCharges } from "@/features/items/item-ownership";
 import { itemPowerResource } from "@/db/item-schema";
 
+import { handlingInjuryTiming } from "./combat-injury-timing";
 import { assertActionChoiceAuthority, assertInstantPreparationOpportunity, type ActionDeclarationActor } from "./action-declaration-service";
 import type { InitiativeEngineState } from "./initiative-runtime";
 import type {
@@ -315,6 +316,7 @@ async function loadProfileAndModes(
     capacityRounds: weaponProfile.capacityRounds,
     capacity: weaponProfile.capacity,
     readinessMode: weaponProfile.readinessMode,
+    handedness: weaponProfile.handedness,
     drawInitiativeCost: weaponProfile.drawInitiativeCost,
     readyInitiativeCost: weaponProfile.readyInitiativeCost,
     reloadInitiativeCost: weaponProfile.reloadInitiativeCost,
@@ -1474,9 +1476,14 @@ async function prepareHandling(tx: FirearmReadinessTransaction, context: OwnedEn
     godReason: command.godReason,
   });
   if (timing.status === "requires-god-ruling") throw new Error(`${timing.reason} Supply an explicit nonnegative cost and reason.`);
+  // With one working arm, drawing or loading a two-handed weapon costs double.
+  const { readTimingLimbsInTransaction } = await import("./combat-injury-timing-service");
+  const injury = ["draw", "load", "reload"].includes(command.operation)
+    ? handlingInjuryTiming(timing.initiativeCost, profile.handedness, await readTimingLimbsInTransaction(tx, context.encounterId, command.characterId)) : null;
+  const handlingCost = injury?.initiativeCost ?? timing.initiativeCost;
   const singleLoading = (command.operation === "load" || command.operation === "reload") && profile.reloadType === "Single"
-    ? { costPerRound: timing.initiativeCost, requestedRounds: command.requestedRounds! } : null;
-  const totalInitiativeCost = decimalMultiply(timing.initiativeCost, singleLoading?.requestedRounds ?? 1);
+    ? { costPerRound: handlingCost, requestedRounds: command.requestedRounds! } : null;
+  const totalInitiativeCost = decimalMultiply(handlingCost, singleLoading?.requestedRounds ?? 1);
   if (totalInitiativeCost === 0) await assertInstantPreparationOpportunity(tx, context, command.characterId);
   if (totalInitiativeCost > 0) {
     const { loadInitiativeEngineInTransaction } = await import("./runtime-integration-service");
@@ -1517,7 +1524,7 @@ async function prepareHandling(tx: FirearmReadinessTransaction, context: OwnedEn
       partialLoadDisposition: disposition,
       targetFiringModeId: command.targetFiringModeId ?? null,
     },
-    timing: { initiativeCost: totalInitiativeCost, source: timing.source, reason },
+    timing: { initiativeCost: totalInitiativeCost, source: timing.source, reason, ...(injury && injury.multiplier > 1 ? { injury: injury.explanation } : {}) },
   };
 
   return { state, currentMode, targetMode, totalInitiativeCost, singleLoading, frozenSnapshot, disposition, reason, timing, ammunition };
