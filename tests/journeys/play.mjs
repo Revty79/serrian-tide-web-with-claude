@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { root } from "../../tools/lib/database.mjs";
 import { grantRoles, register, testPool } from "./accounts.mjs";
-import { launch, origin, shot, visitor } from "./browser.mjs";
+import { launch, markOfficial, origin, shot, visitor } from "./browser.mjs";
 
 const browser = await launch(), pool = await testPool(), people = {}, problems = [];
 const one = async (text, values = []) => (await pool.query(text, values)).rows[0];
@@ -36,19 +36,14 @@ const step = (title, run) => steps.push([title, run]);
 step("an administrator releases the official libraries", async () => {
   await pool.query("delete from website_owner");
   const page = await join("owner", "Archivist", ["admin", "player"]);
-  await page.goto("/admin/system");
-  const button = page.getByRole("button", { name: "Mark as official" });
-  if (await button.count()) {
-    await button.click(); await page.getByRole("button", { name: /^Yes/ }).click();
-    await page.getByText(/official records are now visible|Everything was already marked/).waitFor({ timeout: 90000 });
-  }
-  assert.equal((await one("select count(*)::int n from races where is_system_canon")).n, 56);
+  await markOfficial(page);
+  assert.equal((await one("select count(*)::int n from races where not is_system_canon")).n, 0);
 });
 step("a G.O.D. and two players join, and see the official Races", async () => {
   const god = await join("god", "Marlow", ["god", "player"]);
   await join("wren", "Wren", ["player"]); await join("tam", "Tamsin", ["player"]);
   await god.goto("/heavens/races");
-  await god.getByText("Centaur", { exact: false }).first().waitFor();
+  await god.getByText("Hill Dwarf", { exact: false }).first().waitFor();
 });
 step("the G.O.D. writes a World", async () => {
   const god = await person("god");
@@ -82,10 +77,15 @@ step("and draws its first map in the Atlas, which is there after a reload", asyn
   await atlas.getByRole("button", { name: "Create map", exact: true }).click();
   await canvas.waitFor({ timeout: 60000 });
   await god.getByRole("status").filter({ hasText: "Saved · revision 1" }).first().waitFor({ timeout: 60000 });
+  // A new map is private. Players can only be put on one that is shared.
+  await atlas.getByRole("combobox", { name: "Map visibility" }).selectOption("world");
+  await atlas.getByRole("button", { name: "Save map", exact: true }).click();
+  await god.getByRole("status").filter({ hasText: "Saved · revision 2" }).first().waitFor({ timeout: 60000 });
   await shot(god, "play-atlas");
   await god.reload();
   await atlas.getByRole("combobox", { name: "Open map" }).selectOption({ label: "Lantern Harbor" }).catch(() => {});
   await canvas.waitFor({ timeout: 60000 });
+  assert.equal(await atlas.getByRole("combobox", { name: "Map visibility" }).inputValue(), "world");
 });
 step("a Campaign takes its own copy of that World, with Races, systems and starting points", async () => {
   const god = await person("god");
@@ -97,7 +97,7 @@ step("a Campaign takes its own copy of that World, with Races, systems and start
     pointsToUnlockNextTier: 25, maxPointsInSkill: 100, startingCreditAmount: 500, assignedFatePoints: 3 };
   for (const [name, value] of Object.entries(fields)) await god.locator(`[name="${name}"]`).fill(String(value));
   const races = god.getByRole("region", { name: /^All Races/ });
-  for (const race of ["Educated Human", "Forge Dwarf", "Centaur"]) await races.getByRole("checkbox", { name: "Select " + race, exact: true }).check();
+  for (const race of ["High Elf", "Forge Dwarf", "Hill Dwarf"]) await races.getByRole("checkbox", { name: "Select " + race, exact: true }).check();
   for (const system of ["Tier 1", "Tier 2", "Tier 3", "Spellcraft"]) await god.getByRole("checkbox", { name: system, exact: true }).check();
   for (const genre of ["Fantasy", "Universal"]) await god.getByLabel("Item genres").locator("label").filter({ hasText: genre }).getByRole("checkbox").check();
   // Genres fill the list on the left. The G.O.D. still chooses what the Campaign really has.
@@ -161,7 +161,7 @@ step("a player is told plainly why something can't be done, and the G.O.D. fixes
   await settled(god);
   await god.getByRole("button", { name: "Allowed Races", exact: true }).click();
   const playable = god.getByRole("region", { name: /^Playable Races/ });
-  for (const race of ["Educated Human", "Forge Dwarf"]) await playable.getByRole("checkbox", { name: "Select " + race, exact: true }).check();
+  for (const race of ["High Elf", "Forge Dwarf"]) await playable.getByRole("checkbox", { name: "Select " + race, exact: true }).check();
   await god.getByRole("button", { name: "Save Campaign", exact: true }).click();
   await god.locator(".campaign-editor-header").getByText(/^Saved/).waitFor();
   await shot(god, "play-campaign-races");
@@ -285,10 +285,12 @@ step("a fight starts, both players act in turn, and the G.O.D. closes it", async
 });
 const token = id => `.tt-token[data-actor="${id}"]`;
 const mapControls = page => page.getByRole("navigation", { name: "Map controls" });
-async function onMap(page, url) { await visit(page, url); await button(page, "Map").first().click(); await page.locator(".tt-map").waitFor(); }
-async function openTool(page, name) {
-  await button(page, "Tools").click();
-  await button(page.getByRole("group", { name: "All tools" }), name).click();
+async function onMap(page, url) {
+  await visit(page, url);
+  // Tool windows stay where someone left them, over the map too, and may cover one another.
+  for (const close = page.locator(".ct-tool:visible").getByRole("button", { name: /^Close / }); await close.count();) await close.last().dispatchEvent("click");
+  await button(page, "Map").first().click();
+  await page.locator(".tt-map").waitFor();
 }
 step("the G.O.D. adds the World's map, and the party walks onto it as their own figures", async () => {
   const god = await person("god");
@@ -307,8 +309,11 @@ step("the G.O.D. adds the World's map, and the party walks onto it as their own 
   for (const key of ["wren", "tam"]) {
     const page = await person(key);
     await onMap(page, plays(key, "rolls"));
-    await button(page, "Enter map").click();
-    await page.locator(token(state.characters[key]) + '[data-own="true"][data-painted]').waitFor({ timeout: 60000 });
+    // Opening a map puts everyone on it. Someone who isn't there yet walks in.
+    const own = page.locator(token(state.characters[key]) + '[data-own="true"][data-painted]'), enter = button(page, "Enter map");
+    await own.or(enter).first().waitFor({ timeout: 60000 });
+    if (await enter.count()) await enter.click();
+    await own.waitFor({ timeout: 60000 });
   }
   await shot(await person("wren"), "play-map-player"); await shot(god, "play-map-god");
 });
@@ -419,14 +424,14 @@ step("sheets stay private until the G.O.D. allows sharing and the player chooses
 });
 step("a prepared group and several of one Creature join a fight, each on its own square", async () => {
   const god = await person("god"), who = await names();
-  await visit(god, runs("encounters"));
+  await visit(god, runs("npcs"));
   const groups = god.locator("section").filter({ has: god.getByRole("heading", { name: "Prepared groups" }) }).first();
   await groups.getByText("Prepare a group or reinforcements", { exact: true }).click();
   await groups.getByLabel("Group name").fill("Harbor pack");
   await groups.getByLabel("Find NPCs or Creature definitions").fill("wolf");
-  await groups.getByLabel("Creature definition").selectOption({ index: 1 });
-  const creature = Number(await groups.getByLabel("Creature definition").inputValue());
-  await groups.getByLabel(/^Quantity/).fill("3");
+  await groups.locator("[name=creature]").selectOption({ index: 1 });
+  const creature = Number(await groups.locator("[name=creature]").inputValue());
+  await groups.locator("[name=quantity]").fill("3");
   await button(groups, "Save prepared group").click();
   await groups.getByText("Harbor pack · group").waitFor({ timeout: 60000 });
   await onMap(god, runs());

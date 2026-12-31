@@ -27,7 +27,7 @@ Setup writes `.env.local` with a new secret, creates the database and builds the
 1. Open http://localhost:3200 and register your account.
 2. Run `npm run owner -- <your username>` to become the Website Owner.
 3. To bring your data over from the original site, follow the [migration guide](docs/MIGRATION-GUIDE.md).
-4. In **Admin → System**, choose **Mark as official** so everyone sees the official Races, Skills, Creatures, Spells and items.
+4. In **Admin → System**, tick the library records everyone may see and choose **Mark as official**.
 
 ## Everyday commands
 

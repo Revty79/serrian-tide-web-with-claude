@@ -3,7 +3,8 @@
 ## Needs something from the owner
 
 - **Business decisions are open:** payment provider, commission, refund rules, payouts, tax. See [COMMERCIAL-SYSTEMS.md](COMMERCIAL-SYSTEMS.md).
-- **Five later Skills aren't on the official list.** Firearm, Handgun, Rifle, Shotgun Mastery and Automatic Fire Control were added to the original after its official list was written. Players can't see them until you decide. Admin → System has a separate checkbox for them.
+- **Spells that lost their numbers.** The first import from the owner's Spell sheet couldn't read some amounts and used 1 instead. 80 of the 110 Spells that deal damage, heal or drain don't match their own text, and 282 of 371 cost different mana. The main site has the same records. Nothing is changed until the owner agrees.
+- **Rules questions.** 26 are waiting in the [rules check](rules/rules-check-2026-12-31.md). Nine need a decision.
 - **A lost password.** The site sends no email. People get back in with recovery codes they saved in their Profile. Someone who lost both can't be helped from Admin yet. Decide before launch whether to add email or a staff tool.
 
 ## Found in the original site
@@ -17,7 +18,7 @@
 - **Older times may be off.** The original site wrote some times with PostgreSQL's own clock. If that PostgreSQL ran in Mountain Time, those times read up to seven hours early here. They are copied exactly as they were, because guessing would damage the correct ones.
 - **Uploads through Cloudflare stop at 100 MB** on its free plan. The Shop accepts files up to 200 MB. Larger ones work from the home network.
 - **Uploaded files aren't in a database backup.** Copy the original `storage` folder too. The Migration Center lists what is missing.
-- **The tabletop is still being built on the main site.** What was there on December 30, 2026 is here. Later parts are brought over when they're ready.
+- **The tabletop is still being built on the main site.** What was there on December 30, 2026 is here. The [rules check](rules/rules-check-2026-12-31.md) lists the rulings that aren't in the live fight yet. Later parts are brought over when they're ready.
 - **The Player's old combat page** says "Coming Soon", as in the original. Combat runs in Convergence.
 - **Artwork storage only grows.** Artwork can be archived, not deleted, and an upload that was discarded still counts. Pictures on tabletop handouts are kept in the database and aren't counted yet.
 - **A plan change starts at the next renewal.** Charging the difference in the middle of a period needs a decision and a real payment provider.

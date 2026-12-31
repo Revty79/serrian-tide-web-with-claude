@@ -22,7 +22,9 @@
 | Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | |
 | Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | |
 | Appearances and sprites | `src/features/appearances` | sprite-appearance | Working | |
-| Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight |
+| Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight, favorite tools |
+| Walking on a map | `src/features/tabletop-map` | tabletop | Verified | Characters walk as their own figures, on every screen at once |
+| Sharing a Character sheet | `src/features/tabletop-multiplayer` | tabletop | Verified | Private until the G.O.D. allows sharing and the player chooses who sees what |
 | Campaign chat | `src/app/convergence/communication` | chat | Working | Stays in its Campaign |
 
 ## Running a game
@@ -35,7 +37,7 @@
 | NPCs and Creature individuals | `src/app/heavens/npcs` | creature, realm | Working | |
 | Towns and in-game shops | `src/app/heavens/towns`, `shops` | town, shop | Working | In-game money only |
 | Prepare and run a Session | `src/app/convergence/god`, `src/features/tabletop-*` | tabletop | Verified | |
-| Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | One full fight and close. [Rulings](rules/README.md) |
+| Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | Whole fights, groups of Creatures, close. [Rulings](rules/README.md), [rules check](rules/rules-check-2026-12-31.md) |
 | Session shop visits, awards, history | `src/features/tabletop-operations` | tabletop-shop-visit, tabletop-closeout-award | Working | |
 
 ## Worlds
