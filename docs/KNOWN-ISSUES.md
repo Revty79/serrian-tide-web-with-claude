@@ -3,8 +3,8 @@
 ## Needs something from the owner
 
 - **Business decisions are open:** payment provider, commission, refund rules, payouts, tax. See [COMMERCIAL-SYSTEMS.md](COMMERCIAL-SYSTEMS.md).
-- **Spells that lost their numbers.** The first import from the owner's Spell sheet couldn't read some amounts and used 1 instead. 80 of the 110 Spells that deal damage, heal or drain don't match their own text, and 282 of 371 cost different mana. The main site has the same records. Nothing is changed until the owner agrees.
-- **Rules questions.** 26 are waiting in the [rules check](rules/rules-check-2026-12-31.md). Nine need a decision.
+- **Spells that lost their numbers.** The first import from the owner's Spell sheet couldn't read some amounts and used 1 instead. 81 of the 110 Spells that deal damage, heal or drain have a wrong amount or the wrong kind of effect, and 282 of 371 cost different mana. The main site has the same records. Nothing is changed until the owner agrees.
+- **Rules questions.** 25 of the 26 in the [rules check](rules/rules-check-2026-12-31.md) are pending owner review. The game keeps doing what it did, and none of it counts as approved. Eight need a decision, two of which are approved for a preview only.
 - **A lost password.** The site sends no email. People get back in with recovery codes they saved in their Profile. Someone who lost both can't be helped from Admin yet. Decide before launch whether to add email or a staff tool.
 
 ## Found in the original site

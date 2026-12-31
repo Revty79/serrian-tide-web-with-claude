@@ -35,7 +35,6 @@ test("execution reauthorizes, locks, validates currency representation, and comm
   assert.match(service, /assertGodOwner/);
   assert.match(service, /\.for\("update"/);
   assert.match(service, /Number\.isFinite/);
-  assert.match(service, /fullyRepresented/);
   assert.match(service, /writeCharacterMoneyEvent/);
   assert.match(service, /writeShopMoneyEvent/);
   assert.match(service, /shopTransactionLine/);

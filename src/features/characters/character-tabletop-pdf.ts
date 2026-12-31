@@ -56,7 +56,7 @@ export function buildTabletopPdfPages(data: PaperCharacterData, requested: reado
       ];
       page.marks = short(p.definingMarks);
       page.initiative = { base: number(data.initiative), turn: number(data.movement[0]?.value) };
-      page.resources = data.currency.map(row => ({ label: row.name, value: number(row.quantity) }));
+      page.resources = data.currency.map(row => ({ label: row.name, value: row.amount }));
       page.tables = [
         { title: "Attributes", columns: ["Attribute", "#", "Mod", "%"], widths: [.43, .19, .19, .19], rows: data.attributes.map(row => [({ STR: "Strength", DEX: "Dexterity", CON: "Constitution", INT: "Intelligence", WIS: "Wisdom", CHR: "Charisma" })[row.key], number(row.score), number(row.modifier), number(row.target)]) },
         { title: "Hit Points", columns: ["Pool", "Max", "Damage"], widths: [.48, .23, .29], rows: [["Total HP", number(data.health.total.maximumHp), ""], ...data.health.tracks.map(row => [row.name, number(row.maximumHp), ""])] },

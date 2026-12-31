@@ -111,6 +111,7 @@ import { assertOwnedRootManager } from "@/features/lifecycle/policy";
 import {
   getCampaignMoneyBreakdown,
   getPurseAfterCoinEdit,
+  roundCredits,
 } from "@/features/characters/currency-rules";
 import {
   getBaseMagicStepsAfterPurchase,
@@ -1384,10 +1385,10 @@ export async function saveCharacter(
     ? normalized.profile.creditsRemaining
     : Math.max(
         0,
-        getCreationPurchaseBudget(aggregate) - getOwnedItemPurchaseCost({
+        roundCredits(getCreationPurchaseBudget(aggregate) - getOwnedItemPurchaseCost({
           stacks: normalized.items,
           instances: normalized.itemInstances,
-        }),
+        })),
       );
   let currencyHoldings = normalized.currencyHoldings;
   if (aggregate.campaign.currencySystem === "Credits") {

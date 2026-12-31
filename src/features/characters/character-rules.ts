@@ -9,7 +9,7 @@ import {
   getStartingStackUnitCost,
 } from "@/features/items/item-ownership";
 
-import { getCampaignMoneyBreakdown } from "./currency-rules";
+import { getCampaignMoneyBreakdown, roundCredits } from "./currency-rules";
 import {
   BASE_MAGIC_STEP,
   BASE_MOVEMENT_STEP,
@@ -351,12 +351,12 @@ export function getStartingFundsRemaining(
   draft: CharacterDraft,
   startingCredits: number,
 ) {
-  return Math.max(0, startingCredits - getStartingFundsSpent(draft));
+  return Math.max(0, roundCredits(startingCredits - getStartingFundsSpent(draft)));
 }
 
 /** Saved purse plus retained purchase cost keeps grants/removals from resetting funds. */
 export function getCreationPurchaseBudget(aggregate: CharacterAggregate): number {
-  return aggregate.profile.creditsRemaining + getOwnedItemPurchaseCost({ stacks: aggregate.items, instances: aggregate.itemInstances });
+  return roundCredits(aggregate.profile.creditsRemaining + getOwnedItemPurchaseCost({ stacks: aggregate.items, instances: aggregate.itemInstances }));
 }
 
 export function getRaceAttributeCap(
@@ -1035,10 +1035,7 @@ export function evaluateCharacterReadiness(
   }
 
   const spent = getStartingFundsSpent(draft);
-  const fundsRemaining = Math.max(
-    0,
-    getCreationPurchaseBudget(aggregate) - spent,
-  );
+  const fundsRemaining = getStartingFundsRemaining(draft, getCreationPurchaseBudget(aggregate));
   const authorized = new Map(
     aggregate.authorizedItems.map((entry) => [entry.id, entry]),
   );

@@ -590,6 +590,16 @@ test("the server enforces racial caps, locks Q accounting, and preserves Lifetim
   assert.doesNotMatch(profileWrite, /totalExperience\s*:/);
 });
 
+test("an archived Character can't spend Experience or Quintessence", () => {
+  const source = readFileSync("src/app/characters/actions.ts", "utf8");
+  for (const name of ["advanceCharacterSkills", "spendCharacterQuintessence"]) {
+    const start = source.indexOf(`export async function ${name}(`);
+    const body = source.slice(start, source.indexOf("\nexport async function ", start + 1));
+    assert.ok(start >= 0, `${name} was not found`);
+    assert.match(body.slice(0, body.indexOf(".update(")), /isNull\(campaignCharacter\.archivedAt\)|character\.archivedAt/, name);
+  }
+});
+
 test("the Quintessence UI applies both the selected Race cap and Q affordability", () => {
   const source = readFileSync(
     "src/app/realms/characters/[characterId]/advance/advance-workspace.tsx",

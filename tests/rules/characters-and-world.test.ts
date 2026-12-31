@@ -197,16 +197,17 @@ const coin=(id:number,name:string,creditsPerUnit:number)=>({id,campaignId:12,nam
 test("a balance is shown in the largest coins first and never rounded away",()=>{
   const coins=[coin(1,"Gold",100),coin(2,"Silver",10)];
   const even=getCampaignMoneyBreakdown(230,"Derived Currency",coins);
-  assert.deepEqual(even.entries.map(e=>e.quantity),[2,3]);assert.ok(even.fullyRepresented);
-  assert.equal(getCampaignMoneyBreakdown(122,"Derived Currency",coins).fullyRepresented,false);
+  assert.deepEqual(even.entries.map(e=>e.quantity),[2,3]);assert.equal(even.leftover,null);
 });
-test("the coins a Character holds are worth the whole balance",{todo:"question for the owner: 122 credits are kept but only 120 can be shown in coins"},()=>{
-  const coins=[coin(1,"Gold",100),coin(2,"Silver",10)];
-  const purse=getCampaignMoneyBreakdown(122,"Derived Currency",coins);
-  assert.equal(getCanonicalCreditsFromHoldings(coins,purse.entries.map(e=>({currencyId:e.id,quantity:e.quantity}))),122);
-});
-test("an amount that some set of coins can make is accepted",{todo:"with coins of 25 and 10, 30 is refused though three 10s make it. No Campaign has coins like that"},()=>{
-  assert.ok(getCampaignMoneyBreakdown(30,"Derived Currency",[coin(1,"Crown",25),coin(2,"Mark",10)]).fullyRepresented);
+test("the coins and what is left over are always worth the whole balance",()=>{
+  // The owner's answer of December 31, 2026: change below the smallest coin is kept and shown.
+  const worth=(credits:number,coins:ReturnType<typeof coin>[])=>{
+    const {entries,leftover}=getCampaignMoneyBreakdown(credits,"Derived Currency",coins);
+    return [getCanonicalCreditsFromHoldings(coins,entries.map(e=>({currencyId:e.id,quantity:e.quantity}))),leftover?.credits??0];
+  };
+  assert.deepEqual(worth(122,[coin(1,"Gold",100),coin(2,"Silver",10)]),[120,2]);
+  assert.deepEqual(worth(99.85,[coin(1,"Mark",1)]),[99,.85]);
+  assert.deepEqual(worth(30,[coin(1,"Crown",25),coin(2,"Mark",10)]),[25,5]);
 });
 test("a Shop's own price replaces the Item's, even at zero, and no price means not for sale",()=>{
   assert.equal(getEffectiveShopPrice(40,25),25);assert.equal(getEffectiveShopPrice(40,0),0);assert.equal(getEffectiveShopPrice(40,null),40);assert.equal(getEffectiveShopPrice(null,null),null);

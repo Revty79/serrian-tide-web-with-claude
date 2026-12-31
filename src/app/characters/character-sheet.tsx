@@ -36,8 +36,8 @@ import {
   getCharacterEncumbrance,
 } from "@/features/characters/character-sheet-rules";
 import {
-  getCanonicalCreditsFromHoldings,
   getStoredCampaignMoneyBreakdown,
+  moneyNumber,
 } from "@/features/characters/currency-rules";
 import { resolveCharacterDerivedAbilities } from "@/features/derived-abilities/character-derived-ability-resolver";
 import type { ActiveHealthView } from "@/features/active-state/models";
@@ -245,10 +245,6 @@ export function CharacterSheet({ viewerUserId, onInventoryVersionChange, aggrega
     draft.currencyHoldings,
   );
   const currencies = purse.entries;
-  const creditEquivalent = getCanonicalCreditsFromHoldings(
-    aggregate.campaign.derivedCurrencies,
-    draft.currencyHoldings,
-  );
   const derivedAbilityResolution = resolveCharacterDerivedAbilities({
     catalog: aggregate.derivedAbilities,
     ownerships: aggregate.derivedAbilityOwnerships,
@@ -402,12 +398,13 @@ export function CharacterSheet({ viewerUserId, onInventoryVersionChange, aggrega
             <h3>Currencies</h3>
             <p className="character-sheet__total">
               <span>{aggregate.campaign.currencySystem}</span>
-              <strong>{aggregate.campaign.currencySystem === "Credits" ? purse.formatted : `${displayNumber(creditEquivalent || draft.profile.creditsRemaining)} cr eq.`}</strong>
+              <strong>{aggregate.campaign.currencySystem === "Credits" ? purse.formatted : `${moneyNumber(draft.profile.creditsRemaining)} cr eq.`}</strong>
             </p>
             <table><tbody>
               {currencies.map((entry) => (
-                <tr key={entry.id}><th>{entry.name}</th><td>{entry.quantity}</td><td>{displayNumber(entry.creditsPerUnit)} cr each</td></tr>
+                <tr key={entry.id}><th>{entry.name}</th><td>{moneyNumber(entry.quantity)}</td><td>{moneyNumber(entry.creditsPerUnit)} cr each</td></tr>
               ))}
+              {purse.leftover ? <tr><th>Left over</th><td>{purse.leftover.label}</td><td>{moneyNumber(purse.leftover.credits)} cr</td></tr> : null}
             </tbody></table>
           </article>        </section>
         </details>
