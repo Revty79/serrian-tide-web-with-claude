@@ -7,7 +7,7 @@ Run on December 30, 2026, on Windows 11 with Node.js 24 and PostgreSQL 18. All d
 | Types | `npm run typecheck` | No errors |
 | Code style | `npm run lint` | No warnings |
 | Game rules and screens | `npm run test:unit` | 2,139 of 2,139 |
-| Services on a real database | `npm run test:platform` | 85 of 85 |
+| Services on a real database | `npm run test:platform` | 91 of 91 |
 | Browser journeys, on the built site | `npm run test:journeys` | 8 of 8 |
 | Production build | `npm run build` | Succeeds |
 

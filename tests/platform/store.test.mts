@@ -20,7 +20,7 @@ const membership = await import("@/platform/membership/service");
 const { authorityOf } = await import("@/platform/authority/core");
 const { saveSettings } = await import("@/platform/authority/settings");
 const { assertWorldUsage } = await import("@/features/worlds/world-usage-service");
-const { createWorld } = await import("@/features/worlds/world-service");
+const { createWorld } = await import("@/features/worlds/world-service"), { changeWorldLifecycle } = await import("@/features/worlds/world-collaboration-service");
 const { offerProblem, priceOrder, readMoney, addPeriod } = await import("@/platform/store/money");
 
 const rows = async <T = Record<string, unknown>,>(text: string, values: unknown[] = []) => (await pool.query(text, values)).rows as T[];
@@ -245,7 +245,35 @@ test("hosting limits stop only new work, and extra hosting makes room", async ()
   assert.equal(limits.worlds, 0); await assert.rejects(createWorld("friend", draft("No Room")), /no room/);
   await membership.grantAllowance("owner", "friend", "worlds", 1, "A thank you", null); await createWorld("friend", draft("Room Now")); await assert.rejects(createWorld("friend", draft("Too Many")), /no room/);
   await assert.rejects(membership.grantAllowance("friend", "friend", "worlds", 5, "Please", null), /permission/);
-  await db.transaction(tx => saveSettings(tx, "owner", { "hosting.enforceLimits": false }));
+  // Putting one away makes room, and bringing it back needs room again.
+  const [{ id: first }] = await rows<{ id: string }>("select id from world where owner_id='friend' and name='Room Now'"), revision = async (id: string) => (await one<{ revision: number }>("select revision from world where id=$1", [id])).revision;
+  await changeWorldLifecycle("friend", first, "archive", await revision(first)); const second = await createWorld("friend", draft("In Its Place"));
+  await assert.rejects(changeWorldLifecycle("friend", first, "restore", 2), /no room/);
+  await changeWorldLifecycle("friend", second, "archive", await revision(second)); await changeWorldLifecycle("friend", first, "restore", await revision(first));
+  await db.transaction(tx => saveSettings(tx, "owner", { "hosting.enforceLimits": false })); await changeWorldLifecycle("friend", second, "restore", await revision(second));
+});
+
+test("storage is one pool that follows the plan, and official files never count", async () => {
+  await person("seller", "god"); await membership.grantMembership("owner", "seller", "creator", "Testing storage", null);
+  const mediaType = async (name: string) => (await one<{ media_type: string }>("select media_type from product_file where name=$1", [name])).media_type;
+  const used = async () => (await membership.usageOf("seller")).storage, text = "the same map twice", id = await catalog.createProduct("seller", { title: "Storage Test", categoryId: category, official: false });
+  await catalog.receiveFile("seller", id, "One.pdf", "content", bodyOf(text)); assert.equal(await used(), text.length);
+  await catalog.receiveFile("seller", id, "Two.pdf", "content", bodyOf(text)); assert.equal(await used(), text.length, "one file, stored once");
+  await catalog.receiveFile("seller", id, "Workbook.xlsx", "content", bodyOf(text)); assert.match(await mediaType("Workbook.xlsx"), /spreadsheetml/); await assert.rejects(catalog.receiveFile("seller", id, "Old.xls", "content", bodyOf(text)), /can’t be sold here/);
+  await rows("update product set official=true where id=$1", [id]); assert.equal(await used(), 0); await rows("update product set official=false where id=$1", [id]);
+  // Limits for Campaigns and Worlds are off here. Storage still follows the plan.
+  await rows("update membership_plan set storage_bytes=30 where id='creator'");
+  await assert.rejects(catalog.receiveFile("seller", id, "Big.pdf", "content", bodyOf("something that no longer fits")), /no room for this\. Add more storage/);
+  await membership.grantAllowance("owner", "seller", "storage", 5_000_000_000, "Five more", null); await catalog.receiveFile("seller", id, "Big.pdf", "content", bodyOf("something that no longer fits"));
+  await rows("update membership_plan set storage_bytes=25000000000 where id='creator'");
+});
+
+test("the free plan keeps its Campaign, and Ascendant is never for sale", async () => {
+  const plans = await membership.listPlans(), plan = (id: string) => plans.find(entry => entry.id === id)!;
+  await assert.rejects(membership.savePlan("owner", "player", { ...plan("player"), campaigns: 0 }), /always includes a Campaign/);
+  await membership.savePlan("owner", "ascendant", { ...plan("ascendant"), subscribable: true, monthlyCents: 1 });
+  const after = (await membership.listPlans()).find(entry => entry.id === "ascendant")!; assert.deepEqual([after.subscribable, after.monthlyCents], [false, null]);
+  await membership.savePlan("owner", "god", { ...plan("god"), active: false }); await assert.rejects(membership.grantMembership("owner", "friend", "god", "Not offered", null), /isn’t in use/); await membership.savePlan("owner", "god", plan("god"));
 });
 
 test("the closed Shop takes no orders, and the provider can be absent", async () => {

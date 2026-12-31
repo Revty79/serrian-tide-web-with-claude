@@ -4,7 +4,7 @@ import {constructionDefinition} from "./map-construction-library";
 import {matchesBundledArtwork} from "./bundled-artwork";
 import { spriteArtwork, standardSpriteClips, standardSpriteColumns } from "../appearances/sprite-artwork";
 
-export const ARTWORK_LIMITS = Object.freeze({ packageBytes: 64 * 1024 * 1024, manifestBytes: 2 * 1024 * 1024, files: 129, assets: 64, imageBytes: 8 * 1024 * 1024, pixels: 16777216, frameCount: 4096, ownerBytes: 256 * 1024 * 1024,ownerMetadataBytes:64*1024*1024,ownerOperations:4096 });
+export const ARTWORK_LIMITS = Object.freeze({ packageBytes: 64 * 1024 * 1024, manifestBytes: 2 * 1024 * 1024, files: 129, assets: 64, imageBytes: 8 * 1024 * 1024, pixels: 16777216, frameCount: 4096, planBytes: 256 * 1024 * 1024, ownerVersions: 512, ownerMetadataBytes: 64 * 1024 * 1024, ownerOperations: 4096 });
 export const artworkIllustration = z.enum(["race", "creature", "character", "item"]);
 export const libraryArtworkKinds = ["race","creature-image","character-image","item-image","body","hair","facial-hair","physical","clothing","equipment","creature","npc","form","terrain","structures","objects","tiles","kits","maps"] as const;
 export type LibraryArtworkKind = typeof libraryArtworkKinds[number];

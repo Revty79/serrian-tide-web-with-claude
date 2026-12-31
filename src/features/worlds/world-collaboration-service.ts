@@ -10,6 +10,8 @@ import { worldAccessAudit as audit, worldEditorLease as leases, worldInvitation 
 import { activeWorldSession, authorizeWorldRead, databaseClock, editorLeaseAlive, editorProofMatches, editorTokenHash, worldActor, type WorldTransaction } from "./world-access-service";
 import { worldRequestAuthority } from "./world-authorization-context";
 import { WorldError, worldUnavailable } from "./world-errors";
+import { isCampaignContinuityWorld } from "./world-continuity-state";
+import { requireWorldRoom } from "./world-room";
 import { WORLD_LEASE_SECONDS, WORLD_PARTICIPANT_LIMIT, WORLD_PENDING_INVITATION_LIMIT, type WorldEditorProof } from "./world-permissions";
 import { administratorWorldReviewSchema, collaborationCommandSchema, invitationDecisionSchema, type WorldAccessAuditView, type WorldCollaborationView, type WorldInvitationView, type WorldParticipantView } from "./world-collaboration";
 
@@ -58,6 +60,7 @@ export async function changeWorldLifecycle(userId:string,worldId:string,action:"
     if(parent.revision!==revision)throw new WorldError("This World changed. Reload its current revision before changing its archive status.",409);
     const now=await databaseClock(tx);
     if(authority&&!await activeWorldSession(tx,userId,authority.sessionId,now))throw new WorldError("Sign in again. Your draft is retained.",401);
+    if(action==="restore"&&parent.archivedAt&&!await isCampaignContinuityWorld(tx,worldId))await requireWorldRoom(tx,userId,"worlds");
     await tx.update(world).set({archivedAt:action==="archive"?now:null,revision:revision+1,updatedAt:now}).where(eq(world.id,worldId));
     await invalidateHolder(tx,worldId);await writeAudit(tx,{worldId,actorId:userId,requestId:authority?.operationId??randomUUID(),command:{action,revision},action:`world-${action}`,before:{archived:!!parent.archivedAt,revision},after:{archived:action==="archive",revision:revision+1},result:{saved:true}});
   });

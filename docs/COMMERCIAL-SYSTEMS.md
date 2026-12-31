@@ -10,7 +10,7 @@ No real money can move yet. The only payment provider is a sandbox that shows a 
 | Commission on creator sales | Admin → Shop → Rules | Creators can't sell paid products |
 | Refund window in days | Admin → Shop → Rules | Customers can always ask, and staff decide each request |
 | Whether a refund removes access | Admin → Shop → Rules | Staff choose for each refund |
-| Whether plan limits are enforced | Admin → Shop → Rules | Usage is shown, nothing is blocked |
+| When Campaign and World limits start | Admin → Shop → Rules | Usage is shown, nothing is blocked. Storage already follows the plan |
 | Paying creators out | Not built | Earnings are recorded, never sent |
 | Upgrading in the middle of a paid period | Not built | Plan changes start at the next renewal |
 | Tax, invoices, licence terms | Not built | Needs professional advice |
@@ -25,7 +25,7 @@ Player, G.O.D., Creator and Ascendant are one ladder. An account's level is its 
 - **When a level ends,** the member keeps everything they made and can still open it. They can add more only if the level they have now leaves room.
 - **The Website Owner** has every level and no limits.
 
-Limits count only when **Enforce membership limits** is on in Admin → Shop → Rules. Turn it on when memberships start. From then on a free Player can open The Heavens from their Membership page, for the one Campaign their plan includes. Until then, staff decide who can run Campaigns.
+Campaign and World limits count only when **Enforce membership limits** is on in Admin → Shop → Rules. Turn it on when memberships start. From then on a free Player can open The Heavens from their Membership page, for the one Campaign their plan includes. Until then, staff decide who can run Campaigns.
 
 ## Plans in place now
 
@@ -38,14 +38,30 @@ These come from the owner's own accounts document in the visual reference projec
 | Creator | 7 | 3 | 25 GB | Yes | $9.99 | $99.99 |
 | Ascendant | No limit | 9 | 50 GB | Yes | Given by the Website Owner | |
 
-Extra hosting each month: one Campaign $2.99, one World $4.99, 5 GB of storage $0.99.
+Extra hosting each month: one Campaign $2.99, one World $4.99, 5 GB of storage $0.99. Any plan can add it, as often as wanted. It has no yearly price.
+
+**What the plans mean**, from the same document:
+
+- Joining Campaigns is unlimited and free on every plan.
+- Only active Campaigns and Worlds use a place. Archiving frees one. Creating, copying or restoring one needs a free place.
+- A World bought in the Shop, or made for one Campaign, never uses a World place.
+- Storage is one pool for artwork, Shop files and the profile picture. The same file counts once. Official artwork and products never count. 1 GB is 1,000,000,000 bytes.
+- The number of images and saved changes grows with the storage, in the original's proportion of 512 images to 256 MB.
+- Going over a limit, for example when a plan ends, never removes anything. It only stops adding more.
+- Player always includes at least one Campaign and is never sold. Ascendant is only ever given by the Website Owner.
+
+**Creator earnings:** the owner's goal is that creators keep about 90% or more after costs. No commission was ever fixed, so the site still waits for one.
+
+## What can be sold
+
+Anything made on the site, and anything uploaded: the [owner's ruling](rules/shop-directions-2026-12-30.md). That page lists what works today and what is still to build.
 
 ## What exists
 
 - **Shop:** search, categories, product pages, cart, codes, checkout, order history and a library of what you own.
 - **Products:** Worlds, adventures, series, maps, character expansions, content packs, books and handouts. A product has versions with files. Buyers get later versions.
 - **Memberships and hosting:** subscribe, change plan, cancel, resume. Levels, gifts and extra hosting come from Admin.
-- **Creator Workspace:** draft, submit for review, publish, see sales and earnings.
+- **Creator Workspace** (Shop → Creator Workspace): draft, submit for review, publish, see sales and earnings.
 - **Admin:** products, creator review, orders, refunds, promotions, plans, prices and rules. Every change is recorded.
 
 ## Rules the code keeps

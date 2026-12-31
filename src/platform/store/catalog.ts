@@ -215,7 +215,9 @@ export const reviewQueue = () => db.select({ version: productVersion, product, s
 
 /* ---------- Files ---------- */
 
-const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", zip: "application/zip", txt: "text/plain", md: "text/markdown", csv: "text/csv", json: "application/json", mp3: "audio/mpeg", ogg: "audio/ogg" };
+const OFFICE = "application/vnd.openxmlformats-officedocument.";
+/** The Office formats here can't hold macros. The older .doc and .xls can, so they stay out. */
+const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", docx: OFFICE + "wordprocessingml.document", xlsx: OFFICE + "spreadsheetml.sheet", pptx: OFFICE + "presentationml.presentation", epub: "application/epub+zip", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", zip: "application/zip", txt: "text/plain", md: "text/markdown", csv: "text/csv", json: "application/json", mp3: "audio/mpeg", ogg: "audio/ogg" };
 export const FILE_LIMIT = 200_000_000;
 export const ACCEPTED_FILES = Object.keys(FILE_TYPES).map(name => "." + name).join(",");
 const storeRoot = () => path.resolve(/* turbopackIgnore: true */ process.env.SERRIAN_STORE_ROOT?.trim() || "storage/store-files");
@@ -230,7 +232,7 @@ async function publishBytes(temporary: string, hash: string) {
 /** Streams to disk while hashing. The product only refers to it once it is complete. */
 export async function receiveFile(actorId: string, productId: string, rawName: string, purpose: "content" | "cover", body: ReadableStream<Uint8Array>) {
   const name = rawName.replace(/[\\/\u0000-\u001f]/g, "").trim().slice(-120), extension = name.split(".").pop()?.toLowerCase() ?? "";
-  if (!FILE_TYPES[extension] || (purpose === "cover" && !["png", "jpg", "jpeg", "webp"].includes(extension))) throw new Refused(purpose === "cover" ? "Choose a PNG, JPEG or WebP image." : "This kind of file can’t be sold here. Use PDF, images, audio, text or ZIP.");
+  if (!FILE_TYPES[extension] || (purpose === "cover" && !["png", "jpg", "jpeg", "webp"].includes(extension))) throw new Refused(purpose === "cover" ? "Choose a PNG, JPEG or WebP image." : "This kind of file can’t be sold here. Use PDF, Word, Excel, PowerPoint, an e-book, images, audio, text or ZIP.");
   await db.transaction(async tx => { await ownProduct(tx, actorId, productId); });
   const staging = path.join(/* turbopackIgnore: true */ storeRoot(), "staging"), temporary = path.join(/* turbopackIgnore: true */ staging, randomUUID());
   await mkdir(staging, { recursive: true });
@@ -258,7 +260,7 @@ export async function receiveFile(actorId: string, productId: string, rawName: s
     try { await publishBytes(source, digest); } finally { if (source !== temporary) await unlink(source).catch(() => {}); }
     return await db.transaction(async tx => {
       const item = await ownProduct(tx, actorId, productId), version = await openVersion(tx, item, actorId);
-      await requireRoom(tx, item.sellerId, "storage", size);
+      if (!item.official) await requireRoom(tx, item.sellerId, "storage", size);
       const [saved] = await tx.insert(productFile).values({ ownerId: item.sellerId, productId, name, mediaType, bytes: size, sha256: digest }).returning();
       if (purpose === "cover") {
         await tx.update(productVersion).set({ listing: { ...version.listing, coverFileId: saved.id } }).where(eq(productVersion.id, version.id));

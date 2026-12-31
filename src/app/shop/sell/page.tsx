@@ -25,7 +25,7 @@ export default async function SellPage() {
       <div className={styles.stack}>
         <Panel title="Your products" id="sell-products">{products.length ? <Table label="Your products" head={["Product", "Category", "Status", { label: "Sold", right: true }, { label: "Price", right: true }]}>
           {products.map(row => <tr key={row.product.id}><td><Link href={`/shop/sell/${row.product.id}`}>{row.product.title}</Link></td><td>{row.category}</td><td><span className={styles.row}><ProductStatusBadge status={row.product.status} />{row.reviewing && row.product.status !== "in-review" && <Badge tone="warn">Update in review</Badge>}</span></td><td data-align="right">{row.sales}</td><td data-align="right">{price(row.product.priceCents, currency)}</td></tr>)}
-        </Table> : <Empty>You haven’t made a product yet.</Empty>}</Panel>
+        </Table> : <Empty>You haven’t made a product yet. What you build in Worlds and The Heavens stays private until you put it in one.</Empty>}</Panel>
         {(account.entries.length > 0 || products.length > 0) && <Panel title="Earnings" note="Payouts are arranged with the Website Owner and recorded here.">
           <Facts figures items={[["Balance", money(account.balance, currency)]]} />
           {account.entries.length > 0 && <div style={{ marginTop: "1rem" }}><Table label="Earnings" head={["Date", "What happened", "Product", { label: "Amount", right: true }]}>

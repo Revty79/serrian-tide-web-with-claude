@@ -27,7 +27,7 @@ export default async function MembershipPage() {
   const { term } = membership, tools = member.roles.includes("god");
   return <><AuthenticatedNavigation context={null} roles={member.roles} username={member.username} />
     <Page title="Your Membership" eyebrow={membership.plan.name} scene="office-memberships" intro="Everyone can play for free. A membership adds room for your own Campaigns, Worlds and artwork.">
-      {!settings["hosting.enforceLimits"] && !membership.owner && <Notice>{tools ? "Limits aren’t enforced yet, so you can keep creating as usual." : "Memberships haven’t started yet. Until then, staff decide who can run Campaigns."}</Notice>}
+      {!settings["hosting.enforceLimits"] && !membership.owner && <Notice>{tools ? "Campaign and World limits aren’t on yet, so you can keep creating as usual." : "Memberships haven’t started yet. Until then, staff decide who can run Campaigns."}</Notice>}
       {settings["hosting.enforceLimits"] && !tools && membership.limits.campaigns !== 0 && <Panel title="Run your own Campaign" note={`Your plan includes ${membership.limits.campaigns === null ? "Campaigns" : amountOf("campaigns", membership.limits.campaigns)} of your own. Open The Heavens to be its G.O.D.`}><ActionForm action={openMyTools}><div><Submit tone="primary">Open The Heavens</Submit></div></ActionForm></Panel>}
       {provider?.test && <Notice tone="warn">Test payments are on. No money will be charged.</Notice>}
       <div className={styles.columns}>
@@ -36,7 +36,7 @@ export default async function MembershipPage() {
             <Meter label="Campaigns" used={usage.campaigns} limit={membership.limits.campaigns} show={String} />
             <Meter label="Worlds" used={usage.worlds} limit={membership.limits.worlds} show={String} />
             <Meter label="Storage" used={usage.storage} limit={membership.limits.storage} show={bytes} />
-            <p className={styles.quiet}>Archived Campaigns and Worlds don’t count. Nothing you made is ever deleted because a membership ends.</p>
+            <p className={styles.quiet}>Archived Campaigns and Worlds don’t count, and neither do Worlds you bought. Nothing you made is ever deleted because a membership ends.</p>
           </div>
         </Panel>
         {active.length > 0 && <Panel title="Renewals"><ul className={styles.lines}>{active.map(entry => <li key={entry.id}>

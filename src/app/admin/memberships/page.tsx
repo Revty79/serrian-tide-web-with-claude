@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { pageMember } from "@/platform/authority/access";
 import { readSettings } from "@/platform/authority/settings";
 import { amountOf, planIncludes } from "@/platform/membership/labels";
-import { listHosting, listPlans, memberDirectory, RESOURCES, type Plan } from "@/platform/membership/service";
+import { listHosting, listPlans, memberDirectory, NOT_SOLD, RESOURCES, type Plan } from "@/platform/membership/service";
 import { money } from "@/platform/store/money";
 import { paymentProvider } from "@/platform/store/provider";
 import { testRenewal } from "@/app/admin/store/actions";
@@ -16,26 +16,26 @@ export const metadata: Metadata = { title: "Memberships | Serrian Tide" };
 const dollars = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2);
 
 function PlanFields({ plan }: { plan: Plan }) {
-  const free = plan.id === "player";
+  const free = plan.id === "player", sold = !NOT_SOLD.has(plan.id);
   return <ActionForm action={editPlan}><input type="hidden" name="id" value={plan.id} /><div className={styles.fields}>
     <label className={styles.field}>Name<input name="name" required maxLength={40} defaultValue={plan.name} /></label>
-    <label className={styles.field}>Campaigns<input name="campaigns" inputMode="numeric" defaultValue={plan.campaigns ?? ""} /><small>Empty means unlimited.</small></label>
+    <label className={styles.field}>Campaigns<input name="campaigns" inputMode="numeric" defaultValue={plan.campaigns ?? ""} /><small>{free ? "At least one. Empty means unlimited." : "Empty means unlimited."}</small></label>
     <label className={styles.field}>Worlds<input name="worlds" inputMode="numeric" defaultValue={plan.worlds ?? ""} /><small>Empty means unlimited.</small></label>
     <label className={styles.field}>Storage in GB<input name="storage" inputMode="decimal" required defaultValue={plan.storageBytes / 1_000_000_000} /></label>
-    {!free && <><label className={styles.field}>Monthly price<input name="monthly" inputMode="decimal" defaultValue={dollars(plan.monthlyCents)} /></label><label className={styles.field}>Yearly price<input name="annual" inputMode="decimal" defaultValue={dollars(plan.annualCents)} /></label></>}
+    {sold && <><label className={styles.field}>Monthly price<input name="monthly" inputMode="decimal" defaultValue={dollars(plan.monthlyCents)} /></label><label className={styles.field}>Yearly price<input name="annual" inputMode="decimal" defaultValue={dollars(plan.annualCents)} /></label></>}
   </div><label className={styles.field}>Description<input name="description" maxLength={300} defaultValue={plan.description} /></label>
     <div><label className={styles.check}><input type="checkbox" name="publishing" defaultChecked={plan.publishing} /><span>Can sell in the Shop</span></label>
-      {free ? <input type="hidden" name="active" value="on" /> : <><label className={styles.check}><input type="checkbox" name="subscribable" defaultChecked={plan.subscribable} /><span>People can buy it<small>Needs a price.</small></span></label><label className={styles.check}><input type="checkbox" name="active" defaultChecked={plan.active} /><span>In use</span></label></>}</div>
+      {sold && <label className={styles.check}><input type="checkbox" name="subscribable" defaultChecked={plan.subscribable} /><span>People can buy it<small>Needs a price.</small></span></label>}{free ? <input type="hidden" name="active" value="on" /> : <><label className={styles.check}><input type="checkbox" name="active" defaultChecked={plan.active} /><span>In use</span></label></>}</div>
     <div><Submit tone="primary">Save plan</Submit></div></ActionForm>;
 }
 
 export default async function MembershipsPage() {
   const member = await pageMember("memberships.manage"), rules = member.permissions.has("store.rules");
   const [plans, hosting, directory, settings] = await Promise.all([listPlans(), listHosting(), memberDirectory(), readSettings()]), currency = settings["store.currency"], provider = paymentProvider();
-  const given = directory.terms.filter(row => !row.term.subscriptionId), givable = plans.filter(plan => plan.id !== "player" && (plan.subscribable || rules));
+  const given = directory.terms.filter(row => !row.term.subscriptionId), givable = plans.filter(plan => plan.id !== "player" && plan.active && (plan.subscribable || rules));
   return <Page title="Memberships" eyebrow="Plans & Hosting" scene="office-memberships" intro="Everyone has the free Player plan. Memberships add room for Campaigns, Worlds and artwork."
     steps={[{ title: "Memberships", content: "Give complimentary access, see who pays, and set what each plan includes." }]}>
-    {!settings["hosting.enforceLimits"] && <Notice>Limits are shown but not enforced. The Website Owner can turn them on in Shop rules.</Notice>}
+    {!settings["hosting.enforceLimits"] && <Notice>Campaign and World limits are shown but not enforced. The Website Owner can turn them on in Shop rules. Storage always follows the plan.</Notice>}
     <Panel title="Plans"><div className={shop.plans}>{plans.map(plan => <section key={plan.id} className={shop.plan}><div><h3>{plan.name} {!plan.active && <Badge>Not in use</Badge>}</h3><p className={styles.quiet}>{plan.description}</p></div>
       <ul>{planIncludes(plan).map(line => <li key={line}>{line}</li>)}</ul>
       <p className={shop.price}>{plan.id === "player" ? "Free" : [plan.monthlyCents !== null && `${money(plan.monthlyCents, currency)} monthly`, plan.annualCents !== null && `${money(plan.annualCents, currency)} yearly`].filter(Boolean).join(", ") || <span className={styles.quiet}>No price set</span>}</p>

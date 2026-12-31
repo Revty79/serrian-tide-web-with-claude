@@ -173,3 +173,20 @@ test("a Campaign's lists can start a World's list", async () => {
   worldListsSchema.parse(copied);
   await refused(library.campaignLists("other", campaignId), /your own Campaigns/);
 });
+
+test("with limits on, restoring a Campaign or copying a World needs room, and a Campaign's own World never does", async () => {
+  const { saveSettings } = await import("@/platform/authority/settings"), { archiveLifecycleEntityForActor: archive, restoreLifecycleEntityForActor: restore } = await import("@/features/lifecycle/lifecycle-service");
+  const { createPersonalCanonWorld } = await import("@/features/worlds/world-canon-service"), { usageOf } = await import("@/platform/membership/service");
+  await person("host", "god"); const actor = { userId: "host", roles: ["god" as const] }, staff = { userId: "other", roles: ["god" as const, "admin" as const] };
+  const old = { entityKind: "campaign" as const, entityId: await campaign("host", "The First Voyage") }; await archive(old, actor);
+  for (const name of ["Second", "Third", "Fourth"]) await campaign("host", name);
+  await worlds.createWorld("host", { name: "The Host's World" });
+  await rows("insert into website_owner (singleton, user_id) values (true,'other')"); await db.transaction(tx => saveSettings(tx, "other", { "hosting.enforceLimits": true }));
+  await refused(restore(old, actor), /no room for another Campaign/); await restore(old, staff); assert.equal((await usageOf("host")).campaigns, 4);
+  const [official] = await rows<{ id: string }>("select id from world where name='The Official World'");
+  await refused(as("host", () => createPersonalCanonWorld("host", official.id, { requestId: randomUUID(), revision: 1, name: "One Too Many" })), /no room for another World/);
+  // The World copied for a Campaign is the Campaign's, not one of its owner's places.
+  const copies = (await rows("select 1 from world w join world_campaign_continuity c on c.world_id=w.id where w.owner_id='maker'")).length, all = (await rows("select 1 from world where owner_id='maker'")).length;
+  assert.ok(copies > 0); assert.equal((await usageOf("maker")).worlds, all - copies);
+  await db.transaction(tx => saveSettings(tx, "other", { "hosting.enforceLimits": false }));
+});

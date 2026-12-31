@@ -14,6 +14,7 @@ import { race } from "@/db/race-schema";
 import { campaignCharacter } from "@/db/realm-schema";
 import {gameplayDefinitionReferences} from "@/features/campaigns/definition-lineage-guard";
 import { skill } from "@/db/skill-schema";
+import { requireRoom } from "@/platform/membership/service";
 
 import {
   CAMPAIGN_GRAPH_DELETE_STEPS,
@@ -952,6 +953,8 @@ export async function restoreLifecycleEntityForActor(
     if (!before.preview.archived) {
       throw new Error(`That ${ENTITY_LABELS[target.entityKind]} is already active.`);
     }
+    // Staff restoring someone else's Campaign decide for themselves.
+    if (target.entityKind === "campaign" && before.root.owner_user_id === actor.userId) await requireRoom(tx, actor.userId, "campaigns");
     await updateRootArchiveState(tx, target, actor.userId, false, "");
     await recordLifecycleAudit(tx, actor, "restore", target, before.root, before.preview, "");
     return (await buildPreview(tx, actor, target, false)).preview;

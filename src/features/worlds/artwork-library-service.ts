@@ -20,24 +20,34 @@ import { assetDigest } from "./atlas-asset-storage";
 import { persistentArtworkStorage, preparePixelImage } from "./artwork-storage";
 import { readArtworkZip, writeArtworkZip } from "./artwork-zip";
 import { assetRightsId, assertSourceUse, rightsSources } from "./source-rights-store";
+import { membershipOf, PRIVATE_ARTWORK } from "@/platform/membership/service";
+import { requireWorldRoom } from "./world-room";
 
 function unavailable():never { throw new WorldError("This artwork collection or exact version is unavailable.", 404); }
 async function actor(tx: WorldConnection, userId: string, write = false, privateSprite = false) { const a = await currentWorldUsageActor(tx, userId, write); if (write && !a.canCreate && !(privateSprite && a.roles.includes("player"))) throw new WorldError("This artwork action requires G.O.D. or administrator access. Players can manage their own private sprite collections.", 403); return a; }
 export async function authorizeArtworkUpload(userId:string,official:boolean,privateSprite=false){const a=await actor(db,userId,true,privateSprite&&!official);if(official&&!a.admin)throw new WorldError("Official artwork uploads require administrator access.",403);}
 export async function lockArtworkWriter(tx: WorldTransaction, userId: string, privateSprite = false) { await lockAdministratorRosterInTransaction(tx); await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("update"); return actor(tx, userId, true, privateSprite); }
-export async function artworkQuota(tx: WorldConnection, userId: string, add = 0, creatingStage=false, addMetadata=0) {
-  const r=(await tx.execute<{bytes:string;reserved:string;versions:string;stages:string;metadata:string;operations:string}>(sql`
-   with objects as (
-    select o.value->>'sha256' hash,(o.value->>'bytes')::bigint bytes from atlas_asset a join atlas_asset_version v on v.asset_id=a.id cross join lateral jsonb_array_elements(v.objects) o(value) where a.owner_id=${userId}
-    union all select f.value->>'sha256',(f.value->>'bytes')::bigint from artwork_operation p cross join lateral jsonb_each(p.stage->'files') f where p.actor_id=${userId}
-   ),retained as(select hash,max(bytes) bytes from objects group by hash)
-   select coalesce((select sum(bytes) from retained),0)::text bytes,
-    coalesce((select sum(reserved_bytes) from artwork_operation where actor_id=${userId} and stage is null and result is null),0)::text reserved,
-    (select count(*) from atlas_asset a join atlas_asset_version v on v.asset_id=a.id where a.owner_id=${userId})::text versions,
+/**
+ * How many images and saved changes one account can keep. The original allowed 512 images for 256 MB of
+ * artwork. The same proportion follows the storage in the member's plan, and is never less than the original.
+ */
+async function artworkAllowance(tx: WorldConnection, userId: string) {
+  const { storage } = (await membershipOf(userId, tx)).limits, share = storage === null ? Infinity : Math.max(1, storage / ARTWORK_LIMITS.planBytes);
+  return { versions: ARTWORK_LIMITS.ownerVersions * share, metadata: ARTWORK_LIMITS.ownerMetadataBytes * share, operations: ARTWORK_LIMITS.ownerOperations * share };
+}
+const allowanceFull = () => new WorldError("Your account has reached its limit for artwork images and saved changes. More storage on your Membership page raises it. Everything you already have stays available.", 413);
+const privateVersions = (userId: string) => sql`(select count(*) from atlas_asset a join atlas_asset_version v on v.asset_id=a.id where a.owner_id=${userId} and ${PRIVATE_ARTWORK})::text`;
+/** `add` is the size of new private files. Storage is only checked when something is added, so a member over their limit can still tidy up. */
+export async function artworkQuota(tx: WorldTransaction, userId: string, add = 0, creatingStage=false, addMetadata=0) {
+  const allowed=await artworkAllowance(tx,userId),r=(await tx.execute<{reserved:string;versions:string;stages:string;metadata:string;operations:string}>(sql`
+   select coalesce((select sum(reserved_bytes) from artwork_operation where actor_id=${userId} and stage is null and result is null),0)::text reserved,
+    ${privateVersions(userId)} versions,
     (select count(*) from artwork_operation where actor_id=${userId} and result is null)::text stages,
     (coalesce((select sum(octet_length(stage::text)) from artwork_operation where actor_id=${userId}),0)+coalesce((select sum(octet_length(v.manifest::text)) from artwork_collection c join artwork_collection_version v on v.collection_id=c.id where c.owner_id=${userId}),0)+coalesce((select sum(octet_length(r.review::text)) from atlas_source_review r join artwork_license_review l on l.source_id=r.source_id and l.review_revision=r.revision where r.reviewer_id=${userId}),0))::text metadata,
     (select count(*) from artwork_operation where actor_id=${userId})::text operations`)).rows[0];
-  if(Number(r.bytes)+Number(r.reserved)+add>ARTWORK_LIMITS.ownerBytes||Number(r.versions)>512||creatingStage&&Number(r.stages)>=32||Number(r.metadata)+addMetadata>ARTWORK_LIMITS.ownerMetadataBytes||Number(r.operations)>=ARTWORK_LIMITS.ownerOperations)throw new WorldError("The private artwork storage/history allowance is full. Retained versions and import files are preserved; review storage before preparing another collection.",413);
+  if(add)await requireWorldRoom(tx,userId,"storage",add+Number(r.reserved));
+  if(creatingStage&&Number(r.stages)>=32)throw new WorldError("You have 32 unfinished artwork imports. Finish or discard one before starting another.",413);
+  if(creatingStage&&Number(r.versions)>=allowed.versions||Number(r.metadata)+addMetadata>allowed.metadata||Number(r.operations)>=allowed.operations)throw allowanceFull();
 }
 export async function collectionAccess(tx: WorldConnection, userId: string, collectionId: string, version?: number, use = false, lockHead = false) {
   const byId = tx.select().from(artworkCollection).where(eq(artworkCollection.id, collectionId));
@@ -206,7 +216,7 @@ if(Buffer.byteLength(JSON.stringify(manifest))>ARTWORK_LIMITS.manifestBytes)thro
     const pixels = size ? size.width * size.height : asset.slicing.columns * asset.slicing.rows * asset.slicing.framePixels ** 2;
     return total + asset.file.bytes + (asset.render?.bytes ?? Math.min(ARTWORK_LIMITS.imageBytes, pixels * 4 + 65536));
   }, 0);
-  await db.transaction(async tx=>{const a=await lockArtworkWriter(tx,userId,privateSprite);if(official&&!a.admin)throw new WorldError("Administrator authority changed.",403);await artworkQuota(tx,userId,reservation,true);await tx.insert(artworkOperation).values({id:requestId,actorId:userId,inputHash,reservedBytes:reservation});});
+  await db.transaction(async tx=>{const a=await lockArtworkWriter(tx,userId,privateSprite);if(official&&!a.admin)throw new WorldError("Administrator authority changed.",403);await artworkQuota(tx,userId,official?0:reservation,true);await tx.insert(artworkOperation).values({id:requestId,actorId:userId,inputHash,reservedBytes:reservation});});
   const stage: ArtworkStage = { manifest: structuredClone(manifest), files: {}, official, importOriginal },prepared:{type:import("./atlas-assets").AssetObject["type"];data:Buffer}[]=[],portableFiles=new Map<string,Buffer>();
   try{for (const [n, asset] of manifest.assets.entries()) {
     const raw = files.get(asset.file.path); if (!raw) throw new WorldError("A declared image is missing.", 400);
@@ -282,17 +292,16 @@ async function installStage(tx: WorldTransaction, userId: string, stage: Artwork
     }
   }
   await artworkQuota(tx,userId);
-  const count=(await tx.execute<{n:string;metadata:string}>(sql`select (select count(*) from atlas_asset a join atlas_asset_version v on v.asset_id=a.id where a.owner_id=${userId})::text n,coalesce((select sum(octet_length(v.manifest::text)) from artwork_collection c join artwork_collection_version v on v.collection_id=c.id where c.owner_id=${userId}),0)::text metadata`)).rows[0];
-  if(Number(count.n)>512||Number(count.metadata)+Buffer.byteLength(JSON.stringify(edited))>64*1024*1024)throw new WorldError("This import exceeds the owner's 512-version or 64 MiB collection-metadata allowance.",413);
+  const count=(await tx.execute<{metadata:string}>(sql`select coalesce((select sum(octet_length(v.manifest::text)) from artwork_collection c join artwork_collection_version v on v.collection_id=c.id where c.owner_id=${userId}),0)::text metadata`)).rows[0];
+  const allowed=await artworkAllowance(tx,userId);
+  if(Number(count.metadata)+Buffer.byteLength(JSON.stringify(edited))>allowed.metadata)throw allowanceFull();
   if (!existing) await tx.insert(artworkCollection).values({ id: edited.collection.id, ownerId: userId, official: stage.official, revision: 1, headVersion: edited.collection.version });
   for (const asset of edited.assets) {
     const [head] = await tx.select().from(atlasAsset).where(eq(atlasAsset.id, asset.id)).for("update");
     if (head && head.ownerId !== userId && !(existing?.official&&administrator&&(await tx.select().from(artworkCollectionAsset).where(and(eq(artworkCollectionAsset.collectionId,existing.id),eq(artworkCollectionAsset.assetId,asset.id)))).length)) unavailable();
     const [priorAsset] = await tx.select().from(atlasPixelArtwork).where(and(eq(atlasPixelArtwork.assetId, asset.id), eq(atlasPixelArtwork.version, asset.version)));
     if (priorAsset) { if (worldContentHash(priorAsset.manifest) !== worldContentHash(asset)) throw new WorldError("An existing immutable artwork ID/version has different metadata or bytes.", 409); continue; }
-    const versionOwner=head?.ownerId??userId;
-    const ownerVersions=(await tx.execute<{n:string}>(sql`select count(*)::text n from atlas_asset a join atlas_asset_version v on v.asset_id=a.id where a.owner_id=${versionOwner}`)).rows[0];
-    if(Number(ownerVersions.n)>=512)throw new WorldError("This artwork owner's 512 retained-version allowance is full. Existing versions remain available.",413);
+    if(!stage.official&&Number((await tx.execute<{n:string}>(sql`select ${privateVersions(userId)} n`)).rows[0].n)>=allowed.versions)throw allowanceFull();
     const objects = [stage.files[asset.file.path], stage.files[asset.render!.path]];
     for (const object of objects) { if (!object) throw new WorldError("A staged artwork object is unavailable. Revalidate the original package.", 409); await persistentArtworkStorage.read(object); }
     if (!head) await tx.insert(atlasAsset).values({ id: asset.id, ownerId: userId, revision: 1, headVersion: asset.version }); else await tx.update(atlasAsset).set({ revision: head.revision + 1, headVersion: Math.max(head.headVersion,asset.version) }).where(eq(atlasAsset.id, asset.id));
@@ -309,7 +318,9 @@ export async function changeArtwork(userId: string, input: unknown) {
   const c = libraryCommand.parse(input), hash = worldContentHash(c); await actor(db, userId, true, true);  return db.transaction(async tx => {
     const a = await lockArtworkWriter(tx, userId, true), [retry] = await tx.select().from(artworkOperation).where(eq(artworkOperation.id, c.requestId));
     if (retry) { if (retry.actorId !== userId || retry.inputHash !== hash || !retry.result) throw new WorldError("This retained request has different original details.", 409); return retry.result; }
-    if(c.action!=="discard")await artworkQuota(tx,userId);
+    // Taking something back or putting it away is always possible.
+    const adds=c.action!=="discard"&&!(c.action==="archive"&&c.archived)&&!(c.action==="grant"&&c.access==="revoked");
+    if(adds)await artworkQuota(tx,userId);
     let result: unknown;
     if (c.action === "commit" || c.action === "discard") {
       const [preview] = await tx.select().from(artworkOperation).where(eq(artworkOperation.id, c.previewId)).for("update"); if (!preview || preview.actorId !== userId || c.action!=="discard"&&!preview.stage || preview.result) throw new WorldError("This import preview is unavailable or already finished. Reload its collection before retrying.", 409);
@@ -358,7 +369,7 @@ export async function changeArtwork(userId: string, input: unknown) {
         result = { id: head.id, revision: head.revision + 1 };
       }
     }
-    await tx.insert(artworkOperation).values({ id: c.requestId, actorId: userId, inputHash: hash, result }); if(c.action!=="discard")await artworkQuota(tx,userId); await actor(tx, userId, true,!a.canCreate); return result;
+    await tx.insert(artworkOperation).values({ id: c.requestId, actorId: userId, inputHash: hash, result }); if(adds)await artworkQuota(tx,userId); await actor(tx, userId, true,!a.canCreate); return result;
   });
 }
 export async function exportArtwork(userId: string, collectionId: string, version?: number) {

@@ -15,6 +15,7 @@ import { readWorldCanon, worldCanonStateSql } from "./world-canon-state";
 import { personalCanonWorldSchema, worldCanonCommandSchema, type CanonSource, type CanonWorldCard } from "./world-canon";
 import { WorldError, worldUnavailable } from "./world-errors";
 import { isCampaignContinuityWorld } from "./world-continuity-state";
+import { requireWorldRoom } from "./world-room";
 
 async function currentSession(tx: WorldTransaction, userId: string) {
   const authority = worldRequestAuthority();
@@ -82,6 +83,7 @@ export async function createPersonalCanonWorld(userId: string, worldId: string, 
     await worldActor(userId, tx);
     const old = await exactReceipt(tx, worldId, userId, command.requestId, command);
     if (old) return old.result as { id: string };
+    await requireWorldRoom(tx, userId, "worlds");
     const source = await authorizeWorldRead(userId, worldId, false, "overview", tx, true);
     await assertWorldSourceUse(tx,worldId,["display","modify","customer-access","editable-data"],true);
     if (!source.permission.canon || source.permission.canonRevision !== command.revision) throw new WorldError("This canon source changed or is no longer available. Reload it before creating a personal World.", 409);

@@ -47,27 +47,38 @@ export async function membershipOf(userId: string, connection: Connection = db, 
   };
 }
 
-/** Archived Campaigns and Worlds keep their storage but don't use up a place. */
+/** Official artwork belongs to the site, so it never counts against the account that uploaded it. Expects `a` and `v` for the image and its version. */
+export const PRIVATE_ARTWORK = sql`not exists (select 1 from artwork_collection_asset m join artwork_collection c on c.id=m.collection_id where m.asset_id=a.id and m.asset_version=v.version and c.official)`;
+
+/**
+ * Archived Campaigns and Worlds keep their storage but don't use up a place. A World made for one Campaign doesn't use a place either,
+ * wherever it came from. Storage is one pool, and the same file counts once however often it is used.
+ */
 export async function usageOf(userId: string, connection: Connection = db): Promise<Record<Resource, number>> {
   const { rows: [row] } = await connection.execute<{ campaigns: number; worlds: number; storage: string }>(sql`select
     (select count(*)::int from campaign where created_by_user_id=${userId} and archived_at is null) as campaigns,
     (select count(*)::int from world w where w.owner_id=${userId} and w.archived_at is null and not exists (select 1 from world_campaign_continuity c where c.world_id=w.id)) as worlds,
-    (coalesce((select sum(v.bytes) from atlas_asset_version v join atlas_asset a on a.id=v.asset_id where a.owner_id=${userId}),0)
-      + coalesce((select sum(f.bytes) from product_file f where f.owner_id=${userId}),0))::text as storage`);
+    ((select coalesce(sum(bytes),0) from (select max(bytes) as bytes from (
+        select o.value->>'sha256' as hash, (o.value->>'bytes')::bigint as bytes from atlas_asset a join atlas_asset_version v on v.asset_id=a.id cross join lateral jsonb_array_elements(v.objects) o where a.owner_id=${userId} and ${PRIVATE_ARTWORK}
+        union all select f.value->>'sha256', (f.value->>'bytes')::bigint from artwork_operation p cross join lateral jsonb_each(p.stage->'files') f where p.actor_id=${userId} and p.stage->>'official' is distinct from 'true'
+        union all select f.sha256, f.bytes from product_file f join product p on p.id=f.product_id where f.owner_id=${userId} and not p.official
+      ) stored group by hash) once)
+      + coalesce((select octet_length(image) from member_portrait where user_id=${userId}),0))::text as storage`);
   return { campaigns: row.campaigns, worlds: row.worlds, storage: Number(row.storage) };
 }
 
 /**
- * Called before a new Campaign or World is created, or a file is added. Does nothing until the
- * Website Owner turns limits on. Never touches anything that already exists.
+ * Called before a Campaign or World is created, copied or restored, and before a file is added.
+ * Storage always follows the plan. Campaigns and Worlds are counted once the Website Owner turns
+ * limits on. Never touches anything that already exists.
  */
 export async function requireRoom(tx: Transaction, userId: string, resource: Resource, adding = 1) {
-  if (!(await readSettings(tx))["hosting.enforceLimits"]) return;
+  if (resource !== "storage" && !(await readSettings(tx))["hosting.enforceLimits"]) return;
   await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("update");
   const [{ limits, plan }, usage] = [await membershipOf(userId, tx), await usageOf(userId, tx)];
   const limit = limits[resource];
   if (limit === null || usage[resource] + adding <= limit) return;
-  throw new Refused(`Your ${plan.name} membership has no room for ${resource === "storage" ? "more files" : `another ${resource === "worlds" ? "World" : "Campaign"}`}. Archive one or add more hosting on your Membership page. Everything you already have stays available.`);
+  throw new Refused(`Your ${plan.name} membership has no room for ${resource === "storage" ? "this. Add more storage" : `another ${resource === "worlds" ? "World" : "Campaign"}. Archive one or add more hosting`} on your Membership page. Everything you already have stays available.`);
 }
 
 /* ---------- Levels ---------- */
@@ -135,6 +146,7 @@ export async function grantMembership(actorId: string, userId: string, planId: s
     const actor = await confirmPermission(tx, actorId, "memberships.manage");
     const [plan] = await tx.select().from(membershipPlan).where(eq(membershipPlan.id, planId));
     if (!plan || plan.id === "player") throw new Refused("Choose a membership to give.");
+    if (!plan.active) throw new Refused(`${plan.name} isn’t in use.`);
     if (!plan.subscribable && !actor.permissions.has("store.rules")) throw new Refused(`Only the Website Owner can give the ${plan.name} membership.`);
     if (endsAt && endsAt <= new Date()) throw new Refused("Choose an end date in the future.");
     const [person] = await tx.select({ name: user.name }).from(user).where(eq(user.id, userId));
@@ -182,13 +194,17 @@ export async function membershipRecords(userId: string) {
 
 /* ---------- Plans and prices (Website Owner) ---------- */
 
+/** Player is free for everyone, and Ascendant is only ever given. */
+export const NOT_SOLD = new Set(["player", "ascendant"]);
+
 export async function savePlan(actorId: string, id: string, input: Pick<Plan, "name" | "description" | "campaigns" | "worlds" | "storageBytes" | "publishing" | "subscribable" | "monthlyCents" | "annualCents" | "active">) {
   await db.transaction(async tx => {
     await confirmPermission(tx, actorId, "store.rules");
     const [before] = await tx.select().from(membershipPlan).where(eq(membershipPlan.id, id)).for("update");
     if (!before) throw new Refused("That plan no longer exists.");
+    if (id === "player" && input.campaigns !== null && input.campaigns < 1) throw new Refused("The free plan always includes a Campaign.");
     if (input.subscribable && input.monthlyCents === null && input.annualCents === null) throw new Refused("Set a price before offering this plan.");
-    const [after] = await tx.update(membershipPlan).set(id === "player" ? { ...input, subscribable: false, active: true } : input).where(eq(membershipPlan.id, id)).returning();
+    const [after] = await tx.update(membershipPlan).set({ ...input, ...NOT_SOLD.has(id) && { subscribable: false, monthlyCents: null, annualCents: null }, ...id === "player" && { active: true } }).where(eq(membershipPlan.id, id)).returning();
     await recordEvent(tx, { actorId, action: "membership.plan-changed", subject: after.name, previous: before, resulting: after });
   });
 }

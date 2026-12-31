@@ -52,7 +52,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ pr
             {choices.art.length > 0 && <optgroup label="Artwork">{choices.art.map(entry => <option key={entry.id} value={`artwork|${entry.id}|${entry.version}`}>{entry.name}, version {entry.version}</option>)}</optgroup>}
             {choices.products.length > 0 && <optgroup label="Published products, to make a set">{choices.products.map(entry => <option key={entry.id} value={`product|${entry.id}`}>{entry.title}</option>)}</optgroup>}
           </select></label><Submit>Add</Submit></ActionForm>
-          <FileUpload to={`/api/store/files?product=${product.id}&purpose=content`} accept={ACCEPTED_FILES} label="Or upload a file" note={`PDF, images, audio, text or ZIP, up to ${bytes(FILE_LIMIT)}. Only customers can download it.`} />
+          <FileUpload to={`/api/store/files?product=${product.id}&purpose=content`} accept={ACCEPTED_FILES} label="Or upload a file" note={`PDF, Word, Excel, PowerPoint, e-books, images, audio, text or ZIP, up to ${bytes(FILE_LIMIT)}. Only customers can download it.`} />
         </div></Panel>
         <Panel title="Shop listing"><ActionForm action={editListing} key={version.id}>{id}
           <div className={styles.fields}><label className={styles.field}>Title<input name="title" required maxLength={120} defaultValue={listing.title} /></label>
