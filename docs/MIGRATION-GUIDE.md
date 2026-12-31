@@ -27,7 +27,7 @@ Sign in as the Website Owner and open **Admin → Migration Center**.
 2. Choose **Check this copy**. The site restores the backup into a scratch database, moves its records into this site's tables and reports what it holds: accounts, Characters, Campaigns, library records, passwords that keep working, and anything that needs attention. The website doesn't change.
 3. Decide how much to bring: [only what you choose](#bring-only-what-you-choose), or [everything](#copy-everything).
 4. Under **Uploaded artwork and map files**, enter the path of the original `storage` folder and choose **Copy files**.
-5. Open **Admin → System** and choose **Mark as official**. Library records that match the official release then become visible to every account.
+5. Open **Admin → System**. **Official libraries** lists every record that isn't official yet, by name. Tick what is ready and choose **Mark as official**. Everyone then sees those records. What was already official on the old site stays official.
 
 What was here before step 3 moves to a recovery copy. **Undo** under Past transfers brings it back.
 

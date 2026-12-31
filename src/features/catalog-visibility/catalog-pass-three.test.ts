@@ -1,23 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { canonManifest } from "./canon-manifest";
 import { orderCatalogLineage } from "./catalog-lineage";
-import manifest from "../../../data/canon/catalog-classification-manifest.json";
-import human from "../../../data/canon/serrian-tide-human-skill-system.json";
-
-test("the pinned manifest covers exact roots, current Human Skill identities, and only six evidenced Derived Abilities", () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(canonManifest).map(([key, rows]) => [key, rows.length])), { race: 56, creature: 90, skill: 1137, derivedAbility: 6 });
-  for (const rows of Object.values(canonManifest)) assert.equal(new Set(rows.map((row) => `${row.sourceSystem}/${row.externalId}`)).size, rows.length);
-  for (const row of human.records) {
-    const identity = manifest.skill.find((entry) => "humanSkillId" in entry && entry.humanSkillId === row.id);
-    assert.equal(identity?.name, row.name);
-    assert.match(identity!.externalId, /^skill-[a-f0-9]{64}$/);
-  }
-  assert.equal(manifest.skill.filter((row) => "humanSkillId" in row).length, 637);
-  for (const id of ["VAR-HORSE-DRAFT", "VAR-HORSE-LIGHT", "VAR-HORSE-PONY"]) assert.ok(canonManifest.creature.some((row) => row.externalId === id));
-  assert.ok(!("item" in canonManifest));
-});
 
 test("nested lineage is ordered once, with bounded cycle handling and no inferred siblings", () => {
   const rows = [{ id: 3, parentId: 2, name: "Mine" }, { id: 1, parentId: null, name: "Root" }, { id: 2, parentId: 1, name: "Middle" }];

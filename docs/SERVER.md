@@ -31,7 +31,7 @@ The new site starts beside the old one, so you can try it first. The old site is
 2. Open that address and register an account. Then make it the owner: `./serrian owner <your username>`.
 3. Copy the old site's data: `./serrian collect`. It reads the old site's settings to find its database and artwork folder. The old site keeps running.
 4. On the new site, open **Admin → Migration Center**. Select the newest copy, choose **Check this copy**, then **Copy everything**. Pick your own account as the owner.
-5. Sign in with your username and password from the old site. In **Admin → System**, choose **Mark as official**. Look around: your Worlds, Campaigns, Characters and pictures.
+5. Sign in with your username and password from the old site. In **Admin → System**, tick the library records everyone may see and choose **Mark as official**. What was official on the old site already is. Look around: your Worlds, Campaigns, Characters and pictures.
 
 **On the day**
 

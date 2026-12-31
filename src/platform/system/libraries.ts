@@ -1,46 +1,70 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { catalogVisibilityScopeActivation } from "@/db/catalog-preferences-schema";
+import { creature } from "@/db/creature-schema";
+import { derivedAbility } from "@/db/derived-ability-schema";
 import { item } from "@/db/item-schema";
-import { classifySystemCanon } from "@/features/catalog-visibility/canon-classification-service";
-import { setSystemCanonInTransaction } from "@/features/catalog-visibility/system-canon-service";
+import { race } from "@/db/race-schema";
+import { skill } from "@/db/skill-schema";
+import type { CatalogKey } from "@/features/catalog-visibility/catalog-visibility";
+import { setSystemCanonInTransaction, type SystemCanonRoot } from "@/features/catalog-visibility/system-canon-service";
 import { type Member, Refused } from "../authority/core";
 import { recordEvent } from "../authority/history";
 
-// Races, Creatures, Skills and Items arrive unmarked. Until they are marked as official (System Canon), only
-// administrators see them. The original classifier decides which records are official; nothing is matched by name.
+// Members only see a library record once it is official (System Canon). These are the site's own records: made by
+// the Website Owner, or by nobody. What members made for themselves is theirs, so it is never listed or changed here.
 
-const ITEM_SOURCE = "serrian-tide-item-canon";
-const KINDS = { race: "Races", creature: "Creatures", skill: "Skills", derivedAbility: "Derived Abilities" } as const;
+type Library = { id: CatalogKey; label: string; root: SystemCanonRoot; table: typeof race | typeof creature | typeof skill | typeof derivedAbility | typeof item; name: PgColumn; detail: SQL<string>; only?: SQL };
+const LIBRARIES: Library[] = [
+  { id: "race", label: "Races", root: "race", table: race, name: race.name, detail: sql<string>`${race.size}` },
+  { id: "creature", label: "Creatures", root: "creature", table: creature, name: creature.canonicalName, detail: sql<string>`${creature.size}` },
+  { id: "skill", label: "Skills", root: "skill", table: skill, name: skill.name, detail: sql<string>`concat_ws(', ', ${skill.classification}, 'tier ' || ${skill.tier})` },
+  { id: "derivedAbility", label: "Derived Abilities", root: "derivedAbility", table: derivedAbility, name: derivedAbility.name, detail: sql<string>`''` },
+  { id: "equipment", label: "Equipment", root: "item", table: item, name: item.name, detail: sql<string>`${item.category}`, only: eq(item.catalogScope, "equipment") },
+  { id: "inventory", label: "Inventory", root: "item", table: item, name: item.name, detail: sql<string>`${item.category}`, only: eq(item.catalogScope, "inventory") },
+];
+/** Until someone claims the site, its administrators stand in for the owner. */
+const siteOwn = ({ table, only }: Library) => and(only, isNull(table.archivedAt), or(isNull(table.createdByUserId),
+  sql`${table.createdByUserId} in (select user_id from website_owner union all select user_id from user_role where role = 'admin' and not exists (select 1 from website_owner))`));
 
-/** Quick enough for every visit to Admin: is there shipped content that nobody marked yet? */
+export type LibraryPicks = Partial<Record<CatalogKey, number[]>>;
+
+/** Quick enough for every visit to Admin: are there Races that no member can see yet? */
 export async function librariesAreHidden() {
-  const { rows: [row] } = await db.execute<{ hidden: boolean }>(sql`select not exists (select 1 from races where is_system_canon) and exists (select 1 from races where source_system is not null and created_by_user_id is null) as hidden`);
+  const { rows: [row] } = await db.execute<{ hidden: boolean }>(sql`select not exists (select 1 from races where is_system_canon) and exists (select 1 from races where ${siteOwn(LIBRARIES[0])}) as hidden`);
   return row.hidden;
 }
 
 export async function libraryReport() {
-  const plan = await classifySystemCanon();
-  const { rows: [items] } = await db.execute<{ total: number; official: number }>(sql`select count(*)::int as total, count(*) filter (where is_system_canon)::int as official from items where source_system = ${ITEM_SOURCE}`);
-  const kinds = (Object.keys(KINDS) as (keyof typeof KINDS)[]).map(key => ({ label: KINDS[key] as string, total: plan.catalogs[key].expected, official: plan.catalogs[key].alreadyCanon.length, problems: plan.catalogs[key].missing.length + plan.catalogs[key].duplicates.length }));
-  // Shipped with the site but added after the official list was settled, so the owner decides.
-  const later = plan.catalogs.skill.ambiguousUntouched.filter(row => !row.isSystemCanon && !row.createdByUserId).map(({ id, name }) => ({ id, name }));
-  return { ready: plan.ready, kinds, items, later, waiting: kinds.reduce((sum, kind) => sum + kind.total - kind.official, 0) };
+  return Promise.all(LIBRARIES.map(async library => {
+    const { id, label, table, name, detail } = library;
+    const rows = await db.select({ id: table.id, name: sql<string>`${name}`, detail, official: table.isSystemCanon }).from(table).where(siteOwn(library)).orderBy(asc(name), asc(table.id));
+    return { id, label, official: rows.filter(row => row.official).length, waiting: rows.filter(row => !row.official).map(row => ({ id: row.id, name: row.name, detail: row.detail })) };
+  }));
 }
 
-export async function publishLibraries(member: Member, include: { items: boolean; later: boolean }) {
+export async function publishLibraries(member: Member, picks: LibraryPicks) {
   if (!member.roles.includes("admin")) throw new Refused("Only an administrator can mark official content.");
-  const { rows: [{ name }] } = await db.execute<{ name: string }>(sql`select current_database() as name`);
-  const { later, ready, waiting } = await libraryReport();
-  if (waiting && !ready) throw new Refused("Some expected records are missing or appear twice, so nothing was changed.");
-  let marked = 0;
-  if (waiting) marked += Object.values((await classifySystemCanon({ apply: true, administratorEmail: member.email, expectedDatabase: name })).classified).reduce<number>((sum, value) => sum + Number(value), 0);
-  await db.transaction(async tx => {
-    const chosen = include.items ? await tx.select({ id: item.id }).from(item).where(and(eq(item.sourceSystem, ITEM_SOURCE), eq(item.isSystemCanon, false), isNull(item.createdByUserId))) : [];
-    for (const { id } of chosen) await setSystemCanonInTransaction(tx, member.id, { root: "item", id, isSystemCanon: true });
-    if (include.later) for (const { id } of later) await setSystemCanonInTransaction(tx, member.id, { root: "skill", id, isSystemCanon: true });
-    marked += chosen.length + (include.later ? later.length : 0);
-    if (marked) await recordEvent(tx, { actorId: member.id, action: "system.libraries-published", resulting: { marked } });
+  const chosen = LIBRARIES.map(library => ({ library, ids: [...new Set(picks[library.id] ?? [])] })).filter(({ ids }) => ids.length);
+  if (chosen.some(({ ids }) => ids.some(id => !Number.isSafeInteger(id) || id <= 0))) throw new Refused("That list isn’t readable. Reload this page and tick them again.");
+  if (!chosen.length) throw new Refused("Tick at least one record first.");
+  return db.transaction(async tx => {
+    const marked: Record<string, number> = {};
+    for (const { library, ids } of chosen) {
+      const { table, root, id: catalogKey, label } = library;
+      const found = await tx.select({ id: table.id, official: table.isSystemCanon }).from(table).where(and(siteOwn(library), inArray(table.id, ids))).orderBy(asc(table.id)).for("update");
+      if (found.length !== ids.length) throw new Refused(`Some of those ${label} are gone, archived or belong to a member, so nothing was changed. Reload this page and tick them again.`);
+      const waiting = found.filter(row => !row.official);
+      for (const { id } of waiting) await setSystemCanonInTransaction(tx, member.id, { root, id, isSystemCanon: true });
+      if (!waiting.length) continue;
+      marked[label] = waiting.length;
+      // With official records to choose from, members' own "official only" and "mine only" views start to count.
+      await tx.insert(catalogVisibilityScopeActivation).values({ catalogKey, activationMethod: "manual", activatedByUserId: member.id }).onConflictDoNothing();
+    }
+    const total = Object.values(marked).reduce((sum, count) => sum + count, 0);
+    if (total) await recordEvent(tx, { actorId: member.id, action: "system.libraries-published", resulting: { marked: total, ...marked } });
+    return total;
   });
-  return marked;
 }

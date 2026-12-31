@@ -27,7 +27,7 @@ const ROOTS = new Set(AREAS.map(area => area.id));
 
 /** Reference lists and shipped artwork that every copy needs. */
 const ALWAYS = new Set(["armor_location_reference", "attribute_score_reference", "challenge_rating_reference", "item_tags_catalog",
-  "sprite_bundled_asset", "atlas_pixel_bundled_artwork", "catalog_visibility_activation", "catalog_visibility_scope_activation"]);
+  "sprite_bundled_asset", "atlas_pixel_bundled_artwork", "catalog_visibility_scope_activation"]);
 /** Choices about the website itself. This site keeps its own. */
 export const SETTINGS = new Set(["site_appearance_setting"]);
 /** Where the links alone don't say which record a detail belongs to. */

@@ -5,14 +5,8 @@ import { user } from "./auth-schema";
 
 const visibility = (name: string) => text(name).$type<CatalogVisibilityMode>().default("canon-and-mine").notNull();
 
-// Preserve the original Pass 3 classification evidence independently of activation.
-export const catalogVisibilityActivation = pgTable("catalog_visibility_activation", {
-  manifestHash: text("manifest_hash").primaryKey(),
-  classifiedAt: timestamp("classified_at").defaultNow().notNull(),
-});
-
-// Presence means active. Only the current database is affected. Legacy receipts
-// did not record an actor; manual activation always requires one.
+// Presence means active. "classified-manifest" rows come from the original site, whose first official list was a
+// file. They did not record who did it. Everything here is "manual" and names the administrator.
 export const catalogVisibilityScopeActivation = pgTable("catalog_visibility_scope_activation", {
   catalogKey: text("catalog_key").$type<CatalogKey>().primaryKey(),
   activatedAt: timestamp("activated_at").defaultNow().notNull(),

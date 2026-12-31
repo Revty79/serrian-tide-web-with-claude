@@ -39,7 +39,7 @@ export default async function AdminPage() {
       }}>
       <p className={styles.intro}>Manage accounts, permissions and site-wide content for Serrian Tide.</p>
       {ownership && <ClaimOwnership only={ownership.administrators.length === 1} />}
-      {administrator && await librariesAreHidden() && <div className={styles.control} style={{ marginBottom: "1.5rem" }}><h2>Your libraries are ready to publish</h2><p className={styles.intro} style={{ margin: ".5rem 0 1rem" }}>The official Races, Creatures, Skills and Equipment are loaded, but only administrators can see them until you mark them as official.</p><Link className="st-button is-primary" href="/admin/system#libraries">Review and publish</Link></div>}
+      {administrator && await librariesAreHidden() && <div className={styles.control} style={{ marginBottom: "1.5rem" }}><h2>Your libraries are ready to publish</h2><p className={styles.intro} style={{ margin: ".5rem 0 1rem" }}>Members can’t see your Races yet. Choose which Races, Creatures, Skills and Items are official, and they appear in everyone’s libraries.</p><Link className="st-button is-primary" href="/admin/system#libraries">Review and publish</Link></div>}
     </Directory>
   );
 }

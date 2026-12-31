@@ -1,7 +1,7 @@
 // A World's list of what exists there, its dates on the timeline, and Campaigns that start from it or from no World at all.
 import assert from "node:assert/strict";
 import { grantRoles, register, testPool } from "./accounts.mjs";
-import { launch, origin, shot, visitor } from "./browser.mjs";
+import { launch, markOfficial, origin, shot, visitor } from "./browser.mjs";
 
 const browser = await launch(), pool = await testPool();
 const one = async (text, values = []) => (await pool.query(text, values)).rows[0];
@@ -13,9 +13,7 @@ const say = text => console.log("· " + text);
 try {
   const owner = await register(god, "Marlow");
   await grantRoles(pool, owner.username, ["admin", "god", "player"]);
-  await god.goto("/admin/system");
-  const official = god.getByRole("button", { name: "Mark as official" });
-  if (await official.count()) { await official.click(); await god.getByRole("button", { name: /^Yes/ }).click(); await god.getByText(/official records are now visible|Everything was already marked/).waitFor({ timeout: 90000 }); }
+  await markOfficial(god);
   await god.goto("/worlds");
   await god.getByRole("button", { name: "Create world", exact: true }).click();
   const form = god.getByRole("dialog", { name: "Create a world" });
@@ -35,8 +33,8 @@ try {
   await shot(god, "world-library-empty");
   await god.getByRole("button", { name: "Choose what exists here" }).click();
   const all = god.getByRole("region", { name: /^All Races/ }), playable = god.getByRole("region", { name: /^Playable Races/ });
-  for (const race of ["Educated Human", "Forge Dwarf", "Centaur"]) await all.getByRole("checkbox", { name: "Select " + race, exact: true }).check();
-  await playable.getByRole("checkbox", { name: "Select Educated Human", exact: true }).check();
+  for (const race of ["High Elf", "Forge Dwarf", "Hill Dwarf"]) await all.getByRole("checkbox", { name: "Select " + race, exact: true }).check();
+  await playable.getByRole("checkbox", { name: "Select High Elf", exact: true }).check();
   await shot(god, "world-library-races", { fullPage: true });
   const parts = god.getByRole("navigation", { name: "Parts of the list" });
   await parts.getByRole("button", { name: /^Creatures/ }).click();
@@ -126,7 +124,7 @@ try {
   await god.goto("/heavens/campaigns/new"); await settled(god);
   assert.equal(await god.getByLabel("Where it’s set").inputValue(), "");
   assert.equal(await god.getByRole("button", { name: "Show everything" }).count(), 0);
-  await god.getByRole("region", { name: /^All Races/ }).getByRole("checkbox", { name: "Select Centaur", exact: true }).check();
+  await god.getByRole("region", { name: /^All Races/ }).getByRole("checkbox", { name: "Select Hill Dwarf", exact: true }).check();
   await fill("Nowhere in Particular");
   await god.getByRole("button", { name: "Create Campaign", exact: true }).click();
   await god.waitForURL(url => url.pathname === "/heavens" && url.searchParams.has("campaign"), { timeout: 120000 });

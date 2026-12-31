@@ -27,7 +27,7 @@ export async function setSystemCanonForActor(actingUserId: string, input: unknow
   return db.transaction((tx) => setSystemCanonInTransaction(tx, actingUserId, input));
 }
 
-/** Shared governance boundary for the atomic classifier and single-record action. */
+/** Shared governance boundary for one record and for Admin → System's lists. */
 export async function setSystemCanonInTransaction(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], actingUserId: string, input: unknown) {
   const change = parseCanonChange(input);
   const table = canonRoots[change.root];

@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { act, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
 import { recordEvent } from "@/platform/authority/history";
-import { publishLibraries } from "@/platform/system/libraries";
+import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
 import { backUpNow } from "@/platform/system/service";
 
 export async function startBackup() {
@@ -19,7 +19,10 @@ export async function startBackup() {
 
 export async function markOfficial(_: ActionResult | null, form: FormData) {
   return act(async () => {
-    const marked = await publishLibraries(await requireMember("admin.enter"), { items: form.get("items") === "on", later: form.get("later") === "on" });
-    return marked ? `${marked.toLocaleString("en-US")} official records are now visible to everyone who can use the libraries.` : "Everything was already marked.";
+    const member = await requireMember("admin.enter");
+    let picks: LibraryPicks;
+    try { picks = JSON.parse(String(form.get("picks") ?? "")); } catch { throw new Refused("That list isn’t readable. Reload this page and tick them again."); }
+    const marked = await publishLibraries(member, picks);
+    return marked ? `${marked.toLocaleString("en-US")} ${marked === 1 ? "record is" : "records are"} now official, and visible to everyone who can use the libraries.` : "Those were already official.";
   }, "/admin/system", "/admin");
 }

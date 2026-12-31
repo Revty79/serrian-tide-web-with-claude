@@ -33,3 +33,13 @@ export async function visitor(browser, options = {}) {
 
 export const shot = (page, name, options = {}) =>
   page.screenshot({ path: path.join(shots, name + ".png"), ...options });
+
+/** An administrator ticks every library record that isn't official yet, and marks them. */
+export async function markOfficial(page) {
+  await page.goto("/admin/system");
+  const panel = page.locator("#libraries"), button = panel.getByRole("button", { name: "Mark as official" });
+  if (!await button.count()) return;
+  for (const box of await panel.getByRole("checkbox").all()) await box.check();
+  await button.click(); await panel.getByRole("button", { name: /^Yes/ }).click();
+  await page.getByText(/now official, and visible to everyone/).waitFor({ timeout: 90000 });
+}
