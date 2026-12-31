@@ -133,6 +133,12 @@ function mechanicalEffectFor(located: LocatedSpellEffect): MechanicalEffect {
   const rule = rulesById.effects.get(effect.ruleId);
   if (!rule) throw new Error(`Unknown Spell effect rule ${JSON.stringify(effect.ruleId)}.`);
 
+  if (effect.ruleId === "damage" && effect.damageApplication) {
+    const amount = `${effect.quantity} ${effect.damageType ? effect.damageType + " " : ""}damage`, when = effect.description?.trim();
+    return effect.damageApplication === "weapon-hits"
+      ? { kind: "manual", title: "Damage added to a weapon", description: [`Adds ${amount} to each hit with the chosen weapon while the Spell lasts.`, when].filter(Boolean).join("\n") }
+      : { kind: "manual", title: "Damage that comes later", description: [`${amount}, only when this happens. Casting the Spell doesn't deal it.`, when].filter(Boolean).join("\n") };
+  }
   if (effect.ruleId === "damage") {
     return { kind: "health.damage", amount: effect.quantity, application: "localized" };
   }

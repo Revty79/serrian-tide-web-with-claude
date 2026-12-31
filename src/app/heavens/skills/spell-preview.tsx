@@ -98,10 +98,15 @@ function ContainerPreview({
           ? "Area"
           : "Unspecified / Manual Resolution"}`
       : undefined;
+    const damageDetail = selection.damageApplication === "weapon-hits"
+      ? "Added to each hit with a weapon"
+      : selection.damageApplication === "later"
+        ? "Later, only when something happens"
+        : undefined;
     return {
       key: selection.id,
       name: rule?.name ?? selection.ruleId,
-      detail: [quantityDetail, healingDetail].filter(Boolean).join(" · ") || undefined,
+      detail: [quantityDetail, damageDetail, healingDetail].filter(Boolean).join(" · ") || undefined,
       description: selection.description,
       cost: rule ? calculateRuleCost(rule.cost, selection.quantity) : 0,
     };

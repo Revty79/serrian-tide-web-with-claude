@@ -29,6 +29,8 @@ const LIBRARIES: Library[] = [
 const siteOwn = ({ table, only }: Library) => and(only, isNull(table.archivedAt), or(isNull(table.createdByUserId),
   sql`${table.createdByUserId} in (select user_id from website_owner union all select user_id from user_role where role = 'admin' and not exists (select 1 from website_owner))`));
 
+export const siteSkills = siteOwn(LIBRARIES.find(({ id }) => id === "skill")!);
+
 export type LibraryPicks = Partial<Record<CatalogKey, number[]>>;
 
 /** Quick enough for every visit to Admin: are there Races that no member can see yet? */

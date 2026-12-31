@@ -1881,8 +1881,9 @@
               {
                 "id": "effect-a95b213aff96efb6e2ed",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 10,
+                "description": "Resonant, each hit: allies' weapons in the zone",
+                "damageApplication": "weapon-hits"
               },
               {
                 "id": "effect-646ac25ffb2da4dc3c6b",
@@ -2035,8 +2036,9 @@
               {
                 "id": "effect-af8d9c2abbcbf484dfd5",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 18,
+                "description": "Resonant, each hit: one weapon",
+                "damageApplication": "weapon-hits"
               },
               {
                 "id": "effect-75e3a01560ce5f73419f",
@@ -3135,13 +3137,14 @@
                 "id": "effect-140ab0c513bf4fa2d6d0",
                 "ruleId": "damage",
                 "quantity": 4,
-                "description": "Damage"
+                "description": "Once: everyone in the path"
               },
               {
                 "id": "effect-0cebf5a26d9a32e7014c",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "damage"
+                "quantity": 1,
+                "description": "Each Round until freed: those who are buried",
+                "damageApplication": "later"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -5626,9 +5629,9 @@
               },
               {
                 "id": "effect-abe4f238e6efaf61fad7",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "damage"
+                "ruleId": "buff",
+                "quantity": 2,
+                "description": "+10% damage, 1 Round: allies in the cone"
               }
             ],
             "rangeDescription": "Short (30 ft)",
@@ -5790,6 +5793,26 @@
                 "ruleId": "spatial-bubble",
                 "quantity": 1,
                 "description": "Spatial Bubble"
+              },
+              {
+                "id": "effect-756e1d93484fb6333325",
+                "ruleId": "damage",
+                "quantity": 8,
+                "description": "Once: everyone in the sphere",
+                "damageType": "Fire"
+              },
+              {
+                "id": "spell-17b2a9cd5e7bcc7d0aac-part-1",
+                "ruleId": "damage",
+                "quantity": 8,
+                "description": "Lightning, once: everyone in the sphere"
+              },
+              {
+                "id": "spell-17b2a9cd5e7bcc7d0aac-part-2",
+                "ruleId": "damage",
+                "quantity": 6,
+                "description": "Once: everyone in the sphere",
+                "damageType": "Blunt"
               }
             ],
             "rangeDescription": "Unlimited",
@@ -5821,12 +5844,6 @@
             "id": "calculator-container-65182b3ec621d892acaa",
             "containerRuleId": "temporal-spatial",
             "effects": [
-              {
-                "id": "effect-756e1d93484fb6333325",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
-              },
               {
                 "id": "effect-54852b3e9f8de2524c8f",
                 "ruleId": "create-destroy-major",
@@ -6184,14 +6201,20 @@
         "resonance": "",
         "containers": [
           {
-            "id": "calculator-container-92dd8b6ce48b8f7b4141",
-            "containerRuleId": "target",
+            "id": "calculator-container-174e61d964fe8be1ac17",
+            "containerRuleId": "aoe",
             "effects": [
+              {
+                "id": "effect-f7b954d2a9382e5a56f5",
+                "ruleId": "spatial-bubble",
+                "quantity": 1,
+                "description": "Spatial Bubble"
+              },
               {
                 "id": "effect-6f551a12c898ec6e983a",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 8,
+                "description": "Each Round: everyone in the sphere"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -6211,29 +6234,13 @@
             ],
             "modifiers": [],
             "children": [],
-            "rangeRuleId": "long"
-          },
-          {
-            "id": "calculator-container-174e61d964fe8be1ac17",
-            "containerRuleId": "aoe",
-            "effects": [
-              {
-                "id": "effect-f7b954d2a9382e5a56f5",
-                "ruleId": "spatial-bubble",
-                "quantity": 1,
-                "description": "Spatial Bubble"
-              }
-            ],
-            "rangeDescription": "",
-            "durations": [],
-            "modifiers": [],
-            "children": [],
             "shape": {
               "id": "calculator-shape-c40dc58da16a83953f42",
               "ruleId": "sphere-cube-zone",
               "quantity": 2,
               "description": "Sphere (60 ft)"
-            }
+            },
+            "rangeRuleId": "long"
           },
           {
             "id": "calculator-container-d86520af7b5020db697e",
@@ -6794,8 +6801,8 @@
               {
                 "id": "effect-e9e7bddea6be3d397e72",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 2,
+                "description": "Once: one target"
               }
             ],
             "rangeDescription": "Touch",
@@ -6935,8 +6942,8 @@
               {
                 "id": "effect-054b53c9567277313fcd",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 2,
+                "description": "Once: one target"
               }
             ],
             "rangeDescription": "Touch",
@@ -7077,7 +7084,7 @@
                 "id": "effect-4aca60ed7309bc154530",
                 "ruleId": "healing",
                 "quantity": 2,
-                "description": "Healing"
+                "description": "Each Round: up to 3 linked allies"
               },
               {
                 "id": "effect-179580d8f9405e911841",
@@ -7089,7 +7096,7 @@
                 "id": "effect-6a9a72df893701cfb74a",
                 "ruleId": "transfer-life-force",
                 "quantity": 2,
-                "description": "Transfer Life Force"
+                "description": "Half of the damage to one linked ally is shared by all of them. Nobody is drained."
               }
             ],
             "rangeDescription": "Long (120 ft) (7)",
@@ -7885,8 +7892,8 @@
               {
                 "id": "effect-729b77db798180eaf37a",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Lightning, once: one target"
               }
             ],
             "rangeDescription": "Touch",
@@ -10331,14 +10338,15 @@
               {
                 "id": "effect-883a7c58ea6992472410",
                 "ruleId": "damage",
-                "quantity": 7,
-                "description": "Damage"
+                "quantity": 5,
+                "description": "Once: everyone in the line"
               },
               {
                 "id": "effect-be4a0884107cc33a3cb4",
                 "ruleId": "damage",
-                "quantity": 5,
-                "description": "damage"
+                "quantity": 2,
+                "description": "Once, only who falls in: those who fail",
+                "damageApplication": "later"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -10859,8 +10867,8 @@
               {
                 "id": "effect-78a4fd0853a8f65367d4",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Each Step: one target"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -11315,8 +11323,8 @@
               {
                 "id": "effect-094c65e9fd2c30aa37d8",
                 "ruleId": "healing",
-                "quantity": 2,
-                "description": "Healing"
+                "quantity": 5,
+                "description": "Once, when a fallen ally rises: fallen allies"
               }
             ],
             "rangeDescription": "Line of Sight (10)",
@@ -11345,14 +11353,14 @@
               {
                 "id": "effect-4b5cacdb5320badd92f4",
                 "ruleId": "healing",
-                "quantity": 4,
-                "description": "Healing"
+                "quantity": 3,
+                "description": "Each Round: allies in the area"
               },
               {
                 "id": "effect-0ba54e402e6d26418469",
                 "ruleId": "transfer-life-force",
                 "quantity": 3,
-                "description": "Transfer Life Force"
+                "description": "Each Round: enemies in the area"
               }
             ],
             "rangeDescription": "",
@@ -11507,8 +11515,8 @@
               {
                 "id": "effect-cdf90c5477e0d76d41ca",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Each Round: enemies inside"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -13861,8 +13869,9 @@
               {
                 "id": "effect-a866ec5ea3d85dc49fdd",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Each Round: one target",
+                "damageType": "Crushing"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -16355,8 +16364,9 @@
               {
                 "id": "effect-9bfd155361c49faf80b7",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 6,
+                "description": "Resonant, each hit: one weapon",
+                "damageApplication": "weapon-hits"
               }
             ],
             "rangeDescription": "Touch (2)",
@@ -17896,8 +17906,8 @@
               {
                 "id": "effect-a333bba38f3e9a7bd96b",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 5,
+                "description": "Necrotic, each Round: living creatures in the zone"
               },
               {
                 "id": "effect-b1c05c102aaf17e9b039",
@@ -18098,8 +18108,8 @@
               {
                 "id": "effect-740fcf9e91d2e0ec133b",
                 "ruleId": "healing",
-                "quantity": 5,
-                "description": "Healing"
+                "quantity": 4,
+                "description": "Each Round: allies in the area"
               },
               {
                 "id": "effect-6d45c259ef2b30e7b7f4",
@@ -19299,8 +19309,8 @@
               {
                 "id": "effect-5ccc68eba61064034817",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 2,
+                "description": "Each Round: allies in the area"
               },
               {
                 "id": "effect-0555feaf742bf3a9915d",
@@ -19343,6 +19353,12 @@
                 "ruleId": "buff",
                 "quantity": 15,
                 "description": "Buff"
+              },
+              {
+                "id": "spell-16f46d0635c8fe2f1395-part-1",
+                "ruleId": "buff",
+                "quantity": 2,
+                "description": "+2 damage, while it lasts: allies in the area"
               }
             ],
             "rangeDescription": "",
@@ -20678,14 +20694,8 @@
               {
                 "id": "effect-46f53a076fd5dbb4376b",
                 "ruleId": "buff",
-                "quantity": 5,
-                "description": "Buff"
-              },
-              {
-                "id": "effect-4f9ecce54a2eabeae755",
-                "ruleId": "damage",
                 "quantity": 1,
-                "description": "damage"
+                "description": "+5% damage, 1 Round: allies in the cone"
               },
               {
                 "id": "effect-dd7c05916258dbf60f3d",
@@ -20997,8 +21007,9 @@
               {
                 "id": "effect-20c5fbdd9e034b8c0491",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Once: everyone in the cone",
+                "damageType": "Fire"
               }
             ],
             "rangeDescription": "Short (30 ft)",
@@ -22155,8 +22166,9 @@
               {
                 "id": "effect-68a2e042dd1c79534795",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Once: everyone in the line",
+                "damageType": "Piercing"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -22759,8 +22771,8 @@
               {
                 "id": "effect-991598d4eb40cff84bb9",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 10,
+                "description": "Sonic, once: the first target"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -22789,8 +22801,8 @@
               {
                 "id": "effect-cb1b5974ca9fa4e4d9a2",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 5,
+                "description": "Sonic, once: everyone within 30 ft"
               },
               {
                 "id": "effect-eb38255dab8105b73e92",
@@ -23300,8 +23312,8 @@
               {
                 "id": "effect-ed50431fb74e667eaea4",
                 "ruleId": "healing",
-                "quantity": 3,
-                "description": "Healing"
+                "quantity": 5,
+                "description": "Each Round: allies in the area"
               }
             ],
             "rangeDescription": "Unlimited (15)",
@@ -23330,14 +23342,14 @@
               {
                 "id": "effect-ef4a259df7fb9da2c00b",
                 "ruleId": "healing",
-                "quantity": 11,
-                "description": "Healing"
+                "quantity": 8,
+                "description": "Once: allies in the area"
               },
               {
                 "id": "effect-6ac5bba1e76188cf0f99",
                 "ruleId": "transfer-life-force",
-                "quantity": 5,
-                "description": "Transfer Life Force"
+                "quantity": 6,
+                "description": "Each Round: enemies in the area"
               },
               {
                 "id": "effect-728d4c7d6b64b4395e6f",
@@ -23725,8 +23737,8 @@
               {
                 "id": "effect-0b810b001ff28bf92e74",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 10,
+                "description": "Once: allies"
               },
               {
                 "id": "effect-4e92d16bca118ef793a2",
@@ -23743,8 +23755,8 @@
               {
                 "id": "effect-df1eebb71c48bcd0e185",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 5,
+                "description": "Once: enemies"
               }
             ],
             "rangeDescription": "Line of Sight",
@@ -24836,6 +24848,12 @@
                 "ruleId": "spatial-bubble",
                 "quantity": 1,
                 "description": "Spatial Bubble"
+              },
+              {
+                "id": "effect-b672fc06d14c956c22d1",
+                "ruleId": "damage",
+                "quantity": 4,
+                "description": "Psychic, once, only on a failed save: everyone in the radius"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -24877,12 +24895,6 @@
             "id": "calculator-container-13c177eead32885d6967",
             "containerRuleId": "temporal-spatial",
             "effects": [
-              {
-                "id": "effect-b672fc06d14c956c22d1",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
-              },
               {
                 "id": "effect-63940c3a21e2115a38b0",
                 "ruleId": "debuff",
@@ -25038,8 +25050,8 @@
               {
                 "id": "effect-8930f76a5594603949dd",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Necrotic, each Round: everyone in the sphere"
               },
               {
                 "id": "effect-baa2ed310869e7569b2c",
@@ -26710,8 +26722,8 @@
               {
                 "id": "effect-582693f4dc3ab183ae28",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 4,
+                "description": "Once: allies in the radius"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -27446,8 +27458,9 @@
               {
                 "id": "effect-468fb63d712eeb00ed4b",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 4,
+                "description": "Each Round: everyone in the zone",
+                "damageType": "Fire"
               }
             ],
             "rangeDescription": "Line of Sight",
@@ -27888,9 +27901,9 @@
               },
               {
                 "id": "effect-cb07162befcc99f6f21a",
-                "ruleId": "damage",
+                "ruleId": "buff",
                 "quantity": 2,
-                "description": "damage"
+                "description": "+2 damage, while it lasts: one target"
               },
               {
                 "id": "effect-d2ee6eb26d34b465f7cf",
@@ -28190,8 +28203,17 @@
               {
                 "id": "effect-3f39e9e201d277b10931",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 4,
+                "description": "Each Round: everyone in the zone",
+                "damageType": "Fire"
+              },
+              {
+                "id": "spell-761da189ad569ace141d-part-1",
+                "ruleId": "damage",
+                "quantity": 2,
+                "description": "Once, after the Spell ends: everyone in the zone",
+                "damageType": "Fire",
+                "damageApplication": "later"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -28368,8 +28390,9 @@
               {
                 "id": "effect-fc97a44324f56a8f78a4",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Once: everyone in the cone",
+                "damageType": "Fire"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -29698,8 +29721,8 @@
               {
                 "id": "effect-ddeb17bbaea65b33236f",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 6,
+                "description": "Water, each Round: everyone in the area"
               },
               {
                 "id": "effect-1d91430e6606d6e727b0",
@@ -30056,8 +30079,8 @@
               {
                 "id": "effect-d0a29c3679f14afb9abc",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Lightning, once: the first target"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -30071,10 +30094,25 @@
             ],
             "modifiers": [],
             "children": [],
-            "rangeRuleId": "long",
+            "rangeRuleId": "long"
+          },
+          {
+            "id": "spell-7102500f460a968140b3-container-1",
+            "containerRuleId": "target",
+            "effects": [
+              {
+                "id": "spell-7102500f460a968140b3-part-1",
+                "ruleId": "damage",
+                "quantity": 1,
+                "description": "Lightning, once: 3 more targets"
+              }
+            ],
+            "modifiers": [],
+            "durations": [],
+            "children": [],
             "multiTarget": {
               "ruleId": "multi-target",
-              "additionalTargets": 3,
+              "additionalTargets": 2,
               "description": "Multi-Target (3 extra); Add-Ons: Range Long (7), Multi-Target +3 (3), Duration Instantaneous (1)"
             }
           }
@@ -30509,8 +30547,8 @@
               {
                 "id": "effect-967dcbb9aa589eec83d3",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 4,
+                "description": "Water, each Round: everyone in the area"
               },
               {
                 "id": "effect-1343d93ab4f8155448d6",
@@ -30698,8 +30736,8 @@
               {
                 "id": "effect-cf15009654df2c8053eb",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 4,
+                "description": "Each Step: enemies in the vortex"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -30869,8 +30907,8 @@
               {
                 "id": "effect-bf5abb931439625f218f",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Necrotic, each Round: one target, then one more"
               },
               {
                 "id": "effect-ac9d9e0aa1d8c3f33804",
@@ -31876,8 +31914,8 @@
               {
                 "id": "effect-1b4ceff979b0c8e56701",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 2,
+                "description": "Once: allies in the radius"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -32335,9 +32373,9 @@
               },
               {
                 "id": "effect-bed483be72380c1ba0fa",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "damage"
+                "ruleId": "buff",
+                "quantity": 2,
+                "description": "+2 damage, while it lasts: allies"
               },
               {
                 "id": "effect-530761280d6cd4390021",
@@ -32347,9 +32385,9 @@
               },
               {
                 "id": "effect-4619ea3ba5599695a702",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "damage"
+                "ruleId": "debuff",
+                "quantity": 2,
+                "description": "−2 damage, while it lasts: enemies"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -33909,8 +33947,8 @@
               {
                 "id": "effect-cab74f423e6a351814f5",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Each Step: whoever the beast attacks"
               },
               {
                 "id": "effect-4c50e3731277b71298d7",
@@ -34066,6 +34104,12 @@
                 "ruleId": "spatial-bubble",
                 "quantity": 1,
                 "description": "Spatial Bubble"
+              },
+              {
+                "id": "effect-06bf9d73d186664a0dbb",
+                "ruleId": "damage",
+                "quantity": 8,
+                "description": "Psychic, each Round: enemies in the sphere"
               }
             ],
             "rangeDescription": "Line of Sight",
@@ -34124,12 +34168,6 @@
                 "ruleId": "decelerate-slow",
                 "quantity": 1,
                 "description": "Decelerate/Slow"
-              },
-              {
-                "id": "effect-06bf9d73d186664a0dbb",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
               },
               {
                 "id": "effect-d4202260ab76ea5a6a01",
@@ -34994,8 +35032,8 @@
               {
                 "id": "effect-dda8210727a4c615ba42",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 10,
+                "description": "Each Round: everyone inside"
               },
               {
                 "id": "effect-a774349a5814a5c40163",
@@ -35912,8 +35950,8 @@
               {
                 "id": "effect-222322471a3d6656d9c1",
                 "ruleId": "transfer-life-force",
-                "quantity": 1,
-                "description": "Transfer Life Force"
+                "quantity": 2,
+                "description": "Each Round: everyone in the zone. The caster regains half of everything drained."
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -37838,8 +37876,9 @@
               {
                 "id": "effect-d05e8ef17acee3b544f4",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Once: everyone within 20 ft",
+                "damageType": "Fire"
               }
             ],
             "rangeDescription": "Line of Sight",
@@ -38180,7 +38219,8 @@
                 "id": "effect-a67439727f6f338b9aa0",
                 "ruleId": "damage",
                 "quantity": 1,
-                "description": "damage"
+                "description": "Each hit: the summoned blade",
+                "damageApplication": "weapon-hits"
               }
             ],
             "rangeDescription": "Self",
@@ -38794,8 +38834,17 @@
               {
                 "id": "effect-e36cd47aa8f5c6e0c8a8",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Once: everyone it hits",
+                "damageType": "Fire"
+              },
+              {
+                "id": "spell-a36f8846a0f2abbcf888-part-1",
+                "ruleId": "damage",
+                "quantity": 1,
+                "description": "Each Step, only when crossed: anyone on the burning ground",
+                "damageType": "Fire",
+                "damageApplication": "later"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -39112,8 +39161,8 @@
               {
                 "id": "effect-d9f5f7daa40f43a73d1b",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 15,
+                "description": "Sonic, once: the first target"
               }
             ],
             "rangeDescription": "Line of Sight",
@@ -39142,8 +39191,8 @@
               {
                 "id": "effect-39a7ad2870f432964b96",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 8,
+                "description": "Sonic, each Round: enemies in the sphere"
               },
               {
                 "id": "effect-a83404d5ef185ffdf558",
@@ -40795,8 +40844,8 @@
               {
                 "id": "effect-499bfe2590012a64f547",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 8,
+                "description": "Once: one target"
               },
               {
                 "id": "effect-96ba5860cc8d6cd28b6a",
@@ -41253,8 +41302,8 @@
               {
                 "id": "effect-d7f79c1bbc8a99dcd65a",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Sonic, once: one object"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -42287,14 +42336,8 @@
               {
                 "id": "effect-c4850816f19e74273b85",
                 "ruleId": "buff",
-                "quantity": 10,
-                "description": "Buff"
-              },
-              {
-                "id": "effect-1f3836fb37f433a33069",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "damage"
+                "quantity": 2,
+                "description": "+10% damage, 1 Round: allies in the area"
               },
               {
                 "id": "effect-6020e31628c4de6cdbb5",
@@ -42595,8 +42638,8 @@
               {
                 "id": "effect-860b377f6e50cf80521d",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Water, once: one target"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -42900,8 +42943,9 @@
               {
                 "id": "effect-be4947b19254a5528121",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Once: one target",
+                "damageType": "Blunt / Piercing"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -43186,8 +43230,9 @@
               {
                 "id": "effect-9b987abccc0dc7b8efe7",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Once: one target",
+                "damageType": "Fire"
               }
             ],
             "rangeDescription": "Short (30 ft)",
@@ -43877,12 +43922,6 @@
                 "ruleId": "debuff",
                 "quantity": 1,
                 "description": "Debuff"
-              },
-              {
-                "id": "effect-c8892ec227c7be4295d4",
-                "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
               }
             ],
             "rangeDescription": "Self",
@@ -43913,6 +43952,12 @@
                 "ruleId": "spatial-bubble",
                 "quantity": 1,
                 "description": "Spatial Bubble"
+              },
+              {
+                "id": "effect-c8892ec227c7be4295d4",
+                "ruleId": "damage",
+                "quantity": 9,
+                "description": "Once: enemies in the sphere"
               }
             ],
             "rangeDescription": "",
@@ -44092,8 +44137,8 @@
               {
                 "id": "effect-3b56ae26f522ad29a1e0",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 6,
+                "description": "Each Step: everyone in the zone"
               },
               {
                 "id": "effect-ad800dae049bd4a9ca4a",
@@ -44252,8 +44297,8 @@
               {
                 "id": "effect-849f9954f5267e897309",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 6,
+                "description": "Each Round: everyone inside"
               },
               {
                 "id": "effect-abe8382adf9469f8b708",
@@ -44585,8 +44630,8 @@
               {
                 "id": "effect-57df2e7cbb704353bd3e",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Once: one target"
               },
               {
                 "id": "effect-5656256b4a9fdf94569c",
@@ -46241,8 +46286,8 @@
               {
                 "id": "effect-fc30d371519422ff71c9",
                 "ruleId": "healing",
-                "quantity": 1,
-                "description": "Healing"
+                "quantity": 2,
+                "description": "Once: one target"
               },
               {
                 "id": "effect-c83de57d51d8ae298aaa",
@@ -47141,14 +47186,8 @@
               {
                 "id": "effect-a4c307a063913ed12cbf",
                 "ruleId": "buff",
-                "quantity": 5,
-                "description": "Buff"
-              },
-              {
-                "id": "effect-e0bd6b29fa5ed7f16671",
-                "ruleId": "damage",
                 "quantity": 1,
-                "description": "damage"
+                "description": "+1 damage, 1 Step: one target"
               }
             ],
             "rangeDescription": "Touch",
@@ -47435,8 +47474,8 @@
               {
                 "id": "effect-29e6486614b08103aaba",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Each Round: everyone in the area"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -48539,14 +48578,8 @@
               {
                 "id": "effect-61cffbb2b9382a0b211a",
                 "ruleId": "buff",
-                "quantity": 5,
-                "description": "Buff"
-              },
-              {
-                "id": "effect-3b18987553ea6fd4d567",
-                "ruleId": "damage",
                 "quantity": 1,
-                "description": "damage"
+                "description": "+1 damage, 1 Round: allies in the area"
               }
             ],
             "rangeDescription": "Short (30 ft)",
@@ -48690,8 +48723,8 @@
               {
                 "id": "effect-9ed53176086400f313d4",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Once: everyone within 20 ft"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -49433,8 +49466,9 @@
               {
                 "id": "effect-37e6d03f479138839750",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 4,
+                "description": "Once: one place",
+                "damageType": "Blunt / Piercing"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -49736,14 +49770,20 @@
         "resonance": "",
         "containers": [
           {
-            "id": "calculator-container-1d27bcf0dad06105790c",
-            "containerRuleId": "target",
+            "id": "calculator-container-9c42f725ab1c46e7fc28",
+            "containerRuleId": "aoe",
             "effects": [
+              {
+                "id": "effect-5ccfcbdab50f2af35607",
+                "ruleId": "spatial-bubble",
+                "quantity": 1,
+                "description": "Spatial Bubble"
+              },
               {
                 "id": "effect-2db6b754bad8f08e3ff4",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Each Round: everyone in the storm"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -49757,29 +49797,13 @@
             ],
             "modifiers": [],
             "children": [],
-            "rangeRuleId": "medium"
-          },
-          {
-            "id": "calculator-container-9c42f725ab1c46e7fc28",
-            "containerRuleId": "aoe",
-            "effects": [
-              {
-                "id": "effect-5ccfcbdab50f2af35607",
-                "ruleId": "spatial-bubble",
-                "quantity": 1,
-                "description": "Spatial Bubble"
-              }
-            ],
-            "rangeDescription": "",
-            "durations": [],
-            "modifiers": [],
-            "children": [],
             "shape": {
               "id": "calculator-shape-e9218ccc86bd353a6cc9",
               "ruleId": "sphere-cube-zone",
               "quantity": 2,
               "description": "Sphere Zone (30 ft radius)"
-            }
+            },
+            "rangeRuleId": "medium"
           },
           {
             "id": "calculator-container-3eb03a97aa0fbf2160ef",
@@ -49951,8 +49975,8 @@
               {
                 "id": "effect-e23767fd321860ee4afe",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Lightning, each Round: everyone in the area"
               },
               {
                 "id": "effect-595fd17bc5ddc2135288",
@@ -51368,14 +51392,8 @@
               {
                 "id": "effect-23f2b2c45ea286f3aeb6",
                 "ruleId": "buff",
-                "quantity": 10,
-                "description": "Buff"
-              },
-              {
-                "id": "effect-96770eda18a75a14b983",
-                "ruleId": "damage",
                 "quantity": 2,
-                "description": "damage"
+                "description": "+2 damage, 1 Round: allies in the area"
               },
               {
                 "id": "effect-6d1d2cc8fc705fbaebc6",
@@ -51877,8 +51895,8 @@
               {
                 "id": "effect-f40a8c0acc95d72748f1",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 4,
+                "description": "Each Round: one target"
               }
             ],
             "rangeDescription": "Medium (60 ft)",
@@ -52035,14 +52053,20 @@
         "resonance": "",
         "containers": [
           {
-            "id": "calculator-container-f23152d3702480dc7cf6",
-            "containerRuleId": "target",
+            "id": "calculator-container-d22d561accca9bf70203",
+            "containerRuleId": "aoe",
             "effects": [
+              {
+                "id": "effect-1c7987135bc3744ecea6",
+                "ruleId": "spatial-bubble",
+                "quantity": 1,
+                "description": "Spatial Bubble"
+              },
               {
                 "id": "effect-c989ca43a707e6e0e232",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 6,
+                "description": "Each Round: everyone within the radius"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -52062,29 +52086,13 @@
             ],
             "modifiers": [],
             "children": [],
-            "rangeRuleId": "long"
-          },
-          {
-            "id": "calculator-container-d22d561accca9bf70203",
-            "containerRuleId": "aoe",
-            "effects": [
-              {
-                "id": "effect-1c7987135bc3744ecea6",
-                "ruleId": "spatial-bubble",
-                "quantity": 1,
-                "description": "Spatial Bubble"
-              }
-            ],
-            "rangeDescription": "",
-            "durations": [],
-            "modifiers": [],
-            "children": [],
             "shape": {
               "id": "calculator-shape-e9a763e1342cc729e488",
               "ruleId": "radius",
               "quantity": 2,
               "description": "Radius (30 ft)"
-            }
+            },
+            "rangeRuleId": "long"
           },
           {
             "id": "calculator-container-fd3bb3afb8d5307a9576",
@@ -52560,8 +52568,8 @@
               {
                 "id": "effect-74d96802e065647fff55",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Once: everyone in the cone"
               }
             ],
             "rangeDescription": "Long (120 ft)",
@@ -52744,8 +52752,8 @@
               {
                 "id": "effect-47c36e4bde0f86be5617",
                 "ruleId": "damage",
-                "quantity": 4,
-                "description": "Damage"
+                "quantity": 3,
+                "description": "Lightning, each Round: enemies in the area"
               },
               {
                 "id": "effect-ced9e3a61d64965a95ce",
@@ -54292,8 +54300,8 @@
               {
                 "id": "effect-ffedcd05e10c8d2a75ea",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 5,
+                "description": "Each Round until free: up to 4 targets"
               }
             ],
             "rangeDescription": "Line of Sight",
@@ -56268,8 +56276,8 @@
               {
                 "id": "effect-95bd65a51e4d813ee427",
                 "ruleId": "transfer-life-force",
-                "quantity": 1,
-                "description": "Transfer Life Force"
+                "quantity": 2,
+                "description": "Once: from the caster to one target"
               }
             ],
             "rangeDescription": "Touch (2)",
@@ -58379,8 +58387,8 @@
               {
                 "id": "effect-7fbe53cf14550c52da11",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 2,
+                "description": "Once: everyone in the line"
               }
             ],
             "rangeDescription": "Short (30 ft)",
@@ -59019,8 +59027,9 @@
               {
                 "id": "effect-eb020d7189afe1fbe513",
                 "ruleId": "damage",
-                "quantity": 1,
-                "description": "Damage"
+                "quantity": 10,
+                "description": "Each Round: everyone inside",
+                "damageType": "Fire"
               }
             ],
             "rangeDescription": "",
@@ -59185,20 +59194,27 @@
         "resonance": "",
         "containers": [
           {
-            "id": "calculator-container-96270374d2ea4209b447",
-            "containerRuleId": "target",
+            "id": "calculator-container-e981b920f179bd2c1e47",
+            "containerRuleId": "aoe",
             "effects": [
+              {
+                "id": "effect-685cc715fddcebaf242e",
+                "ruleId": "summon-major",
+                "quantity": 1,
+                "description": "Summon (major"
+              },
+              {
+                "id": "effect-d664351fcf79e63b37b5",
+                "ruleId": "create-destroy-major",
+                "quantity": 1,
+                "description": "Create/Destroy (major"
+              },
               {
                 "id": "effect-539e11ce13cfda7c26f9",
                 "ruleId": "damage",
                 "quantity": 4,
-                "description": "Damage"
-              },
-              {
-                "id": "effect-903104e028700bf5eef5",
-                "ruleId": "damage",
-                "quantity": 4,
-                "description": "damage"
+                "description": "Each Round: enemies inside",
+                "damageType": "Crushing"
               }
             ],
             "rangeDescription": "Line of Sight",
@@ -59218,35 +59234,13 @@
             ],
             "modifiers": [],
             "children": [],
-            "rangeRuleId": "line-of-sight"
-          },
-          {
-            "id": "calculator-container-e981b920f179bd2c1e47",
-            "containerRuleId": "aoe",
-            "effects": [
-              {
-                "id": "effect-685cc715fddcebaf242e",
-                "ruleId": "summon-major",
-                "quantity": 1,
-                "description": "Summon (major"
-              },
-              {
-                "id": "effect-d664351fcf79e63b37b5",
-                "ruleId": "create-destroy-major",
-                "quantity": 1,
-                "description": "Create/Destroy (major"
-              }
-            ],
-            "rangeDescription": "",
-            "durations": [],
-            "modifiers": [],
-            "children": [],
             "shape": {
               "id": "calculator-shape-8cb498aaa50d90a7bf5b",
               "ruleId": "sphere-cube-zone",
               "quantity": 5,
               "description": "Zone (300 ft)"
-            }
+            },
+            "rangeRuleId": "line-of-sight"
           },
           {
             "id": "calculator-container-cde92bffa6f6e0df134a",
@@ -59631,8 +59625,8 @@
               {
                 "id": "effect-9fa9f2f10b7c363107ec",
                 "ruleId": "damage",
-                "quantity": 7,
-                "description": "Damage"
+                "quantity": 5,
+                "description": "Each Round: everyone in the storm"
               }
             ],
             "rangeDescription": "",

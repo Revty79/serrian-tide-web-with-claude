@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { imported, named } from "../../../tests/fixtures/imported-spell";
+import { amountCorrections, amountState, correctAmounts } from "./amount-corrections";
+import { validateSpell } from "./engine/validateSpell";
+import { adaptSpellToMechanicalEffects } from "./mechanical-effects-adapter";
+import { analyzeSpellTargetGroups } from "./spell-target-groups";
+import { parseSpellDocument } from "./spellDocumentCodec";
+
+function dealt(spell: ReturnType<typeof imported>) {
+  const adapted = adaptSpellToMechanicalEffects(spell);
+  assert.ok(adapted.valid);
+  const cast = adapted.effects.filter(({ definition }) => definition.effect.kind === "health.damage"), { groups, groupByEffectId } = analyzeSpellTargetGroups(spell, cast);
+  return cast.map(({ spellEffectId, definition, damageType }) => [definition.effect.kind === "health.damage" && definition.effect.amount, damageType ?? null, groups.find(({ id }) => id === groupByEffectId.get(spellEffectId))?.kind]);
+}
+
+test("every Spell on the list goes from waiting to done, and only once", () => {
+  assert.equal(amountCorrections.length, 76);
+  assert.equal(new Set(amountCorrections.map(({ id }) => id)).size, 76);
+  for (const correction of amountCorrections) {
+    const before = imported(correction), untouched = structuredClone(before);
+    assert.equal(amountState(before, correction), "waiting", correction.name);
+    const after = parseSpellDocument(JSON.stringify(correctAmounts(before, correction)));
+    assert.deepEqual(before, untouched);
+    assert.equal(amountState(after, correction), "done", correction.name);
+    assert.deepEqual(validateSpell(after).issues.filter(({ id }) => id.startsWith("empty-container")), [], correction.name);
+  }
+});
+
+test("a Spell that someone has changed since is left alone", () => {
+  const correction = named("Scorching Ray"), spell = imported(correction), [effect] = spell.containers[0].effects;
+  effect.quantity = 7;
+  assert.equal(amountState(spell, correction), "changed");
+  Object.assign(effect, { quantity: 1, damageType: "Cold" });
+  assert.equal(amountState(spell, correction), "changed");
+  assert.equal(amountState({ ...imported(correction), id: "another" }, correction), "changed");
+});
+
+test("the damage reaches the people in the text", () => {
+  const corrected = (name: string) => dealt(correctAmounts(imported(named(name)), named(name)));
+  assert.deepEqual(corrected("Cataclysm"), [[8, "Fire", "aoe"], [8, null, "aoe"], [6, "Blunt", "aoe"]]);
+  // Aimed at the caster before.
+  assert.deepEqual(corrected("Seismic Fury"), [[9, null, "aoe"]]);
+  // 2 for the first target and 1 for three more.
+  const chain = correctAmounts(imported(named("Lightning Chain")), named("Lightning Chain"));
+  assert.deepEqual(chain.containers.map(({ effects, multiTarget }) => [effects[0].quantity, multiTarget?.additionalTargets ?? 0]), [[2, 0], [1, 2]]);
+  // The made-up target is gone. Its range and duration stay with the area.
+  const [storm, ...rest] = correctAmounts(imported(named("Storm Nexus")), named("Storm Nexus")).containers;
+  assert.deepEqual([rest.length, storm.containerRuleId, storm.rangeRuleId, storm.durations.length], [0, "aoe", "long", 1]);
+});
+
+test("a bonus for a weapon and damage that comes later are not dealt by casting", () => {
+  const sigil = correctAmounts(imported(named("Edge Sigil")), named("Edge Sigil")), buried = correctAmounts(imported(named("Avalanche")), named("Avalanche"));
+  assert.deepEqual(dealt(sigil), []);
+  assert.deepEqual(dealt(buried), [[4, null, "target"]]);
+  const told = (spell: typeof sigil) => { const adapted = adaptSpellToMechanicalEffects(spell); assert.ok(adapted.valid); return adapted.effects.flatMap(({ definition: { effect } }) => effect.kind === "manual" ? [effect.description] : []); };
+  assert.match(told(sigil)[0], /^Adds 6 damage to each hit with the chosen weapon while the Spell lasts\.\nResonant, each hit: one weapon$/);
+  assert.match(told(buried)[0], /^1 damage, only when this happens\. .*\nEach Round until freed: those who are buried$/);
+});
+
+test("only a damage part can say when it applies", () => {
+  const spell = imported(named("Cellular Mend"));
+  assert.throws(() => parseSpellDocument({ ...spell, containers: [{ ...spell.containers[0], effects: [{ ...spell.containers[0].effects[0], damageApplication: "later" }] }] }));
+  const ray = imported(named("Scorching Ray"));
+  assert.throws(() => parseSpellDocument({ ...ray, containers: [{ ...ray.containers[0], effects: [{ ...ray.containers[0].effects[0], damageApplication: "sometimes" }] }] }));
+});

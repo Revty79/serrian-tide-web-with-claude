@@ -20,7 +20,7 @@
 7. **Moving data.** Copy everything, choose what to bring, bring in later changes, undo.
 8. **The clean build.** Two database histories became one. Tables, functions, pages, scripts and pictures that nothing used are gone: 5,292 files became about 2,230, and 499 tables became 392. Existing databases convert with `npm run db:migrate`, which checks every record and keeps the old database.
 9. **On a server.** One script, `serrian`, installs the site beside the old one, copies the old data, takes its place, goes back if needed, updates and backs up. [Server guide](SERVER.md).
-10. **The rules check.** Every calculation was compared with the owner's rulings. 14 mistakes are fixed. One of 26 questions about the real libraries is answered: a purse keeps parts of a coin and shows what is left over. The rest are pending owner review. [What the main site needs](rules/for-the-main-site-2026-12-31.md). [Rules check](rules/rules-check-2026-12-31.md).
+10. **The rules check.** Every calculation was compared with the owner's rulings. 14 mistakes are fixed. Two of 26 questions about the real libraries are answered: a purse keeps parts of a coin and shows what is left over, and 76 Spells get the damage, healing or draining their text gives. The rest are pending owner review. [What the main site needs](rules/for-the-main-site-2026-12-31.md). [Rules check](rules/rules-check-2026-12-31.md).
 
 ## Continuing the work
 

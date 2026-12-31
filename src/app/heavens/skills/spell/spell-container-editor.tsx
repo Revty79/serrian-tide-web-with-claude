@@ -76,6 +76,24 @@ function EffectSelectionEditor({
         </GuidedField>
       ) : null}
 
+      {effect.ruleId === "damage" ? (
+        <GuidedField label="Damage Application" help="When this damage is dealt. Casting the Spell deals ordinary damage at once. The other two are left to the G.O.D., so say in the description which weapon it is for, or what has to happen first. This does not change Mana.">
+          <select
+            value={effect.damageApplication ?? ""}
+            onChange={(event) => onChange({
+              ...effect,
+              damageApplication: event.target.value === "weapon-hits" || event.target.value === "later"
+                ? event.target.value
+                : undefined,
+            })}
+          >
+            <option value="">When the Spell is cast</option>
+            <option value="weapon-hits">Added to each hit with a weapon</option>
+            <option value="later">Later, only when something happens</option>
+          </select>
+        </GuidedField>
+      ) : null}
+
       {effect.ruleId === "healing" ? (
         <label>
           <span>Healing Application</span>

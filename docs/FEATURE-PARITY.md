@@ -71,6 +71,7 @@
 | Levels: Player, G.O.D., Creator, Ascendant | `src/platform/membership` | membership | Verified | From Visual's accounts document. [Rules](COMMERCIAL-SYSTEMS.md#levels) |
 | Website Owner and staff roles | `src/app/admin/staff`, `src/platform/authority` | administration | Verified | New |
 | Shop, Creator Workshop, orders, refunds | `src/app/shop`, `src/platform/store` | store | Verified | New. Test payments only |
+| Correct imported Spells from the owner's text | `src/platform/system/spell-amounts.ts`, `src/app/admin/system` | spell-amounts | Working | New. Shows every Spell before and after; one button, after a backup |
 | Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
 | Migration Center | `src/app/admin/transfer`, `tools/transfer.mjs` | transfer | Verified | New. Reads the original, never changes it |
 | Setup, backup, restore, update | `tools/` | | Working | Replaces the original's Ubuntu installer |

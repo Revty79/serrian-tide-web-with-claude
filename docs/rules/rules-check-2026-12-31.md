@@ -44,17 +44,19 @@ They follow the rulings, but no ruling says them in so many words. Say so if one
 - **Prices below the smallest coin (question 8).** Keep the exact amount, and show clearly what is left over. The purse shows whole coins and then the rest (`9 Mark · 0.85 Mark left over`). A price is written with the smallest coin (`0.15 Mark`). A live Shop used to refuse such a purchase. Now it goes through, and what is left over becomes coins again as soon as there is enough of it. `src/features/characters/currency-rules.ts`, `src/features/tabletop-operations/shop-commerce-service.ts`; proof in `tests/platform/money.test.mts` and `tests/rules/characters-and-world.test.ts`.
 - **Attacks without a damage number.** Give them one that fits. The game has none: all 430 Creature attacks have a number. Only the old starter list had gaps.
 
+- **Spell damage, healing and draining (question 1).** Correct them from the owner's own text. Admin → System has a panel, **Spell amounts**, that shows every Spell before and after and corrects them with one button, after a backup. The list is `data/spells/amounts.json`; proof in `tests/platform/spell-amounts.test.mts`. What it doesn't settle is under [Spell amounts](#spell-amounts-what-is-corrected-and-what-isnt).
+
 ## Questions for the owner
 
 Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills and 1,089 Items. An earlier version of this page counted the old starter list by mistake, so its numbers no longer count.
 
 ### These need a decision
 
-Questions 1 and 2 are approved for a preview only: the owner has a comparison of every Spell, and no Spell has been changed. Question 8 is answered above. The others are pending owner review.
+Questions 1 and 8 are answered above. Question 2 is approved for a preview only: the owner has a comparison of every Spell. The others are pending owner review.
 
 | # | About | Question | What the game does now | Suggestion |
 |---|---|---|---|---|
-| 1 | Spell damage and healing | Many Spells don't do what your own Spell text says, because the first import couldn't read the amounts. Eternal Black Sun says 5 damage a round, and the game counts 1. Edge Sigil should add 6 damage to a weapon, and the game treats it as 1 damage to the target. May I correct them from your text? | The wrong amounts are used. | Yes. You see every change before and after. See the tab Spell damage. |
+| 1 | Spell damage and healing | Many Spells don't do what your own Spell text says, because the first import couldn't read the amounts. Eternal Black Sun says 5 damage a round, and the game counts 1. Edge Sigil should add 6 damage to a weapon, and the game treats it as 1 damage to the target. May I correct them from your text? | **Answered:** yes, from the text. | |
 | 2 | Spell level and mana | 282 of 371 Spells cost different mana in the game than on your sheet, and 138 have a different level. Cataclysm is Grand Master, 150 mana on your sheet, and High Master, 51 mana in the game. After question 1 is fixed, should your sheet win wherever they still differ? | Learning uses the level on your sheet. Casting spends the game's mana. | Yes, your sheet wins. See the tab Spell level and mana. |
 | 3 | Body parts | Which of these can be disabled at 0 Health, like an arm or a leg? Tail (80 Creatures), Neck (18), Claw (7), Foot (6), Fin (4), Fin Skirt (3). | None of them. | Tail, Claw, Foot, Fin and Fin Skirt. Not Neck. |
 | 4 | Creatures without a head | What kills them? Seven have no head: Bulwarkrab, Dunepinch, Geodaclaw, Glasscarap, Pocklet, Sailcarap and Teacarap. Threadlet, Loomtail and Tapestrix have a Cephalothorax instead. Does that count as a head? | At 0 total Health they are out of the fight. They never die by themselves. | Dead at -1 total Health. A Cephalothorax counts as a head. |
@@ -63,6 +65,19 @@ Questions 1 and 2 are approved for a preview only: the owner has a comparison of
 | 7 | Special Abilities | Do they need a roll? A Changeling starts with Glamour Shift 5, which would need 95 or more. | The number is worked out, but the printed sheet leaves it out. |  |
 | 8 | Prices below the smallest coin | What happens to the change? 85 items cost part of a credit, such as a .22 LR cartridge at 0.15. In one of your Campaigns the smallest coin is 1 Mark. | **Answered:** the change is kept and shown as left over. | |
 | 9 | Rolled Fate Points | Which die is rolled? Two of your five Campaigns use "Rolled". | Any whole number is accepted. |  |
+
+### Spell amounts: what is corrected and what isn't
+
+81 of the 110 Spells that deal damage, heal or drain were wrong. 76 are corrected. Four of those could not be cast at all, because their damage was in a part without a target: Cataclysm, Nightmare Dominion, Grasp of the Pale Host and Revelry Unending.
+
+- **5 have no number in the text**, so they stay as they are: Weapon Spark, Vital Wellspring, Pale Legion, Crown of Thorns and Hive Dominion.
+- **Two parts wait for the owner.** Pale Harvest also has 1 damage that its text doesn't mention. The game has no way to share damage between allies, so the G.O.D. does that for Chain of Vitality.
+- **Mana follows the parts**, so it changed for most of them. Whether the sheet's mana should win is question 2.
+- **A damage part can now be added to a weapon's hits, or come later.** Both are left to the G.O.D., with the amount and the condition written out.
+- **Damage each Round** is still dealt once when the Spell is cast. The part says when it repeats.
+- **Bonuses in percent** are written as a bonus. What 5% or 10% of a small amount is stays a question.
+- **Types** are set only where the text names one the game has. Lightning, water, necrotic, psychic, sonic and resonant are in the description.
+- **Numbers of targets** are untouched. Titan's Grasp and Chain of Vitality reach two, and their texts say four and three.
 
 ### Pending owner review
 

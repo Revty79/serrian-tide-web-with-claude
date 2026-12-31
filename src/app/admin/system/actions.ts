@@ -6,6 +6,7 @@ import { Refused, requireMember } from "@/platform/authority/access";
 import { recordEvent } from "@/platform/authority/history";
 import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
 import { backUpNow } from "@/platform/system/service";
+import { correctSpellAmounts } from "@/platform/system/spell-amounts";
 
 export async function startBackup() {
   return act(async () => {
@@ -14,6 +15,13 @@ export async function startBackup() {
     const name = await backUpNow();
     await recordEvent(db, { actorId: member.id, action: "system.backup-created", subject: name });
     return "The backup is complete.";
+  }, "/admin/system");
+}
+
+export async function correctSpells() {
+  return act(async () => {
+    const corrected = await correctSpellAmounts(await requireMember("admin.enter"));
+    return `${corrected} ${corrected === 1 ? "Spell is" : "Spells are"} corrected.`;
   }, "/admin/system");
 }
 
