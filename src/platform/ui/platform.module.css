@@ -34,6 +34,7 @@
 .between { justify-content: space-between; }
 
 .field { display: grid; align-content: start; gap: .3rem; min-width: 0; font-size: .87rem; font-weight: 600; color: var(--st-text-soft); }
+.field input[type=file] { width: 100%; min-width: 0; }
 .field small { font-weight: 400; font-size: .82rem; color: var(--st-text-secondary); line-height: 1.4; }
 .page :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) { width: 100%; min-height: 2.6rem; padding: .5rem .75rem; border-radius: .6rem; border: 1px solid var(--st-border-strong); background: var(--st-input); color: var(--st-text); font-size: .95rem; font-weight: 400; }
 .page textarea { min-height: 6rem; line-height: 1.5; resize: vertical; }

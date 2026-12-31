@@ -26,7 +26,7 @@ export default async function AccountSettingsPage() {
         <Panel title="Your profile" note="Your friends see this, and members who can find you in a search.">
           <div className={styles.stack}>
             <ActionForm action={saveDetails}>
-              <label className={styles.field}>Name<input name="name" defaultValue={member.name} required maxLength={60} autoComplete="name" /></label>
+              <label className={styles.field}>Display Name<input name="name" defaultValue={member.name} required maxLength={60} autoComplete="name" /><small>On your card in The Commons. Messages show your username.</small></label>
               <label className={styles.field}>Bio<textarea name="bio" defaultValue={profile.bio} maxLength={500} rows={4} /><small>Up to 500 characters.</small></label>
               {plan.id !== "player" && <label className={styles.check}><input type="checkbox" name="badge" defaultChecked={profile.showBadge} /><span>Show my {plan.name} badge</span></label>}
               {plan.id === "player" && profile.showBadge && <input type="hidden" name="badge" value="on" />}

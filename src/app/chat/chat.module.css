@@ -314,13 +314,13 @@
 .messageActions { margin-top: 0.42rem; text-align: right; }
 
 .messageActions > button,
-.deleteConfirm button { min-height: 2rem; border-color: color-mix(in srgb, var(--st-danger) 28%, transparent); padding: 0.28rem 0.55rem; background: transparent; color: var(--st-danger); font-size: 0.63rem; }
+.deleteConfirm button { min-height: 2rem; border-color: color-mix(in srgb, var(--st-danger) 28%, transparent); padding: 0.28rem 0.55rem; background: transparent; color: var(--st-danger); font-size: 0.8rem; }
 .reportBlock { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: auto; color: var(--st-text); }
 .reportBlock input { width: 1rem; height: 1rem; accent-color: var(--st-primary); }
-.deleteConfirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.42rem; color: var(--st-text-soft); font-size: 0.67rem; }
-.deleteConfirm > strong { margin-right: auto; color: var(--st-text); font-size: 0.69rem; }
+.deleteConfirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.42rem; color: var(--st-text-soft); font-size: 0.82rem; }
+.deleteConfirm > strong { margin-right: auto; color: var(--st-text); font-size: 0.88rem; }
 .moderationReason { display: grid; width: 100%; gap: 0.25rem; text-align: left; }
-.moderationReason > span { color: var(--st-primary-soft-text); font-size: 0.59rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.moderationReason > span { color: var(--st-primary-soft-text); font-size: 0.78rem; font-weight: 600; }
 
 .moderationReason input { width: 100%; min-height: 2.35rem; border: 1px solid color-mix(in srgb, var(--st-danger) 30%, transparent); border-radius: 0.55rem; outline: none; padding: 0.42rem 0.55rem; background: color-mix(in srgb, var(--st-page) 92%, transparent); color: var(--st-text); }
 .moderationReason input:focus { border-color: color-mix(in srgb, var(--st-secondary) 68%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-secondary) 8%, transparent); }

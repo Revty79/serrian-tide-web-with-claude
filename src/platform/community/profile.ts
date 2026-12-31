@@ -1,14 +1,15 @@
 import "server-only";
-import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { z } from "zod";
 import { db } from "@/db";
 import { session as authSession, user } from "@/db/auth-schema";
 import { memberPortrait, memberProfile } from "@/db/administration-schema";
-import { membershipPlan, membershipTerm } from "@/db/membership-schema";
+import { membershipPlan } from "@/db/membership-schema";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import type { MotionChoice } from "@/platform/ui/motion";
 import { Refused } from "../authority/core";
+import { levelOf } from "../membership/level";
 import { blockBetween } from "./rules";
 
 export const PORTRAIT_LIMIT = 8_000_000;
@@ -69,17 +70,16 @@ export type Card = { bio: string; badge: string | null; portrait: number | null 
 /** What members see beside each other's names. */
 export async function cardsOf(userIds: string[]): Promise<Map<string, Card>> {
   if (!userIds.length) return new Map();
-  const now = new Date(), [profiles, portraits, terms] = await Promise.all([
+  const [profiles, portraits, levels] = await Promise.all([
     db.select({ id: memberProfile.userId, bio: memberProfile.bio, showBadge: memberProfile.showBadge }).from(memberProfile).where(inArray(memberProfile.userId, userIds)),
     db.select({ id: memberPortrait.userId, updatedAt: memberPortrait.updatedAt }).from(memberPortrait).where(inArray(memberPortrait.userId, userIds)),
-    db.select({ id: membershipTerm.userId, name: membershipPlan.name, position: membershipPlan.position }).from(membershipTerm).innerJoin(membershipPlan, eq(membershipPlan.id, membershipTerm.planId))
-      .where(and(inArray(membershipTerm.userId, userIds), isNull(membershipTerm.closedAt), lte(membershipTerm.startsAt, now), or(isNull(membershipTerm.endsAt), gt(membershipTerm.endsAt, now)))).orderBy(membershipPlan.position),
+    db.select({ id: user.id, plan: membershipPlan.id, name: membershipPlan.name }).from(user).innerJoin(membershipPlan, sql`${membershipPlan.id} = ${levelOf(sql.raw('"user"."id"'))}`).where(inArray(user.id, userIds)),
   ]);
   return new Map(userIds.map(id => {
-    const profile = profiles.find(row => row.id === id);
+    const profile = profiles.find(row => row.id === id), level = levels.find(row => row.id === id);
     return [id, {
       bio: profile?.bio ?? "", portrait: portraits.find(row => row.id === id)?.updatedAt.getTime() ?? null,
-      badge: profile?.showBadge === false ? null : terms.filter(row => row.id === id).at(-1)?.name ?? null,
+      badge: profile?.showBadge === false || !level || level.plan === "player" ? null : level.name,
     }];
   }));
 }

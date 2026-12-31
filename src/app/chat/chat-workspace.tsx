@@ -40,6 +40,7 @@ import {
   reconcileLiveChatMessage,
   reconcilePostedChatMessage,
   retainChatSubmissionIdentityAfterDraftChange,
+  selectInitialChatRoomSlug,
   terminalChatDestination,
   type ChatRoomLoadToken,
   type ChatSubmissionIdentity,
@@ -332,8 +333,8 @@ export function ChatWorkspace({ initialBootstrap, initialPulse, home, commons }:
     setPanel(next);
   }
   function leaveHiddenConversation() {
-    const next = directory.globalRooms[0] ?? directory.directConversations.find((room) => room.slug !== activeRoomSlugRef.current);
-    if (next) void openRoom(next.slug);
+    const next = selectInitialChatRoomSlug(directory, null);
+    if (next && next !== activeRoomSlugRef.current) void openRoom(next);
   }
 
   function clearChatStateForTerminalAuthorization(destination: "/login" | "/access") {

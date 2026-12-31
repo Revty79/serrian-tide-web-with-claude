@@ -23,7 +23,7 @@ function Ask({ label, question, onYes, disabled }: { label: string; question: st
 function Row({ person, onOpen }: { person: Person; onOpen: (id: string) => void }) {
   return <button type="button" className={styles.person} onClick={() => onOpen(person.id)}>
     <span className={styles.presence} data-presence={person.presence ?? "offline"} aria-hidden="true" />
-    <span>{person.name}<small>{person.username && `@${person.username} · `}{presenceWords(person)}</small></span>
+    <span>{person.name}<small>{person.called && `${person.called} · `}{presenceWords(person)}</small></span>
   </button>;
 }
 
@@ -119,7 +119,7 @@ export function PeoplePanel({ initial, initialFind, side, pulse, onSide, onMessa
       <label className={styles.check}><input type="checkbox" name="mentions" defaultChecked={people.choices.mentions} />Tell me about mentions and replies</label>
       <button type="submit" className={styles.primary} disabled={busy}>Save choices</button>
     </form>
-    <p className={styles.quiet}>Your name, bio and portrait are under <Link href="/profile/settings">Account Settings</Link>.</p>
+    <p className={styles.quiet}><span>Your Display Name, bio and portrait are under <Link href="/profile/settings">Account Settings</Link>.</span></p>
     <section className={styles.group}><h3>Blocked members</h3>{people.blocked.length ? people.blocked.map(person => <div key={person.id} className={styles.request}><span>{person.name}</span><span><button type="button" disabled={busy} onClick={() => void change("unblock", person)}>Unblock</button></span></div>) : <p className={styles.quiet}>Nobody is blocked.</p>}</section>
   </>;
 
@@ -145,7 +145,7 @@ function noticeWords({ kind, actor, room, detail }: Notice) {
 function Profile({ card, busy, change, message, report }: { card: PersonCard; busy: boolean; change: (kind: PersonChange) => void; message: () => void; report: (reason: string) => Promise<boolean> }) {
   const [reporting, setReporting] = useState(false);
   return <>
-    <div className={styles.cardHead}><Portrait id={card.id} name={card.name} version={card.portrait} large /><div><h2>{card.name}</h2><p>{card.username && `@${card.username}`}<br /><span className={styles.presence} data-presence={card.presence ?? "offline"} aria-hidden="true" /> {presenceWords(card)}</p></div></div>
+    <div className={styles.cardHead}><Portrait id={card.id} name={card.name} version={card.portrait} large /><div><h2>{card.name}</h2><p>{card.called ?? (card.username && `@${card.username}`)}<br /><span className={styles.presence} data-presence={card.presence ?? "offline"} aria-hidden="true" /> {presenceWords(card)}</p></div></div>
     {card.badge && <span className={styles.badge}>{card.badge}</span>}
     <p className={styles.bio}>{card.bio || "No bio yet."}</p>
     {card.relation === "self" ? <Link className={styles.link} href="/profile/settings">Edit my profile</Link> : <div className={styles.acts}>

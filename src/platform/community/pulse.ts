@@ -6,7 +6,8 @@ export type Pulse = { rooms: Record<string, RoomState>; notices: number; request
 /** What this site adds to a message. A quote whose text is null can no longer be shown. */
 export type MessageExtra = { username: string | null; editedAt: string | null; post: number | null; title: string | null; reply: { id: number | null; author: string | null; text: string | null } | null };
 export type Relation = "self" | "friend" | "received" | "sent" | "none";
-export type Person = { id: string; username: string | null; name: string; presence: Presence | null; relation: Relation };
+/** `name` is the username everyone sees in chat. `called` is the Display Name they chose, when it says something else. */
+export type Person = { id: string; username: string | null; name: string; called: string | null; presence: Presence | null; relation: Relation };
 export type PersonCard = Person & { bio: string; badge: string | null; portrait: number | null; blocked: boolean; talking: boolean; canMessage: boolean; canAsk: boolean };
 export type Notice = {
   id: number; kind: "mention" | "reply" | "friend-request" | "friend-accepted" | "message-removed" | "posting-paused"; actor: string | null; detail: string; createdAt: string; unread: boolean;

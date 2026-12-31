@@ -17,7 +17,8 @@ const LIST_LIMIT = 40;
 
 async function persons(readerId: string, where: SQL, limit: number) {
   const { rows } = await db.execute<Person>(sql`select * from (
-      select ${id} as id, nullif(btrim("user"."username"), '') as username, ${shownName} as name, ${shownPresence(readerId, id)} as presence,
+      select ${id} as id, nullif(btrim("user"."username"), '') as username, ${shownName} as name,
+        case when lower(btrim("user"."name")) not in (lower(coalesce("user"."username", '')), lower(coalesce("user"."display_username", ''))) then nullif(btrim("user"."name"), '') end as called, ${shownPresence(readerId, id)} as presence,
         case when ${id} = ${readerId} then 'self' when f.first_id is null then 'none' when f.accepted_at is not null then 'friend' when f.requested_by = ${readerId} then 'sent' else 'received' end as relation
       from "user" left join friendship f on (f.first_id = ${readerId} and f.second_id = ${id}) or (f.second_id = ${readerId} and f.first_id = ${id})
       where ${where}) found
