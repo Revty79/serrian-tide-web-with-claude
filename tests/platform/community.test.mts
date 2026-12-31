@@ -7,7 +7,9 @@ import { createTestDatabase } from "../../tools/test-database.mjs";
 
 process.env.DATABASE_URL = await createTestDatabase("community", loadEnvironment());
 const { db, pool } = await import("@/db");
-const chat = await import("@/features/chat/chat-service"), community = await import("@/platform/community/service");
+const chat = await import("@/features/chat/chat-service"), community = await import("@/platform/community/service"), rooms = await import("@/platform/community/rooms");
+const { readPeople } = await import("@/platform/community/people");
+const found = async (reader: string, words: string) => (await readPeople(reader, words)).members.map(member => member.id);
 
 const rows = async <T = Record<string, unknown>,>(text: string, values: unknown[] = []) => (await pool.query(text, values)).rows as T[];
 const one = async <T = Record<string, unknown>,>(text: string, values: unknown[] = []) => (await rows<T>(text, values))[0];
@@ -39,7 +41,7 @@ test("friends: ask, answer, both at once, and withdraw", async () => {
   await refused(community.answerFriend("Bryn", "anselm", true), /no longer waiting/);
   assert.match(await community.askFriend("anselm", "Bryn"), /now friends/);
   assert.equal((await rows("select * from platform.friendship")).length, 1);
-  assert.deepEqual((await community.peopleOf("Bryn")).friends.map(row => row.name), ["anselm"]);
+  assert.deepEqual((await readPeople("Bryn")).known.map(row => [row.name, row.relation]), [["anselm", "friend"]]);
   await community.removeFriend("Bryn", "anselm");
   const both = await Promise.allSettled([community.askFriend("Bryn", "cato"), community.askFriend("cato", "Bryn")]);
   assert.deepEqual(both.map(result => result.status), ["fulfilled", "fulfilled"]);
@@ -50,19 +52,19 @@ test("friends: ask, answer, both at once, and withdraw", async () => {
 
 test("privacy choices decide who can write, ask and find", async () => {
   await community.savePreference("cato", { directMessages: "friends", friendRequests: true, searchable: false });
-  assert.deepEqual(await community.findPeople("Bryn", "cato"), []);
+  assert.deepEqual(await found("Bryn", "cato"), []);
   assert.deepEqual(await chat.searchDirectMessageUsers("Bryn", "cato"), []);
   await refused(chat.getOrCreateDirectConversation("Bryn", "cato"), /only takes new messages from friends/);
   await community.askFriend("Bryn", "cato"); await community.answerFriend("cato", "Bryn", true);
   assert.deepEqual((await chat.searchDirectMessageUsers("Bryn", "cato")).map(row => row.userId), ["cato"]);
-  assert.deepEqual((await community.findPeople("Bryn", "CAT")).map(row => row.id), ["cato"]);
+  assert.deepEqual(await found("Bryn", "CAT"), ["cato"]);
   const room = await chat.getOrCreateDirectConversation("Bryn", "cato");
   await community.savePreference("cato", { directMessages: "nobody", friendRequests: false, searchable: true });
   assert.equal((await chat.getOrCreateDirectConversation("Bryn", "cato")).slug, room.slug, "an existing conversation stays open");
   await say("Bryn", room.slug, "Still here");
   await refused(community.askFriend("anselm", "cato"), /isn’t taking friend requests/);
   await refused(community.savePreference("cato", { directMessages: "strangers", friendRequests: true, searchable: true }), /Choose who can write/);
-  assert.deepEqual((await community.findPeople("anselm", "a")), []);
+  assert.deepEqual(await found("anselm", "cato"), ["cato"]);
 });
 
 test("a block hides shared messages from the person who blocked and stops private ones both ways", async () => {
@@ -74,7 +76,7 @@ test("a block hides shared messages from the person who blocked and stops privat
   await refused(chat.loadChatMessage("Bryn", { roomSlug: "crossroads", messageId: first.id }), /unavailable/);
   assert.deepEqual(await read("cato", "crossroads"), ["Hello from Cato", "Hello from Bryn"]);
   await refused(say("Bryn", room.slug, "x"), /You blocked this person/); await refused(say("cato", room.slug, "x"), /isn’t taking messages from you/);
-  assert.deepEqual(await community.findPeople("cato", "Bryn"), []);
+  assert.deepEqual(await found("cato", "Bryn"), []);
   await refused(community.askFriend("cato", "Bryn"), /isn’t taking friend requests/);
   await community.blockMember("cato", "owner");
   assert.ok((await read("owner", "crossroads")).includes("Hello from Cato"), "blocking a moderator doesn't hide you from them");
@@ -147,18 +149,18 @@ test("staff limits: the Owner, administrators, fellow staff and yourself", async
 });
 
 test("rooms: add, rename without moving, archive and reopen", async () => {
-  await refused(community.addRoom("moderator", "Tables"), /permission/);
-  const slug = await community.addRoom("owner", "Looking for a Table!");
+  await refused(rooms.addRoom("moderator", "Tables"), /permission/);
+  const slug = await rooms.addRoom("owner", "Looking for a Table!");
   assert.equal(slug, "commons-looking-for-a-table");
-  await refused(community.addRoom("owner", "looking for a table!"), /already has that name/);
-  const room = (await community.listRooms()).find(row => row.slug === slug)!;
+  await refused(rooms.addRoom("owner", "looking for a table!"), /already has that name/);
+  const room = (await rooms.listRooms()).find(row => row.slug === slug)!;
   await say("Bryn", slug, "Two seats open");
-  await community.changeRoom("owner", room.id, { name: "Find a Table" });
-  assert.equal(await community.addRoom("owner", "Looking for a table"), slug + "-2");
-  await community.changeRoom("owner", room.id, { archived: true });
+  await rooms.changeRoom("owner", room.id, { name: "Find a Table" });
+  assert.equal(await rooms.addRoom("owner", "Looking for a table"), slug + "-2");
+  await rooms.changeRoom("owner", room.id, { archived: true });
   await refused(say("Bryn", slug, "Hello?"), /archived/);
   assert.deepEqual(await read("anselm", slug), ["Two seats open"]);
-  await community.changeRoom("owner", room.id, { archived: false });
+  await rooms.changeRoom("owner", room.id, { archived: false });
   await say("Bryn", slug, "Open again");
   const events = (await rows<{ action: string }>("select action from platform.admin_event where action like 'community.%' order by id")).map(row => row.action);
   for (const action of ["community.report-decided", "community.posting-paused", "community.pause-lifted", "community.room-added", "community.room-renamed", "community.room-archived", "community.room-reopened"]) assert.ok(events.includes(action), action);

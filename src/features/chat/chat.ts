@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { SerrianRole } from "@/db/authorization-schema";
 import type { ChatRoomScope } from "@/db/chat-schema";
+import type { MessageExtra, OpenPost } from "@/platform/community/pulse";
 
 export const CHAT_HISTORY_LIMIT = 50;
 export const CHAT_CONTENT_MAX_LENGTH = 1_000;
@@ -108,6 +109,7 @@ export type ChatMessageDto = {
   deleted: boolean;
   canDelete: boolean;
   isOwn: boolean;
+  extra?: MessageExtra;
 };
 
 export type ChatWorkspaceBootstrap = {
@@ -127,12 +129,16 @@ export type ChatHistoryPage = {
   messages: ChatMessageDto[];
   hasOlder: boolean;
   olderCursor: string | null;
+  post?: OpenPost | null;
 };
 
 export type PostChatMessageInput = {
   roomSlug: string;
   content: string;
   clientRequestId: string;
+  replyTo?: number | null;
+  post?: number | null;
+  title?: string;
 };
 
 export type PostChatMessageResult = {

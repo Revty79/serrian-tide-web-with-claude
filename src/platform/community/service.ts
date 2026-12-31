@@ -6,15 +6,19 @@ import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { chatMessage, chatRoom } from "@/db/chat-schema";
 import { memberProfile } from "@/db/platform/authority";
-import { announcementRoom, communityPreference, friendship, memberBlock, memberRestriction, messageReport } from "@/db/platform/community";
+import { boardEntry, communityPreference, friendship, memberBlock, memberRestriction, messageReport, messageVersion } from "@/db/platform/community";
+import { CHAT_RATE_WINDOW_MAX_MESSAGES, ChatError, normalizeChatContent } from "@/features/chat/chat";
+import { assertChatHomeRoom, type ChatHome } from "@/features/chat/chat-home";
 import { getOrCreateDirectConversationInTransaction, loadChatMessageInTransaction } from "@/features/chat/chat-service";
 import { globalChatRoomLabel } from "@/features/chat/chat-routes";
-import { publishChatDirectoryInvalidationInTransaction, publishChatMessageInvalidationInTransaction } from "@/features/chat/chat-live-events";
+import { publishChatMessageInvalidationInTransaction } from "@/features/chat/chat-live-events";
 import { authorityOf, confirmPermission, Refused, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";
-import { tell, untell } from "./notices";
+import { tell, tellMentioned, untell } from "./notices";
+import { mentionedNames } from "./pulse";
 import { showConversation } from "./reading";
-import { blockBetween, canBeFound, friendshipOf, preferenceOf, restrictionIsActive } from "./rules";
+import { postTitle } from "./replies";
+import { assertMayPost, blockBetween, friendshipOf, preferenceOf, restrictionIsActive } from "./rules";
 
 const shownName = sql<string>`coalesce(nullif(btrim(${sql.raw(`"user"."display_username"`)}), ''), nullif(btrim(${sql.raw(`"user"."username"`)}), ''), ${sql.raw(`"user"."name"`)})`;
 export const REQUEST_LIMIT = 50, REPORT_LIMIT = 10;
@@ -28,25 +32,6 @@ async function bothMembers(tx: Transaction, userId: string, otherId: string) {
   return other;
 }
 const samePair = (a: string, b: string) => or(and(eq(friendship.firstId, a), eq(friendship.secondId, b)), and(eq(friendship.firstId, b), eq(friendship.secondId, a)));
-
-export async function findPeople(userId: string, search: string) {
-  const wanted = search.trim().slice(0, 100);
-  if (wanted.length < 2) return [];
-  return db.select({ id: user.id, name: shownName }).from(user).where(and(
-    sql`"user"."id" <> ${userId}`, canBeFound(userId),
-    sql`(position(lower(${wanted}) in lower(coalesce("user"."display_username", ''))) > 0 or position(lower(${wanted}) in lower(coalesce("user"."username", ''))) > 0 or position(lower(${wanted}) in lower("user"."name")) > 0)`,
-  )).orderBy(sql`lower(${shownName})`, asc(user.id)).limit(20);
-}
-
-export async function peopleOf(userId: string) {
-  const pairs = await db.select({ id: user.id, name: shownName, requestedBy: friendship.requestedBy, acceptedAt: friendship.acceptedAt }).from(friendship)
-    .innerJoin(user, or(and(eq(friendship.firstId, userId), eq(user.id, friendship.secondId)), and(eq(friendship.secondId, userId), eq(user.id, friendship.firstId)))).orderBy(sql`lower(${shownName})`);
-  const blocked = await db.select({ id: user.id, name: shownName }).from(memberBlock).innerJoin(user, eq(user.id, memberBlock.blockedId)).where(eq(memberBlock.userId, userId)).orderBy(sql`lower(${shownName})`);
-  return {
-    friends: pairs.filter(row => row.acceptedAt), received: pairs.filter(row => !row.acceptedAt && row.requestedBy !== userId),
-    sent: pairs.filter(row => !row.acceptedAt && row.requestedBy === userId), blocked, preference: await preferenceOf(db, userId),
-  };
-}
 
 /** Asking someone who already asked you accepts their request. */
 export function askFriend(userId: string, otherId: string) {
@@ -119,22 +104,63 @@ export const openConversation = (userId: string, otherId: string) => db.transact
   return room;
 });
 
+/** Changes the reader's own words. What they replaced is kept, so an edit can't hide something that was reported. */
+export function editMessage(userId: string, home: ChatHome, input: { roomSlug: string; messageId: number; content: string; title?: string }) {
+  return db.transaction(async tx => {
+    const content = normalizeChatContent(input.content), before = await loadChatMessageInTransaction(tx, userId, input);
+    if (!before.isOwn) throw new ChatError("MODERATION_DENIED", "You can only edit your own messages.");
+    const [row] = await tx.select({ content: chatMessage.content, status: chatMessage.status, room: { id: chatRoom.id, slug: chatRoom.slug, scope: chatRoom.scope, campaignId: chatRoom.campaignId, archived: chatRoom.isArchived } })
+      .from(chatMessage).innerJoin(chatRoom, eq(chatRoom.id, chatMessage.roomId)).where(eq(chatMessage.id, before.id)).for("update", { of: chatMessage });
+    assertChatHomeRoom(home, row.room);
+    if (row.status !== "active") throw new ChatError("MESSAGE_UNAVAILABLE", "That message was removed.");
+    if (row.room.archived) throw new ChatError("ROOM_ARCHIVED", "This conversation is archived, so its messages stay as they are.");
+    await assertMayPost(tx, userId, row.room);
+    const oldTitle = before.extra?.title ?? null, title = oldTitle === null ? null : postTitle(input.title ?? oldTitle);
+    if (content === row.content && title === oldTitle) return before;
+    const [{ recent }] = await tx.select({ recent: count() }).from(messageVersion).innerJoin(chatMessage, eq(chatMessage.id, messageVersion.messageId))
+      .where(and(eq(chatMessage.authorUserId, userId), gt(messageVersion.replacedAt, sql`now() - interval '1 minute'`)));
+    if (recent >= CHAT_RATE_WINDOW_MAX_MESSAGES) throw new ChatError("RATE_LIMITED", "You’ve made many edits. Wait a minute before the next one.");
+    await tx.insert(messageVersion).values({ messageId: before.id, content: oldTitle === null ? row.content : `${oldTitle}\n\n${row.content}` });
+    await tx.update(chatMessage).set({ content }).where(eq(chatMessage.id, before.id));
+    if (title !== oldTitle) await tx.update(boardEntry).set({ title }).where(eq(boardEntry.messageId, before.id));
+    // People named for the first time hear about it. Those named before already did.
+    const named = new Set(mentionedNames(row.content));
+    await tellMentioned(tx, userId, row.room, { id: before.id, content: mentionedNames(content).filter(name => !named.has(name)).map(name => "@" + name).join(" ") });
+    await publishChatMessageInvalidationInTransaction(tx, row.room.slug, before.id);
+    return loadChatMessageInTransaction(tx, userId, input);
+  });
+}
+
+async function mayReport(tx: Transaction, userId: string, reason: string) {
+  const why = reason.trim();
+  if (why.length < 3 || why.length > 500) throw new Refused("Say what’s wrong, in 3 to 500 characters.");
+  await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("update");
+  const [{ recent }] = await tx.select({ recent: count() }).from(messageReport).where(and(eq(messageReport.reporterId, userId), gt(messageReport.createdAt, sql`now() - interval '10 minutes'`)));
+  if (recent >= REPORT_LIMIT) throw new Refused("You’ve sent many reports. Wait a few minutes before sending another.");
+  return why;
+}
+/** For behavior that isn't one message. Staff see what the profile said at the time. */
+export function reportMember(userId: string, otherId: string, reason: string) {
+  return db.transaction(async tx => {
+    const why = await mayReport(tx, userId, reason), other = await bothMembers(tx, userId, otherId);
+    const [profile] = await tx.select({ bio: memberProfile.bio }).from(memberProfile).where(eq(memberProfile.userId, otherId));
+    await tx.insert(messageReport).values({ reporterId: userId, subjectId: otherId, messageId: null, roomName: "Profile", evidence: profile?.bio || "This member has no bio.", reason: why });
+    return `Thank you. Your report about ${other.name} was sent to the site’s staff.`;
+  });
+}
+
 /** The text is copied into the report, so removing the message later doesn't remove the evidence. */
 export function reportMessage(userId: string, { roomSlug, messageId, reason, block }: { roomSlug: string; messageId: number; reason: string; block: boolean }) {
   return db.transaction(async tx => {
-    const why = reason.trim();
-    if (why.length < 3 || why.length > 500) throw new Refused("Say what’s wrong, in 3 to 500 characters.");
+    const why = await mayReport(tx, userId, reason);
     // Reading it the normal way proves the reporter can see it.
     const message = await loadChatMessageInTransaction(tx, userId, { roomSlug, messageId });
     if (message.isOwn) throw new Refused("That’s your own message. You can delete it.");
     if (message.deleted || message.content === null) throw new Refused("That message was already removed.");
-    await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("update");
     const [{ authorId, scope, name, slug }] = await tx.select({ authorId: chatMessage.authorUserId, scope: chatRoom.scope, name: chatRoom.name, slug: chatRoom.slug }).from(chatMessage).innerJoin(chatRoom, eq(chatRoom.id, chatMessage.roomId)).where(eq(chatMessage.id, messageId));
     const [already] = await tx.select({ id: messageReport.id }).from(messageReport).where(and(eq(messageReport.reporterId, userId), eq(messageReport.messageId, messageId), isNull(messageReport.resolvedAt)));
     if (!already) {
-      const [{ recent }] = await tx.select({ recent: count() }).from(messageReport).where(and(eq(messageReport.reporterId, userId), gt(messageReport.createdAt, sql`now() - interval '10 minutes'`)));
-      if (recent >= REPORT_LIMIT) throw new Refused("You’ve sent many reports. Wait a few minutes before sending another.");
-      await tx.insert(messageReport).values({ reporterId: userId, subjectId: authorId, messageId, roomName: scope === "direct" ? "Private conversation" : globalChatRoomLabel({ scope, name, slug }), evidence: message.content, reason: why });
+      await tx.insert(messageReport).values({ reporterId: userId, subjectId: authorId, messageId, roomName: scope === "direct" ? "Private conversation" : globalChatRoomLabel({ scope, name, slug }), evidence: message.extra?.title ? `${message.extra.title}\n\n${message.content}` : message.content, reason: why });
     }
     if (block) await blockWithin(tx, userId, authorId);
     return `${already ? "You already reported this message." : "Thank you. Your report was sent to the site’s staff."}${block ? ` ${message.authorName} is blocked.` : ""}`;
@@ -151,6 +177,7 @@ export async function listReports(resolved: boolean) {
   const reporter = alias(user, "reporter"), subject = alias(user, "subject"), staff = alias(user, "staff");
   return db.select({
     report: messageReport, reporter: reporter.name, subject: subject.name, staff: staff.name, scope: chatRoom.scope, slug: chatRoom.slug, status: chatMessage.status, sentAt: chatMessage.createdAt,
+    versions: sql<string[]>`array(select v.content from platform.message_version v where v.message_id = ${messageReport.messageId} order by v.id desc limit 10)`,
     earlier: sql<number>`(select count(*)::int from platform.message_report other where other.subject_id = ${messageReport.subjectId} and other.id <> ${messageReport.id})`,
   }).from(messageReport).innerJoin(reporter, eq(reporter.id, messageReport.reporterId)).innerJoin(subject, eq(subject.id, messageReport.subjectId))
     .leftJoin(staff, eq(staff.id, messageReport.resolvedBy)).leftJoin(chatMessage, eq(chatMessage.id, messageReport.messageId)).leftJoin(chatRoom, eq(chatRoom.id, chatMessage.roomId))
@@ -221,53 +248,4 @@ export async function memberByUsername(search: string) {
   const [row] = await db.select({ id: user.id }).from(user).where(sql`lower("user"."username") = lower(${search.trim()})`);
   if (!row) throw new Refused("No member has that username.");
   return row.id;
-}
-
-// --------------------------------------------------------------------- rooms
-
-export const listRooms = () => db.select({ id: chatRoom.id, slug: chatRoom.slug, name: chatRoom.name, archived: chatRoom.isArchived, staffOnly: sql<boolean>`exists (select 1 from platform.announcement_room a where a.room_id = "chat_room"."id")`, messages: sql<number>`(select count(*)::int from chat_message where chat_message.room_id = "chat_room"."id")` })
-  .from(chatRoom).where(eq(chatRoom.scope, "global")).orderBy(asc(chatRoom.isArchived), asc(chatRoom.id));
-const roomName = (value: string) => {
-  const name = value.trim().replace(/\s+/g, " ");
-  if (name.length < 2 || name.length > 60) throw new Refused("Use a name of 2 to 60 characters.");
-  return name;
-};
-async function nameIsFree(tx: Transaction, name: string, except = 0) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('serrian-commons-rooms'))`);
-  const [taken] = await tx.select({ id: chatRoom.id }).from(chatRoom).where(and(eq(chatRoom.scope, "global"), sql`lower(${chatRoom.name}) = lower(${name})`, sql`${chatRoom.id} <> ${except}`));
-  if (taken) throw new Refused("Another room already has that name.");
-}
-export function addRoom(staffId: string, value: string) {
-  return db.transaction(async tx => {
-    await confirmPermission(tx, staffId, "community.rooms");
-    const name = roomName(value); await nameIsFree(tx, name);
-    // The address never changes afterwards, so links keep working when a room is renamed.
-    const base = "commons-" + (name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50).replace(/-+$/, "") || "room");
-    let slug = base;
-    for (let n = 2; (await tx.select({ id: chatRoom.id }).from(chatRoom).where(eq(chatRoom.slug, slug))).length; n++) slug = `${base}-${n}`;
-    await tx.insert(chatRoom).values({ slug, name, scope: "global", campaignId: null, isArchived: false });
-    await publishChatDirectoryInvalidationInTransaction(tx);
-    await recordEvent(tx, { actorId: staffId, action: "community.room-added", subject: name });
-    return slug;
-  });
-}
-export function changeRoom(staffId: string, id: number, change: { name: string } | { archived: boolean } | { staffOnly: boolean }) {
-  return db.transaction(async tx => {
-    await confirmPermission(tx, staffId, "community.rooms");
-    const [room] = await tx.select().from(chatRoom).where(and(eq(chatRoom.id, id), eq(chatRoom.scope, "global"))).for("update");
-    if (!room) throw new Refused("That room can’t be found.");
-    if ("name" in change) {
-      const name = roomName(change.name); await nameIsFree(tx, name, id);
-      await tx.update(chatRoom).set({ name, updatedAt: new Date() }).where(eq(chatRoom.id, id));
-      await recordEvent(tx, { actorId: staffId, action: "community.room-renamed", subject: name, previous: { name: room.name }, resulting: { name } });
-    } else if ("staffOnly" in change) {
-      if (change.staffOnly) await tx.insert(announcementRoom).values({ roomId: id }).onConflictDoNothing();
-      else await tx.delete(announcementRoom).where(eq(announcementRoom.roomId, id));
-      await recordEvent(tx, { actorId: staffId, action: change.staffOnly ? "community.room-staff-only" : "community.room-open-to-all", subject: room.name });
-    } else {
-      await tx.update(chatRoom).set({ isArchived: change.archived, updatedAt: new Date() }).where(eq(chatRoom.id, id));
-      await recordEvent(tx, { actorId: staffId, action: change.archived ? "community.room-archived" : "community.room-reopened", subject: room.name });
-    }
-    await publishChatDirectoryInvalidationInTransaction(tx);
-  });
 }

@@ -10,10 +10,10 @@ export async function saveDetails(_: ActionResult | null, form: FormData) {
   return act(async () => {
     await saveProfile((await requireMember()).id, { name: text(form, "name"), bio: text(form, "bio"), showBadge: form.get("badge") === "on" });
     return "Your profile is saved.";
-  }, SETTINGS, "/profile", "/access", "/commons/people");
+  }, SETTINGS, "/profile", "/access");
 }
 export async function clearPortrait() {
-  return act(async () => { await removePortrait((await requireMember()).id); return "Your portrait was removed."; }, SETTINGS, "/commons/people");
+  return act(async () => { await removePortrait((await requireMember()).id); return "Your portrait was removed."; }, SETTINGS);
 }
 export async function chooseMotion(_: ActionResult | null, form: FormData) {
   return act(async () => { await saveMotion((await requireMember()).id, form.get("motion")); return "Saved."; }, SETTINGS, "/access");

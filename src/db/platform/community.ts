@@ -33,6 +33,48 @@ export const announcementRoom = platform.table("announcement_room", {
   createdAt: moment("created_at").notNull().defaultNow(),
 });
 
+/** What a shared room is for, and where it stands in the list. On the board people write posts, elsewhere they chat. */
+export const roomDetail = platform.table("room_detail", {
+  roomId: integer("room_id").primaryKey().references(() => chatRoom.id, { onDelete: "cascade" }),
+  about: text("about").notNull().default(""),
+  position: integer("position").notNull(),
+  board: boolean("board").notNull().default(false),
+}, t => [check("room_detail_about", sql`length(${t.about}) <= 200`)]);
+
+/** Which message a message answers. The answer stays when the first message goes. */
+export const messageReply = platform.table("message_reply", {
+  messageId: integer("message_id").primaryKey().references(() => chatMessage.id, { onDelete: "cascade" }),
+  repliedTo: integer("replied_to").references(() => chatMessage.id, { onDelete: "set null" }),
+}, t => [index("message_reply_to").on(t.repliedTo)]);
+
+/**
+ * Every message on the board belongs to a post. The post itself is a message too, with a title, so removing,
+ * reporting, blocking and searching work the same as in chat.
+ */
+export const boardEntry = platform.table("board_entry", {
+  messageId: integer("message_id").primaryKey().references(() => chatMessage.id, { onDelete: "cascade" }),
+  postId: integer("post_id").notNull().references(() => chatMessage.id, { onDelete: "cascade" }),
+  title: text("title"),
+}, t => [
+  index("board_entry_post").on(t.postId, t.messageId),
+  check("board_entry_title", sql`(${t.messageId} = ${t.postId}) = (${t.title} is not null) and length(btrim(coalesce(${t.title}, 'reply'))) between 1 and 120`),
+]);
+
+/** How far someone has read a post and its replies. */
+export const postReader = platform.table("post_reader", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  postId: integer("post_id").notNull().references(() => chatMessage.id, { onDelete: "cascade" }),
+  readThrough: integer("read_through").notNull(),
+}, t => [primaryKey({ columns: [t.userId, t.postId] }), index("post_reader_post").on(t.postId)]);
+
+/** The words an edit replaced, and when. Moderators see them beside a report. */
+export const messageVersion = platform.table("message_version", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  messageId: integer("message_id").notNull().references(() => chatMessage.id, { onDelete: "cascade" }),
+  content: text("content").notNull(),
+  replacedAt: moment("replaced_at").notNull().defaultNow(),
+}, t => [index("message_version_message").on(t.messageId)]);
+
 /** Last time an account had The Commons open, and what they want others to see. */
 export const memberPresence = platform.table("member_presence", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
@@ -43,7 +85,7 @@ export const memberPresence = platform.table("member_presence", {
 export const memberNotice = platform.table("member_notice", {
   id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  kind: text("kind").$type<"mention" | "friend-request" | "friend-accepted" | "message-removed" | "posting-paused">().notNull(),
+  kind: text("kind").$type<"mention" | "reply" | "friend-request" | "friend-accepted" | "message-removed" | "posting-paused">().notNull(),
   actorId: text("actor_id").references(() => user.id, { onDelete: "cascade" }),
   messageId: integer("message_id").references(() => chatMessage.id, { onDelete: "cascade" }),
   detail: text("detail").notNull().default(""),
@@ -52,7 +94,7 @@ export const memberNotice = platform.table("member_notice", {
 }, t => [
   index("member_notice_user").on(t.userId, t.id),
   index("member_notice_message").on(t.messageId),
-  check("member_notice_kind", sql`${t.kind} in ('mention','friend-request','friend-accepted','message-removed','posting-paused')`),
+  check("member_notice_kind", sql`${t.kind} in ('mention','reply','friend-request','friend-accepted','message-removed','posting-paused')`),
 ]);
 
 /** One row per pair, lowest account ID first. */

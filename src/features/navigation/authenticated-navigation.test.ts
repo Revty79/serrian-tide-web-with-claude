@@ -257,10 +257,8 @@ test("Campaign NPCs live in Worlds for facilitators, never for invitation-only p
 });
 
 test("The Commons and the Shop have their own navigation", () => {
-  assert.deepEqual(getContextNavigationItems("commons", "/commons").map(({ href }) => href), ["/commons", "/commons/notices", "/commons/people", "/convergence/communication"]);
-  assert.deepEqual(getNavigationBreadcrumbs("/commons/people", "commons").map(({ label }) => label), ["The Commons", "Friends & Privacy"]);
-  assert.deepEqual(getNavigationBreadcrumbs("/commons/notices", "commons").map(({ label }) => label), ["The Commons", "Notices"]);
-  assert.equal(isNavigationItemActive("/commons/people", { label: "The Commons", href: "/commons" }), false);
+  assert.deepEqual(getContextNavigationItems("commons", "/commons").map(({ href }) => href), ["/commons", "/convergence/communication"]);
+  assert.deepEqual(getNavigationBreadcrumbs("/commons", "commons").map(({ label }) => label), ["The Commons"]);
   assert.deepEqual(getNavigationBreadcrumbs("/shop/orders/ST-1", "shop").map(({ label }) => label), ["Shop", "Orders", "Order"]);
   // Staff who aren't administrators don't get a link that would send them away.
   assert.equal(getContextNavigationItems("admin", "/admin", ["player"]).some(({ href }) => href === "/admin/users"), false);

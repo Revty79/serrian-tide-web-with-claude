@@ -315,9 +315,6 @@
 
 .messageActions > button,
 .deleteConfirm button { min-height: 2rem; border-color: color-mix(in srgb, var(--st-danger) 28%, transparent); padding: 0.28rem 0.55rem; background: transparent; color: var(--st-danger); font-size: 0.63rem; }
-.messageActions:has(> .reportButton) { margin: 0.1rem -0.45rem -0.35rem 0; }
-.messageActions > .reportButton { min-height: 1.6rem; border-color: transparent; padding-block: 0.1rem; color: var(--st-text-soft); }
-.messageActions > .reportButton:hover { border-color: var(--st-border-strong); color: var(--st-text-strong); }
 .reportBlock { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: auto; color: var(--st-text); }
 .reportBlock input { width: 1rem; height: 1rem; accent-color: var(--st-primary); }
 .deleteConfirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.42rem; color: var(--st-text-soft); font-size: 0.67rem; }

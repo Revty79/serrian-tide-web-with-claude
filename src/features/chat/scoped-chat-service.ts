@@ -17,7 +17,7 @@ export function scopedChatRoomOperation<T>(userId: string, homeValue: ChatHome, 
     return operation(tx);
   });
 }
-export function scopedChatHistory(userId: string, home: ChatHome, input: { roomSlug: string; cursor?: string | null }) {
+export function scopedChatHistory(userId: string, home: ChatHome, input: { roomSlug: string; cursor?: string | null; post?: number | null }) {
   return scopedChatRoomOperation(userId, home, input.roomSlug, (tx) => loadChatHistoryInTransaction(tx, userId, input));
 }
 export function scopedChatMessage(userId: string, home: ChatHome, input: { roomSlug: string; messageId: number }) {

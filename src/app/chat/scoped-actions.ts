@@ -8,10 +8,10 @@ import {
   scopedChatPost, scopedDirectConversation, scopedDirectSearch,
 } from "@/features/chat/scoped-chat-service";
 
-export async function loadChatHistoryAction(home: ChatHome, input: { roomSlug: string; cursor?: string | null }) {
+export async function loadChatHistoryAction(home: ChatHome, input: { roomSlug: string; cursor?: string | null; post?: number | null }) {
   return authenticatedChatAction((userId) => scopedChatHistory(userId, home, input));
 }
-export async function loadOlderChatMessagesAction(home: ChatHome, input: { roomSlug: string; cursor: string }) {
+export async function loadOlderChatMessagesAction(home: ChatHome, input: { roomSlug: string; cursor: string; post?: number | null }) {
   return authenticatedChatAction((userId) => scopedChatHistory(userId, home, input));
 }
 export async function loadChatMessageAction(home: ChatHome, input: { roomSlug: string; messageId: number }) {

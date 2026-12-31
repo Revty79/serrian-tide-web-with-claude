@@ -51,6 +51,7 @@ import {
 } from "./chat-live-events";
 import { assertMayPost, assertMayStart, authorIsShown, canBeFound } from "@/platform/community/rules";
 import { tell, tellMentioned } from "@/platform/community/notices";
+import { inPost, noteEntry, noteReply, openPost, withExtras } from "@/platform/community/replies";
 
 export type ChatTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -550,12 +551,13 @@ export function checkMessageRate(recent: Array<{ageMilliseconds: string}>, lineC
 export async function loadChatHistoryInTransaction(
   tx: ChatTransaction,
   actorUserId: string,
-  input: { roomSlug: string; cursor?: string | null },
+  input: { roomSlug: string; cursor?: string | null; post?: number | null },
 ): Promise<ChatHistoryPage> {
   const roomSlug = normalizeChatRoomSlug(input.roomSlug);
   const cursor = decodeChatCursor(input.cursor);
   const actor = await resolveChatActor(tx, actorUserId, false);
   const room = await resolveAuthorizedRoom(tx, actor, roomSlug);
+  const post = input.post ? await openPost(tx, actor.userId, room, input.post) : null;
   const cursorCondition = cursor
     ? or(
         lt(chatMessage.createdAt, new Date(cursor.createdAt)),
@@ -569,7 +571,7 @@ export async function loadChatHistoryInTransaction(
     .select(messageSelection())
     .from(chatMessage)
     .innerJoin(user, eq(user.id, chatMessage.authorUserId))
-    .where(and(eq(chatMessage.roomId, room.id), cursorCondition, authorIsShown(actor.userId, room.scope, chatMessage.authorUserId)))
+    .where(and(eq(chatMessage.roomId, room.id), cursorCondition, inPost(post), authorIsShown(actor.userId, room.scope, chatMessage.authorUserId)))
     .orderBy(desc(chatMessage.createdAt), desc(chatMessage.id))
     .limit(CHAT_HISTORY_LIMIT + 1);
   const hasOlder = rows.length > CHAT_HISTORY_LIMIT;
@@ -583,11 +585,12 @@ export async function loadChatHistoryInTransaction(
       scope: room.scope,
       archived: room.isArchived,
     },
-    messages: visibleRows.reverse().map((row) => toMessageDto(row, actor, room)),
+    messages: await withExtras(tx, actor.userId, visibleRows.reverse().map((row) => toMessageDto(row, actor, room))),
     hasOlder,
     olderCursor: hasOlder && oldest
       ? encodeChatCursor({ createdAt: oldest.createdAt.toISOString(), id: oldest.id })
       : null,
+    post,
   };
 }
 
@@ -620,7 +623,7 @@ export async function loadChatMessageInTransaction(
     .where(and(eq(chatMessage.id, messageId), eq(chatMessage.roomId, room.id), authorIsShown(actor.userId, room.scope, chatMessage.authorUserId)))
     .limit(1);
   if (!message) unavailableMessage();
-  return toMessageDto(message, actor, room);
+  return (await withExtras(tx, actor.userId, [toMessageDto(message, actor, room)]))[0]!;
 }
 
 export async function postChatMessageInTransaction(
@@ -660,17 +663,17 @@ export async function postChatMessageInTransaction(
       status: chatMessage.status,
       createdAt: chatMessage.createdAt,
     });
+  await noteEntry(tx, room, inserted.id, input);
   await tellMentioned(tx, actor.userId, room, inserted);
+  await noteReply(tx, actor.userId, room, inserted.id, input);
   await publishChatMessageInvalidationInTransaction(tx, room.slug, inserted.id);
-  return {
-    message: toMessageDto({
-      ...inserted,
-      authorDisplayUsername: null,
-      authorUsername: null,
-      authorName: actor.displayName,
-    }, actor, room),
-    created: true,
-  };
+  const [message] = await withExtras(tx, actor.userId, [toMessageDto({
+    ...inserted,
+    authorDisplayUsername: null,
+    authorUsername: null,
+    authorName: actor.displayName,
+  }, actor, room)]);
+  return { message: message!, created: true };
 }
 
 export async function deleteChatMessageInTransaction(
@@ -729,7 +732,7 @@ export async function deleteChatMessageInTransaction(
 
 export function loadChatHistory(
   actorUserId: string,
-  input: { roomSlug: string; cursor?: string | null },
+  input: { roomSlug: string; cursor?: string | null; post?: number | null },
 ): Promise<ChatHistoryPage> {
   return db.transaction((tx) => loadChatHistoryInTransaction(tx, actorUserId, input));
 }

@@ -2,7 +2,8 @@
 
 import { act, text, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
-import { addRoom, changeRoom, decideReport, liftRestriction, memberByUsername, restrictMember } from "@/platform/community/service";
+import { addRoom, changeRoom } from "@/platform/community/rooms";
+import { decideReport, liftRestriction, memberByUsername, restrictMember } from "@/platform/community/service";
 
 const PAGE = "/admin/community";
 /** "" is no pause, "lifted" is until someone lifts it, otherwise a number of days. */
@@ -28,10 +29,13 @@ export async function lift(_: ActionResult | null, form: FormData) {
   return act(async () => { await liftRestriction((await requireMember("community.restrict")).id, Number(form.get("id"))); return "They can post again."; }, PAGE);
 }
 export async function newRoom(_: ActionResult | null, form: FormData) {
-  return act(async () => { await addRoom((await requireMember("community.rooms")).id, text(form, "name")); return "The room is open in The Commons."; }, PAGE, "/commons");
+  return act(async () => { await addRoom((await requireMember("community.rooms")).id, text(form, "name"), { board: text(form, "kind") !== "chat", about: text(form, "about") }); return "It’s open in The Commons."; }, PAGE, "/commons");
 }
 export async function renameRoom(_: ActionResult | null, form: FormData) {
-  return act(async () => { await changeRoom((await requireMember("community.rooms")).id, Number(form.get("id")), { name: text(form, "name") }); return "Room renamed."; }, PAGE, "/commons");
+  return act(async () => { await changeRoom((await requireMember("community.rooms")).id, Number(form.get("id")), { name: text(form, "name"), about: text(form, "about") }); return "Saved."; }, PAGE, "/commons");
+}
+export async function moveRoom(_: ActionResult | null, form: FormData) {
+  return act(async () => { await changeRoom((await requireMember("community.rooms")).id, Number(form.get("id")), { earlier: true }); return ""; }, PAGE, "/commons");
 }
 export async function roomWriters(_: ActionResult | null, form: FormData) {
   const staffOnly = form.get("staffOnly") === "true";

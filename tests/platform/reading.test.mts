@@ -8,7 +8,7 @@ import { mentionedNames, splitMentions } from "@/platform/community/pulse";
 
 process.env.DATABASE_URL = await createTestDatabase("reading", loadEnvironment());
 const { db, pool } = await import("@/db");
-const chat = await import("@/features/chat/chat-service"), community = await import("@/platform/community/service"), reading = await import("@/platform/community/reading");
+const chat = await import("@/features/chat/chat-service"), community = await import("@/platform/community/service"), reading = await import("@/platform/community/reading"), rooms = await import("@/platform/community/rooms"), people = await import("@/platform/community/people");
 
 const rows = async <T = Record<string, unknown>,>(text: string, values: unknown[] = []) => (await pool.query(text, values)).rows as T[];
 async function person(id: string, ...roles: string[]) {
@@ -102,7 +102,7 @@ test("friend requests and moderators leave a notice, without naming the moderato
 });
 
 test("online status follows the person’s choice", async () => {
-  const sees = async (reader: string, who: string) => (await reading.presenceOf(reader, [who])).get(who) ?? null;
+  const sees = async (reader: string, who: string) => (await people.personCard(reader, who)).presence;
   await reading.pulse("ada", commons, null);
   assert.equal(await sees("dee", "ada"), "online", "friends see it"); assert.equal(await sees("ben", "ada"), null, "others don’t");
   const choose = (presence: string) => community.savePreference("ada", { directMessages: "everyone", friendRequests: true, searchable: true, presence, mentions: true });
@@ -125,12 +125,12 @@ test("search finds the exact words the reader may see", async () => {
 });
 
 test("only staff write in an announcement room", async () => {
-  const slug = await community.addRoom("owner", "News"), [{ id }] = await rows<{ id: number }>("select id from chat_room where slug=$1", [slug]);
-  await assert.rejects(community.changeRoom("ada", id, { staffOnly: true }));
-  await community.changeRoom("owner", id, { staffOnly: true });
+  const slug = await rooms.addRoom("owner", "News"), [{ id }] = await rows<{ id: number }>("select id from chat_room where slug=$1", [slug]);
+  await assert.rejects(rooms.changeRoom("ada", id, { staffOnly: true }));
+  await rooms.changeRoom("owner", id, { staffOnly: true });
   await refused(say("ada", slug, "Me too"), /Only staff/); assert.equal((await say("owner", slug, "The site is open")).content, "The site is open");
   assert.deepEqual([(await state("ada", slug)).staffOnly, (await state("owner", slug)).staffOnly], [true, false]);
   assert.equal((await chat.loadChatHistory("ada", { roomSlug: slug })).messages.length, 1);
-  await community.changeRoom("owner", id, { staffOnly: false }); await say("ada", slug, "Thank you");
+  await rooms.changeRoom("owner", id, { staffOnly: false }); await say("ada", slug, "Thank you");
   void db;
 });
