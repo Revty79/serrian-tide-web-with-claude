@@ -51,7 +51,7 @@ export async function setUserRoleInTransaction(
     ? await tx
         .insert(userRole)
         .values({ userId: input.targetUserId, role })
-        .onConflictDoNothing()
+        .onConflictDoUpdate({ target: [userRole.userId, userRole.role], set: { included: false }, setWhere: eq(userRole.included, true) })
         .returning({ userId: userRole.userId })
     : await tx
         .delete(userRole)

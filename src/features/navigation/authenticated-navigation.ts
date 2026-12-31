@@ -40,7 +40,7 @@ const CONTEXT_ITEMS: Record<AuthenticatedContext, AuthenticatedNavigationItem[]>
   admin: [
     { label: "Admin Dashboard", href: "/admin" },
     CROSSROADS_ITEM,
-    { label: "Users & Roles", href: "/admin/users" },
+    { label: "User Management", href: "/admin/users" },
   ],
   heavens: [
     { label: "Heavens Dashboard", href: "/heavens" },
@@ -65,7 +65,7 @@ const CONTEXT_ITEMS: Record<AuthenticatedContext, AuthenticatedNavigationItem[]>
 };
 
 const ADMIN_SECTIONS: Record<string, string> = {
-  users: "Users & Roles", staff: "Staff Roles", memberships: "Memberships", store: "Shop", community: "Community", transfer: "Migration Center",
+  users: "User Management", staff: "Staff Roles", memberships: "Memberships", store: "Shop", community: "Community", transfer: "Migration Center",
   history: "Activity History", content: "Content Overview", artwork: "Artwork & Tilesets", appearance: "Appearance", system: "System",
 };
 

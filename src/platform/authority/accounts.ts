@@ -1,12 +1,14 @@
 import "server-only";
-import { and, asc, count, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { session as authSession, user } from "@/db/auth-schema";
 import { userRole, type SerrianRole } from "@/db/authorization-schema";
+import { membershipPlan, membershipTerm } from "@/db/membership-schema";
 import { memberProfile, staffAssignment, staffRole, websiteOwner } from "@/db/administration-schema";
 import { lockAdministratorRosterInTransaction } from "@/features/authorization/admin-roster-lock";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { authorityOf, confirmPermission, ensureProfile, Refused, type Transaction } from "./core";
+import { levelOf } from "../membership/level";
 import { recordEvent } from "./history";
 import { isAssignable } from "./permissions";
 
@@ -60,18 +62,22 @@ export async function endSessions(actorId: string, userId: string) {
   });
 }
 
+const ID = sql.raw(`"user"."id"`), level = levelOf(ID);
 export async function findAccounts({ search = "", role, status, page = 1, size = 25 }: { search?: string; role?: string; status?: string; page?: number; size?: number }) {
   const pattern = "%" + search.trim().replace(/[\\%_]/g, "\\$&") + "%";
   const where = and(
     search.trim() ? or(ilike(user.name, pattern), ilike(user.username, pattern), ilike(user.displayUsername, pattern), ilike(user.email, pattern)) : undefined,
-    role && ["admin", "god", "player"].includes(role) ? inArray(user.id, db.select({ id: userRole.userId }).from(userRole).where(eq(userRole.role, role as SerrianRole))) : undefined,
+    role === "admin" ? inArray(user.id, db.select({ id: userRole.userId }).from(userRole).where(eq(userRole.role, "admin"))) : undefined,
+    role === "none" ? notInArray(user.id, db.select({ id: userRole.userId }).from(userRole)) : undefined,
+    role && !["admin", "none", "staff"].includes(role) ? and(sql`${level} = ${role}`, inArray(user.id, db.select({ id: userRole.userId }).from(userRole))) : undefined,
     role === "staff" ? inArray(user.id, db.select({ id: staffAssignment.userId }).from(staffAssignment)) : undefined,
     status === "suspended" ? eq(memberProfile.status, "suspended") : undefined,
   );
   const base = db.select({
     id: user.id, name: user.name, username: user.username, displayUsername: user.displayUsername, email: user.email, createdAt: user.createdAt,
     status: sql<string>`coalesce(${memberProfile.status}, 'active')`, lastSignInAt: memberProfile.lastSignInAt,
-    owner: sql<boolean>`exists (select 1 from ${websiteOwner} where ${websiteOwner.userId} = ${user.id})`,
+    owner: sql<boolean>`exists (select 1 from ${websiteOwner} where ${websiteOwner.userId} = ${user.id})`, level,
+    paid: sql<string | null>`(select p.name from ${membershipTerm} t join ${membershipPlan} p on p.id = t.plan_id where t.user_id = ${ID} and t.source = 'subscription' and t.closed_at is null and t.ends_at > now() order by p.position desc limit 1)`,
   }).from(user).leftJoin(memberProfile, eq(memberProfile.userId, user.id)).where(where);
   const [{ total }] = await db.select({ total: count() }).from(user).leftJoin(memberProfile, eq(memberProfile.userId, user.id)).where(where);
   const pages = Math.max(1, Math.ceil(total / size)), current = Math.min(Math.max(1, page), pages);

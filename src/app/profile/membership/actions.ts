@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { Resource } from "@/db/membership-schema";
 import { act, text, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
+import { openTools } from "@/platform/membership/service";
 import { changePlan, setRenewal, subscribe } from "@/platform/store/orders";
 
 const interval = (form: FormData) => {
@@ -21,6 +22,9 @@ export async function startPlan(_: ActionResult | null, form: FormData) {
   });
   if (result.ok) redirect(next);
   return result;
+}
+export async function openMyTools() {
+  return act(async () => { await openTools((await requireMember()).id); return "The Heavens is open to you. Find it on your dashboard."; }, "/profile/membership", "/access");
 }
 export async function startHosting(_: ActionResult | null, form: FormData) {
   let next = "";

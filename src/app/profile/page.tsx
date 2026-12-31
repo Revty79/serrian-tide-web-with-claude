@@ -9,6 +9,7 @@ import { userRole } from "@/db/authorization-schema";
 import { getCurrentCatalogPreferences } from "@/features/catalog-visibility/actions";
 import { CatalogPreferencesEditor } from "@/features/catalog-visibility/catalog-preferences-editor";
 import { auth } from "@/lib/auth";
+import { membershipOf } from "@/platform/membership/service";
 import styles from "./profile.module.css";
 import { countPasswordRecoveryCodes } from "@/features/authorization/password-recovery-service";
 import { PasswordRecoveryControl } from "./password-recovery-control";
@@ -18,7 +19,8 @@ export const metadata: Metadata = { title: "Profile | Serrian Tide" };
 export default async function ProfilePage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
-  const [preferences, assignments, remainingCodes] = await Promise.all([
+  const [level, preferences, assignments, remainingCodes] = await Promise.all([
+    membershipOf(session.user.id),
     getCurrentCatalogPreferences(),
     db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, session.user.id)),
     countPasswordRecoveryCodes(session.user.id),
@@ -38,7 +40,7 @@ export default async function ProfilePage() {
       </section>
       <section className={styles.section} aria-labelledby="profile-membership">
         <h2 id="profile-membership">Membership</h2>
-        <p>See your plan, how much hosting you use and your renewals. <Link href="/profile/membership">Open Membership</Link></p>
+        <p>You are {/^[AEIOU]/.test(level.plan.name) ? "an" : "a"} <strong>{level.plan.name}</strong>. See what that includes, how much hosting you use and your renewals. <Link href="/profile/membership">Open Membership</Link></p>
       </section>
       <section className={styles.section} aria-labelledby="profile-recovery">
         <h2 id="profile-recovery">Password recovery</h2>

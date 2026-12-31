@@ -10,12 +10,6 @@ import { pageMember } from "@/platform/authority/access";
 import { AccountControls } from "./account-controls";
 import { AccountDeletionControl } from "./account-deletion-control";
 
-const roleLabels = {
-  admin: "ADMIN",
-  god: "G.O.D.",
-  player: "PLAYER",
-} as const;
-
 const summaryCards = [
   { key: "campaignsCreated", label: "Campaigns Created" },
   { key: "campaignsJoined", label: "Campaigns Joined" },
@@ -103,25 +97,6 @@ export default async function AdminUserAccountPage({
               </dl>
             </div>
 
-            <div className="lg:max-w-sm lg:text-right">
-              <p className="text-xs uppercase tracking-[0.14em] text-slate-300">
-                Assigned Serrian Tide Roles
-              </p>
-              {summary.roles.length > 0 ? (
-                <div className="mt-4 flex flex-wrap gap-2 lg:justify-end">
-                  {summary.roles.map((role) => (
-                    <span
-                      key={role}
-                      className="rounded-full border border-purple-400/30 bg-purple-500/15 px-3 py-1.5 text-xs font-medium tracking-[0.12em] text-purple-100"
-                    >
-                      {roleLabels[role]}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-slate-400">No Serrian Tide roles assigned.</p>
-              )}
-            </div>
           </div>
         </section>
 

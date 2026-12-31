@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  boolean,
   index,
   pgEnum,
   pgTable,
@@ -24,6 +25,9 @@ export const userRole = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
 
     role: serrianRole("role").notNull(),
+
+    // G.O.D. access that came with a membership or a purchase. Access given by hand counts as the G.O.D. level itself.
+    included: boolean("included").notNull().default(false),
 
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },

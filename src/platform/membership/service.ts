@@ -1,9 +1,15 @@
 import "server-only";
-import { and, asc, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { user } from "@/db/auth-schema";
+import { websiteOwner } from "@/db/administration-schema";
+import { userRole } from "@/db/authorization-schema";
+import { lockAdministratorRosterInTransaction } from "@/features/authorization/admin-roster-lock";
+import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { allowance, hostingProduct, membershipPlan, membershipTerm, subscription, type Resource } from "@/db/membership-schema";
-import { confirmPermission, Refused, type Connection, type Transaction } from "../authority/core";
+import { publishChatDirectoryInvalidationInTransaction } from "@/features/chat/chat-live-events";
+import { authorityOf, confirmPermission, Refused, type Connection, type Transaction } from "../authority/core";
+import type { Permission } from "../authority/permissions";
 import { recordEvent } from "../authority/history";
 import { readSettings } from "../authority/settings";
 import { giveCreatorAccess } from "../store/fulfillment";
@@ -14,17 +20,23 @@ export type Plan = typeof membershipPlan.$inferSelect;
 export const listPlans = (connection: Connection = db) => connection.select().from(membershipPlan).orderBy(asc(membershipPlan.position));
 export const listHosting = (connection: Connection = db) => connection.select().from(hostingProduct).orderBy(sql`case ${hostingProduct.resource} when 'campaigns' then 1 when 'worlds' then 2 else 3 end`);
 
-/** Everyone has the Player plan. The highest paid or granted plan in effect is added on top. */
+/** Everyone has the Player plan. The highest level in effect counts: see level.ts for what makes one. */
 export async function membershipOf(userId: string, connection: Connection = db, now = new Date()) {
   const plans = await listPlans(connection), player = plans.find(plan => plan.id === "player")!;
   const terms = await connection.select().from(membershipTerm).where(and(eq(membershipTerm.userId, userId), isNull(membershipTerm.closedAt), lte(membershipTerm.startsAt, now), or(isNull(membershipTerm.endsAt), gt(membershipTerm.endsAt, now))));
-  const held = terms.map(term => ({ term, plan: plans.find(plan => plan.id === term.planId)! })).sort((a, b) => b.plan.position - a.plan.position)[0];
+  const { rows: [{ owner, given }] } = await connection.execute<{ owner: boolean; given: boolean }>(sql`select exists (select 1 from ${websiteOwner} o where o.user_id = ${userId}) as owner,
+    exists (select 1 from ${userRole} r where r.user_id = ${userId} and r.role = 'god' and not r.included) as given`);
+  const held: { term: typeof membershipTerm.$inferSelect | null; plan: Plan }[] = terms.map(term => ({ term, plan: plans.find(plan => plan.id === term.planId)! }));
+  if (given) held.push({ term: null, plan: plans.find(plan => plan.id === "god")! });
+  if (owner) held.push({ term: null, plan: plans.at(-1)! });
+  held.sort((a, b) => b.plan.position - a.plan.position);
   const extras = await connection.select().from(allowance).where(and(eq(allowance.userId, userId), isNull(allowance.closedAt), lte(allowance.startsAt, now), or(isNull(allowance.endsAt), gt(allowance.endsAt, now))));
-  const plan = held?.plan ?? player, extra = (resource: Resource) => extras.filter(entry => entry.resource === resource).reduce((sum, entry) => sum + entry.amount, 0);
+  const plan = held[0]?.plan ?? player, extra = (resource: Resource) => extras.filter(entry => entry.resource === resource).reduce((sum, entry) => sum + entry.amount, 0);
   return {
-    plan, term: held?.term ?? null, extras,
-    publishing: plan.publishing,
-    limits: {
+    plan, term: held[0]?.term ?? null, extras, owner,
+    publishing: plan.publishing || owner,
+    // The Website Owner has no limits.
+    limits: owner ? { campaigns: null, worlds: null, storage: null } as Record<Resource, number | null> : {
       campaigns: plan.campaigns === null ? null : plan.campaigns + extra("campaigns"),
       worlds: plan.worlds === null ? null : plan.worlds + extra("worlds"),
       storage: plan.storageBytes + extra("storage"),
@@ -53,6 +65,64 @@ export async function requireRoom(tx: Transaction, userId: string, resource: Res
   const limit = limits[resource];
   if (limit === null || usage[resource] + adding <= limit) return;
   throw new Refused(`Your ${plan.name} membership has no room for ${resource === "storage" ? "more files" : `another ${resource === "worlds" ? "World" : "Campaign"}`}. Archive one or add more hosting on your Membership page. Everything you already have stays available.`);
+}
+
+/* ---------- Levels ---------- */
+
+/** What an account can be set to in User Management. "none" can sign in but opens neither path. */
+export const NO_ACCESS = "none";
+
+/**
+ * Sets an account's level by hand. It replaces whatever staff gave before. A level someone pays for is never touched,
+ * so the account can't drop below it. G.O.D. and above open the G.O.D. tools; lowering someone to Player closes them,
+ * and nothing they made is removed.
+ */
+export async function setLevel(actorId: string, userId: string, level: string) {
+  return db.transaction(async tx => {
+    await lockAdministratorRosterInTransaction(tx);
+    const actor = await authorityOf(tx, actorId), may = (permission: Permission) => actor.permissions.has(permission);
+    if (!may("users.roles") && !may("memberships.manage")) throw new Refused("Your account doesn’t have permission to do this.");
+    const [person] = await tx.select({ name: user.name }).from(user).where(eq(user.id, userId)).for("update");
+    if (!person) throw new Refused("That account no longer exists.");
+    const before = await membershipOf(userId, tx), plans = await listPlans(tx), plan = plans.find(entry => entry.id === level);
+    if (before.owner) throw new Refused("The Website Owner always has the highest level.");
+    if (userId !== actorId && !may("staff.manage") && (await authorityOf(tx, userId)).roles.includes("admin")) throw new Refused("Only the Website Owner can change an administrator’s level.");
+    if (!plan && level !== NO_ACCESS) throw new Refused("Choose a level.");
+    if (plan && !plan.active) throw new Refused(`${plan.name} isn’t in use.`);
+    const given = await tx.select({ term: membershipTerm, plan: membershipPlan }).from(membershipTerm).innerJoin(membershipPlan, eq(membershipPlan.id, membershipTerm.planId))
+      // What is left of a paid period after a plan change has no subscription and no giver. It was paid for, so it stays.
+      .where(and(eq(membershipTerm.userId, userId), isNull(membershipTerm.closedAt), isNull(membershipTerm.subscriptionId), or(eq(membershipTerm.source, "lifetime"), sql`${membershipTerm.grantedBy} is not null`)));
+    const touched = [...(plan ? [plan] : []), ...given.map(entry => entry.plan)].filter(entry => entry.id !== "player" && entry.id !== "god");
+    if ((given.length || touched.length) && !may("memberships.manage")) throw new Refused("Your account can’t give or take away memberships.");
+    if (touched.some(entry => !entry.subscribable) && !may("store.rules")) throw new Refused(`Only the Website Owner can give or take away the ${touched.find(entry => !entry.subscribable)!.name} membership.`);
+
+    if (given.length) await tx.update(membershipTerm).set({ closedAt: new Date() }).where(inArray(membershipTerm.id, given.map(entry => entry.term.id)));
+    if (touched.some(entry => entry === plan)) await tx.insert(membershipTerm).values({ userId, planId: plan!.id, source: "lifetime", grantedBy: actorId, reason: "Set in User Management" });
+    const paid = await tx.select({ id: membershipTerm.id }).from(membershipTerm).where(and(eq(membershipTerm.userId, userId), isNull(membershipTerm.closedAt), eq(membershipTerm.source, "subscription"), sql`${membershipTerm.endsAt} > now()`));
+    if (level === NO_ACCESS && paid.length) throw new Refused(`${person.name} pays for a membership. Suspend the account if they shouldn’t sign in.`);
+
+    if (plan) await tx.insert(userRole).values({ userId, role: "player" }).onConflictDoNothing();
+    if (level === "god") await tx.insert(userRole).values({ userId, role: "god" }).onConflictDoUpdate({ target: [userRole.userId, userRole.role], set: { included: false } });
+    // Someone who was a G.O.D. before stays one if the higher membership ends.
+    else if (touched.some(entry => entry === plan)) await tx.insert(userRole).values({ userId, role: "god", included: true }).onConflictDoNothing();
+    else if (paid.length) await tx.update(userRole).set({ included: true }).where(and(eq(userRole.userId, userId), eq(userRole.role, "god")));
+    else await tx.delete(userRole).where(and(eq(userRole.userId, userId), inArray(userRole.role, level === NO_ACCESS ? ["god", "player"] : ["god"])));
+
+    const after = level === NO_ACCESS ? "No access" : (await membershipOf(userId, tx)).plan.name;
+    await recordEvent(tx, { actorId, targetId: userId, action: "membership.level-set", subject: person.name, previous: { level: before.plan.name }, resulting: { level: after } });
+    await publishChatDirectoryInvalidationInTransaction(tx);
+    await publishLiveSessionRevocationInTransaction(tx, userId);
+    return after;
+  });
+}
+
+/** Every plan with a Campaign in it can use the G.O.D. tools, the free one included. They open when limits are on, so the plan's number holds. */
+export async function openTools(userId: string) {
+  await db.transaction(async tx => {
+    if (!(await readSettings(tx))["hosting.enforceLimits"]) throw new Refused("Memberships haven’t started yet. Until then, staff decide who can run Campaigns.");
+    if ((await membershipOf(userId, tx)).limits.campaigns === 0) throw new Refused("Your membership doesn’t include a Campaign of your own.");
+    await giveCreatorAccess(tx, userId, "Opened for the Campaign in their plan");
+  });
 }
 
 /* ---------- Complimentary access ---------- */

@@ -69,11 +69,11 @@ export async function validateContents(tx: Transaction, seller: { id: string }, 
   }
 }
 
-async function giveCreatorAccess(tx: Transaction, userId: string) {
-  // A purchased World is used in a Campaign, which needs G.O.D. access. It is never taken away again here.
-  const added = await tx.insert(userRole).values({ userId, role: "god" }).onConflictDoNothing().returning();
+/** Opens the G.O.D. tools that a membership or a purchased World needs. They stay open when it ends, so nobody is locked out of what they made. */
+async function giveCreatorAccess(tx: Transaction, userId: string, reason = "Included with a purchase or membership") {
+  const added = await tx.insert(userRole).values({ userId, role: "god", included: true }).onConflictDoNothing().returning();
   if (!added.length) return;
-  await recordEvent(tx, { actorId: null, targetId: userId, action: "account.access-given", subject: "G.O.D.", reason: "Included with a purchase or membership" });
+  await recordEvent(tx, { actorId: null, targetId: userId, action: "account.access-given", subject: "G.O.D.", reason });
   await publishLiveSessionRevocationInTransaction(tx, userId);
 }
 export { giveCreatorAccess };

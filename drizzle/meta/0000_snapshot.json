@@ -1,5 +1,5 @@
 {
-  "id": "2387c559-0c29-48a4-a0ba-414f05f0f265",
+  "id": "ec1dcf03-1918-4672-80b6-de6503984e81",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1914,6 +1914,13 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "included": {
+          "name": "included",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

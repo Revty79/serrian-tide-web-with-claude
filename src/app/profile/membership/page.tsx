@@ -11,7 +11,7 @@ import { paymentProvider } from "@/platform/store/provider";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, day, Meter, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { shop } from "@/platform/ui/shop-parts";
-import { changeRenewal, startHosting, startPlan, switchPlan } from "./actions";
+import { changeRenewal, openMyTools, startHosting, startPlan, switchPlan } from "./actions";
 
 export const metadata: Metadata = { title: "Membership | Serrian Tide" };
 const EVERY = { month: "each month", year: "each year" } as const;
@@ -24,13 +24,14 @@ export default async function MembershipPage() {
   const planName = (id: string | null) => plans.find(plan => plan.id === id)?.name ?? "";
   const offered = plans.filter(plan => plan.id === "player" || plan.id === membership.plan.id || plan.active && plan.subscribable), extras = hosting.filter(entry => entry.active && entry.monthlyCents);
   const rates = (plan: (typeof plans)[number]) => ([["month", plan.monthlyCents], ["year", plan.annualCents]] as const).filter((entry): entry is ["month" | "year", number] => !!entry[1]);
-  const { term } = membership;
+  const { term } = membership, tools = member.roles.includes("god");
   return <><AuthenticatedNavigation context={null} roles={member.roles} username={member.username} />
     <Page title="Your Membership" eyebrow={membership.plan.name} scene="office-memberships" intro="Everyone can play for free. A membership adds room for your own Campaigns, Worlds and artwork.">
-      {!settings["hosting.enforceLimits"] && <Notice>Limits aren’t enforced yet, so you can keep creating as usual.</Notice>}
+      {!settings["hosting.enforceLimits"] && !membership.owner && <Notice>{tools ? "Limits aren’t enforced yet, so you can keep creating as usual." : "Memberships haven’t started yet. Until then, staff decide who can run Campaigns."}</Notice>}
+      {settings["hosting.enforceLimits"] && !tools && membership.limits.campaigns !== 0 && <Panel title="Run your own Campaign" note={`Your plan includes ${membership.limits.campaigns === null ? "Campaigns" : amountOf("campaigns", membership.limits.campaigns)} of your own. Open The Heavens to be its G.O.D.`}><ActionForm action={openMyTools}><div><Submit tone="primary">Open The Heavens</Submit></div></ActionForm></Panel>}
       {provider?.test && <Notice tone="warn">Test payments are on. No money will be charged.</Notice>}
       <div className={styles.columns}>
-        <Panel title={<>{membership.plan.name} <Badge tone="gold">Your plan</Badge></>} note={term ? term.endsAt ? `${term.source === "subscription" ? "Paid through" : "Given to you until"} ${day(term.endsAt)}` : "Yours for life" : "Free for everyone"}>
+        <Panel title={<>{membership.plan.name} <Badge tone="gold">Your plan</Badge></>} note={term ? term.endsAt ? `${term.source === "subscription" ? "Paid through" : "Given to you until"} ${day(term.endsAt)}` : "Yours for life" : membership.owner ? "You run this site, so nothing is limited" : membership.plan.id === "player" ? "Free for everyone" : "Given to you by staff, with no end"}>
           <div className={styles.stack}>
             <Meter label="Campaigns" used={usage.campaigns} limit={membership.limits.campaigns} show={String} />
             <Meter label="Worlds" used={usage.worlds} limit={membership.limits.worlds} show={String} />

@@ -2301,6 +2301,7 @@ CREATE TABLE "verification" (
 CREATE TABLE "user_role" (
 	"user_id" text NOT NULL,
 	"role" "serrian_role" NOT NULL,
+	"included" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	CONSTRAINT "user_role_user_id_role_pk" PRIMARY KEY("user_id","role")
 );
