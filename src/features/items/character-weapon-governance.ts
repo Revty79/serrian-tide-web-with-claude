@@ -16,10 +16,13 @@ import {
   type CharacterSkillRelationship,
   type CharacterSkillReference,
 } from "@/features/characters/models";
-import type {
-  RollGoverningSourceRequest,
-  RollGoverningSourceSnapshot,
-  SkillPathSnapshotEntry,
+import {
+  skillOrigin,
+  skillOriginLabel,
+  type RollGoverningSourceRequest,
+  type RollGoverningSourceSnapshot,
+  type SkillOrigin,
+  type SkillPathSnapshotEntry,
 } from "@/features/tabletop-operations/roll-mechanical-snapshot";
 import { PERCENTILE_NUMERIC_BOUND } from "@/features/tabletop-operations/percentile-resolution";
 
@@ -42,8 +45,7 @@ export const CHARACTER_WEAPON_GOVERNANCE_RULING_REASONS = [
 export type CharacterWeaponGovernanceRulingReason =
   (typeof CHARACTER_WEAPON_GOVERNANCE_RULING_REASONS)[number];
 
-export type CharacterWeaponAllocation = Readonly<{
-  formSource?: import("@/features/tabletop-operations/roll-mechanical-snapshot").FormSkillSource;
+export type CharacterWeaponAllocation = SkillOrigin & Readonly<{
   id: number;
   characterId: number;
   skillId: number;
@@ -100,10 +102,9 @@ export type CharacterWeaponGovernanceContext = Readonly<{
 }>;
 
 export type CharacterWeaponResolvedSource =
-  | Readonly<{
+  | SkillOrigin & Readonly<{
       kind: "skill";
       allocationId: number;
-      formSource?: import("@/features/tabletop-operations/roll-mechanical-snapshot").FormSkillSource;
       skillId: number;
       skillName: string;
       allocationPath: readonly SkillPathSnapshotEntry[];
@@ -329,7 +330,7 @@ function skillSnapshotPath(
     if (!selectedSkill) return null;
     snapshot.push({
       allocationId: allocation.id,
-      ...(allocation.formSource ? { formSource: allocation.formSource } : {}),
+      ...skillOrigin(allocation),
       skillId: selectedSkill.id,
       skillName: selectedSkill.name,
       skillTier: selectedSkill.tier,
@@ -398,7 +399,7 @@ function resolveSkillSelection(
   const source = {
     kind: "skill" as const,
     allocationId: allocation.id,
-      ...(allocation.formSource ? { formSource: allocation.formSource } : {}),
+    ...skillOrigin(allocation),
     skillId: selectedSkill.id,
     skillName: selectedSkill.name,
     allocationPath: snapshotPath,
@@ -411,7 +412,7 @@ function resolveSkillSelection(
       kind: "skill",
       characterId: input.context.characterId,
       allocationId: allocation.id,
-      ...(allocation.formSource ? { formSource: allocation.formSource } : {}),
+      ...skillOrigin(allocation),
       calculatedPercentage,
     },
     rollGoverningSourceSnapshot: {
@@ -419,7 +420,7 @@ function resolveSkillSelection(
       kind: "skill",
       characterId: input.context.characterId,
       allocationId: allocation.id,
-      ...(allocation.formSource ? { formSource: allocation.formSource } : {}),
+      ...skillOrigin(allocation),
       skillId: selectedSkill.id,
       skillName: selectedSkill.name,
       skillClassification: selectedSkill.classification,
@@ -524,7 +525,7 @@ function resolveCanonicalOption(
         endpointSkillId: option.endpointSkillId,
         canonicalPath: option.path,
         ...resolved,
-        explanation: allocation.formSource ? `Used the temporary Form Skill at canonical path depth ${depth}.` : `Used the deepest owned exact allocation #${allocation.id} at canonical path depth ${depth}; parent and child values were not stacked.`,
+        explanation: `Used the ${allocation.formSource || allocation.raceSource ? "" : "deepest owned exact "}${skillOriginLabel({ ...allocation, allocationId: allocation.id })} at canonical path depth ${depth}; parent and child values were not stacked.`,
       };
     }
   }

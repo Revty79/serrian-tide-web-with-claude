@@ -37,7 +37,7 @@ export function combatConditionAlerts(
       title: state.status === "dead" ? "Death" : state.status === "defeated" ? "Defeated" : "Incapacitated", detail: state.reason, occurredAt: null,
     });
     for (const limb of combatLimbConditions(member.local)) alerts.push({
-      id: `${member.participantId}:limb:${limb.sourceEffectId}:${limb.poolKey}`, participantId: member.participantId, actorName: member.name,
+      id: `${member.participantId}:limb:${limb.sourceEffectId ?? limb.incapacitatedAt}:${limb.poolKey}`, participantId: member.participantId, actorName: member.name,
       title: `${limb.name} incapacitated`, detail: `${limb.name} reached 0 HP or lower and became unusable.${limb.recoveredAt ? " This limb has since recovered." : ""}`,
       occurredAt: limb.incapacitatedAt,
     });

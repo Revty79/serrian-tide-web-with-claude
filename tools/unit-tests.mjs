@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 
 const repositoryRoot = process.cwd();
-const featuresRoot = path.join(repositoryRoot, "src", "features");
+const roots = [path.join("src", "features"), path.join("tests", "rules")];
 
 async function discoverTests(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -21,12 +21,12 @@ async function discoverTests(directory) {
   return tests;
 }
 
-const testFiles = (await discoverTests(featuresRoot)).sort();
+const testFiles = (await Promise.all(roots.map((root) => discoverTests(path.join(repositoryRoot, root))))).flat().sort();
 if (testFiles.length === 0) {
-  console.error("test:unit failed: no src/features/**/*.test.ts or .test.tsx files were found.");
+  console.error("test:unit failed: no test files were found in src/features or tests/rules.");
   process.exitCode = 1;
 } else {
-  console.log(`test:unit discovered ${testFiles.length} feature test files.`);
+  console.log(`test:unit discovered ${testFiles.length} test files.`);
 
   const exitCode = await new Promise((resolve, reject) => {
     const child = spawn(
@@ -46,7 +46,7 @@ if (testFiles.length === 0) {
   });
 
   if (exitCode === 0) {
-    console.log(`test:unit passed: ${testFiles.length} feature test files.`);
+    console.log(`test:unit passed: ${testFiles.length} test files.`);
   } else {
     console.error(`test:unit failed with exit code ${exitCode}.`);
     process.exitCode = exitCode;

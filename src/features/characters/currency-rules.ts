@@ -1,3 +1,4 @@
+import { decimalAdd, decimalSubtract } from "@/lib/decimal";
 import type { CharacterCampaignRules } from "./models";
 
 type CurrencyDefinition = CharacterCampaignRules["derivedCurrencies"][number];
@@ -200,6 +201,23 @@ export function getStoredCampaignMoneyBreakdown(
         ? formatEntries(entries)
         : "Currency holdings need attention",
   };
+}
+
+/** A purse can hold a little more than the Campaign's coins can show. A G.O.D.
+ * who edits the coins changes the purse by that much and keeps the rest. */
+export function getPurseAfterCoinEdit(
+  canonicalCredits: number,
+  currencySystem: CharacterCampaignRules["currencySystem"],
+  currencies: readonly CurrencyDefinition[],
+  stored: readonly CampaignCurrencyHolding[],
+  edited: readonly CampaignCurrencyHolding[],
+): number {
+  const after = getCanonicalCreditsFromHoldings(currencies, edited);
+  if (after === getCanonicalCreditsFromHoldings(currencies, stored)) return canonicalCredits;
+  const shown = getStoredCampaignMoneyBreakdown(canonicalCredits, currencySystem, currencies, stored).entries
+    .map(({ id, quantity }) => ({ currencyId: id, quantity }));
+  const unshown = decimalSubtract(canonicalCredits, getCanonicalCreditsFromHoldings(currencies, shown));
+  return decimalAdd(after, unshown);
 }
 
 export function formatCampaignMoney(

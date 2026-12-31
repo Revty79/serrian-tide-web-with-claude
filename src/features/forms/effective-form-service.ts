@@ -5,7 +5,8 @@ import { characterActiveForm, formTransitionEvent } from '@/db/form-runtime-sche
 import { campaignCharacterAttribute, campaignCharacterProfile, campaignCreatureNpcProfile } from '@/db/realm-schema';
 import { race, raceMovementMode, raceSkillLink } from '@/db/race-schema';
 import { skill } from '@/db/skill-schema';
-import type { CharacterDraft, CharacterRaceAggregate } from '@/features/characters/models';
+import { CHARACTER_ATTRIBUTE_KEYS, CHARACTER_ATTRIBUTE_LABELS, type CharacterDraft, type CharacterRaceAggregate } from '@/features/characters/models';
+import { resolveEffectiveCreatureStatistics } from '@/features/creatures/creature-size-rules';
 import type { CreatureDraft } from '@/features/creatures/models';
 import { projectCreatureFormDefinition, type SavedCreatureForm } from '@/features/creatures/creature-forms';
 import { parseCreatureNpcSnapshot, normalizeCreatureNpcSnapshot } from '@/features/creatures/creature-npc-constructor-service';
@@ -69,7 +70,23 @@ export async function effectiveCreatureSnapshotInTransaction<T>(tx: Tx, characte
     defenses: active.effective.defenses.map((row, index) => ({ ...row, normalSeedIdentity: row.seedIdentity, seedIdentity: formBoundSourceRef(row.seedIdentity ?? `defense:${index}`, active.identity) })),
   } as CreatureDraft;
 }
-export async function effectiveAttributeInTransaction(tx: Tx, characterId: number, key: keyof CharacterDraft['attributes'], normal: number) {
+/** A saved Creature keeps its own numbers in its snapshot, multiplied by its Size. */
+export async function readCreatureAttributesInTransaction(tx: Tx, characterId: number): Promise<Partial<CharacterDraft['attributes']> | null> {
+  const [profile] = await tx.select({ snapshot: campaignCreatureNpcProfile.currentSnapshotJson, hpAdjustment: campaignCreatureNpcProfile.hpAdjustment })
+    .from(campaignCreatureNpcProfile).where(eq(campaignCreatureNpcProfile.characterId, characterId)).limit(1);
+  if (!profile) return null;
+  const active = await readEffectiveFormInTransaction(tx, characterId);
+  const { attributeValues } = resolveEffectiveCreatureStatistics(active?.kind === 'creature' ? active.effective
+    : parseCreatureNpcSnapshot(profile.snapshot, 'Creature', profile.hpAdjustment));
+  return Object.fromEntries(CHARACTER_ATTRIBUTE_KEYS.flatMap(key => {
+    const value = attributeValues[CHARACTER_ATTRIBUTE_LABELS[key] as keyof typeof attributeValues];
+    return value === null ? [] : [[key, value]];
+  }));
+}
+/** The Attribute in use right now. Null when a Creature was written without it. */
+export async function effectiveAttributeInTransaction(tx: Tx, characterId: number, key: keyof CharacterDraft['attributes'], normal: number): Promise<number | null> {
+  const creature = await readCreatureAttributesInTransaction(tx, characterId);
+  if (creature) return creature[key] ?? null;
   const active = await readActiveFormDefinitionInTransaction(tx, characterId);
   return active?.definition.kind === 'race' ? resolveRaceFormAttribute(normal, key, (active.definition.form as SavedRaceForm).mechanics ?? emptyRaceFormMechanics()) : normal;
 }

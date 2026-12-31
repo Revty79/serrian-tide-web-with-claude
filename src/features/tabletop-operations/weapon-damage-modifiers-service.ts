@@ -20,10 +20,10 @@ export async function readWeaponDamageModifiers(tx: Transaction, characterId: nu
     return entry.endedAt === null && entry.channel === "damage" && entry.targetKey === "self"
       && !(entry.source.kind === "item" && effectId && explicitPassiveEffectIds.includes(Number(effectId)));
   });
-  if (row && attribute) row.value = await effectiveAttributeInTransaction(tx, characterId, attribute, row.value);
-  const attributeModifier = row ? getAttributeModifier(row.value) : 0;
+  const attributeValue = row && attribute ? await effectiveAttributeInTransaction(tx, characterId, attribute, row.value) : null;
+  const attributeModifier = attributeValue === null ? 0 : getAttributeModifier(attributeValue);
   const activeModifier = active.reduce((sum, entry) => sum + entry.amount, 0);
-  return { attribute, attributeValue: row?.value ?? null, attributeModifier, activeModifier,
+  return { attribute, attributeValue, attributeModifier, activeModifier,
     total: attributeModifier + activeModifier,
     active: active.map(({ id, label, amount, source }) => ({ id, label, amount, source })) };
 }

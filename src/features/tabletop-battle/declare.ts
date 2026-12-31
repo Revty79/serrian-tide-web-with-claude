@@ -9,7 +9,8 @@ import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/
 import {readOpenDeclarationCheckpoint,finishDeclarationCheckpointChoiceInTransaction} from "@/features/tabletop-operations/declaration-checkpoint-service";
 import {ensure,one,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {actor,ordinary,type Battle,type Entry,type Locked} from "./state";
-import {seal} from "./flow";
+import type {Planned} from "./source";
+import {begin,seal,verify} from "./flow";
 import {handle} from "./inventory";
 import {prepareSources} from "./source";
 import {prepareContests} from "./grapple";
@@ -24,12 +25,7 @@ export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>
   }
   const group=[...b.sealed,d];
   const pending=remaining.length>1;
-  const check=pending?[d]:group;
-  await planRoutes(tx,c,b,check);
-  await prepareContests(tx,c,b,check);
-  // Every actor in a sealed group is rechecked against the original point
-  // and their own live membership. Preparing the draft spends nothing.
-  const queue=await prepareSources(tx,c,{...b,sealed:[]},check);
+  const queue=await prepareChoices(tx,c,b,pending?[d]:group);
   const immediate=queue.find(q=>q.handling&&q.review.cost===0);
   if(immediate?.handling){
     ensure(d.actor===immediate.id&&!b.responding);
@@ -50,9 +46,31 @@ export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>
     if(d.review){b.sealed.push(d);return [];}
     return seal(b,d);
   }
-  const local=group.filter(s=>!s.review);
+  return startGroup(tx,c,b,group,queue);
+}
+
+// Every actor in a sealed group is rechecked against the original point
+// and their own live membership. Preparing the draft spends nothing.
+async function prepareChoices(tx:Tx,c:Context,b:Battle,group:Locked[]){
+  await planRoutes(tx,c,b,group);
+  await prepareContests(tx,c,b,group);
+  return prepareSources(tx,c,{...b,sealed:[]},group);
+}
+
+// The last person being waited for has left. Begin what the others chose.
+export async function reveal(tx:Tx,c:Context,b:Battle){
+  const group=b.sealed;
+  b.sealed=[];
+  return startGroup(tx,c,b,group,await prepareChoices(tx,c,b,group));
+}
+
+async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[]):Promise<Entry[]>{
   const result:Entry[]=[...b.responding?.events??[]];
   b.sealed=[];
+  // Check the choices this module starts itself before the authored ones move
+  // the clock: they were all made at the same point.
+  const local=group.filter(s=>!s.review).map(request=>({request,choice:verify(b,request)}));
+  const earlier=b.engine.pendingActions.map(p=>p.id);
   const drafts=[];
   for(const q of queue){
     if(!q.draft)continue;
@@ -100,8 +118,8 @@ export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>
   if(queue.length)b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   const before=b.engine;
   const ids=[];
-  for(const pick of local)if(!["pass","hold"].includes(pick.pick.source))ids.push(await pendingId(tx));
-  for(const entry of local)result.push(...seal(b,entry,ids));
+  for(const {choice} of local)if(!["pass","hold"].includes(choice.source))ids.push(await pendingId(tx));
+  result.push(...begin(b,local,ids,before.pendingActions.flatMap(p=>earlier.includes(p.id)?[]:[p.id])));
   // A response at a tied opportunity may already have opened the same
   // checkpoint. Hold, Pass and movement must finish it too, even if no
   // remaining player chose an authored source.
@@ -111,7 +129,7 @@ export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>
     if(local.length){
       ensure(checkpoint);
       await persistClock(tx,c,b,before);
-      for(const request of local){
+      for(const {request} of local){
         const source=request.pick.source;
         await finishDeclarationCheckpointChoiceInTransaction(tx,checkpoint.id,{participantId:request.actor,
           kind:source==="hold"?"hold":source==="pass"?"pass":"action",declarationId:null,reactionId:null},context);

@@ -312,7 +312,7 @@ export const serrianTideRules: SpellRuleProfile = {
       modifierQuantityLabel: 'Concentration points',
       initiativePerQuantity: 2,
     }),
-    modifier('static-assignment', 'Static Assignment', 1, { mastery: 'Apprentice', guidance: 'Fixes the effect and ignores scaling.', stacking: 'single' }),
+    modifier('static-assignment', 'Static Assignment', 1, { mastery: 'Apprentice', guidance: 'Fixes the effect instead of multiplying it by successes.', stacking: 'single' }),
     modifier('per-success-assignment', 'Per Success Assignment', 3, { mastery: 'Novice', guidance: 'Not stackable. Modifiers are applied spell-wide.', stacking: 'single' }),
     modifier('sense-modifier', 'Sense Modifier', 2, { mastery: 'Novice', guidance: 'Each use applies +/-5 to sensory checks.', stacking: 'multiple' }),
     modifier('component-requirement', 'Component Requirement', -2, { mastery: 'Apprentice', guidance: 'Each use requires an applicable verbal, material, or somatic component. The table gives no numeric cap.', stacking: 'multiple' }),

@@ -123,6 +123,10 @@ export function planFirearmDelivery(input: {
   }
   const declaredRounds = sustained ? Math.min(authoredDurationRounds, loadedRounds) : authoredDurationRounds;
   if (declaredRounds === 0) throw new Error("Sustained fire requires at least one loaded round.");
+  const longest = Math.ceil(loadedRounds / roundsPerCadence);
+  if (sustained && duration > longest) {
+    throw new Error(`The ${loadedRounds} loaded rounds last ${longest} Initiative at ${roundsPerCadence} a point. Fire for ${longest} or less.`);
+  }
   return {
     kind: sustained ? "sustained" : roundsPerCadence === 1 ? "single" : "burst",
     deliveryCadence: input.deliveryCadence,
@@ -138,7 +142,7 @@ export function getAimTargetModifier(aimInitiative: number): PercentileTargetMod
   const amount = whole(aimInitiative, "Aim Initiative", true);
   return amount === 0 ? null : {
     kind: "bonus",
-    label: `Aim (${amount} Initiative at -2 target each)`,
+    label: `Aim (${amount} Initiative)`,
     magnitude: amount * 2,
   };
 }

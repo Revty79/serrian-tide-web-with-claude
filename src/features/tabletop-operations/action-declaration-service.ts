@@ -919,6 +919,10 @@ async function commitActionDeclarationInternal(
     select nextval(pg_get_serial_sequence('campaign_session_encounter_pending_action', 'id'))::integer as id
   `);
   const pendingActionId = positiveId(Number((sequence.rows[0] as { id?: number } | undefined)?.id), "Pending Action");
+  // Everyone at this checkpoint chose at the same point, so an action another
+  // of them has just begun cannot come before this one.
+  const boundary = (await readOpenDeclarationCheckpoint(tx, context.encounterId))!.beforeStateJson as Pick<typeof before, "pendingActions">;
+  const alongside = before.pendingActions.flatMap(({ id }) => boundary.pendingActions.some((action) => action.id === id) ? [] : [id]);
   const after = startInitiativeAction(before, {
     id: pendingActionId,
     actorCharacterId: snapshot.actorCharacterId,
@@ -927,6 +931,7 @@ async function commitActionDeclarationInternal(
     initiativeCost: snapshot.initiativeCost,
     allowsMultiRound: snapshot.allowsMultiRound,
     heldIntervention: snapshot.heldIntervention,
+    alongside,
   });
   const commitmentReceipts: Record<string, unknown>[] = [];
   const { commitCombatDerivedAbilityUseInTransaction } = await import("./combat-derived-ability-service");

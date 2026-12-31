@@ -16,14 +16,18 @@ export async function readCampaignSkillExclusions(executor: Tx | typeof db, camp
   return executor.select({ skillId: campaignSkillExclusion.skillId, pathKey: campaignSkillExclusion.pathKey }).from(campaignSkillExclusion).where(eq(campaignSkillExclusion.campaignId, campaignId));
 }
 
+export async function readCampaignSkillAccess(executor: Tx | typeof db, campaignId: number) {
+  const library = await loadRecursiveSkillLibrary(executor, campaignSkillWhere(campaignId));
+  const systems = await executor.select({ system: campaignAllowedSystem.system }).from(campaignAllowedSystem).where(eq(campaignAllowedSystem.campaignId, campaignId));
+  const exclusions = await readCampaignSkillExclusions(executor, campaignId);
+  return { library, access: createCampaignSkillAccess(library, systems.map(row => row.system), exclusions) };
+}
+
 /** Serialize acquisition against Campaign restriction saves. Caller must already authorize access. */
 export async function loadCampaignSkillAccessInTransaction(tx: Tx, campaignId: number) {
   const [row] = await tx.select({ id: campaign.id }).from(campaign).where(eq(campaign.id, campaignId)).for("update");
   if (!row) throw new Error("Campaign not found.");
-  const library = await loadRecursiveSkillLibrary(tx, campaignSkillWhere(campaignId));
-  const systems = await tx.select({ system: campaignAllowedSystem.system }).from(campaignAllowedSystem).where(eq(campaignAllowedSystem.campaignId, campaignId));
-  const exclusions = await readCampaignSkillExclusions(tx, campaignId);
-  return { library, access: createCampaignSkillAccess(library, systems.map(row => row.system), exclusions) };
+  return readCampaignSkillAccess(tx, campaignId);
 }
 
 export async function saveCampaignSkillExclusionsInTransaction(tx: Tx, campaignId: number, input: readonly CampaignSkillExclusion[]) {
@@ -58,9 +62,7 @@ function snapshotGrants(snapshot: unknown): { skillId: number }[] {
 }
 
 export async function getCampaignSkillConflicts(campaignId: number): Promise<CampaignSkillConflict[]> {
-  const library = await loadRecursiveSkillLibrary(db, campaignSkillWhere(campaignId));
-  const systems = await db.select({ system: campaignAllowedSystem.system }).from(campaignAllowedSystem).where(eq(campaignAllowedSystem.campaignId, campaignId));
-  const access = createCampaignSkillAccess(library, systems.map(row => row.system), await readCampaignSkillExclusions(db, campaignId));
+  const { library, access } = await readCampaignSkillAccess(db, campaignId);
   const characters = await db.select({ id: campaignCharacter.id, name: campaignCharacter.name }).from(campaignCharacter).where(eq(campaignCharacter.campaignId, campaignId));
   const conflicts: CampaignSkillConflict[] = [];
   const skillName = (id: number) => library.skills.find(row => row.id === id)?.name ?? `Skill #${id}`;

@@ -15,7 +15,7 @@ export function choices(b:Battle,id:number){
     .map(o=>({source:o.id,label:o.label,cost:o.cost}))];
 }
 
-function verify(b:Battle,d:Locked){
+export function verify(b:Battle,d:Locked){
   const a=choices(b,d.actor).find(o=>o.source===d.pick.source);
   requireRule(a&&(d.contest||d.pick.target===undefined),"That option is no longer available.");
   if(d.contest)a.cost=d.contest.cost;
@@ -29,7 +29,7 @@ function verify(b:Battle,d:Locked){
   return a;
 }
 
-export function seal(b:Battle,d:Locked,ids?:number[]):Entry[]{
+export function seal(b:Battle,d:Locked):Entry[]{
   const selected=verify(b,d);
   if(initiative(b,d.actor).participationStatus==="holding"){
     b.engine=clock.passInitiative(b.engine,d.actor);
@@ -41,12 +41,18 @@ export function seal(b:Battle,d:Locked,ids?:number[]):Entry[]{
   // generate dice or publish the first choice while another is pending.
   const group=b.sealed;
   b.sealed=[];
-  const orders=group.map(request=>({request,choice:request===d?selected:verify(b,request)}));
+  return begin(b,group.map(request=>({request,choice:request===d?selected:verify(b,request)})));
+}
+
+// These choices were made at one point, so none of the actions they start can
+// come before another of them. "alongside" names those already started.
+export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof verify>}[],ids?:number[],alongside:number[]=[]):Entry[]{
+  const started=[...alongside];
   const results:Entry[]=[];
   for(const {request:{actor:id,route,contest},choice} of orders){
     const actorName=actor(b,id).name;
     const before=initiative(b,id).currentInitiative;
-    if(choice.source==="hold")b.engine=clock.holdInitiative(b.engine,id);
+    if(choice.source==="hold")b.engine=clock.holdInitiative(b.engine,id,started);
     else if(choice.source==="pass")b.engine=clock.passInitiative(b.engine,id);
     else{
       const action=ids?ids.shift():b.work.length+1;
@@ -54,7 +60,8 @@ export function seal(b:Battle,d:Locked,ids?:number[]):Entry[]{
       const option=b.offers.find(o=>o.id===choice.source);
       requireRule(option||route||contest,"An adjudicated action requires a current ruling.");
       b.engine=clock.startInitiativeAction(b.engine,{actorCharacterId:id,id:action,label:choice.label,
-        actionKind:route?"tactical-move":contest?"contest":"ruled",initiativeCost:choice.cost,allowsMultiRound:false});
+        actionKind:route?"tactical-move":contest?"contest":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,alongside:started});
+      started.push(action);
       b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest});
       b.offers=b.offers.filter(o=>o!==option);
     }

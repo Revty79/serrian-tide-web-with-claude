@@ -116,12 +116,16 @@ export async function finishDeclarationCheckpointChoiceInTransaction(tx: Transac
   const complete = row.participantIdsJson.every((id) => choices.some((entry) => entry.participantId === id));
   await tx.update(checkpoint).set({ choicesJson: choices, revealedAt: complete ? new Date() : null })
     .where(eq(checkpoint.id, row.id));
-  if (complete) {
-    const after = await loadInitiativeEngineInTransaction(tx, row.encounterId);
-    const before = row.beforeStateJson as Pick<InitiativeEngineState, "participants" | "pendingActions">;
-    const { reconcileActionResponseWindowsInTransaction } = await import("./action-declaration-service");
-    await reconcileActionResponseWindowsInTransaction(tx, context, { ...after, ...before }, after);
-  }
+  if (complete) await openCheckpointResponsesInTransaction(tx, row, context);
+}
+
+/** Everyone has chosen, or left. What they began can now be answered. */
+export async function openCheckpointResponsesInTransaction(tx: Transaction, row: Pick<typeof checkpoint.$inferSelect, "encounterId" | "beforeStateJson">,
+  context: OwnedEncounterRuntimeContext): Promise<void> {
+  const after = await loadInitiativeEngineInTransaction(tx, row.encounterId);
+  const before = row.beforeStateJson as Pick<InitiativeEngineState, "participants" | "pendingActions">;
+  const { reconcileActionResponseWindowsInTransaction } = await import("./action-declaration-service");
+  await reconcileActionResponseWindowsInTransaction(tx, context, { ...after, ...before }, after);
 }
 
 export async function assertDeclarationCheckpointRevealed(tx: Transaction, checkpointId: number | null): Promise<void> {

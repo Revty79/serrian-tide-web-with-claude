@@ -658,7 +658,7 @@ async function loadFoundation(
     eq(campaignCharacterAttribute.characterId, actorParticipantId),
     eq(campaignCharacterAttribute.attributeKey, "DEX"),
   )).limit(1);
-  if (dexterity) dexterity.value = await effectiveAttributeInTransaction(tx, actorParticipantId, "DEX", dexterity.value);
+  const dexterityValue = dexterity ? await effectiveAttributeInTransaction(tx, actorParticipantId, "DEX", dexterity.value) : null;
   const originalTarget = governance.originalTarget;
   const finalTarget = resolvePercentileCheck({ resultTotal: 50, originalTarget, modifiers }).finalTarget;
   return {
@@ -715,7 +715,7 @@ async function loadFoundation(
       incomingSourceFacts: projectileIncomingFacts(damage.damageType, isFirearmWeaponType(profile.weaponType)),
       weaponHitPowers: await readFirearmWeaponHitPowers(tx, state.itemId),
       damageModifiers: await readWeaponDamageModifiers(tx, command.actorParticipantId, null),
-      dexDamageModifier: dexterity ? getAttributeModifier(dexterity.value) : 0,
+      dexDamageModifier: dexterityValue === null ? 0 : getAttributeModifier(dexterityValue),
       rulingReasons,
     },
   };

@@ -163,6 +163,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   return {context,who,draft,review};
 }
 
+export type Planned={id:number}&Awaited<ReturnType<typeof inspectSource>>;
 export async function prepareSources(tx:Tx,c:Context,b:Battle,requests:Locked[]){
   const queue=[];
   for(const d of requests){

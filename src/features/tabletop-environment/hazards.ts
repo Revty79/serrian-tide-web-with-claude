@@ -4,6 +4,8 @@ import {ensure,roster,type Tx,type Context} from "@/features/tabletop-session/au
 import {guardPlay} from "@/features/tabletop-multiplayer/state";
 import {current,persist,recordEvents} from "@/features/tabletop-battle/records";
 import {withBattleRules} from "@/features/tabletop-battle/authority";
+import {reviewHealth} from "@/features/tabletop-battle/conditions";
+import type {Entry} from "@/features/tabletop-battle/state";
 import {interactions,logEvent,save} from "@/features/tabletop-interaction/records";
 import {includes} from "@/features/tabletop-interaction/model";
 import {catalog} from "@/features/tabletop-interaction/inventory";
@@ -28,6 +30,7 @@ export async function manageHazards(tx:Tx,c:Context,o:Order){
   if(battle)ensure(!c.player&&battle.scene===c.scene&&!battle.paused&&!battle.ended&&!battle.sealed.length&&!battle.responding&&!battle.conflict&&!battle.rulings?.length,
     "Finish current decisions and resume combat before changing the environment.");
   let message="Hazard updated.";
+  const fallen:Entry[]=[];
   if(o.op==="add"){
     ensure(!c.player&&list.length<64,"Check the number of hazards in this Scene.");
     ensure(o.location===undefined||o.damage,"Enter the final damage for this hit location.");
@@ -76,7 +79,11 @@ export async function manageHazards(tx:Tx,c:Context,o:Order){
         const targets=occupants(h,party,roomState?.data).filter(x=>!m||m.id===x.id);
         if(battle)ensure(targets.every(x=>battle.actors.some(a=>a.id===x.id&&a.player===x.owner&&!a.waiting&&!a.absent)));
         const execute=()=>fire(tx,c,h,targets,d+" · "+o.reason);
-        const hit=battle?await withBattleRules(tx,c,battle,execute):await execute();
+        const hit=battle?await withBattleRules(tx,c,battle,async()=>{
+          const done=await execute();
+          if(done)fallen.push(...await reviewHealth(tx,c,battle));
+          return done;
+        }):await execute();
         ensure(hit,"Choose a Character in the area who has not bypassed it.");
       }else if(d==="Expose"){
         for(const p of m?[m]:party)grant(h.readers,p);
@@ -102,7 +109,7 @@ export async function manageHazards(tx:Tx,c:Context,o:Order){
   if(battle&&saved){
     battle.token=randomUUID();
     await persist(tx,c,saved.revision,battle);
-    await recordEvents(tx,c,saved.revision,battle,[{summary:message,actors:[],private:true,evidence:o}]);
+    await recordEvents(tx,c,saved.revision,battle,[{summary:message,actors:[],private:true,evidence:o},...fallen]);
   }
   return {message};
 }

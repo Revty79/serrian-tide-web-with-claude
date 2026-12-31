@@ -223,8 +223,9 @@ export function Outcomes({scope,refresh,table}:Controls){
   },[table.token]);
   if(!table.outcomes.length)return null;
   const pending=table.outcomes.filter(o=>!o.plan&&!o.defense?.length);
+  const waiting=table.outcomes.some(o=>o.defense?.length||o.away.length);
   return <div ref={results}>
-    {!!pending.length&&!table.outcomes.some(o=>o.defense?.length)&&<Task scope={scope} submit="Resolve actions" after={refresh}
+    {!!pending.length&&!waiting&&<Task scope={scope} submit="Resolve actions" after={refresh}
       action={f=>({kind:"battle",token:table.token,order:{op:"resolve",areas:pending.flatMap(o=>o.areas?[{work:o.work,
         groups:o.areas.map((_,i)=>f.getAll("area"+o.work+"-"+i).map(Number))}]:[])}})}>
       {pending.map(o=>o.areas?.map((g,i)=><fieldset key={o.work+"-"+i}>
@@ -240,6 +241,11 @@ export function Outcomes({scope,refresh,table}:Controls){
       {o.defense?.map(reaction=><Task key={reaction} scope={scope} after={refresh} submit="Rule on defense"
         action={f=>({kind:"battle",token:table.token,order:{op:"ruleDefense",work:o.work,reaction,success:f.get("result")==="yes",reason:f.get("reason")}})}>
         <label className="st-field">{o.label} · did the defense succeed?<select className="st-control" name="result" required defaultValue="">
+          <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label><Reason/>
+      </Task>)}
+      {o.away.map(target=><Task key={"away"+target.id} scope={scope} after={refresh} submit="Record ruling"
+        action={f=>({kind:"battle",token:table.token,order:{op:"ruleAway",work:o.work,target:target.id,lands:f.get("lands")==="yes",reason:f.get("reason")}})}>
+        <label className="st-field">{o.label} · {target.name} left before it finished. Does it still reach them?<select className="st-control" name="lands" required defaultValue="">
           <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label><Reason/>
       </Task>)}
       {o.plan&&<details open><summary>{o.label} · review effects</summary>

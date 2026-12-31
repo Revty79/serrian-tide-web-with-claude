@@ -7,7 +7,7 @@ import { campaignSessionSceneMember as sceneMember, campaignSessionEncounterPart
   campaignSessionEncounterResponderOpportunity as opportunity, campaignSessionEncounterReaction as reaction,
   campaignSessionEncounterDeclarationCheckpoint as checkpoint } from "@/db/tabletop-operations-schema";
 import { assertCombatWritableInTransaction } from "./combat-freeze-service";
-import { readOpenDeclarationCheckpoint } from "./declaration-checkpoint-service";
+import { openCheckpointResponsesInTransaction, readOpenDeclarationCheckpoint } from "./declaration-checkpoint-service";
 import { cancelActionDeclarationInTransaction, type ActionDeclarationActor } from "./action-declaration-service";
 import { loadInitiativeEngineInTransaction, persistInitiativeEngineInTransaction, lockOwnedEncounterRuntimeInTransaction,
   type RuntimeIntegrationTransaction as Tx, type OwnedEncounterRuntimeContext } from "./runtime-integration-service";
@@ -159,5 +159,6 @@ export async function suspendCombatantInTransaction(tx: Tx, context: OwnedEncoun
     await tx.update(checkpoint).set({ participantIdsJson: remaining.length ? remaining : open.participantIdsJson,
       revealedAt: complete ? now : null, beforeStateJson: { ...snapshot, participants: publicParticipants,
         departures: [...(Array.isArray(snapshot.departures) ? snapshot.departures : []), { participantId: participantId, reason, actorUserId: actor.userId, departedAt: now.toISOString() }] } }).where(eq(checkpoint.id, open.id));
+    if (complete) await openCheckpointResponsesInTransaction(tx, open, context);
   }
 }

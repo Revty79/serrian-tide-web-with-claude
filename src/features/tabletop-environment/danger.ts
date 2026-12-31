@@ -53,8 +53,10 @@ export async function fire(tx:Tx,c:Context,h:Hazard,people:Audience[],cause:stri
 
 export async function enterHazards(tx:Tx,c:Context,data:Scene,who:Audience,map:string,to:Point,from?:Point,encounter?:number,footprint={width:1,height:1}){
   let changed=false,stop=false;
+  // A hazard set by an earlier G.O.D. waits until this one takes it over.
+  const owner=await ownerOf(tx,c.campaign);
   for(const h of data.hazards??[]){
-    if(h.field?.map!==map||h.trigger!=="entry"||h.state!=="Armed")continue;
+    if(h.field?.map!==map||h.trigger!=="entry"||h.state!=="Armed"||h.by!==owner)continue;
     const inArea=(p:Point)=>overlap(h,p,footprint);
     if(!inArea(to)||from&&inArea(from))continue;
     if(await fire(tx,c,h,[who],"Entered at "+to.x+", "+to.y,encounter)){

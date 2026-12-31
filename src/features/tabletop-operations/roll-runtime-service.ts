@@ -281,24 +281,27 @@ async function resolveGoverningSourceSnapshot(
         eq(campaignCharacterAttribute.attributeKey, source.attributeKey),
       )).limit(1);
     if (!row) throw new Error("That governing Attribute does not belong to the authorized Campaign Character.");
-    row.value = await effectiveAttributeInTransaction(tx, source.characterId, source.attributeKey, row.value);
+    const attributeDisplayName = CHARACTER_ATTRIBUTE_LABELS[source.attributeKey];
+    const attributeValue = await effectiveAttributeInTransaction(tx, source.characterId, source.attributeKey, row.value);
+    if (attributeValue === null) throw new Error(`This Creature has no ${attributeDisplayName} value to roll against.`);
     return {
       kind: "attribute",
       characterId: source.characterId,
       attributeKey: source.attributeKey,
-      attributeDisplayName: CHARACTER_ATTRIBUTE_LABELS[source.attributeKey],
-      attributeValue: row.value,
-      originalTarget: 100 - row.value,
+      attributeDisplayName,
+      attributeValue,
+      originalTarget: 100 - attributeValue,
     };
   }
 
   const currentForm = await readActiveFormDefinitionInTransaction(tx, source.characterId);
-  if (currentForm || source.formSource) {
+  if (currentForm || source.allocationId < 0) {
     if (source.formSource && source.formSource.entryEventId !== currentForm?.identity.entryEventId) throw new Error('That temporary Skill belongs to a different Form entry. Refresh the action.');
     const [owner] = await tx.select({ id: campaignCharacter.id }).from(campaignCharacter).where(and(eq(campaignCharacter.id, source.characterId), eq(campaignCharacter.campaignId, actor.campaignId)));
     if (!owner) throw new Error('Skill Character is outside the authorized Campaign.');
     const resolved = resolveCharacterSkillLineageSelection(await loadCharacterSkillLineageInputInTransaction(tx, source.characterId), { kind: 'skill', allocationId: source.allocationId });
-    if (!resolved) throw new Error('This Skill is not available from the current effective Character.');
+    if (!resolved || (source.raceSource && resolved.source.kind === 'skill' && resolved.source.raceSource?.raceId !== source.raceSource.raceId))
+      throw new Error('This Skill is not available from the current effective Character.');
     return resolved.rollGoverningSourceSnapshot;
   }
 

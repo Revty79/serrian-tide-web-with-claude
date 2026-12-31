@@ -138,7 +138,7 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
   }
   const due=unresolved(b);
   if(due.length){
-    if(due.some(w=>w.plan||w.defense?.length||w.review?.areas?.length))return wait("Review outstanding effects, defenses or areas.");
+    if(due.some(w=>w.plan||w.defense?.length||w.away?.length||w.review?.areas?.length))return wait("Review outstanding effects, defenses, areas or targets who left.");
     const requires:FunctionKey[]=["attack","defense","damage","armor","conditions","forced"];
     if(due.some(w=>w.review?.targets))requires.push("magic");
     return propose({requires,summary:"Resolve "+due.map(w=>w.label).join(", "),order:{op:"resolve"}});

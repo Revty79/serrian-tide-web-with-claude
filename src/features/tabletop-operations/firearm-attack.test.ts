@@ -38,7 +38,7 @@ test("Aim uses the shared modifier model at exactly minus two target per Initiat
     other: [{ label: "Clear firing lane", value: 2 }, { label: "Smoke", value: -4 }],
   });
   assert.deepEqual(modifiers, [
-    { kind: "bonus", label: "Aim (3 Initiative at -2 target each)", magnitude: 6 },
+    { kind: "bonus", label: "Aim (3 Initiative)", magnitude: 6 },
     { kind: "penalty", label: "Called Shot", magnitude: 8 },
     { kind: "bonus", label: "Clear firing lane", magnitude: 2 },
     { kind: "penalty", label: "Smoke", magnitude: 4 },
@@ -82,6 +82,10 @@ test("delivery uses only authored cadence and blocks insufficient ammunition", (
   assert.equal(sustained.declaredRounds, 15);
   assert.equal(sustained.kind, "sustained");
   assert.equal(planFirearmDelivery({ deliveryCadence: "sustained-per-initiative", roundsPerCadence: 5, firingDurationInitiative: 3, loadedRounds: 12, targetCount: 1 }).declaredRounds, 12);
+  assert.throws(
+    () => planFirearmDelivery({ deliveryCadence: "sustained-per-initiative", roundsPerCadence: 5, firingDurationInitiative: 4, loadedRounds: 12, targetCount: 1 }),
+    /12 loaded rounds last 3 Initiative/,
+  );
   assert.throws(
     () => planFirearmDelivery({ deliveryCadence: "sustained-per-initiative", roundsPerCadence: 5, firingDurationInitiative: 3, loadedRounds: 0, targetCount: 1 }),
     /requires at least one loaded round/,

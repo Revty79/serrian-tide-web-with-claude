@@ -6,6 +6,7 @@ import { assertSpecialAbilityAllocations } from "@/features/characters/character
 import { specialAbilityPossession } from "@/features/special-abilities/score";
 import { readCampaignSkillExclusions, loadCampaignSkillAccessInTransaction, assertCampaignRaceGrantsInTransaction } from "@/features/campaigns/campaign-skill-access-service";
 import { allocationSkillPath, assertCampaignSkillAllocationChanges } from "@/features/campaigns/campaign-skill-access";
+import { spellRecords } from "@/features/characters/spell-level";
 import { draftSkillAllocations } from "@/features/characters/character-campaign-skill-access";
 import { assertCreatureVesselsUnboundInTransaction } from "@/features/creatures/creature-vessel-guards";
 import { getCharacterSpecialAbilityMechanics } from "@/features/special-abilities/read-service";
@@ -109,7 +110,7 @@ import { permanentlyDeleteLifecycleEntityForActor } from "@/features/lifecycle/l
 import { assertOwnedRootManager } from "@/features/lifecycle/policy";
 import {
   getCampaignMoneyBreakdown,
-  getCanonicalCreditsFromHoldings,
+  getPurseAfterCoinEdit,
 } from "@/features/characters/currency-rules";
 import {
   getBaseMagicStepsAfterPurchase,
@@ -338,26 +339,6 @@ async function readRaceAggregate(raceId: number): Promise<CharacterRaceAggregate
     db.transaction(tx => readRaceFormPreviewInTransaction(tx, raceId)), readAuthorizedRaceSpriteFoundation(raceId),
   ]);
   return { race: raceRow, attributeCaps: caps, movementModes: movement, skillLinks: links, ...(formPreview ? { formPreview } : {}), ...(spriteFoundation ? { spriteFoundation } : {}) };
-}
-
-function readSpellImportReference(dataJson: string) {
-  try {
-    const parsed = JSON.parse(dataJson) as {
-      spreadsheetReference?: { masteryLabel?: unknown; statedSpellCost?: unknown };
-    };
-    const mastery = parsed.spreadsheetReference?.masteryLabel;
-    const cost = parsed.spreadsheetReference?.statedSpellCost;
-    return {
-      spellLevel: typeof mastery === "string" ? mastery : null,
-      manaCost: typeof cost === "number" && Number.isFinite(cost)
-        ? cost
-        : typeof cost === "string" && cost.trim() && Number.isFinite(Number(cost))
-          ? Number(cost)
-          : null,
-    };
-  } catch {
-    return { spellLevel: null, manaCost: null };
-  }
 }
 
 export async function listPlayerCampaigns(): Promise<PlayerCampaignSummary[]> {
@@ -858,12 +839,9 @@ export async function getCharacter(characterId: number, godMode = false): Promis
 
   const core = characterRow[0];
   if (!core) throw new Error("Character could not be reloaded.");
-  const importMap = new Map<number, { spellLevel: string | null; manaCost: number | null }>();
-  const spellDocuments = new Map<number, string>();
-  for (const extension of extensionRows) {
-    if (extension.extensionType === "spell-import-source") importMap.set(extension.skillId, readSpellImportReference(extension.dataJson));
-    if (extension.extensionType === "spell-construction") spellDocuments.set(extension.skillId, extension.dataJson);
-  }
+  const spells = spellRecords(extensionRows);
+  const spellDocuments = new Map(extensionRows.flatMap((extension) =>
+    extension.extensionType === "spell-construction" ? [[extension.skillId, extension.dataJson] as const] : []));
 
   const effectiveAllowedRaceRows = core.isNpc
     ? core.npcKind === "race"
@@ -1087,8 +1065,8 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       primaryAttribute: skillRow.primaryAttribute,
       secondaryAttribute: skillRow.secondaryAttribute,
       definition: skillRow.definition,
-      spellLevel: importMap.get(skillRow.id)?.spellLevel ?? null,
-      manaCost: importMap.get(skillRow.id)?.manaCost ?? null,
+      spellLevel: spells.get(skillRow.id)?.spellLevel ?? null,
+      manaCost: spells.get(skillRow.id)?.manaCost ?? null,
       spellDocumentJson: spellDocuments.get(skillRow.id) ?? null,
       archived: skillRow.archivedAt !== null,
     })),
@@ -1422,8 +1400,11 @@ export async function saveCharacter(
       throw new Error("Derived Currency requires at least one saved denomination.");
     }
     if (godMode) {
-      creditsRemaining = getCanonicalCreditsFromHoldings(
+      creditsRemaining = getPurseAfterCoinEdit(
+        aggregate.profile.creditsRemaining,
+        aggregate.campaign.currencySystem,
         aggregate.campaign.derivedCurrencies,
+        aggregate.currencyHoldings,
         currencyHoldings,
       );
     } else {
@@ -1796,20 +1777,15 @@ export async function advanceCharacterSkills(
       .from(skillRelationship)
       .where(eq(skillRelationship.relationshipType, "parent"));
     const extensionRows = await tx
-      .select({ skillId: skillExtension.skillId, dataJson: skillExtension.dataJson })
+      .select({ skillId: skillExtension.skillId, extensionType: skillExtension.extensionType, dataJson: skillExtension.dataJson })
       .from(skillExtension)
-      .where(eq(skillExtension.extensionType, "spell-import-source"));
+      .where(inArray(skillExtension.extensionType, ["spell-import-source", "spell-construction"]));
     const allowedSystemRows = await tx
       .select({ system: campaignAllowedSystem.system })
       .from(campaignAllowedSystem)
       .where(eq(campaignAllowedSystem.campaignId, characterContext.campaignId));
 
-    const importMap = new Map(
-      extensionRows.map((extension) => [
-        extension.skillId,
-        readSpellImportReference(extension.dataJson),
-      ]),
-    );
+    const spells = spellRecords(extensionRows);
     const skillCatalog = skillRows.map((skillRow) => ({
       id: skillRow.id,
       name: skillRow.name,
@@ -1818,8 +1794,8 @@ export async function advanceCharacterSkills(
       primaryAttribute: skillRow.primaryAttribute,
       secondaryAttribute: skillRow.secondaryAttribute,
       definition: skillRow.definition,
-      spellLevel: importMap.get(skillRow.id)?.spellLevel ?? null,
-      manaCost: importMap.get(skillRow.id)?.manaCost ?? null,
+      spellLevel: spells.get(skillRow.id)?.spellLevel ?? null,
+      manaCost: spells.get(skillRow.id)?.manaCost ?? null,
       spellDocumentJson: null,
       archived: skillRow.archivedAt !== null,
     }));
@@ -2207,6 +2183,7 @@ export async function spendCharacterQuintessence(
         membershipUserId: campaignPlayer.userId,
       })
       .from(campaignCharacter)
+      .innerJoin(campaign, eq(campaign.id, campaignCharacter.campaignId))
       .leftJoin(
         campaignPlayer,
         and(
@@ -2214,7 +2191,11 @@ export async function spendCharacterQuintessence(
           eq(campaignPlayer.userId, session.user.id),
         ),
       )
-      .where(eq(campaignCharacter.id, characterId))
+      .where(and(
+        eq(campaignCharacter.id, characterId),
+        isNull(campaignCharacter.archivedAt),
+        isNull(campaign.archivedAt),
+      ))
       .limit(1)
       .for("update", { of: campaignCharacter });
     if (!characterContext) throw new Error("Character not found.");

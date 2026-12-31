@@ -273,7 +273,7 @@ export function buildActionEffectPlanProposal(input: ActionEffectPlanInput): Act
         godReviewRequired: !objectivelyPrevented && (isManual || authored.requiresGodReview || targetUnresolved || unsupportedScaling),
         status,
         amendmentReason: objectivelyPrevented
-          ? stopped ? "The completed defense/intervention stage stopped the originating action." : "The immutable governing Roll failed."
+          ? targetStopped && !targetUnresolved ? "The completed defense/intervention stage stopped the originating action." : "The immutable governing Roll failed."
           : unsupportedScaling ? 'Per Success requires a recorded Roll and a numeric consequence; resolve this effect with a G.O.D. ruling.'
           : isRecord(authored.instruction.spellRange) && authored.instruction.spellRange.requiresRuling === true ? String(authored.instruction.spellRange.reason) : "",
       });

@@ -4,9 +4,11 @@ import {sql} from "drizzle-orm";
 import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {combatConditionState} from "@/features/tabletop-operations/combat-condition-state";
 import {ruleCombatConditionInTransaction} from "@/features/tabletop-operations/combat-condition-service";
+import {reviewCombatHealthInTransaction} from "@/features/tabletop-operations/combat-damage-outcome-service";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {resolveInitiativeCapacityInTransaction} from "@/features/tabletop-operations/initiative-capacity-service";
 import {setInitiativeParticipationStatus} from "@/features/tabletop-operations/initiative-runtime";
+import {runtime} from "./clock";
 import {actor,initiative,type Actor,type Battle,type Entry} from "./state";
 import type {Order} from "./model";
 
@@ -27,6 +29,19 @@ export async function syncConditions(tx:Tx,b:Battle){
     for(const other of b.actors)if(other.heldBy===id)delete other.heldBy;
   }
   return facts;
+}
+
+// Whatever hurt them, nobody fights on with Health that has given out. The
+// log says so to the table. A hidden participant's fall stays with the G.O.D.
+export async function reviewHealth(tx:Tx,c:Context,b:Battle):Promise<Entry[]>{
+  const changed=await reviewCombatHealthInTransaction(tx,await runtime(tx,c,b.encounter));
+  if(!changed.length)return [];
+  b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
+  await syncConditions(tx,b);
+  return changed.map(({participantId,status,reason})=>{
+    const a=actor(b,participantId);
+    return {summary:a.name+" · "+(status==="limb"?reason:status),actors:[a.id],evidence:{status,reason},private:a.hidden};
+  });
 }
 
 export async function movement(tx:Tx,c:Context,a:Actor,b:Battle){

@@ -55,7 +55,7 @@ export function headDamageCondition(input: {
   return remaining <= -1 ? "dead" : remaining <= 0 ? "unconscious" : null;
 }
 
-/** One authored pool covering the whole creature, including repeated Roll
+/** One authored pool covering the whole body, including repeated Roll
  * locations that all refer to the same Body (as on Slime). */
 export function wholeBodyDamageCondition(input: {
   poolKey: string | null; poolCount: number; poolDamage: number; maximumHp: number | null;

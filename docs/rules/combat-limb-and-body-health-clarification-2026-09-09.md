@@ -9,7 +9,7 @@ Authority: Brannan's 9 September 2026 clarifications following the head-HP corre
 > wiht thinghs like the slime or any other creature that its whole body is the hit area, you will have to get hp to 0 to incapacitate and -1 to kill
 
 - A limb at 0 HP or lower is incapacitated. This affects that limb; it does not itself incapacitate or kill the whole actor. No limb-severing threshold is inferred.
-- A creature with one whole-body HP pool covering its hit locations is incapacitated at 0 HP and dead at -1 HP or lower. Slime's ten Body results all refer to one 100% Body pool. This rule does not turn an ordinary torso or limb into the whole creature.
+- A creature with one whole-body HP pool covering its hit locations is incapacitated at 0 HP and dead at -1 HP or lower. Slime's ten Body results all refer to one 100% Body pool. This rule does not turn an ordinary torso or limb into the whole creature. On 31 December 2026 the owner confirmed it also covers a Character whose whole body is one part.
 - The existing head rule remains: 0 head HP causes unconsciousness; -1 or lower causes death.
 
 The ordinary damage service records the condition automatically at consequence application, using accumulated damage and the exact authored HP pool. Retries preserve one receipt. Limb conditions retain their source effect and recovery history separately from whole-actor participation. Healing above 0 resolves the affected limb's condition; further damage while already incapacitated does not create duplicate alerts. Exceptional authored anatomy retains its explicit ruling boundary.

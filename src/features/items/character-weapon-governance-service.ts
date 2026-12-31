@@ -1,4 +1,6 @@
-import { readEffectiveFormInTransaction } from '@/features/forms/effective-form-service';
+import { readCreatureAttributesInTransaction, readEffectiveFormInTransaction } from '@/features/forms/effective-form-service';
+import { withRaceSkillsInTransaction } from "@/features/characters/race-skill-service";
+import { skillOriginLabel } from "@/features/tabletop-operations/roll-mechanical-snapshot";
 import { resolveFormSkillInputs } from '@/features/forms/effective-form-mechanics';
 import "server-only";
 
@@ -299,8 +301,9 @@ export async function loadCharacterSkillLineageInputInTransaction(
     sortOrder: skillRelationship.sortOrder,
   }).from(skillRelationship).orderBy(asc(skillRelationship.id));
   const selectedRace = await loadCharacterRaceAggregateInTransaction(tx, normalizedCharacterId);
-  const attributes: Partial<Record<CharacterAttributeKey, number>> = {};
-  for (const row of attributeRows) {
+  const creatureAttributes = await readCreatureAttributesInTransaction(tx, normalizedCharacterId);
+  const attributes: Partial<Record<CharacterAttributeKey, number>> = creatureAttributes ?? {};
+  if (!creatureAttributes) for (const row of attributeRows) {
     if (["STR", "DEX", "CON", "INT", "WIS", "CHR"].includes(row.attributeKey)) {
       attributes[row.attributeKey as CharacterAttributeKey] = row.value;
     }
@@ -312,9 +315,13 @@ export async function loadCharacterSkillLineageInputInTransaction(
     spellDocumentJson: null,
   }));
   const active = await readEffectiveFormInTransaction(tx, normalizedCharacterId);
-  const effectiveAllocations = active?.kind === 'race' ? resolveFormSkillInputs(allocationRows.map(row => ({ draftId: row.id, skillId: row.skillId, parentDraftId: row.parentAllocationId, points: row.points })), active.effective.additions, skillCatalog)
-    .map(row => ({ id: row.draftId, characterId: normalizedCharacterId, skillId: row.skillId, parentAllocationId: row.parentDraftId, points: row.points,
-      ...(row.draftId < 0 ? { formSource: { entryEventId: active.identity.entryEventId, skillId: row.skillId } } : {}) })) : allocationRows;
+  const normalAllocations = await withRaceSkillsInTransaction(tx, normalizedCharacterId, selectedRace,
+    allocationRows.map(row => ({ draftId: row.id, skillId: row.skillId, parentDraftId: row.parentAllocationId, points: row.points })));
+  const raceKeys = new Set(normalAllocations.map(({ draftId }) => draftId));
+  const effectiveAllocations = (active?.kind === 'race' ? resolveFormSkillInputs(normalAllocations, active.effective.additions, skillCatalog) : normalAllocations)
+    .map(({ draftId, skillId, parentDraftId, points }) => ({ id: draftId, characterId: normalizedCharacterId, skillId, parentAllocationId: parentDraftId, points,
+      ...(draftId > 0 ? {} : raceKeys.has(draftId) ? { raceSource: { raceId: selectedRace!.race.id, skillId } }
+        : { formSource: { entryEventId: active!.identity.entryEventId, skillId } }) }));
   return {
     context: {
       characterId: normalizedCharacterId,
@@ -354,7 +361,7 @@ function governingChoices(
         key: `skill:${preview.source.allocationId}`,
         selection,
         label: `${preview.source.skillName} - ${preview.source.originalTarget}%`,
-        detail: `${preview.source.allocationPath.map(({ skillName, skillId }) => `${skillName} (#${skillId})`).join(" -> ")} - ${preview.source.formSource ? "temporary Form Skill" : `allocation #${preview.source.allocationId}`}`,
+        detail: `${preview.source.allocationPath.map(({ skillName, skillId }) => `${skillName} (#${skillId})`).join(" -> ")} - ${skillOriginLabel(preview.source)}`,
         originalTarget: preview.source.originalTarget,
       }];
     }

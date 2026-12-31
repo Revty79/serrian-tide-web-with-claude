@@ -27,7 +27,9 @@ export type Review={position?:string;areas?:TargetGroup[];targets?:number[];appr
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};
 export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review};
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};
-export type Work={id:number;actor:number;source:string;label:string;reason?:string;route?:Route;contest?:Contest;settled?:boolean;declaration?:number;review?:Review;cell?:Point;gear?:boolean;equipment?:number;shot?:number;portion?:boolean;aim?:boolean;suspended?:boolean;contact?:number|null;defense?:number[];plan?:number};
+export type Work={id:number;actor:number;source:string;label:string;reason?:string;route?:Route;contest?:Contest;settled?:boolean;declaration?:number;review?:Review;cell?:Point;gear?:boolean;equipment?:number;shot?:number;portion?:boolean;aim?:boolean;suspended?:boolean;contact?:number|null;defense?:number[];plan?:number;
+  /** Targets who left before it finished. The G.O.D. rules whether it still reaches each one. */
+  away?:{id:number;lands?:boolean;reason?:string}[]};
 export type Battle={
   control?:import("./policy").Control;
   encounter:number;scene:number;title:string;prepared?:number;token:string;
@@ -50,6 +52,11 @@ export function requireRule(value:unknown,reason:string):asserts value {
 }
 export function recognized(a:Actor,observer?:Actor){
   return !a.hidden||!!observer?.player&&!!a.knownBy?.some(m=>m.id===observer.id&&m.owner===observer.player);
+}
+/** Everyone a choice or an action is aimed at, apart from the areas chosen when it lands. */
+export function aimedAt({actor,review,contest,contact}:Pick<Work,"actor"|"review"|"contest"|"contact">){
+  const ids=contest?[contest.target]:review?.targets??(contact===null||!review?[]:[contact??review.target]);
+  return ids.filter(id=>id!==actor);
 }
 export function actor(b:Battle,id:number){
   const person=b.actors.find(a=>a.id===id);
@@ -84,6 +91,7 @@ export function boundary(b:Battle){
   const waiting=b.actors.filter(a=>a.waiting);
   for(const a of waiting){
     b.engine=clock.enrollLateInitiativeParticipant(b.engine,a.capacity);
+    if(a.unable)b.engine=clock.setInitiativeParticipationStatus(b.engine,a.id,"suspended");
     delete a.waiting;
   }
   const r=b.engine.runtime;
@@ -157,7 +165,7 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"return"|"balance"
     }
     case "recover":{
       const f=a.frozen;
-      requireRule(f&&!a.unable,"Resolve the other conditions before recovering from paralysis.");
+      requireRule(f&&!a.unable&&!a.absent,"Resolve the other conditions, or bring them back, before recovering from paralysis.");
       const point={round:b.engine.runtime.roundNumber,parts:cmd.parts,remaining:cmd.remaining};
       requireRule(!later(b.point,point),"The shared Round cannot rewind.");
       const recovered=recoverBalance(b.engine,id,point,b.allocated,b.grants);
@@ -181,19 +189,25 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"return"|"balance"
       break;
     }
     case "leave":
-      requireRule(ready(a),"Cannot withdraw this participant.");
+      requireRule(!a.absent&&!a.waiting,"Choose someone who is still in the fight.");
       for(const span of b.engine.pendingActions){
-        if(span.actorCharacterId===id&&["active","interrupted"].includes(span.status))
-          b.engine=clock.endPendingInitiativeAction(b.engine,span.id);
+        if(!["active","interrupted"].includes(span.status))continue;
+        if(span.actorCharacterId===id)b.engine=clock.endPendingInitiativeAction(b.engine,span.id);
+        else for(const w of b.work)if(w.id===span.id&&!w.settled&&aimedAt(w).includes(id))(w.away??=[]).push({id});
       }
       b.engine=clock.setInitiativeParticipationStatus(b.engine,id,"suspended");
       a.absent=true;
+      // Paralysis lasts, but not the work it paused. Nobody holds on to someone who has gone.
+      delete a.disposition;delete a.heldBy;
+      if(a.frozen)delete a.frozen.action;
+      for(const other of b.actors)if(other.heldBy===id)delete other.heldBy;
       summary="Withdrew";
       break;
     case "return":
       requireRule(a.absent&&!a.unable,"Only a capable departed participant may return.");
       delete a.absent;
-      b.engine=clock.setInitiativeParticipationStatus(b.engine,id,"active");
+      for(const w of b.work)if(w.away)w.away=w.away.filter(t=>t.id!==id);
+      if(!a.frozen)b.engine=clock.setInitiativeParticipationStatus(b.engine,id,"active");
       summary="Returned";
       break;
     case "reveal":

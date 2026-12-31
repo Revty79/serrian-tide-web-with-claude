@@ -4,7 +4,7 @@ import { useIntent } from "@/features/tabletop-multiplayer/connection";
 import { useState } from "react";
 
 import type { PercentileTargetModifier } from "@/features/tabletop-operations/percentile-resolution";
-import type { RollMechanicalSnapshot } from "@/features/tabletop-operations/roll-mechanical-snapshot";
+import { skillOriginLabel, type RollMechanicalSnapshot } from "@/features/tabletop-operations/roll-mechanical-snapshot";
 import type {
   RollLedgerEntry,
   RollLedgerFilters,
@@ -49,7 +49,7 @@ function governingSourceLabel(snapshot: RollMechanicalSnapshot): string {
   if (source.kind === "attribute") {
     return `${source.attributeDisplayName} (${source.attributeKey}) value ${source.attributeValue}`;
   }
-  return `${source.skillPath.map(({ skillName }) => skillName).join(" → ")} · ${source.formSource ? "temporary Form Skill" : `allocation #${source.allocationId}`} · ${source.calculatedPercentage}%`;
+  return `${source.skillPath.map(({ skillName }) => skillName).join(" → ")} · ${skillOriginLabel(source)} · ${source.calculatedPercentage}%`;
 }
 
 function SnapshotView({ snapshot, label }: { snapshot: RollMechanicalSnapshot; label: string }) {

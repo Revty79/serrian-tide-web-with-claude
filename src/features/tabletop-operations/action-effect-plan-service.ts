@@ -732,12 +732,35 @@ export async function declineActionEffectInTransaction(
   const reason = boundedReason(reasonInput, "Decline reason");
   await tx.update(campaignSessionEncounterEffect).set({
     status: "declined",
+    godReviewRequired: false,
     amendmentReason: reason,
     amendedByUserId: actor.userId,
     updatedAt: new Date(),
   }).where(eq(campaignSessionEncounterEffect.id, effectRow.id));
   await recordEvent(tx, context, plan.id, plan.status, plan.status, "effect-declined", actor.userId, reason, { effectId: effectRow.id });
   await completeSettledRemainder(tx, context, actor, plan);
+}
+
+/** A ruling that an action never reached some of its targets. Its effects on
+ * everyone else stay, and so does what it cost. */
+export async function withholdActionEffectsInTransaction(tx: ActionEffectPlanTransaction, context: OwnedEncounterRuntimeContext,
+  actor: GodActionEffectActor, planId: number, targetIds: readonly number[], reason: string): Promise<void> {
+  const plan = await lockPlan(tx, context, planId);
+  const effects = await tx.select().from(campaignSessionEncounterEffect).where(eq(campaignSessionEncounterEffect.planId, plan.id));
+  // Weapon charges are spent on a hit. There was none.
+  const strike = effects.some(({ effectKey }) => effectKey.startsWith("ordinary-attack:"));
+  for (const effect of effects) {
+    if (!["calculated", "requires-god-ruling", "approved"].includes(effect.status)) continue;
+    if (effect.effectKey.startsWith("cost:") ? strike : targetIds.includes(effect.targetParticipantId)) {
+      await declineActionEffectInTransaction(tx, context, actor, plan.id, effect.id, reason);
+    }
+  }
+  const remaining = await tx.select({ status: campaignSessionEncounterEffect.status }).from(campaignSessionEncounterEffect)
+    .where(eq(campaignSessionEncounterEffect.planId, plan.id));
+  if (plan.status === "requires-god-ruling" && !remaining.some(({ status }) => status === "requires-god-ruling")) {
+    await tx.update(campaignSessionEncounterEffectPlan).set({ status: "calculated", updatedAt: new Date() })
+      .where(eq(campaignSessionEncounterEffectPlan.id, plan.id));
+  }
 }
 
 export async function addManualActionEffectInTransaction(

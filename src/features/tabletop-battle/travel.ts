@@ -9,8 +9,12 @@ export function overlaps(a:Point&{width:number;height:number},b:Point&{width:num
 }
 export function interrupt(b:Battle,id:number,reason:string):Entry{
   const span=b.engine.pendingActions.find(x=>x.status==="active"&&x.actorCharacterId===id);
-  const stop=span&&checkpoints(b).get(span.id);
-  requireRule(span&&stop,"Choose a participant who is moving.");
+  const next=span&&checkpoints(b).get(span.id);
+  requireRule(span&&next,"Choose a participant who is moving.");
+  // A step that has begun is paid in full. Between two steps nothing more is due.
+  const route=b.work.find(w=>w.id===span.id)?.route;
+  const landed=route?.steps.slice(0,route.through).reduce((n,step)=>n+step.cost,0);
+  const stop=span.initiativeSpent===landed?landed:next;
   const due=decimalSubtract(stop,span.initiativeSpent);
   requireRule(due>=0&&due<=span.remainingInitiativeCost,"Check the movement cost.");
   b.engine=clock.applyDirectInitiativeDelta(b.engine,id,-due);

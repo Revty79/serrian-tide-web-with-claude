@@ -21,12 +21,22 @@ export type AttributeGoverningSourceRequest = Readonly<{
 }>;
 
 export type FormSkillSource = Readonly<{ entryEventId: number; skillId: number }>;
+export type RaceSkillSource = Readonly<{ raceId: number; skillId: number }>;
+/** Where a Skill came from when the Character has no saved row for it. */
+export type SkillOrigin = Readonly<{ formSource?: FormSkillSource; raceSource?: RaceSkillSource }>;
 
-export type SkillGoverningSourceRequest = Readonly<{
+export function skillOrigin({ formSource, raceSource }: SkillOrigin): SkillOrigin {
+  return { ...(formSource ? { formSource } : {}), ...(raceSource ? { raceSource } : {}) };
+}
+
+export function skillOriginLabel(skill: SkillOrigin & { allocationId: number }): string {
+  return skill.formSource ? "temporary Form Skill" : skill.raceSource ? "Race Skill" : `allocation #${skill.allocationId}`;
+}
+
+export type SkillGoverningSourceRequest = SkillOrigin & Readonly<{
   kind: "skill";
   characterId: number;
   allocationId: number;
-  formSource?: FormSkillSource;
   calculatedPercentage: number;
 }>;
 
@@ -55,19 +65,17 @@ export type AttributeGoverningSourceSnapshot = Readonly<{
   originalTarget: number;
 }>;
 
-export type SkillPathSnapshotEntry = Readonly<{
+export type SkillPathSnapshotEntry = SkillOrigin & Readonly<{
   allocationId: number;
-  formSource?: FormSkillSource;
   skillId: number;
   skillName: string;
   skillTier: number | null;
 }>;
 
-export type SkillGoverningSourceSnapshot = Readonly<{
+export type SkillGoverningSourceSnapshot = SkillOrigin & Readonly<{
   kind: "skill";
   characterId: number;
   allocationId: number;
-  formSource?: FormSkillSource;
   skillId: number;
   skillName: string;
   skillClassification: string;
@@ -152,8 +160,14 @@ function inputText(value: unknown, label: string, maximum: number): string {
   return normalized;
 }
 
-/** Negative calculation keys identify temporary Form Skills, never database rows. */
+/** Negative calculation keys identify Skills from a Form or a Race, never database rows. */
 function skillIdentity(value: Record<string, unknown>) {
+  if (value.raceSource !== undefined) {
+    if (!isRecord(value.raceSource)) throw new Error('Race Skill identity is invalid.');
+    const raceSource = { raceId: positiveInteger(value.raceSource.raceId, 'Race'), skillId: positiveInteger(value.raceSource.skillId, 'Race Skill') };
+    if (value.allocationId !== -raceSource.skillId) throw new Error('Race Skill key does not match its exact Skill.');
+    return { allocationId: -raceSource.skillId, raceSource };
+  }
   if (value.formSource === undefined) return { allocationId: positiveInteger(value.allocationId, 'Skill allocation') };
   if (!isRecord(value.formSource)) throw new Error('Temporary Form Skill identity is invalid.');
   const formSource = { entryEventId: positiveInteger(value.formSource.entryEventId, 'Form entry'), skillId: positiveInteger(value.formSource.skillId, 'Form Skill') };

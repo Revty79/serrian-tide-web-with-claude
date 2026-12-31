@@ -377,7 +377,9 @@ export async function readCharacterEquipmentStateInTransaction(
   for (const row of attributeRows) {
     if (CHARACTER_ATTRIBUTE_KEYS.includes(row.attributeKey as CharacterAttributeKey)) {
       const key = row.attributeKey as CharacterAttributeKey;
-      attributes[key] = await effectiveAttributeInTransaction(tx, characterId, key, row.value);
+      const value = await effectiveAttributeInTransaction(tx, characterId, key, row.value);
+      if (value === null) continue;
+      attributes[key] = value;
       presentAttributeKeys.add(key);
     }
   }

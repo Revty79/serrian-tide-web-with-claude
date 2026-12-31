@@ -4,11 +4,12 @@ import {ensure,rows,type Context,type Tx} from "@/features/tabletop-session/auth
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {resolveDeclaredDefensesIfReadyInTransaction,ruleOnDefenseInterventionInTransaction} from "@/features/tabletop-operations/defense-intervention-service";
 import {generateActionEffectPlanInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
-  ruleIncomingActionEffectInTransaction,confirmActionEffectRulingInTransaction,declineActionEffectPlanInTransaction,resolveManualActionEffectInTransaction} from "@/features/tabletop-operations/action-effect-plan-service";
+  ruleIncomingActionEffectInTransaction,confirmActionEffectRulingInTransaction,declineActionEffectPlanInTransaction,withholdActionEffectsInTransaction,resolveManualActionEffectInTransaction} from "@/features/tabletop-operations/action-effect-plan-service";
 import {commitFirearmAttackTriggerInTransaction,fireFirearmAttackInTransaction,finalizeFirearmAttackConsequencesInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {reconcileFirearmPreparationAfterResponderInTransaction} from "@/features/tabletop-operations/firearm-readiness-service";
 import {controller} from "./source";
 import {runtime} from "./clock";
+import {endWork} from "./contact";
 import {areas} from "./magic";
 import {actor,unresolved,type Battle,type Entry,type Work} from "./state";
 import type {Order} from "./model";
@@ -28,11 +29,13 @@ async function effects(tx:Tx,b:Battle,plan:number){
     explanation:Array.isArray(explanation)?explanation.flatMap(v=>typeof v==="string"?[v]:typeof v?.message==="string"?[v.message]:[]):[],
     locations:locations?.filter(l=>!!l.poolKey).map(({number,name})=>({number,name}))??null}));
 }
+export const openRulings=(w:Work)=>w.plan?[]:w.away?.filter(t=>t.lands===undefined)??[];
 export async function decisions(tx:Tx,b:Battle){
   const results=[];
   for(const w of unresolved(b)){
     const plan=w.plan;
-    results.push({work:w.id,label:actor(b,w.actor).name+" · "+w.label,defense:w.defense,areas:w.review?.areas,plan,effects:plan?await effects(tx,b,plan):[]});
+    results.push({work:w.id,label:actor(b,w.actor).name+" · "+w.label,defense:w.defense,
+      away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:w.review?.areas,plan,effects:plan?await effects(tx,b,plan):[]});
   }
   return results;
 }
@@ -50,7 +53,7 @@ async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promis
   return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(done?status:"G.O.D. review needed"),
     actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}};
 }
-export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleEffect"|"ruleHit"}>){
+export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleAway"|"ruleEffect"|"ruleHit"}>){
   ensure(!c.player);
   const ctx=await runtime(tx,c,b.encounter);
   const god={authority:"god-owner" as const,userId:c.user};
@@ -80,6 +83,15 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     ensure(updated.length===1);
     w.defense=w.defense.filter(id=>id!==order.reaction);
     logs.push({summary:"G.O.D. resolved a defense.",actors:[w.actor],evidence:order});
+  }else if(order.op==="ruleAway"){
+    const w=due.find(w=>w.id===order.work);
+    const target=w&&openRulings(w).find(t=>t.id===order.target);
+    ensure(w&&target,"Check which target still needs a ruling.");
+    Object.assign(target,{lands:order.lands,reason:order.reason});
+    // Aiming at someone who has gone. The shot itself has not begun.
+    if(w.aim&&!order.lands)await endWork(tx,c,b,w,false,order.reason);
+    logs.push({summary:actor(b,w.actor).name+" · "+w.label+" · G.O.D. ruled on a target who left.",actors:[w.actor],
+      evidence:{order,target:actor(b,order.target).name}});
   }else if(order.op==="incoming"){
     const w=due.find(w=>w.id===order.work);
     ensure(w?.plan&&w.declaration);
@@ -120,6 +132,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     const selected=new Map(order.areas?.map(s=>[s.work,s.groups]));
     ensure(selected.size===(order.areas?.length??0)&&[...selected.keys()].every(id=>due.some(w=>w.id===id&&!w.plan&&w.review?.areas?.length)));
     ensure(due.some(w=>!w.plan&&!w.defense?.length),"Resolve the outstanding rulings first.");
+    ensure(!due.some(w=>openRulings(w).length),"Rule on the targets who left first.");
     for(const w of due){
       if(w.plan||w.defense?.length||w.aim)continue;
       if(w.gear||w.equipment){
@@ -162,6 +175,9 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       }
       for(const w of pending){
         if(!w.plan)continue;
+        const missed=w.away?.filter(t=>t.lands===false)??[];
+        if(missed.length)await withholdActionEffectsInTransaction(tx,ctx,god,w.plan,missed.map(t=>t.id),
+          missed.map(t=>t.reason).join(" ").slice(0,600));
         const result=await applyRoutineCombatConsequencesInTransaction(tx,ctx,god,w.declaration!,w.plan);
         logs.push(await report(tx,b,w,result.status));
       }
@@ -173,7 +189,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
           where pending_action_id=${next} and encounter_id=${b.encounter}`);
         ensure(declaration&&w.review);
         w.settled=true;
-        b.work.push({...w,settled:false,id:next,aim:false,label:w.review.name,declaration:declaration.id});
+        b.work.push({...w,settled:false,id:next,aim:false,away:w.away?.map(({id})=>({id})),label:w.review.name,declaration:declaration.id});
         logs.push({summary:a.name+" finished aiming.",actors:[w.actor],evidence:{shot:w.shot,next}});
       }
     }

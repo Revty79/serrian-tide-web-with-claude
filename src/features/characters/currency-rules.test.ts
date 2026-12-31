@@ -5,6 +5,7 @@ import {
   convertCreditsToDerivedUnits,
   formatCampaignMoney,
   getCanonicalCreditsFromHoldings,
+  getPurseAfterCoinEdit,
   getCampaignMoneyBreakdown,
   getStoredCampaignMoneyBreakdown,
 } from "./currency-rules";
@@ -60,6 +61,21 @@ test("a denomination gap is reported instead of inventing fractional coins", () 
   assert.equal(result.fullyRepresented, false);
   assert.match(result.formatted, /denomination gap/);
   assert.doesNotMatch(result.formatted, /Credits/);
+});
+
+test("a G.O.D. can save a sheet whose purse the coins can't fully show, without losing the rest", () => {
+  const coins = [
+    { ...currencies[0], id: 1, name: "Gold", creditsPerUnit: 100, sortOrder: 0 },
+    { ...currencies[0], id: 2, name: "Silver", creditsPerUnit: 10, sortOrder: 1 },
+  ];
+  const purse = (gold: number, silver: number) => [{ currencyId: 1, quantity: gold }, { currencyId: 2, quantity: silver }];
+  const after = (credits: number, stored: ReturnType<typeof purse>, edited: ReturnType<typeof purse>) =>
+    getPurseAfterCoinEdit(credits, "Derived Currency", coins, stored, edited);
+  assert.equal(after(122, purse(1, 2), purse(1, 2)), 122); // nothing changed
+  assert.equal(after(122, purse(1, 2), purse(1, 0)), 102); // two Silver taken away
+  assert.equal(after(120, purse(1, 2), purse(2, 2)), 220);
+  assert.equal(after(500, [], []), 500); // money from before the Campaign had coins
+  assert.equal(after(500, [], purse(5, 1)), 510);
 });
 
 test("saved denomination quantities are preserved", () => {

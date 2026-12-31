@@ -75,6 +75,7 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("reset"),reason}),
   z.strictObject({op:z.literal("resolve"),areas:z.array(z.strictObject({work:positive,groups:z.array(z.array(id).max(100)).max(100)})).max(100).optional()}),
   z.strictObject({op:z.literal("ruleDefense"),work:positive,reaction:positive,success:z.boolean(),reason}),
+  z.strictObject({op:z.literal("ruleAway"),work:positive,target:id,lands:z.boolean(),reason}),
   z.strictObject({op:z.literal("incoming"),work:positive,effect:positive,reason,
     decision:z.enum(["location","damage","healing","allow","prevent"]),amount:z.number().min(0).max(1e9).optional(),
     location:z.int().min(0).max(9).optional()}),

@@ -71,6 +71,8 @@ export type StartInitiativeActionInput = {
   initiativeCost: number;
   allowsMultiRound: boolean;
   heldIntervention?: boolean;
+  /** Actions other participants began with a choice made at this same point. */
+  alongside?: readonly number[];
 };
 
 function finite(value: number, label: string): number {
@@ -267,6 +269,14 @@ function nextCost(action: PendingInitiativeActionState, stops?: Checkpoints) {
   return Math.min(positive(decimalSubtract(stop, action.initiativeSpent), "Next checkpoint"), action.remainingInitiativeCost);
 }
 
+// Choices made at the same point are simultaneous. An action that another
+// participant began with theirs cannot come between someone and their own.
+function opportunityAt(state: InitiativeEngineState, alongside: readonly number[] = []): InitiativeTimelineEvent {
+  return getNextInitiativeTimelineEvent(alongside.length
+    ? { ...state, pendingActions: state.pendingActions.filter(({ id }) => !alongside.includes(id)) }
+    : state);
+}
+
 export function getNextInitiativeTimelineEvent(state: InitiativeEngineState, stops?: Checkpoints): InitiativeTimelineEvent {
   requireActiveRuntime(state);
   const timeline = state.runtime.timelineInitiative;
@@ -369,7 +379,7 @@ export function startInitiativeAction(
     if (participant.participationStatus !== "active") {
       throw new Error("Only an active Participant may begin a normal action.");
     }
-    const event = getNextInitiativeTimelineEvent(state);
+    const event = opportunityAt(state, input.alongside);
     if (event.kind === "pending-completion") {
       throw new Error("A pending action completion must resolve before a new action begins at this Initiative.");
     }
@@ -496,13 +506,13 @@ export function advanceInitiativeToNextEvent(state: InitiativeEngineState, stops
   return advanceInitiativeTimeline(state, event.initiative);
 }
 
-export function holdInitiative(state: InitiativeEngineState, characterId: number): InitiativeEngineState {
+export function holdInitiative(state: InitiativeEngineState, characterId: number, alongside?: readonly number[]): InitiativeEngineState {
   requireActiveRuntime(state);
   const participant = participantById(state, characterId);
   if (participant.participationStatus === "holding") return state;
   if (participant.participationStatus !== "active") throw new Error("Only an active Participant may Hold.");
   if (activeActionFor(state, characterId)) throw new Error("A Participant with an active pending action cannot Hold.");
-  const event = getNextInitiativeTimelineEvent(state);
+  const event = opportunityAt(state, alongside);
   if (event.kind === "pending-completion") throw new Error("A pending completion must resolve before Hold is declared.");
   if (event.kind !== "normal-opportunity" || !event.characterIds.includes(characterId)) {
     throw new Error("That Participant does not have the current normal Initiative opportunity.");

@@ -70,6 +70,7 @@ import type {
 import type { ActionDeclarationActor } from "./action-declaration-service";
 import type { OwnedEncounterRuntimeContext } from "./runtime-integration-service";
 import { resolveWeaponRange, weaponAttackMode } from "@/features/items/weapon-range";
+import { skillOriginLabel } from "./roll-mechanical-snapshot";
 import { readWeaponDamageModifiers } from "./weapon-damage-modifiers-service";
 import { freezeIncomingSourceFactsInTransaction } from "@/features/incoming-effects/source-facts-service";
 import { normalizeCreatureEffects } from "@/features/creatures/creature-effects";
@@ -984,7 +985,7 @@ async function resolveSkillOrAttribute(
     source: resolved.rollGoverningSource,
     rollOverTarget: resolved.source.originalTarget,
     explanation: resolved.source.kind === "skill"
-      ? resolved.source.formSource ? "The temporary Form Skill and its entry identity were frozen." : `Exact Skill allocation #${resolved.source.allocationId} and its parent-allocation lineage were frozen.`
+      ? `The exact ${skillOriginLabel(resolved.source)} and its parent path were frozen.`
       : `Exact ${resolved.source.attributeKey} Character Attribute was frozen.`,
   };
   return {
@@ -992,7 +993,7 @@ async function resolveSkillOrAttribute(
     governing,
     snapshot: snapshot({
       kind: sourceKind,
-      identity: resolved.source.kind === "skill" ? resolved.source.formSource ? `form:${resolved.source.formSource.entryEventId}:skill:${resolved.source.skillId}` : `skill-allocation:${resolved.source.allocationId}` : `attribute:${resolved.source.attributeKey}`,
+      identity: resolved.source.kind === "skill" ? resolved.source.formSource ? `form:${resolved.source.formSource.entryEventId}:skill:${resolved.source.skillId}` : resolved.source.raceSource ? `race:${resolved.source.raceSource.raceId}:skill:${resolved.source.skillId}` : `skill-allocation:${resolved.source.allocationId}` : `attribute:${resolved.source.attributeKey}`,
       sourceId,
       sourceInstanceId: resolved.source.kind === "skill" && resolved.source.allocationId > 0 ? resolved.source.allocationId : null,
       ownerParticipantId: draft.actorCharacterId,
