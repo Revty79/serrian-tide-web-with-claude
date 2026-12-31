@@ -14,7 +14,7 @@
 .tab[aria-current] { background: var(--st-secondary-soft); border-color: var(--st-secondary-border); color: var(--gold); font-weight: 600; }
 .count { margin-left: .45rem; min-width: 1.35rem; padding: 0 .35rem; border-radius: 1rem; text-align: center; font-size: .75rem; line-height: 1.35rem; font-weight: 700; background: var(--st-secondary); color: var(--st-on-secondary); }
 
-.stack { display: grid; gap: 1rem; min-width: 0; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
 .columns { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: start; }
 .split { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem); align-items: start; }
 .sticky { position: sticky; top: calc(var(--st-navigation-height, 0px) + 1rem); }

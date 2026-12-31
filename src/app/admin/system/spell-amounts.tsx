@@ -12,8 +12,8 @@ export function SpellAmounts({ spells }: { spells: Awaited<ReturnType<typeof spe
   return <Panel id="spells" title="Spell amounts" note="The first import couldn’t read the damage, healing or draining of these Spells on your sheet. This puts back what your own text says." actions={<Badge tone={waiting.length ? "warn" : "good"}>{waiting.length ? `${waiting.length} to correct` : "Corrected"}</Badge>}><div className={styles.stack}>
     {waiting.length > 0 && <>
       <p>Mana is worked out from the parts of a Spell, so it changes along with them. Levels stay as they are.</p>
-      <details><summary>See every Spell, before and after</summary>
-        <Table label="Spell amounts" head={["Spell", "Now", "After", { label: "Mana now", right: true }, { label: "After", right: true }, { label: "Your sheet", right: true }]}>{waiting.map(({ skillId, name, before, after, mana }) => <tr key={skillId}><td>{name}</td><td><Lines lines={before} /></td><td><Lines lines={after} /></td><td data-align="right">{mana.before}</td><td data-align="right">{mana.after}</td><td data-align="right">{mana.sheet ?? "—"}</td></tr>)}</Table>
+      <details className={styles.details}><summary>See every Spell, before and after</summary>
+        <Table label="Spell amounts" head={["Spell", "Now", "After", { label: "Mana now", right: true }, { label: "Mana after", right: true }, { label: "Your sheet", right: true }]}>{waiting.map(({ skillId, name, before, after, mana }) => <tr key={skillId}><td>{name}</td><td><Lines lines={before} /></td><td><Lines lines={after} /></td><td data-align="right">{mana.before}</td><td data-align="right">{mana.after}</td><td data-align="right">{mana.sheet ?? "—"}</td></tr>)}</Table>
       </details>
     </>}
     {changed.length > 0 && <Notice tone="warn">Someone changed these since the import, so they are left alone. Check them in The Heavens → Skills: {changed.map(({ name }) => name).join(", ")}.</Notice>}
