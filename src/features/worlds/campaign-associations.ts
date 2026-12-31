@@ -10,7 +10,6 @@ export const campaignChoiceSchema = z.object({ id: campaignId, updatedAt: z.stri
 export const worldCreationSchema = worldDraftSchema.extend({ associatedCampaigns: z.array(campaignChoiceSchema).max(100).default([]) }).refine(value => new Set(value.associatedCampaigns.map(item => item.id)).size === value.associatedCampaigns.length, "Choose each Campaign once.");
 export type WorldCreationDraft = WorldDraft & { associatedCampaigns: z.infer<typeof campaignChoiceSchema>[] };
 export const associationCommandSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("link"), campaignId, campaignUpdatedAt: z.string().datetime(), timelineId: id, startingYear: yearSchema.nullable().default(null) }).strict(),
   z.object({ action: z.literal("edit"), campaignId, id, revision, startingYear: yearSchema.nullable() }).strict(),
   z.object({ action: z.literal("remove"), campaignId, id, revision, homeRevision: revision, homeOutcome: z.enum(["clear", "replace"]).optional(), replacementId: id.optional() }).strict(),
   z.object({ action: z.literal("restore"), campaignId, id, revision }).strict(),
@@ -27,7 +26,7 @@ export type CampaignContext = {
 };
 export type CampaignHome = { campaignId: number; contextId: string | null; revision: number };
 export type AuthoringSelection = { contextId: string | null; viewingYear: number | null; revision: number };
-export type AssociationBundle = { contexts: CampaignContext[]; homes: CampaignHome[]; selection: AuthoringSelection; choices: CampaignChoice[]; canManage: boolean; independentRequired?: boolean };
+export type AssociationBundle = { contexts: CampaignContext[]; homes: CampaignHome[]; selection: AuthoringSelection; choices: CampaignChoice[]; canManage: boolean };
 export function contextUnavailableReason(context: CampaignContext) {
   if (!context.ownershipAvailable) return "Creator ownership is no longer available";
   if (context.removed) return "Association removed; retained for restoration";

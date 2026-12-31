@@ -22,11 +22,8 @@ import { readArtworkZip, writeArtworkZip } from "./artwork-zip";
 import { assetRightsId, assertSourceUse, rightsSources } from "./source-rights-store";
 
 function unavailable():never { throw new WorldError("This artwork collection or exact version is unavailable.", 404); }
-export async function artworkLibraryAvailable(tx: WorldConnection = db) { return !!(await tx.execute<{ ok: boolean }>(sql`select to_regclass('public.artwork_collection_asset') is not null ok`)).rows[0]?.ok; }
-export async function spriteCollectionAvailable(tx: WorldConnection = db) { return !!(await tx.execute<{ ok: boolean }>(sql`select to_regprocedure('public.valid_sprite_collection_manifest(jsonb)') is not null ok`)).rows[0]?.ok; }
-async function ready(tx: WorldConnection) { if (!await artworkLibraryAvailable(tx)) throw new WorldError("Artwork management requires reviewed migration 0174. Existing maps and artwork are preserved.", 409); }
 async function actor(tx: WorldConnection, userId: string, write = false, privateSprite = false) { const a = await currentWorldUsageActor(tx, userId, write); if (write && !a.canCreate && !(privateSprite && a.roles.includes("player"))) throw new WorldError("This artwork action requires G.O.D. or administrator access. Players can manage their own private sprite collections.", 403); return a; }
-export async function authorizeArtworkUpload(userId:string,official:boolean,privateSprite=false){const a=await actor(db,userId,true,privateSprite&&!official);await ready(db);if(official&&!a.admin)throw new WorldError("Official artwork uploads require administrator access.",403);}
+export async function authorizeArtworkUpload(userId:string,official:boolean,privateSprite=false){const a=await actor(db,userId,true,privateSprite&&!official);if(official&&!a.admin)throw new WorldError("Official artwork uploads require administrator access.",403);}
 export async function lockArtworkWriter(tx: WorldTransaction, userId: string, privateSprite = false) { await lockAdministratorRosterInTransaction(tx); await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("update"); return actor(tx, userId, true, privateSprite); }
 export async function artworkQuota(tx: WorldConnection, userId: string, add = 0, creatingStage=false, addMetadata=0) {
   const r=(await tx.execute<{bytes:string;reserved:string;versions:string;stages:string;metadata:string;operations:string}>(sql`
@@ -75,7 +72,6 @@ export async function collectionAccess(tx: WorldConnection, userId: string, coll
 /** A retained World use is independent of later catalog discovery/archive.
  * Revoked licensing decisions still fail in assertSourceUse. */
 export async function pixelArtworkEntitled(tx: WorldConnection, userId: string, assetId: string, version: number, retainedWorldId?: string) {
-  if (!await artworkLibraryAvailable(tx)) return false;
   const rows = (await tx.execute<{ id: string; version: number; archived:boolean }>(sql`select member.collection_id id,member.collection_version version,a.archived
     from artwork_collection_asset member join atlas_pixel_artwork p on p.asset_id=member.asset_id and p.version=member.asset_version
     join atlas_asset a on a.id=member.asset_id and (not a.archived or ${!!retainedWorldId})
@@ -84,7 +80,6 @@ export async function pixelArtworkEntitled(tx: WorldConnection, userId: string, 
   return false;
 }
 export async function pixelArtworkSourceExportEntitled(tx: WorldConnection, userId: string, assetId: string, version: number) {
-  if (!await artworkLibraryAvailable(tx)) return false;
   const rows = (await tx.execute<{ id: string; version: number }>(sql`
     select collection_id id,collection_version version from artwork_collection_asset
     where asset_id=${assetId} and asset_version=${version} limit 128
@@ -103,7 +98,6 @@ export async function listArtwork(userId: string, offset = 0, managed = false, s
   z.number().int().min(0).max(100000).parse(offset);
   const query = z.string().max(120).parse(search).trim().toLowerCase();
   const currentActor = await actor(db,userId);
-  if (!await artworkLibraryAvailable()) return {ready:false,collections:[],hasMore:false};
   const illustration = use==="race"?"race":use==="creature-image"?"creature":use==="character-image"?"character":use==="item-image"?"item":null;
   const matchesUse = !use ? sql`true`
     : use==="kits" ? sql`jsonb_array_length(coalesce(v.manifest->'constructions','[]')) > 0`
@@ -149,10 +143,10 @@ export async function listArtwork(userId: string, offset = 0, managed = false, s
       canUse:a.canUse,canExportSources:a.canExportSources};
   }));
   await actor(db,userId);
-  return {ready:true,collections,hasMore:rows.length>24};
+  return {collections,hasMore:rows.length>24};
 }
 export async function readArtworkCollection(userId:string,id:string,version?:number,historyOffset=0){
- const current=await actor(db,userId);await ready(db);z.number().int().min(0).max(100000).parse(historyOffset);if(version!==undefined)z.number().int().positive().max(1000000).parse(version);
+ const current=await actor(db,userId);z.number().int().min(0).max(100000).parse(historyOffset);if(version!==undefined)z.number().int().positive().max(1000000).parse(version);
  const a=await collectionAccess(db,userId,z.uuid().parse(id),version),managed=a.collection.ownerId===userId||a.collection.official&&current.admin;
  const rows=(await db.execute<{version:number}>(sql`select v.version from artwork_collection_version v where v.collection_id=${id} and (${managed} or ${a.collection.official} and exists(select 1 from artwork_publication p where p.collection_id=v.collection_id and p.version=v.version) or exists(select 1 from artwork_grant g where g.collection_id=v.collection_id and g.version=v.version and g.recipient_id=${userId} and g.access in ('view','use','use-and-export'))) order by v.version desc limit 25 offset ${historyOffset}`)).rows;
  const archivedAssets=(await db.execute<{id:string}>(sql`select a.id from atlas_asset a join artwork_collection_asset m on m.asset_id=a.id
@@ -184,11 +178,10 @@ function isAppearanceCollection(manifest: ArtworkPackage) {
 
 export async function previewArtworkImport(userId: string, requestId: string, manifestInput: unknown, files: ReadonlyMap<string, Buffer>, official: boolean, importOriginal: boolean) {
   const manifest = artworkPackage.parse(manifestInput);
-  if (manifest.version === 3 && !await spriteCollectionAvailable()) throw new WorldError("This database still needs the sprite appearance migrations. Keep your file and retry the upload after the update.", 409);
   const privateSprite=isAppearanceCollection(manifest)&&!official;
-  z.uuid().parse(requestId); const preliminary = await actor(db, userId, true, privateSprite); await ready(db); if (official && !preliminary.admin) throw new WorldError("Only administrators can manage official artwork.", 403);
+  z.uuid().parse(requestId); const preliminary = await actor(db, userId, true, privateSprite); if (official && !preliminary.admin) throw new WorldError("Only administrators can manage official artwork.", 403);
   await assertBundledArtworkNamespace(db,manifest);
-  if(manifest.version===2){if(!(await db.execute(sql`select 1 from pg_class where oid=to_regclass('public.world_pixel_construction_use')`)).rows.length)throw new WorldError("Construction libraries require the reviewed Atlas database update.",409);for(const d of manifest.constructions)for(const[hash,body]of Object.entries(d.bodies))if(worldContentHash(body)!==hash)throw new WorldError("A construction body failed its checksum.",400);}
+  if(manifest.version===2){for(const d of manifest.constructions)for(const[hash,body]of Object.entries(d.bodies))if(worldContentHash(body)!==hash)throw new WorldError("A construction body failed its checksum.",400);}
 if(Buffer.byteLength(JSON.stringify(manifest))>ARTWORK_LIMITS.manifestBytes)throw new WorldError("Package metadata exceeds 2 MiB.",413);const expected = new Set(manifest.assets.flatMap(a => [a.file.path, ...(a.render ? [a.render.path] : [])]));
   if (files.size !== expected.size || [...files.keys()].some(name => !expected.has(name))) throw new WorldError("The archive must contain exactly the manifest's declared images.", 400);
   const inputHash = worldContentHash({ manifest, official, importOriginal }), [previous] = await db.select().from(artworkOperation).where(eq(artworkOperation.id, requestId));
@@ -225,7 +218,7 @@ if(Buffer.byteLength(JSON.stringify(manifest))>ARTWORK_LIMITS.manifestBytes)thro
   }catch(error){await db.transaction(async tx=>{await lockArtworkWriter(tx,userId,privateSprite);const[pending]=await tx.select().from(artworkOperation).where(eq(artworkOperation.id,requestId)).for("update");if(pending&&!pending.result&&!pending.stage)await tx.update(artworkOperation).set({result:{failed:true,message:"Import preparation failed; retain the original file and validate a new preview."}}).where(eq(artworkOperation.id,requestId));}).catch(()=>{/* Retained reservation remains visible for explicit discard after interruption. */});throw error;}
 }
 export async function previewArtworkZip(userId: string, id: string, bytes: Buffer, official: boolean, original: boolean) {
-  await actor(db,userId,true,!official);await ready(db);let files: Map<string, Buffer>; try { files = readArtworkZip(bytes); } catch (e) { throw new WorldError(e instanceof Error ? e.message : "This artwork ZIP is invalid.", 400); }
+  await actor(db,userId,true,!official);let files: Map<string, Buffer>; try { files = readArtworkZip(bytes); } catch (e) { throw new WorldError(e instanceof Error ? e.message : "This artwork ZIP is invalid.", 400); }
   const manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(files.get("manifest.json"))); files.delete("manifest.json"); return previewArtworkImport(userId, id, manifest, files, official, original);
 }
 export async function previewArtworkUpdate(userId:string,requestId:string,collectionId:string,input:unknown,original:boolean,replacement?:{assetId:string;bytes:Buffer}){
@@ -273,7 +266,6 @@ async function installStage(tx: WorldTransaction, userId: string, stage: Artwork
   const [existing] = await tx.select().from(artworkCollection).where(eq(artworkCollection.id, edited.collection.id)).for("update");
   if (existing && (existing.ownerId !== userId && !(existing.official&&administrator) || existing.official !== stage.official)) unavailable();
   if(edited.version===2){
-   if(!(await tx.execute(sql`select 1 from pg_class where oid=to_regclass('public.world_pixel_construction_use')`)).rows.length)throw new WorldError("Construction library update is required.",409);
    for(const d of edited.constructions){
     for(const[hash,body]of Object.entries(d.bodies))if(worldContentHash(body)!==hash)throw new WorldError("A construction body failed its checksum.",400);
     const prior=(await tx.execute<{definition:unknown}>(sql`select d definition from artwork_collection_version v cross join lateral jsonb_array_elements(coalesce(v.manifest->'constructions','[]')) d where v.collection_id=${edited.collection.id} and d->>'id'=${d.id} order by (d->>'version')::int desc limit 1`)).rows[0]?.definition as typeof d|undefined;
@@ -314,8 +306,7 @@ async function installStage(tx: WorldTransaction, userId: string, stage: Artwork
   return { id: edited.collection.id, version: edited.collection.version, repeated: false };
 }
 export async function changeArtwork(userId: string, input: unknown) {
-  const c = libraryCommand.parse(input), hash = worldContentHash(c); await actor(db, userId, true, true); await ready(db);
-  return db.transaction(async tx => {
+  const c = libraryCommand.parse(input), hash = worldContentHash(c); await actor(db, userId, true, true);  return db.transaction(async tx => {
     const a = await lockArtworkWriter(tx, userId, true), [retry] = await tx.select().from(artworkOperation).where(eq(artworkOperation.id, c.requestId));
     if (retry) { if (retry.actorId !== userId || retry.inputHash !== hash || !retry.result) throw new WorldError("This retained request has different original details.", 409); return retry.result; }
     if(c.action!=="discard")await artworkQuota(tx,userId);
@@ -331,9 +322,6 @@ export async function changeArtwork(userId: string, input: unknown) {
       if (!a.canCreate && !isAppearanceCollection((await collectionAccess(tx, userId, head.id, "version" in c ? c.version : head.headVersion)).saved.manifest)) throw new WorldError("Players can manage their own private appearance artwork.", 403);
       if (c.action === "grant") {
         const { saved } = await collectionAccess(tx, userId, head.id, c.version, true);
-        if (c.access === "use-and-export" && !(await tx.execute<{ready:boolean}>(sql`select exists (select 1 from pg_constraint where conrelid='public.artwork_grant'::regclass and conname='artwork_grant_access' and position('use-and-export' in pg_get_constraintdef(oid))>0) ready`)).rows[0].ready) {
-          throw new WorldError("Source package sharing requires the reviewed Atlas database update.", 409);
-        }
         if(c.access!=="revoked"&&saved.manifest.version===2&&saved.manifest.constructions.some(d=>!d.recipients||!d.export))throw new WorldError("Review exact construction recipient/export rights before sharing.",409);
         if(c.access!=="revoked")for (const asset of saved.manifest.assets){const id=await assetRightsId(tx,asset.id,asset.version);if(!(await rightsSources(tx,[id]))[0]?.libraryLicense)throw new WorldError("Review exact-version recipient and export licensing before sharing artwork with another account.",409);await assertSourceUse(tx,id,["display","customer-access","editable-data"]);}
         const [grant] = await tx.select().from(artworkGrant).where(and(eq(artworkGrant.collectionId, head.id), eq(artworkGrant.version, c.version), eq(artworkGrant.recipientId, c.recipientId))).for("update");
@@ -375,7 +363,6 @@ export async function changeArtwork(userId: string, input: unknown) {
 }
 export async function exportArtwork(userId: string, collectionId: string, version?: number) {
   await actor(db, userId);
-  await ready(db);
   const access = await collectionAccess(db, userId, collectionId, version);
   if (!access.canExportSources) throw new WorldError("Source package export is unavailable for this account. The creator must grant export for this exact version.", 403);
   const { saved } = access;
@@ -388,8 +375,7 @@ export async function exportArtwork(userId: string, collectionId: string, versio
   return writeArtworkZip(files);
 }
 export async function pendingArtwork(userId:string) {
-  const current=await actor(db,userId,true,true);await ready(db);
-  const rows=await db.select({id:artworkOperation.id,stage:artworkOperation.stage}).from(artworkOperation)
+  const current=await actor(db,userId,true,true);  const rows=await db.select({id:artworkOperation.id,stage:artworkOperation.stage}).from(artworkOperation)
     .where(and(eq(artworkOperation.actorId,userId),sql`${artworkOperation.result} is null`)).limit(32);
   return current.canCreate ? rows : rows.filter(row=>!row.stage || !row.stage.official && isAppearanceCollection(row.stage.manifest));
 }

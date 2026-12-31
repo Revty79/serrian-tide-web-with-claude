@@ -1,7 +1,6 @@
 import { lockWorldForWrite,finishWorldContentWrite } from "./world-access-service";
 import { worldActor,worldContentEditor } from "./world-access-service";
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { campaign } from "@/db/campaign-schema";
@@ -10,7 +9,7 @@ import { world, worldTimeline } from "@/db/world-schema";
 import { worldAuthoringSelection, worldCampaignContext, worldCampaignContextChange, worldCampaignHome } from "@/db/world-campaign-schema";
 import { WorldError, worldReadAccess } from "./world-service";
 import { associationCommandSchema, CONTEXT_LIMIT, type AssociationBundle, type CampaignChoice, type CampaignContext } from "./campaign-associations";
-import { continuityAccessState, continuitySchemaAvailable } from "./world-continuity-state";
+import { continuityAccessState } from "./world-continuity-state";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Connection = typeof db | Tx;
@@ -33,10 +32,9 @@ async function selection(connection: Connection, userId: string) {
   return { contextId: row?.contextId ?? null, viewingYear: row?.viewingYear ?? null, revision: row?.revision ?? 0 };
 }
 async function contexts(connection: Connection, filter: { worldId?: string; campaignId?: number; creatorId?: string; contextId?:string }) {
-  const independentAvailable = await continuitySchemaAvailable(connection);
   type ContinuityInfo = { worldId: string; name: string; sourceName: string; sourceTimeline: string; archived: boolean };
   const rows = await connection.select({ row: worldCampaignContext, world: world, timeline: worldTimeline,
-    campaign: { id: campaign.id, name: campaign.name, archivedAt: campaign.archivedAt }, home: worldCampaignHome, continuity: independentAvailable ? sql<ContinuityInfo | null>`(select jsonb_build_object('worldId',x.world_id,'name',x.name,'sourceName',r.name,'sourceTimeline',r.timeline_name,'archived',local_world.archived_at is not null) from world_campaign_continuity x join world_source_release r on r.id=x.release_id join world local_world on local_world.id=x.world_id where x.context_id=${worldCampaignContext.id})` : sql<ContinuityInfo | null>`null` }).from(worldCampaignContext)
+    campaign: { id: campaign.id, name: campaign.name, archivedAt: campaign.archivedAt }, home: worldCampaignHome, continuity: sql<ContinuityInfo | null>`(select jsonb_build_object('worldId',x.world_id,'name',x.name,'sourceName',r.name,'sourceTimeline',r.timeline_name,'archived',local_world.archived_at is not null) from world_campaign_continuity x join world_source_release r on r.id=x.release_id join world local_world on local_world.id=x.world_id where x.context_id=${worldCampaignContext.id})` }).from(worldCampaignContext)
     .innerJoin(world, eq(world.id, worldCampaignContext.worldId))
     .innerJoin(worldTimeline, and(eq(worldTimeline.id, worldCampaignContext.timelineId), eq(worldTimeline.worldId, world.id)))
     .leftJoin(campaign, and(eq(campaign.id, worldCampaignContext.campaignId), eq(campaign.createdByUserId, worldCampaignContext.creatorId)))
@@ -60,7 +58,7 @@ async function contexts(connection: Connection, filter: { worldId?: string; camp
 }
 export async function worldCampaignAssociations(userId: string, worldId: string, review = false): Promise<AssociationBundle> {
   const parent = await worldReadAccess(userId, worldId, review,"campaigns");
-  const result = await db.transaction(async tx => {const local=await continuityAccessState(tx,worldId,userId);return{ ...await contexts(tx, { ...(local?{contextId:local.contextId}:{worldId}), creatorId:review?undefined:userId }), independentRequired:await continuitySchemaAvailable(tx), selection: review ? { contextId: null, viewingYear: null, revision: 0 } : await selection(tx, userId) };}, { isolationLevel: "repeatable read", accessMode: "read only" });
+  const result = await db.transaction(async tx => {const local=await continuityAccessState(tx,worldId,userId);return{ ...await contexts(tx, { ...(local?{contextId:local.contextId}:{worldId}), creatorId:review?undefined:userId }), selection: review ? { contextId: null, viewingYear: null, revision: 0 } : await selection(tx, userId) };}, { isolationLevel: "repeatable read", accessMode: "read only" });
   const ownerTools=!review&&parent.permission.role==="owner"&&parent.permission.canCreateWorld;return { ...result, choices: ownerTools ? await eligibleCampaigns(userId) : [], canManage: ownerTools && worldContentEditor(parent,userId) };
 }
 export async function campaignWorldAssociations(userId: string, campaignId: number): Promise<AssociationBundle> {
@@ -80,25 +78,9 @@ export async function authoringContextSummary(userId:string){
 async function audit(tx: Tx, actorId: string, row: ContextRow, action: "link" | "edit" | "remove" | "restore" | "home", extra: object = {}) {
   await tx.insert(worldCampaignContextChange).values({ contextId: row.id, actorId, action, snapshot: { ...row, ...extra } });
 }
-async function link(tx: Tx, userId: string, worldId: string, campaignId: number, timelineId: string, startingYear: number | null) {
-  const existing = await tx.select({ id: worldCampaignContext.id }).from(worldCampaignContext).where(and(eq(worldCampaignContext.campaignId, campaignId), eq(worldCampaignContext.worldId, worldId), eq(worldCampaignContext.timelineId, timelineId)));
-  if (existing.length) throw new WorldError("This Campaign and timeline already have a retained association. Reload to edit or restore it.", 409);
-  const [counts] = await tx.select({ world: sql<number>`(select count(*)::integer from world_campaign_context where world_id=${worldId})`, campaign: sql<number>`(select count(*)::integer from world_campaign_context where campaign_id=${campaignId})` }).from(campaign).where(eq(campaign.id,campaignId));
-  if (counts.world >= CONTEXT_LIMIT || counts.campaign >= CONTEXT_LIMIT) throw new WorldError(`Each World and Campaign supports ${CONTEXT_LIMIT} retained associations.`, 400);
-  const [row] = await tx.insert(worldCampaignContext).values({ id: randomUUID(), worldId, campaignId, timelineId, creatorId: userId, startingYear }).returning();
-  await tx.insert(worldCampaignHome).values({ campaignId }).onConflictDoNothing();
-  await audit(tx, userId, row, "link");
-  return row.id;
-}
 /** Called inside World creation after Campaign locks, before committing any records. */
 export async function initialCampaignAssociations(tx: Tx, userId: string, worldId: string, choices: { id: number; updatedAt: string }[]) {
-  if (choices.length) {
-    if (!await continuitySchemaAvailable(tx)) throw new WorldError("Independent Campaign associations require migration 0169. No legacy-only association was created.",503);
-    await (await import("./world-continuity-service")).initializeNewWorldCampaigns(tx,userId,worldId,choices.map(c=>c.id));
-    return;
-  }
-  const [primary] = await tx.select().from(worldTimeline).where(and(eq(worldTimeline.worldId, worldId), eq(worldTimeline.primary, true)));
-  for (const choice of choices) await link(tx, userId, worldId, choice.id, primary.id, null);
+  if (choices.length) await (await import("./world-continuity-service")).initializeNewWorldCampaigns(tx,userId,worldId,choices.map(c=>c.id));
 }
 /** Campaign locks always precede existing World locks, in ascending ID order. */
 export async function lockCreationCampaigns(tx: Tx, userId: string, choices: { id: number; updatedAt: string }[]) {
@@ -113,7 +95,6 @@ export async function lockCreationCampaigns(tx: Tx, userId: string, choices: { i
 export async function changeCampaignAssociation(userId: string, worldId: string, input: unknown) {
   await actor(userId);
   const command = associationCommandSchema.parse(input);
-  if(command.action==="link"&&await continuitySchemaAvailable(db))throw new WorldError("Initialize an independent Campaign World through the reviewed World selector in Heavens. Existing associations and drafts are retained.",409);
   return db.transaction(async tx => {
     const result=await (async()=>{
     const [ownedCampaign] = await tx.select().from(campaign).where(and(eq(campaign.id, command.campaignId), eq(campaign.createdByUserId, userId))).for("update");
@@ -124,20 +105,12 @@ export async function changeCampaignAssociation(userId: string, worldId: string,
     const worldIds = [...new Set([worldId, ...(replacement ? [replacement.worldId] : [])])].sort();
     const ownedWorlds = await tx.select().from(world).where(and(inArray(world.id, worldIds), eq(world.ownerId, userId))).orderBy(asc(world.id)).for("update");
     if (ownedWorlds.length !== worldIds.length) throw unavailable();
-    const parent = ownedWorlds.find(row => row.id === worldId)!;
     await lockWorldForWrite(tx,userId,worldId,["campaigns","owner"]);
     const availableContext = async (row: ContextRow, restoring = false) => {
       const [timeline] = await tx.select().from(worldTimeline).where(and(eq(worldTimeline.id, row.timelineId), eq(worldTimeline.worldId, row.worldId)));
       if (!timeline || row.creatorId !== userId) throw unavailable();
       if (ownedCampaign.archivedAt || ownedWorlds.find(item => item.id === row.worldId)?.archivedAt || timeline.archivedAt || row.removedAt && !restoring) throw new WorldError("Restore the Campaign, World, timeline and association before using this context.", 400);
     };
-    if (command.action === "link") {
-      if (ownedCampaign.updatedAt.toISOString() !== command.campaignUpdatedAt) throw stale();
-      const [timeline] = await tx.select().from(worldTimeline).where(and(eq(worldTimeline.id, command.timelineId), eq(worldTimeline.worldId, worldId)));
-      if (!timeline) throw unavailable();
-      if (parent.archivedAt || ownedCampaign.archivedAt || timeline.archivedAt) throw new WorldError("Choose an active World, Campaign and timeline.", 400);
-      return link(tx, userId, worldId, command.campaignId, timeline.id, command.startingYear);
-    }
     const [home] = await tx.select().from(worldCampaignHome).where(eq(worldCampaignHome.campaignId, command.campaignId)).for("update");
     const readContext = async (id: string) => {
       const [row] = await tx.select().from(worldCampaignContext).where(and(eq(worldCampaignContext.id, id), eq(worldCampaignContext.worldId, worldId), eq(worldCampaignContext.campaignId, command.campaignId), eq(worldCampaignContext.creatorId, userId))).for("update");

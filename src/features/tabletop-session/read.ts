@@ -1,6 +1,5 @@
 import "server-only";
 import {interactions} from "@/features/tabletop-interaction/records";
-import {mapsReady} from "@/features/tabletop-map/records";
 import {choices as mapChoices} from "@/features/tabletop-map/publication";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -34,9 +33,8 @@ export function director(c:Principal) {
     const items=await tx.select({id:item.id,name:item.name}).from(item).innerJoin(campaignInventoryItem,eq(campaignInventoryItem.itemId,item.id))
       .where(and(eq(campaignInventoryItem.campaignId,c.campaign),isNull(item.archivedAt),catalogVisibilityPredicate(item,c.user,"canon-and-mine"))).orderBy(asc(item.name));
     const creatures=c.session?(await listCreatureCatalogInTransaction(tx,c.user,c.campaign)).map(({id,name,family,size})=>({id,name,family,size})):[];
-    const mapAccess=await mapsReady(tx);
-    const hazards=mapAccess&&ctx.session&&ctx.scene?(await interactions(tx,ctx)).data.hazards??[]:[];
-    return {mapAccess,hazards,maps:mapAccess?await mapChoices(tx,ctx):[],live:await readLive(tx,ctx),opening,sessionTitle:ctx.sessionTitle,version:await launchVersion(tx,ctx),status:ctx.status,sceneStatus:ctx.sceneStatus,people,available,participants,present,packs,
+    const hazards=ctx.session&&ctx.scene?(await interactions(tx,ctx)).data.hazards??[]:[];
+    return {hazards,maps:await mapChoices(tx,ctx),live:await readLive(tx,ctx),opening,sessionTitle:ctx.sessionTitle,version:await launchVersion(tx,ctx),status:ctx.status,sceneStatus:ctx.sceneStatus,people,available,participants,present,packs,
       encounters,sceneNotes,items,creatures,invites:await invitations(tx,c.user,c.campaign),
       lines:await lines(tx,ctx),events:await chronicle(tx,ctx)};
   },{isolationLevel:"repeatable read",accessMode:"read only"});

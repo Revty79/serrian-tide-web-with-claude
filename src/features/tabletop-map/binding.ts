@@ -9,7 +9,7 @@ import {sql} from "drizzle-orm";
 import {notify,ensure,roster,rows,type Tx,type Context,type Member} from "@/features/tabletop-session/authority";
 import {guardPlay} from "@/features/tabletop-multiplayer/state";
 import {type Room,type Spot,type Pin,type Point,type Selection,type MapOperation,same,index} from "./model";
-import {loadPin,room,store,mapsReady,mapUpdate} from "./records";
+import { loadPin, room, store } from "./records";
 import {readPublished} from "./source";
 import {terrain,type Terrain} from "./terrain";
 import {entrances} from "./source";
@@ -68,7 +68,6 @@ export async function selected(tx:Tx,c:Context,choice:Selection,runtime?:Scene){
   return {pin,source,area,vision};
 }
 export async function bind(tx:Tx,c:Context,choice:Selection){
-  ensure(await mapsReady(tx),mapUpdate);
   ensure(c.session&&c.scene&&!c.player&&!(await room(tx,c)),"An existing map retains its occupants. Use placement to move them.");
   const {data:scene,revision}=await interactions(tx,c);
   const field=await selected(tx,c,choice,scene);
@@ -104,7 +103,6 @@ export async function freeToGo(tx:Tx,c:Context,id:number){
 // Only the interaction service passes a reviewed gate. It is never a field
 // of a player command, including when the request was manually approved.
 export async function changeBoard(tx:Tx,c:Context,op:MapOperation,reviewedGate?:string,shared?:Scene){
-  if(op.op!=="bind")ensure(await mapsReady(tx),mapUpdate);
   if(op.op==="approve"||op.op==="withdraw")return changePublication(tx,c,op);
   await playable(tx,c);
   if(op.op==="bind"){

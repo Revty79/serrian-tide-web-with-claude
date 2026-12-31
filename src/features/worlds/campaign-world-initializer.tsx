@@ -7,7 +7,7 @@ import { continuityClassifications, continuityConfigSchema, continuityInitialize
 import { useCanonPacket } from "./world-canon-packet";
 
 type Source = { id: string; name: string; ownerName: string; owned: boolean; primaryTimelineId: string; primaryTimelineName: string };
-type Choices = { ready:boolean; releases: SourceReleaseChoice[]; hasMore: boolean; sources: Source[]; sourcesHaveMore: boolean };
+type Choices = { releases: SourceReleaseChoice[]; hasMore: boolean; sources: Source[]; sourcesHaveMore: boolean };
 export function CampaignWorldInitializer({ actorId, campaignId, onReady, onInitialized, adoptContextId, initialWorldId, initialTimelineId }: { actorId:string; campaignId: number | null; onReady?: (value: boolean) => void; onInitialized?: () => void; adoptContextId?: string; initialWorldId?: string; initialTimelineId?: string }) {
   const api=useCallback(<T,>(url:string,method="GET",body?:unknown)=>worldAccountApi<T>(actorId,url,method,body),[actorId]);
   const [choices, setChoices] = useState<Choices>(), [error, setError] = useState(""), [busy, setBusy] = useState(false), [search, setSearch] = useState(""), [offset, setOffset] = useState(0);
@@ -59,7 +59,7 @@ export function CampaignWorldInitializer({ actorId, campaignId, onReady, onIniti
     <h3 className="text-xl">{adoptContextId ? "Initialize retained World association" : "Independent Campaign World"}</h3>
     <p>A World is optional. Every linked World becomes an independent Campaign continuity, including Primary Timeline. Author it in Worlds; gameplay remains in Convergence. Original and other Campaign content stay separate.</p>
     <p>Viewing or editing someone else&apos;s World does not grant Campaign usage. Private source drafts and independently restricted dependencies remain withheld.</p>
-    {choices&&!choices.ready&&<p>Independent Campaign Worlds are awaiting a required server update. Existing mapless Campaign creation remains available.</p>}{error && <p role="alert">{error}</p>}{created && <p role="status">Independent continuity ready. <Link href={`/worlds/${created.worldId}`}>Open Campaign World</Link>{!adoptContextId&&<button type="button" className="st-button is-secondary" onClick={()=>chooseWorld("")}>Add another World context</button>}</p>}
+    {error && <p role="alert">{error}</p>}{created && <p role="status">Independent continuity ready. <Link href={`/worlds/${created.worldId}`}>Open Campaign World</Link>{!adoptContextId&&<button type="button" className="st-button is-secondary" onClick={()=>chooseWorld("")}>Add another World context</button>}</p>}
     {campaignId === null && <input type="hidden" name="worldContinuity" value={preview && confirmed && !preview.blocked ? JSON.stringify({ previewId: preview.id, requestId: preview.id, confirm: true }) : ""} />}
     <fieldset disabled={locked || !!created} className="space-y-3">
       <legend>Authorized source and starting context</legend>

@@ -2,7 +2,7 @@ import {pixelMapConnections} from "@/features/worlds/pixel-map-connections";
 import {changeMapTransition,getMapTransitions} from "@/features/worlds/pixel-map-transitions";
 import { worldRequest } from "@/features/worlds/http";
 import { listPixelMaps, getPixelMap, getPixelMapWindow, changePixelMap, pixelMapHistory, changePixelMapAppearance } from "@/features/worlds/pixel-map-service";
-import { listPixelMapAppearances, pixelMapAppearancesAvailable } from "@/features/worlds/pixel-map-appearances";
+import { listPixelMapAppearances } from "@/features/worlds/pixel-map-appearances";
 import { WorldError } from "@/features/worlds/world-errors";
 import { ordinaryKnowledge } from "@/features/worlds/knowledge-preview";
 import { MAP_LIMITS } from "@/features/map-rendering/map-document";
@@ -29,7 +29,7 @@ export async function GET(request: Request, { params }: Context) {
       const window = { x: Number(q.get("x")), y: Number(q.get("y")), across: Number(q.get("across")), down: Number(q.get("down")) };
       return getPixelMapWindow(userId, worldId, mapId, Number(q.get("revision")), window, ordinary);
     }
-    if (mapId && q.has("activeAppearance") && await pixelMapAppearancesAvailable()) {
+    if (mapId && q.has("activeAppearance")) {
       const appearances = await listPixelMapAppearances(userId, worldId, mapId, z.uuid().parse(q.get("timeline")), ordinary);
       return getPixelMap(userId, worldId, appearances.activeId, undefined, ordinary, q.get("manifest")==="1");
     }

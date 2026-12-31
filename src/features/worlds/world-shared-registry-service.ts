@@ -5,13 +5,13 @@ import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { world } from "@/db/world-schema";
 import { worldParticipant } from "@/db/world-collaboration-schema";
-import { collaborationAvailable, worldActor } from "./world-access-service";
+import { worldActor } from "./world-access-service";
 import type { WorldRecord } from "./history";
 export type SharedWorldRecord=WorldRecord&{sharedRole:"viewer"|"editor"};
 /** Only accepted current grants; no content/counts from unshared sections. */
 export async function sharedWorldPage(userId:string,query:Record<string,unknown>={}){
   const {offset,search}=z.object({offset:z.coerce.number().int().min(0).max(1000000).default(0),search:z.string().trim().max(160).default("")}).parse(query);
-  await worldActor(userId);if(!await collaborationAvailable())return {worlds:[] as SharedWorldRecord[],hasMore:false};
+  await worldActor(userId);
   const rows=await db.select({record:{id:world.id,ownerId:world.ownerId,name:world.name,description:world.description,tone:world.tone,revision:world.revision,archivedAt:world.archivedAt,updatedAt:world.updatedAt},ownerName:user.name,grantRevision:worldParticipant.revision,role:worldParticipant.role,scopes:worldParticipant.scopes}).from(worldParticipant).innerJoin(world,eq(world.id,worldParticipant.worldId)).innerJoin(user,eq(user.id,world.ownerId)).where(and(eq(worldParticipant.userId,userId),eq(worldParticipant.state,"active"),isNull(world.archivedAt),search?sql`${world.name} ilike ${search.replace(/[\\%_]/g,"\\$&")+"%"} escape chr(92)`:undefined)).orderBy(desc(world.updatedAt),desc(world.id)).limit(51).offset(offset);
   // A slow registry response cannot deliver an old grant or an archived World.
   // One bounded recheck covers the page without a per-World query loop.

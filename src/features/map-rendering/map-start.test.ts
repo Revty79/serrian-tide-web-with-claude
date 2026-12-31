@@ -4,14 +4,13 @@ import {emptyMap} from "./map-document";
 import {MAP_FAMILIES,MAP_FAMILY_BOUNDS} from "./map-family";
 import {recommendedSize,startingSizes} from "./map-start";
 
-test("every family starts sparse, including legacy size profiles",()=>{
- for(const family of MAP_FAMILIES) for(const large of [false,true]){
-  const sizes=startingSizes(family,large);
+test("every family starts sparse",()=>{
+ for(const family of MAP_FAMILIES){
+  const sizes=startingSizes(family);
   assert.ok(sizes.length);
   for(const [w,h] of sizes){
    const draft=emptyMap(crypto.randomUUID(),family,w,h);
    assert.deepEqual(draft.chunks,{});
-   if(!large)assert.ok(w<=1024&&h<=1024);
   }
   const bounds=MAP_FAMILY_BOUNDS[family];
   const custom=emptyMap(crypto.randomUUID(),family,bounds.width,bounds.height);

@@ -5,7 +5,6 @@ import {sql} from "drizzle-orm";
 import {ensure,notify,one,roster,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {grant,conclude} from "./rewards";
 import {guardPlay} from "@/features/tabletop-multiplayer/state";
-import {mapsReady,mapUpdate} from "@/features/tabletop-map/records";
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import type {Command,Order} from "./model";
@@ -137,7 +136,6 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
 export async function runBattle(tx:Tx,c:Context,command:Command){
   ensure(c.session&&c.scene&&c.sceneStatus==="active"&&c.status==="active","Choose an active Scene.");
   await guardPlay(tx,c.session,{session:c.session,revision:c.playRevision??0});
-  ensure(await mapsReady(tx),mapUpdate);
   const saved=await current(tx,c,true);
   let o=command.order;
   ensure(saved?.data.token===command.token,"The encounter changed. Review the table before acting.");

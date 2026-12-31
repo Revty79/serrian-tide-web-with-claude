@@ -19,14 +19,6 @@ export const appearanceCommand = z.discriminatedUnion("action", [
   z.object({ ...base, action: z.literal("activate"), mapId: id, expectedMapId: id, revision }).strict(),
 ]);
 
-let installed = false;
-export async function pixelMapAppearancesAvailable() {
-  if (!installed) installed = (await db.execute<{ ready: boolean }>(
-    sql`select to_regclass('public.world_pixel_appearance_choice') is not null ready`,
-  )).rows[0].ready;
-  return installed;
-}
-
 export function stablePixelMap(alias = "m") {
   return sql`not exists (select 1 from world_pixel_appearance a where a.map_id=${sql.identifier(alias)}.id)`;
 }
@@ -37,7 +29,6 @@ type AppearanceLocation = {
 };
 
 export async function pixelMapAppearanceLocation(tx: Pick<WorldConnection, "execute">, worldId: string, mapId: string) {
-  if (!await pixelMapAppearancesAvailable()) return undefined;
   return (await tx.execute<AppearanceLocation>(sql`
     select a.location_id "locationId", a.timeline_id "timelineId", a.era_id "eraId", a.entry_id "entryId",
            m.protected "locationProtected", (m.archived_at is not null) "locationArchived",
@@ -102,7 +93,6 @@ export async function listPixelMapAppearances(
   await worldReadAccess(userId, worldId, false, "atlas");
   id.parse(locationId);
   id.parse(timelineId);
-  if (!await pixelMapAppearancesAvailable()) throw new WorldError("Map appearances require the reviewed Atlas database update.", 409);
   const ordinary = worldOrdinaryContent(worldId, forceOrdinary);
   const canSeeHistory = worldScopeAllowed(worldId, "history");
   const base = (await db.execute<MapAppearance>(sql`

@@ -1,16 +1,11 @@
 import "server-only";
 import {and,desc,eq,inArray,sql} from "drizzle-orm";
-import {db} from "@/db";
 import {atlasSource,atlasSourceParent,atlasSourceReview,atlasSourceUse} from "@/db/world-source-rights-schema";
 import {WorldError} from "./world-errors";
 import {sourceUseProblem,type RightsSource,type SourceUse} from "./source-rights";
 import type {WorldConnection} from "./world-access-service";
 import {referenceWithdrawals} from "./source-reference-withdrawal";
 
-export async function sourceRightsAvailable(tx:Pick<WorldConnection,"execute">=db){
- return !!(await tx.execute<{ok:boolean}>(sql`select to_regclass('public.atlas_source_rights') is not null and to_regclass('public.atlas_source_review') is not null and to_regclass('public.atlas_source_use') is not null and to_regclass('public.atlas_source_parent') is not null as ok`)).rows[0]?.ok;
-}
-export async function requireSourceRights(tx:WorldConnection){if(!await sourceRightsAvailable(tx))throw new WorldError("Migration 0162 is required for source review and commercial distribution. Existing content is preserved.",409);}
 export async function rightsSources(tx:WorldConnection,ids:string[]):Promise<RightsSource[]>{
  const result:RightsSource[]=[],seen=new Set<string>();let pending=[...new Set(ids)];
  for(let depth=0;pending.length;depth++){
@@ -20,8 +15,7 @@ export async function rightsSources(tx:WorldConnection,ids:string[]):Promise<Rig
   // Runtime authorization only needs the latest decision, not an ever-growing audit log.
   const reviews=await tx.selectDistinctOn([atlasSourceReview.sourceId]).from(atlasSourceReview).where(inArray(atlasSourceReview.sourceId,pending)).orderBy(atlasSourceReview.sourceId,desc(atlasSourceReview.revision));
   const parents=await tx.select().from(atlasSourceParent).where(inArray(atlasSourceParent.sourceId,pending));
-  const hasLibrary=!!(await tx.execute<{ok:boolean}>(sql`select to_regclass('public.artwork_license_review') is not null ok`)).rows[0]?.ok;
-  const licenses=hasLibrary?(await tx.execute<{source_id:string;review_revision:number;license:import("@/features/map-rendering/artwork-package").ArtworkLicense}>(sql`select l.source_id,l.review_revision,l.license from artwork_license_review l join atlas_source_rights s on s.id=l.source_id and s.subject_kind='asset' and s.subject_id=l.asset_id and s.subject_version=l.version::text join atlas_asset_version v on v.asset_id=l.asset_id and v.version=l.version where s.id in (${sql.join(pending.map(id=>sql`${id}`),sql`,`)}) and exists(select 1 from jsonb_array_elements(v.objects) o where o->>'type'='original' and o->>'sha256'=l.original_hash)`)).rows:[];
+  const licenses=(await tx.execute<{source_id:string;review_revision:number;license:import("@/features/map-rendering/artwork-package").ArtworkLicense}>(sql`select l.source_id,l.review_revision,l.license from artwork_license_review l join atlas_source_rights s on s.id=l.source_id and s.subject_kind='asset' and s.subject_id=l.asset_id and s.subject_version=l.version::text join atlas_asset_version v on v.asset_id=l.asset_id and v.version=l.version where s.id in (${sql.join(pending.map(id=>sql`${id}`),sql`,`)}) and exists(select 1 from jsonb_array_elements(v.objects) o where o->>'type'='original' and o->>'sha256'=l.original_hash)`)).rows;
   for(const row of rows){const latest=reviews.find(r=>r.sourceId===row.id),license=licenses.find(l=>l.source_id===row.id&&l.review_revision===latest?.revision&&latest.review.decision==="approved");seen.add(row.id);result.push({...row,...(license?{libraryLicense:license.license}:{}),createdAt:row.createdAt.toISOString(),parentIds:parents.filter(p=>p.sourceId===row.id).map(p=>p.parentId),reviews:reviews.filter(r=>r.sourceId===row.id).map(r=>({...r.review,revision:r.revision,reviewerId:r.reviewerId,createdAt:r.createdAt.toISOString()}))});}
   pending=[...new Set(parents.map(p=>p.parentId).filter(id=>!seen.has(id)))];
  }
@@ -41,15 +35,15 @@ export async function worldRightsSources(tx:WorldConnection,worldId:string){
 }
 /** Runs inside the transaction that saved the map, so every accepted revision stays linked to its artwork rights. */
 export async function retainArtworkSourceUses(tx:WorldConnection,worldId:string){
- if((await tx.execute<{ok:boolean}>(sql`select to_regclass('public.world_pixel_asset_use') is not null ok`)).rows[0]?.ok){const uses=(await tx.execute<{asset_id:string;asset_version:number;map_id:string;revision:number}>(sql`select u.* from world_pixel_asset_use u join world_pixel_map m on m.id=u.map_id where m.world_id=${worldId} and not exists(select 1 from atlas_source_use x join atlas_source_rights s on s.id=x.source_id where x.world_id=${worldId} and s.subject_kind='asset' and s.subject_id=u.asset_id and s.subject_version=u.asset_version::text and x.kind='pixel-map' and x.target_id=u.map_id and x.version=u.revision::text)`)).rows;for(const u of uses){const id=await assetRightsId(tx,u.asset_id,u.asset_version);await assertSourceUse(tx,id,["display","modify"]);await recordSourceUse(tx,worldId,id,"pixel-map",u.map_id,String(u.revision),"Retained version-pinned pixel artwork; historical references remain linked.");}}
+ const uses=(await tx.execute<{asset_id:string;asset_version:number;map_id:string;revision:number}>(sql`select u.* from world_pixel_asset_use u join world_pixel_map m on m.id=u.map_id where m.world_id=${worldId} and not exists(select 1 from atlas_source_use x join atlas_source_rights s on s.id=x.source_id where x.world_id=${worldId} and s.subject_kind='asset' and s.subject_id=u.asset_id and s.subject_version=u.asset_version::text and x.kind='pixel-map' and x.target_id=u.map_id and x.version=u.revision::text)`)).rows;for(const u of uses){const id=await assetRightsId(tx,u.asset_id,u.asset_version);await assertSourceUse(tx,id,["display","modify"]);await recordSourceUse(tx,worldId,id,"pixel-map",u.map_id,String(u.revision),"Retained version-pinned pixel artwork; historical references remain linked.");}
 }
 export async function assertWorldSourceUse(tx:WorldConnection,worldId:string,uses:readonly SourceUse[],output=false){
- await requireSourceRights(tx);const {sources}=await worldRightsSources(tx,worldId),problems=rightsProblems(sources,uses,output);
+ const {sources}=await worldRightsSources(tx,worldId),problems=rightsProblems(sources,uses,output);
  if(problems.length)throw new WorldError(`Source licensing hold. ${[...new Set(problems)].slice(0,4).join(" ")} Open Sources & rights in this World. Accepted history is preserved.`,409);
  return sources;
 }
 export async function assertSourceUse(tx:WorldConnection,sourceId:string,uses:readonly SourceUse[],ownerId?:string){
- await requireSourceRights(tx);const sources=await rightsSources(tx,[sourceId]);
+ const sources=await rightsSources(tx,[sourceId]);
  if(ownerId&&sources[0]?.ownerId!==ownerId)throw new WorldError("This source is unavailable.",404);
  const problems=rightsProblems(sources,uses);if(problems.length)throw new WorldError(`Source licensing hold. ${problems[0]} Open Sources & rights before using this material.`,409);
  return sources;

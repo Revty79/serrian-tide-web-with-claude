@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { atlasPixelArtwork } from "@/db/world-pixel-map-schema";
 import { WorldError } from "@/features/worlds/world-errors";
 import { packageSprite } from "@/features/map-rendering/artwork-package";
-import { artworkLibraryAvailable, collectionAccess } from "@/features/worlds/artwork-library-service";
+import { collectionAccess } from "@/features/worlds/artwork-library-service";
 import { assetRightsId, assertSourceUse } from "@/features/worlds/source-rights-store";
 import { currentWorldUsageActor } from "@/features/worlds/world-usage-service";
 import type { WorldConnection } from "@/features/worlds/world-access-service";
@@ -45,7 +45,6 @@ export async function readAssignableSprite(userId: string, ref: SpriteReference)
 
 export async function listSpriteArtwork(userId: string, filter: { family?: string; kind?: "body" | "layer" | "figure" | "complete"; alignment?: string; component?: SpriteComponent; gear?: boolean; uploaded?: boolean; search: string; offset: number }) {
   await currentWorldUsageActor(db, userId);
-  if (!await artworkLibraryAvailable()) return { assets: [], hasMore: false };
   const match = filter.search.trim().toLowerCase();
   const kind = filter.kind === "figure" ? ["body", "complete"] : filter.kind ? [filter.kind] : ["body", "layer", "complete"];
   const builtIn = filter.uploaded ? [] : await installedBundledSprites(db);

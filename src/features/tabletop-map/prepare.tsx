@@ -131,15 +131,15 @@ function ReviewMap({campaign,m,maps,inUse=false,locations}:{campaign:number;m:Ma
   </>;
 }
 
-export function WorldMapPanel({maps,campaign,library,ready,locations}:{library:Handle;ready:boolean}&Props&Locations){
+export function WorldMapPanel({maps,campaign,library,locations}:{library:Handle}&Props&Locations){
   const [details,show]=useState("");
   const approved=maps.filter(m=>m.data?.active);
   const unused=maps.find(m=>!m.data?.active);
   return <section className="stt-flow" aria-label="World maps">
     <header className="stt-row"><h3>World maps</h3>
-      {ready&&<button type="button" className="st-button is-primary" onClick={()=>library.current?.open(unused?.map??"")}>Add World map</button>}
+      <button type="button" className="st-button is-primary" onClick={()=>library.current?.open(unused?.map??"")}>Add World map</button>
     </header>
-    {!ready?<p role="status">World maps need a database update. You can still prepare and run a Session without a map.</p>:<>
+    <>
       {approved.length?<p>Choose an opening map when starting a Session, or open Map in Run Active.</p>:
         <p>Pick a saved map from Worlds. Its scale, terrain, artwork, buildings and travel links come with it.</p>}
       {approved.map(m=><article className="stt-entry" key={m.map}>
@@ -149,11 +149,11 @@ export function WorldMapPanel({maps,campaign,library,ready,locations}:{library:H
         </div>
         {details===m.map&&<ReviewMap key={m.pin} campaign={campaign} maps={maps} m={m} inUse locations={locations}/>}
       </article>)}
-    </>}
+    </>
   </section>;
 }
 
-export function MapLibrary({campaign,maps,library,ready,returnToMaps}:Props&{library:Handle;ready:boolean;returnToMaps:()=>void}){
+export function MapLibrary({campaign,maps,library,returnToMaps}:Props&{library:Handle;returnToMaps:()=>void}){
   const fromPanel=useRef(false);
   const dialog=useRef<HTMLDialogElement>(null);
   const [id,select]=useState<string>();
@@ -164,7 +164,6 @@ export function MapLibrary({campaign,maps,library,ready,returnToMaps}:Props&{lib
     dialog.current?.showModal();
   }
   useImperativeHandle(library,()=>({open}));
-  if(!ready)return null;
   return <>
     <button className="st-button" type="button" onClick={()=>open()}>Campaign maps{maps.some(m=>m.newSource||m.data?.blocked||m.data?.active&&m.revision!==m.data.revision)?" · Review":""}</button>
     <dialog className="stt-modal" aria-label="Campaign maps" ref={dialog} onClose={()=>{

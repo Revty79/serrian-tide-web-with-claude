@@ -1,6 +1,6 @@
 import "server-only";
 import {sql} from "drizzle-orm";
-import {mapsReady,room} from "@/features/tabletop-map/records";
+import { room } from "@/features/tabletop-map/records";
 import {authorize,ensure,one,type Tx} from "@/features/tabletop-session/authority";
 import {selected} from "@/features/tabletop-map/binding";
 import {reaches} from "./access";
@@ -12,7 +12,6 @@ type Placement={campaignId:number;sessionId:number;sceneId:number;shopId:number}
 // Once bound, even an old revealed placement cannot bypass the audience or
 // distance policy. Normal standalone visits keep their existing authorization.
 export async function merchantGate(tx:Tx,placement:Placement,character:number,visit?:number){
-  if(!await mapsReady(tx))return;
   const {campaignId:campaign,sessionId:session,sceneId:scene,shopId}=placement;
   const scope={campaign,session,scene};
   const {data}=await interactions(tx,scope);

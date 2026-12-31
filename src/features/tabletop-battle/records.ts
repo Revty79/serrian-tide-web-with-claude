@@ -3,7 +3,6 @@ import {sql} from "drizzle-orm";
 import {rows,ensure,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {readMaturedSustainedFireInTransaction} from "@/features/tabletop-operations/firearm-progress-service";
 import {syncConditions} from "./conditions";
-import {mapsReady} from "@/features/tabletop-map/records";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import type {Battle,Entry} from "./state";
 
@@ -37,7 +36,6 @@ export async function current(tx:Tx,c:Context,lock=false){
 }
 
 export async function requireExploration(tx:Tx,session:number){
-  if(!await mapsReady(tx))return;
   const active=await rows(tx,sql`select 1 from tabletop_map_state where session_id=${session}
     and subject=${head(session)} and details->>'reconciled'='false' limit 1`);
   ensure(!active.length,"Exploration is on hold. Chat, notes and dice remain available.");

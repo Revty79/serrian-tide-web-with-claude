@@ -4,7 +4,7 @@ import {sql} from "drizzle-orm";
 import {db} from "@/db";
 import {requireSession} from "@/lib/server-access";
 import {authorize,ensure,one,Refusal} from "@/features/tabletop-session/authority";
-import {loadPin,mapsReady,mapUpdate} from "./records";
+import { loadPin } from "./records";
 import {approvedSource,entrances} from "./source";
 import {suggestEntry} from "./entry";
 import {worldDirectory} from "./adoption";
@@ -16,7 +16,6 @@ export async function reviewWorldMap(input:unknown){
     const {campaign,world,map,revision,inUse}=request.parse(input);
     return await db.transaction(async tx=>{
       await authorize(tx,{user:user.id,campaign},"owner");
-      ensure(await mapsReady(tx),mapUpdate);
       const prior=(await loadPin(tx,campaign,map))?.data;
       if(inUse)ensure(prior?.active&&prior.revision===revision&&prior.world===world);
       const {source,context}=await approvedSource(tx,campaign,{world,map,revision},inUse?prior:undefined);

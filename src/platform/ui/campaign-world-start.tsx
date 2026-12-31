@@ -10,7 +10,7 @@ import type { StartCheck, WorldFill, WorldStart } from "../worlds/library";
 import styles from "./world-library.module.css";
 
 type Source = { id: string; name: string; ownerName: string; owned: boolean; primaryTimelineId: string; primaryTimelineName: string };
-type Choices = { ready: boolean; releases: SourceReleaseChoice[]; hasMore: boolean; sources: Source[]; sourcesHaveMore: boolean };
+type Choices = { releases: SourceReleaseChoice[]; hasMore: boolean; sources: Source[]; sourcesHaveMore: boolean };
 type Details = Omit<WorldStart, "requestId" | "startingYear" | "divergenceYear"> & { startingYear: string; divergenceYear: string };
 export type WorldPick = { id: string; name: string; fill: WorldFill };
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong. Try again.";
@@ -82,7 +82,7 @@ export function CampaignWorldStart({ actorId, initialWorldId, onPick, onReady }:
       {offset > 0 && <button type="button" className="st-button is-secondary" onClick={() => find(search, Math.max(0, offset - 50))}>Previous Worlds</button>}
       {(choices?.hasMore || choices?.sourcesHaveMore) && <button type="button" className="st-button is-secondary" onClick={() => find(search, offset + 50)}>More Worlds</button>}</div>}
     <div className={styles.fields}>
-      <label className="st-field">Where it’s set<select className="st-control" value={details.worldId} disabled={!choices?.ready} onChange={event => choose(event.target.value)}>
+      <label className="st-field">Where it’s set<select className="st-control" value={details.worldId} disabled={!choices} onChange={event => choose(event.target.value)}>
         <option value="">No World</option>{options.map(row => <option key={row.id} value={row.id}>{row.name}{row.owner && ` · by ${row.owner}`}</option>)}
         {details.worldId && !options.some(row => row.id === details.worldId) && <option value={details.worldId}>{details.name}</option>}</select></label>
       {details.worldId && <>
@@ -90,7 +90,6 @@ export function CampaignWorldStart({ actorId, initialWorldId, onPick, onReady }:
         <label className="st-field">Starting World year (optional)<input className="st-control" type="number" step="1" value={details.startingYear} aria-describedby="campaign-world-year" onChange={event => setDetails({ ...details, startingYear: event.target.value })} onBlur={() => { if (details.startingYear !== committedYear.current && year !== undefined) reread({}); }} /></label>
       </>}
     </div>
-    {choices && !choices.ready && <p className={styles.quiet}>Worlds can’t be used for Campaigns until the site’s database is updated. You can still create a Campaign without one.</p>}
     {details.worldId && <>
       <p id="campaign-world-year" className={styles.quiet}>{year === undefined ? "Enter a whole year, or leave it empty." : "With a starting year, things that first appear later or are already gone are left out."}</p>
       {busy && <p role="status" className={styles.quiet}>Reading {named}…</p>}

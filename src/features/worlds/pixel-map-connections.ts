@@ -1,5 +1,4 @@
 import "server-only";
-import {mapTransitionsAvailable} from "./pixel-map-transitions";
 import {sql} from "drizzle-orm";
 import {db} from "@/db";
 import {mapDocument,type MapDocument} from "@/features/map-rendering/map-document";
@@ -9,13 +8,9 @@ import type {WorldConnection} from "./world-access-service";
 import {worldOrdinaryContent} from "./world-access-service";
 import {worldReadAccess} from "./world-service";
 import {WorldError} from "./world-errors";
-import {ordinaryCanReadAppearance, pixelMapAppearanceLocation, pixelMapAppearancesAvailable, stablePixelMap} from "./pixel-map-appearances";
+import { ordinaryCanReadAppearance, pixelMapAppearanceLocation, stablePixelMap } from "./pixel-map-appearances";
 type Head={id:string;name:string;protected:boolean;archived:boolean;document:MapDocument};
 async function head(tx:WorldConnection,worldId:string,id:string){return(await tx.execute<Head>(sql`select id,name,protected,archived_at is not null archived,document from world_pixel_map where world_id=${worldId} and id=${id}`)).rows[0];}
-export async function pixelMapLevelsAvailable(){
- return !!(await db.execute<{ready:boolean}>(sql`select to_regprocedure('public.world_pixel_level_guard()') is not null ready`)).rows[0].ready;
-}
-
 async function mapLevels(tx:WorldConnection,worldId:string,rootId:string,ordinary=false){
  return (await tx.execute<{id:string;name:string;level:MapLevel}>(sql`
   select id,name,document->'level' level from world_pixel_map where world_id=${worldId}
@@ -79,7 +74,7 @@ export async function pixelMapConnections(userId:string,worldId:string,mapId:str
   if(ordinary)throw new WorldError("Use full editing access to review a change of origin.",403);
   const fixed=await db.execute(sql`select 1 from world_pixel_map where world_id=${worldId} and archived_at is null
     and document->'parent'->>'mapId'=${locationId} and document->'parent'->'anchor'->>'kind' in ('point','area') limit 1`);
-  const entrances=await mapTransitionsAvailable()&&await db.execute(sql`select 1 from world_pixel_transition where world_id=${worldId}
+  const entrances=await db.execute(sql`select 1 from world_pixel_transition where world_id=${worldId}
     and archived_at is null and (source_map_id=${locationId} or target_map_id=${locationId}) limit 1`);
   if(fixed.rows.length||entrances&&entrances.rows.length)throw new WorldError("This shift would separate a connected map or entrance from its location. Use the top left anchor or relink first.",409);
  }
@@ -90,7 +85,7 @@ export async function pixelMapConnections(userId:string,worldId:string,mapId:str
   const bounds=anchorBounds(parent.document,child.document.parent.anchor,ordinary);if(!bounds)break;
   ancestors.unshift({id:parent.id,name:parent.name,bounds});seen.add(parent.id);child=parent;
  }
- const records=(await db.execute<{id:string;name:string;parent:MapParent}>(sql`select id,name,document->'parent' parent from world_pixel_map m where world_id=${worldId} and document->'parent'->>'mapId'=${locationId} and archived_at is null ${await pixelMapAppearancesAvailable()?sql`and ${stablePixelMap()}`:sql``} ${ordinary?sql`and not protected`:sql``} order by name,id limit 51 offset ${offset}`)).rows;
+ const records=(await db.execute<{id:string;name:string;parent:MapParent}>(sql`select id,name,document->'parent' parent from world_pixel_map m where world_id=${worldId} and document->'parent'->>'mapId'=${locationId} and archived_at is null ${sql`and ${stablePixelMap()}`} ${ordinary?sql`and not protected`:sql``} order by name,id limit 51 offset ${offset}`)).rows;
  const currentDocument=mapDocument.parse(current.document);
  const children=records.slice(0,50).flatMap(row=>{
   const footprint=anchorFootprint(currentDocument,row.parent.anchor,ordinary);

@@ -9,7 +9,7 @@ import type {PackageAsset} from "@/features/map-rendering/artwork-package";
 import {useId, useState} from "react";
 import {emptyMap,mapDocument,type MapDocument} from "@/features/map-rendering/map-document";
 import {instantiateTemplate} from "@/features/map-rendering/map-construction-library";
-import {hasGeographicTerrain,isCelestialFamily,MAP_FAMILY_LABELS,type MapFamily} from "@/features/map-rendering/map-family";
+import {hasGeographicTerrain,isCelestialFamily,MAP_FAMILIES,MAP_FAMILY_LABELS} from "@/features/map-rendering/map-family";
 import {bundledArtwork,bundledArtworkPin} from "@/features/map-rendering/bundled-artwork";
 import {creationLimits,linkedDimension,recommendedSize,sizeProblem,startingSizes} from "@/features/map-rendering/map-start";
 import type {MapDraft} from "@/features/map-rendering/map-edit";
@@ -18,10 +18,9 @@ import {MapLibraryPicker} from "./map-library-picker";
 import styles from "./pixel-map-workspace.module.css";
 
 
-export function MapCreation({index,actorId,disabled,create,setError,availableMapFamilies,blockedMapFamilies}:{
- index:{largeMaps?:boolean;construction?:boolean;structures?:boolean;connections?:boolean;bundled?:boolean};
+export function MapCreation({actorId,disabled,create,setError}:{
  actorId:string;disabled:boolean;create:(name:string,draft:MapDraft,description?:string)=>void;
- setError:(error:string)=>void;availableMapFamilies:MapFamily[];blockedMapFamilies:MapFamily[];
+ setError:(error:string)=>void;
 }){
  const [mode,setMode]=useState<"scratch"|"image"|"template">("scratch");
  const [preview,setPreview]=useState("");
@@ -39,7 +38,7 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
  function selectNewMapType(family: MapDocument["family"]) {
   const sky = isCelestialFamily(family);
   setPlacement(undefined);setNewFamily(family);setCustom(false);setRatio(null);
-  const [width,height]=recommendedSize(family,!!index.largeMaps);
+  const [width,height]=recommendedSize(family);
   setNewWidth(width);setNewHeight(height);
   if (sky !== newCelestial) {
     setNewUnit("none");
@@ -50,8 +49,8 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
  }
  const [ratio,setRatio]=useState<number|null>(null);
  const [custom,setCustom]=useState(false);
- const creationBounds=creationLimits(newFamily,!!index.largeMaps);
- const problem=sizeProblem(newFamily,newWidth,newHeight,!!index.largeMaps);
+ const creationBounds=creationLimits(newFamily);
+ const problem=sizeProblem(newFamily,newWidth,newHeight);
  function dimensions(w:number,h:number,source:"exact"|"width"|"height"="exact"){
   if(source==="exact")setRatio(current=>current===null?null:w/h);
   else if(ratio&&w>0&&h>0){
@@ -70,7 +69,7 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
    }
   }
  }
- function newMapDocument(){const document=emptyMap(crypto.randomUUID(),newFamily,newWidth,newHeight);if(hasGeographicTerrain(newFamily))document.geographicView={presentation:"illustrated"};if(index?.construction)document.constructionVersion=2;if(newFamily==="settlement"&&index?.structures){document.structuresVersion=1;document.settlementType=newSettlementType;}if(newFamily!=="tactical"&&newUnit!=="none"){document.calibration=calibration(physicalWidth/newWidth,physicalHeight/newHeight,newUnit);if(newUnit!==document.calibration.unit)document.displayUnit=newUnit;}if(grid)document.grid=grid;if(newFamily==="world"&&newWrap)document.wrapEastWest=true;if(mode==="scratch"&&newBackground!=="blank"&&index?.largeMaps)document.layers[0].background={artwork:"starter",frame:Number(newBackground)};if(mode==="scratch"&&newCelestial&&index?.bundled){const sky=bundledArtwork.find(pack=>pack.slug==="celestial")!,terrain=bundledArtwork.find(pack=>pack.slug==="terrain")!;document.artwork=[bundledArtworkPin(sky),bundledArtworkPin(terrain)];document.layers[0].background={artwork:terrain.asset.id,frame:15};}
+ function newMapDocument(){const document=emptyMap(crypto.randomUUID(),newFamily,newWidth,newHeight);if(hasGeographicTerrain(newFamily))document.geographicView={presentation:"illustrated"};document.constructionVersion=2;if(newFamily==="settlement"){document.structuresVersion=1;document.settlementType=newSettlementType;}if(newFamily!=="tactical"&&newUnit!=="none"){document.calibration=calibration(physicalWidth/newWidth,physicalHeight/newHeight,newUnit);if(newUnit!==document.calibration.unit)document.displayUnit=newUnit;}if(grid)document.grid=grid;if(newFamily==="world"&&newWrap)document.wrapEastWest=true;if(mode==="scratch"&&newBackground!=="blank")document.layers[0].background={artwork:"starter",frame:Number(newBackground)};if(mode==="scratch"&&newCelestial){const sky=bundledArtwork.find(pack=>pack.slug==="celestial")!,terrain=bundledArtwork.find(pack=>pack.slug==="terrain")!;document.artwork=[bundledArtworkPin(sky),bundledArtworkPin(terrain)];document.layers[0].background={artwork:terrain.asset.id,frame:15};}
   if(!transparent)document.paper=paper;
   if(mode==="image"){
    if(!asset)throw Error("Choose an image first.");
@@ -83,8 +82,8 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
       <details className={styles.createMap}><summary>Create a map</summary>
         <div className="my-3 flex flex-wrap gap-2" role="group" aria-label="How to create a map">
           <button type="button" className={mode==="scratch"?"st-button is-primary":"st-button"} aria-pressed={mode==="scratch"} onClick={()=>setMode("scratch")}>Start from scratch</button>
-          {index.largeMaps&&<button type="button" className={mode==="image"?"st-button is-primary":"st-button"} aria-pressed={mode==="image"} onClick={()=>setMode("image")}>Import existing map</button>}
-          {index.connections && <button type="button" className={mode==="template"?"st-button is-primary":"st-button"} aria-pressed={mode==="template"} onClick={()=>setMode("template")}>Use a template</button>}
+          <button type="button" className={mode==="image"?"st-button is-primary":"st-button"} aria-pressed={mode==="image"} onClick={()=>setMode("image")}>Import existing map</button>
+          <button type="button" className={mode==="template"?"st-button is-primary":"st-button"} aria-pressed={mode==="template"} onClick={()=>setMode("template")}>Use a template</button>
         </div>
         {mode==="template" ? <div className={styles.createForm}>
           <label>New map name<input className="st-control" maxLength={160} value={newName} onChange={e=>setNewName(e.target.value)}/></label>
@@ -94,7 +93,7 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
             if (manifest.version!==2) return null;
             const definitions=manifest.constructions.filter(def=>def.kind==="template");
             return definitions.length ? definitions.map(def=>{
-              const unavailable=!availableMapFamilies.includes(def.document.family)||def.document.artwork.some(a=>collection.archivedAssetIds?.includes(a.id));
+              const unavailable=def.document.artwork.some(a=>collection.archivedAssetIds?.includes(a.id));
               return <div key={def.id} className="flex flex-wrap items-center gap-2">
                 <strong>{def.name}</strong> {MAP_FAMILY_LABELS[def.document.family]} · {def.document.width} × {def.document.height}
                 {unavailable ? <p>This template requires an unavailable map type or artwork.</p> :
@@ -119,7 +118,7 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
         }}>
           {mode==="image"&&(!asset?<MapImagePicker actorId={actorId} disabled={disabled} choose={(a,url)=>{
             setPreview(url);setAsset(a);setRatio(null);setCustom(true);setPlacement(undefined);if(!newName)setNewName(a.name);
-            const [w,h]=recommendedSize(newFamily,!!index.largeMaps),scale=Math.min(w/a.width,h/a.height);
+            const [w,h]=recommendedSize(newFamily),scale=Math.min(w/a.width,h/a.height);
             setNewWidth(Math.max(1,Math.round(a.width*scale)));setNewHeight(Math.max(1,Math.round(a.height*scale)));
           }}/>:<section><strong>{asset.name}</strong> · Locked background with an editable layer above it.
           {preview&&!problem&&<div className="relative my-2 max-w-full overflow-hidden rounded border border-current/25" style={{width:"min(100%,"+Math.min(560,264*newWidth/newHeight)+"px)",aspectRatio:newWidth+"/"+newHeight,backgroundColor:transparent?"#172028":paper}}>
@@ -138,19 +137,18 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
                   <p>Choose <strong>Underground</strong> for a dungeon or tunnels, <strong>Ship, station or vehicle</strong> for ships, stations, and vehicles, and <strong>Tactical map</strong> when each square should represent exactly 3 feet.</p>
                 </PixelMapHelp>
               </div>
-              <select id={`${mapFamilyAvailabilityId}-type`} aria-describedby={blockedMapFamilies.length ? mapFamilyAvailabilityId : undefined} className="st-control" value={newFamily} onChange={event => selectNewMapType(event.target.value as MapDocument["family"])}>
-                {availableMapFamilies.map(family => <option key={family} value={family}>{MAP_FAMILY_LABELS[family]}</option>)}
+              <select id={`${mapFamilyAvailabilityId}-type`} className="st-control" value={newFamily} onChange={event => selectNewMapType(event.target.value as MapDocument["family"])}>
+                {MAP_FAMILIES.map(family => <option key={family} value={family}>{MAP_FAMILY_LABELS[family]}</option>)}
               </select>
             </div>
           </div>
-          {blockedMapFamilies.length > 0 && <p id={mapFamilyAvailabilityId} className={styles.availability}>Ask the server owner to update Atlas to add {blockedMapFamilies.map(family => MAP_FAMILY_LABELS[family]).join(", ")}.</p>}
-          {newFamily === "settlement" && index.structures && <label>Settlement type<input aria-label="Settlement type" className="st-control" list="atlas-settlement-types" maxLength={80} value={newSettlementType} onChange={event => setNewSettlementType(event.target.value)}/><datalist id="atlas-settlement-types">{["village", "town", "city", "modern urban area", "military installation", "science-fiction colony", "custom"].map(type => <option key={type}>{type}</option>)}</datalist></label>}
+          {newFamily === "settlement" && <label>Settlement type<input aria-label="Settlement type" className="st-control" list="atlas-settlement-types" maxLength={80} value={newSettlementType} onChange={event => setNewSettlementType(event.target.value)}/><datalist id="atlas-settlement-types">{["village", "town", "city", "modern urban area", "military installation", "science-fiction colony", "custom"].map(type => <option key={type}>{type}</option>)}</datalist></label>}
           <div className={styles.fieldHeading}><strong>Size and starting surface</strong><PixelMapHelp topic="size and scale">
             <p>Width and height count the squares you can draw on. Start small if you’re unsure. You can resize a saved map later from <strong>Properties panel</strong>.</p>
             <p>Set a real-world width and height if distance matters. Leave the scale unset for a sketch. A tactical map already uses 3-foot squares.</p>
           </PixelMapHelp></div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Suggested dimensions">
-            {startingSizes(newFamily, !!index.largeMaps).map(([w,h],i)=>{
+            {startingSizes(newFamily).map(([w,h],i)=>{
               const chosen=!custom&&newWidth===w&&newHeight===h;
               return <button key={w} type="button" aria-pressed={chosen} className={chosen?"st-button is-primary":"st-button"} onClick={()=>dimensions(w,h)}>
                 {(newFamily==="world"?["Small World","Medium World","Large World","Extra Large World"]:["Small","Standard","Large"])[i]} · {w} × {h}
@@ -166,7 +164,7 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
           <div className={styles.sizeFields}>
             <label>Width in cells<input id={mapFamilyAvailabilityId+"-width"} className="st-control" type="number" required min={1} max={creationBounds.width} value={newWidth||""} onChange={event => dimensions(Number(event.target.value),newHeight,"width")}/></label>
             <label>Height in cells<input className="st-control" type="number" required min={1} max={creationBounds.height} value={newHeight||""} onChange={event => dimensions(newWidth,Number(event.target.value),"height")}/></label>
-            {mode==="scratch"&&index.largeMaps && <label>Starting terrain<select aria-label="Starting terrain" className="st-control" value={newBackground} onChange={event => setNewBackground(event.target.value)}>
+            {mode==="scratch" && <label>Starting terrain<select aria-label="Starting terrain" className="st-control" value={newBackground} onChange={event => setNewBackground(event.target.value)}>
               <option value="blank">Blank</option><option value="5">Deep ocean</option><option value="4">Water</option><option value="0">Grassland</option><option value="2">Sand</option><option value="11">Snow</option>
             </select></label>}
           </div>
@@ -189,7 +187,7 @@ export function MapCreation({index,actorId,disabled,create,setError,availableMap
               <label>Physical width<input className="st-control" type="number" required min={.001} max={1000000000*newWidth} step="any" value={physicalWidth} onChange={event => {setAxis("width");setNewPhysicalWidth(Number(event.target.value));}}/></label>
               <label>Physical height<input className="st-control" type="number" required min={.001} max={1000000000*newHeight} step="any" value={physicalHeight} onChange={event => {setAxis("height");setNewPhysicalHeight(Number(event.target.value));}}/></label>
             </>}
-            {newFamily === "world" && index.largeMaps && <label className={styles.checkbox}><input type="checkbox" checked={newWrap} onChange={event => setNewWrap(event.target.checked)}/> Wrap east/west</label>}
+            {newFamily === "world" && <label className={styles.checkbox}><input type="checkbox" checked={newWrap} onChange={event => setNewWrap(event.target.checked)}/> Wrap east/west</label>}
           </div>
           <details><summary>Grid preferences</summary>
            <label>Starting grid<select aria-label="Starting grid" className="st-control" value={grid?grid.visible?grid.shape:"none":"auto"} onChange={e=>{

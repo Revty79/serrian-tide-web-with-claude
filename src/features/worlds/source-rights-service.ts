@@ -9,14 +9,13 @@ import {activeWorldSession,authorizeWorldRead,databaseClock,lockWorldForWrite,wo
 import {worldRequestAuthority} from "./world-authorization-context";
 import {WorldError} from "./world-errors";
 import {sourceRightsCommandSchema,type RightsSummary} from "./source-rights";
-import {mandatorySourceCredits,recordSourceUse,requireSourceRights,rightsProblems,rightsSources,sourceRightsAvailable,worldRightsSources} from "./source-rights-store";
+import { mandatorySourceCredits, recordSourceUse, rightsProblems, rightsSources, worldRightsSources } from "./source-rights-store";
 import {publicExportCredit} from "./public-credit";
 import {referenceWithdrawals,unusedReferenceReceipt} from "./source-reference-withdrawal";
 
 export async function readSourceRights(userId:string,worldId:string,review=false):Promise<RightsSummary>{
  const access=await authorizeWorldRead(userId,worldId,review,"shell"),actor=await worldActor(userId);
  const manager=access.permission.role==="owner"||access.permission.role==="administrator-review";
- if(!await sourceRightsAvailable())return{available:false,sources:[],uses:[],credits:[],holds:["Source review requires migration 0162."],canRegister:false,canReview:false};
  return db.transaction(async tx=>{
   const {sources,retainedUsages:usages,withdrawals}=await worldRightsSources(tx,worldId);
   const library=manager?await tx.select({id:atlasSource.id}).from(atlasSource).where(eq(atlasSource.ownerId,access.ownerId)):[];
@@ -28,7 +27,6 @@ export async function readSourceRights(userId:string,worldId:string,review=false
 export async function changeSourceRights(userId:string,worldId:string,input:unknown){
  const c=sourceRightsCommandSchema.parse(input),hash=createHash("sha256").update(JSON.stringify(c)).digest("hex");
  return db.transaction(async tx=>{
-  await requireSourceRights(tx);
   const [parent]=await tx.select().from(world).where(eq(world.id,worldId)).for("update");if(!parent)throw new WorldError("This World is unavailable.",404);
   const authority=worldRequestAuthority();if(!authority||authority.userId!==userId||!await activeWorldSession(tx,userId,authority.sessionId,await databaseClock(tx)))throw new WorldError("Sign in again before recording source rights.",401);
   const actor=await worldActor(userId,tx);
@@ -74,7 +72,7 @@ export async function changeSourceRights(userId:string,worldId:string,input:unkn
 export async function readSourceReviewHistory(userId:string,worldId:string,sourceId:string,offset=0,review=false){
  const access=await authorizeWorldRead(userId,worldId,review,"shell");
  if(!["owner","administrator-review"].includes(access.permission.role))throw new WorldError("Source review history is private.",404);
- await requireSourceRights(db);const [source]=await db.select().from(atlasSource).where(eq(atlasSource.id,sourceId));
+ const [source]=await db.select().from(atlasSource).where(eq(atlasSource.id,sourceId));
  if(!source||source.ownerId!==access.ownerId&&!(await worldRightsSources(db,worldId)).sources.some(s=>s.id===sourceId))throw new WorldError("This source is unavailable.",404);
  const rows=await db.select().from(atlasSourceReview).where(eq(atlasSourceReview.sourceId,sourceId)).orderBy(desc(atlasSourceReview.revision)).limit(51).offset(offset);
  return{sourceId,reviews:rows.slice(0,50).map(r=>({...r.review,revision:r.revision,reviewerId:r.reviewerId,createdAt:r.createdAt.toISOString()})),next:rows.length>50?offset+50:null};

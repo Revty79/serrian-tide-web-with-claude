@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { world } from "@/db/world-schema";
 import { worldUsageChange, worldUsageGrant } from "@/db/world-usage-schema";
-import { activeWorldSession, collaborationAvailable, databaseClock, editorTokenHash, worldActor, type WorldConnection, type WorldTransaction } from "./world-access-service";
+import { activeWorldSession, databaseClock, editorTokenHash, worldActor, type WorldConnection, type WorldTransaction } from "./world-access-service";
 import { worldRequestAuthority } from "./world-authorization-context";
 import { readWorldCanon } from "./world-canon-state";
 import { WorldError, worldUnavailable } from "./world-errors";
@@ -13,12 +13,6 @@ import { assertWorldSourceUse } from "./source-rights-store";
 import { decideWorldUsage, usageGrantCommandSchema, type UsageGrantPage, type WorldUsageDecision } from "./world-usage";
 import { isCampaignContinuityWorld } from "./world-continuity-state";
 
-export async function worldUsageAvailable(connection: Pick<WorldConnection, "execute"> = db) {
-  return !!(await connection.execute<{ available: boolean }>(sql`select to_regclass('public.world_usage_grant') is not null and to_regclass('public.world_usage_change') is not null available`)).rows[0]?.available;
-}
-export async function requireWorldUsageSchema(connection: WorldConnection) {
-  if (!await worldUsageAvailable(connection)) throw new WorldError("World usage grants require migration 0168. Existing Worlds and acquired Campaign content are retained.", 503);
-}
 /** Request sessions are checked both before work and immediately before commit. */
 export async function currentWorldUsageActor(connection: WorldConnection, userId: string, requireRequest = false) {
   const actor = await worldActor(userId, connection), authority = worldRequestAuthority();
@@ -30,8 +24,8 @@ export async function assertWorldUsage(connection: WorldConnection, userId: stri
   if (await isCampaignContinuityWorld(connection, worldId)) throw new WorldError("A Campaign continuity is private acquired content, not an independently redistributable original World. Its existing work is retained.", 403);
   const [parent] = await connection.select().from(world).where(eq(world.id, worldId));
   if (!parent) throw worldUnavailable();
-  const canon = await collaborationAvailable(connection) ? await readWorldCanon(connection, worldId) : { isCanon: false, revision: 0 };
-  const [grant] = await worldUsageAvailable(connection) ? await connection.select().from(worldUsageGrant).where(and(eq(worldUsageGrant.worldId, worldId), eq(worldUsageGrant.recipientId, userId))) : [];
+  const canon = await readWorldCanon(connection, worldId);
+  const [grant] = await connection.select().from(worldUsageGrant).where(and(eq(worldUsageGrant.worldId, worldId), eq(worldUsageGrant.recipientId, userId)));
   const decision = decideWorldUsage({ worldId, ownerId: parent.ownerId, actorId: userId, archived: !!parent.archivedAt, canManageCampaign: actor.canCreate, canon, grant, ...options });
   if (!decision) throw new WorldError("This World is not authorized for new Campaign use or source imports. Viewing or editing the original does not grant usage rights. Acquired Campaign work is retained.", 403);
   // A World grant never licenses its third-party content implicitly.
@@ -40,7 +34,6 @@ export async function assertWorldUsage(connection: WorldConnection, userId: stri
 }
 async function usageOwner(connection: WorldConnection, userId: string, worldId: string, lock = false) {
   await currentWorldUsageActor(connection, userId, true);
-  await requireWorldUsageSchema(connection);
   const query = connection.select().from(world).where(and(eq(world.id, worldId), eq(world.ownerId, userId)));
   const [parent] = await (lock ? query.for("update") : query);
   if (!parent) throw worldUnavailable();

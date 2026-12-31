@@ -15,25 +15,25 @@ const choices: Record<MapFamily, Size[]> = {
 
 // Standard new canvases only. Existing documents, resize, history and portable
 // artwork use the technical bounds, including earlier large World maps.
-export function creationLimits(family: MapFamily, largeMaps = true) {
-  const available = largeMaps ? MAP_FAMILY_BOUNDS[family] : { width:1024, height:1024 };
+export function creationLimits(family: MapFamily) {
+  const available = MAP_FAMILY_BOUNDS[family];
   return family === "world" ? {width:1024,height:1024,cells:524288} :
     { ...available, cells:available.width*available.height };
 }
 
-export function sizeProblem(family: MapFamily, width: number, height: number, largeMaps = true) {
-  const allowed=creationLimits(family,largeMaps);
+export function sizeProblem(family: MapFamily, width: number, height: number) {
+  const allowed=creationLimits(family);
   if(![width,height].every(n=>Number.isInteger(n)&&n>0))return "Enter whole numbers of at least one cell.";
   if(width>allowed.width||height>allowed.height)return `Choose up to ${allowed.width} columns and ${allowed.height} rows.`;
   if(width*height>allowed.cells)return "A new World can have up to 524,288 cells. Shorten either side or try 1,024 × 512.";
 }
 
-export function startingSizes(family: MapFamily, largeMaps = true) {
-  return choices[family].filter(([w,h])=>!sizeProblem(family,w,h,largeMaps));
+export function startingSizes(family: MapFamily) {
+  return choices[family].filter(([w,h])=>!sizeProblem(family,w,h));
 }
 
-export function recommendedSize(family: MapFamily, largeMaps = true): Size {
-  const sizes = startingSizes(family, largeMaps);
+export function recommendedSize(family: MapFamily): Size {
+  const sizes = startingSizes(family);
   return sizes[family==="world"?2:1] ?? sizes[0];
 }
 

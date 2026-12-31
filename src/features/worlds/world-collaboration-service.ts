@@ -7,7 +7,7 @@ import { user } from "@/db/auth-schema";
 import { userRole } from "@/db/authorization-schema";
 import { world } from "@/db/world-schema";
 import { worldAccessAudit as audit, worldEditorLease as leases, worldInvitation as invitations, worldParticipant as participants } from "@/db/world-collaboration-schema";
-import { activeWorldSession, authorizeWorldRead, collaborationAvailable, databaseClock, editorLeaseAlive, editorProofMatches, editorTokenHash, worldActor, type WorldTransaction } from "./world-access-service";
+import { activeWorldSession, authorizeWorldRead, databaseClock, editorLeaseAlive, editorProofMatches, editorTokenHash, worldActor, type WorldTransaction } from "./world-access-service";
 import { worldRequestAuthority } from "./world-authorization-context";
 import { WorldError, worldUnavailable } from "./world-errors";
 import { WORLD_LEASE_SECONDS, WORLD_PARTICIPANT_LIMIT, WORLD_PENDING_INVITATION_LIMIT, type WorldEditorProof } from "./world-permissions";
@@ -19,9 +19,6 @@ function authorityFor(userId: string) {
   const authority = worldRequestAuthority();
   if (!authority || authority.userId !== userId || authority.review) throw new WorldError("Use your signed-in account outside Administrator review for this action.", 403);
   return authority;
-}
-async function requireTables(tx: WorldTransaction) {
-  if (!await collaborationAvailable(tx)) throw new WorldError("Migration 0159 is required for World sharing. Existing Worlds remain private.", 503);
 }
 async function lockWorld(tx: WorldTransaction, worldId: string) {
   const [parent] = await tx.select().from(world).where(eq(world.id, worldId)).for("update");
@@ -55,15 +52,14 @@ async function writeAudit(tx: WorldTransaction, values: { worldId: string; actor
 export async function changeWorldLifecycle(userId:string,worldId:string,action:"archive"|"restore",revision:number){
   const authority=worldRequestAuthority();if(authority&&(authority.userId!==userId||authority.review))throw new WorldError("World archive settings require the actual owner's normal management context.",403);
   await db.transaction(async tx=>{
-    const available=await collaborationAvailable(tx);if(authority&&!available)await requireTables(tx);
     const parent=await lockWorld(tx,worldId);
-    if(available&&(await readWorldCanon(tx,worldId)).isCanon)throw new WorldError("An Administrator must remove canon status before this World can be archived or restored.",403);
+    if((await readWorldCanon(tx,worldId)).isCanon)throw new WorldError("An Administrator must remove canon status before this World can be archived or restored.",403);
     await authorizeWorldRead(userId,worldId,false,"owner",tx,true);
     if(parent.revision!==revision)throw new WorldError("This World changed. Reload its current revision before changing its archive status.",409);
     const now=await databaseClock(tx);
     if(authority&&!await activeWorldSession(tx,userId,authority.sessionId,now))throw new WorldError("Sign in again. Your draft is retained.",401);
     await tx.update(world).set({archivedAt:action==="archive"?now:null,revision:revision+1,updatedAt:now}).where(eq(world.id,worldId));
-    if(available){await invalidateHolder(tx,worldId);await writeAudit(tx,{worldId,actorId:userId,requestId:authority?.operationId??randomUUID(),command:{action,revision},action:`world-${action}`,before:{archived:!!parent.archivedAt,revision},after:{archived:action==="archive",revision:revision+1},result:{saved:true}});}
+    await invalidateHolder(tx,worldId);await writeAudit(tx,{worldId,actorId:userId,requestId:authority?.operationId??randomUUID(),command:{action,revision},action:`world-${action}`,before:{archived:!!parent.archivedAt,revision},after:{archived:action==="archive",revision:revision+1},result:{saved:true}});
   });
 }
 
@@ -74,20 +70,17 @@ function previousError(result: unknown): WorldError | null {
 
 export async function worldInvitationInbox(userId: string): Promise<WorldInvitationView[]> {
   await worldActor(userId);
-  if (!await collaborationAvailable()) return [];
   const rows = await db.select({ invitation: invitations, worldName: invitations.worldName, ownerName: invitations.inviterName }).from(invitations).where(eq(invitations.inviteeId, userId)).orderBy(sql`case when ${invitations.state}='pending' and ${invitations.expiresAt}>clock_timestamp() then 0 else 1 end`,desc(invitations.createdAt), desc(invitations.id)).limit(200);
   const now = await databaseClock(db);
   return rows.map(row => invitationView(row.invitation, row.worldName, row.ownerName, now));
 }
 export async function hasWorldsInvitationAccess(userId: string): Promise<boolean> {
-  if (!await collaborationAvailable()) return false;
   const result = await db.execute<{ allowed: boolean }>(sql`select exists(select 1 from world_access_invitation i where i.invitee_id=${userId} and i.state='pending' and i.expires_at>clock_timestamp()) or exists(select 1 from world_access_participant p join world w on w.id=p.world_id where p.user_id=${userId} and p.state='active' and w.archived_at is null) or exists(select 1 from world w where w.owner_id=${userId}) or exists(select 1 from world w where w.archived_at is null and coalesce((select (a.after_state->>'isCanon')::boolean from world_access_audit a where a.world_id=w.id and a.action='world-canon' and a.outcome='accepted' order by (a.after_state->>'revision')::integer desc limit 1),false)) as allowed`);
   return !!result.rows[0].allowed;
 }
 export async function getWorldCollaboration(userId: string, worldId: string, review = false, details = false): Promise<WorldCollaborationView> {
-  const parent = await authorizeWorldRead(userId, worldId, review, "shell"), available = await collaborationAvailable(), manager = parent.permission.role === "owner" || parent.permission.role === "administrator-review";
-  const base: WorldCollaborationView = { worldId, worldName: parent.name, ownerId: parent.ownerId, permission: parent.permission, archived: !!parent.archivedAt, canManage: parent.permission.role === "owner" && !review, available, editor: { holder: null, expiresAt: null, fence: null, yours: false, available: false, requestPending: false }, participants: [], invitations: [], pendingControlRequests: [] };
-  if (!available) return base;
+  const parent = await authorizeWorldRead(userId, worldId, review, "shell"), manager = parent.permission.role === "owner" || parent.permission.role === "administrator-review";
+  const base: WorldCollaborationView = { worldId, worldName: parent.name, ownerId: parent.ownerId, permission: parent.permission, archived: !!parent.archivedAt, canManage: parent.permission.role === "owner" && !review, available:true, editor: { holder: null, expiresAt: null, fence: null, yours: false, available: false, requestPending: false }, participants: [], invitations: [], pendingControlRequests: [] };
   const now = await databaseClock(db), [lease] = await db.select().from(leases).where(eq(leases.worldId, worldId));
   const alive = !parent.permission.canon && await editorLeaseAlive(db, parent, lease, now), authority = worldRequestAuthority(), yours = !!lease && !!authority && editorProofMatches(lease, userId, authority.sessionId, authority.proof, false) && alive;
   const [holder] = alive && lease?.holderId ? await db.select({ userId: user.id, name: user.name, username: user.username }).from(user).where(eq(user.id, lease.holderId)) : [];
@@ -110,7 +103,6 @@ export async function getWorldCollaboration(userId: string, worldId: string, rev
  * All ownership/handoff/release actions retain their original World lock. */
 async function renewActiveControl(userId:string,worldId:string,command:{requestId:string;action:string;proof:WorldEditorProof},sessionId:string){
  return db.transaction(async tx=>{
-  await requireTables(tx);
   const parent=await authorizeWorldRead(userId,worldId,false,"shell",tx,true);
   if(parent.archivedAt||parent.permission.canon||parent.permission.role==="viewer")return false;
   // A retained denial/request identity still follows the original audited path.
@@ -128,7 +120,6 @@ export async function changeWorldCollaboration(userId: string, worldId: string, 
   const command = collaborationCommandSchema.parse(input), authority = authorityFor(userId);
   if(command.action==="renew-control"&&await renewActiveControl(userId,worldId,command,authority.sessionId))return{saved:true,access:await getWorldCollaboration(userId,worldId,false,true)};
   const outcome = await db.transaction(async tx => {
-    await requireTables(tx);
     // Serialize the protected exact-username workflow across all of this
     // actor's Worlds, so simultaneous Worlds cannot bypass its rate limit.
     if (command.action === "invite") await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'world-invitation:'+userId},0))`);
@@ -215,7 +206,6 @@ export async function changeWorldCollaboration(userId: string, worldId: string, 
 export async function decideWorldInvitation(userId: string, input: unknown) {
   const command = invitationDecisionSchema.parse(input), authority = authorityFor(userId); await worldActor(userId);
   const outcome = await db.transaction(async tx => {
-    await requireTables(tx);
     const [found] = await tx.select().from(invitations).where(and(eq(invitations.id, command.invitationId), eq(invitations.inviteeId, userId)));
     if (!found) throw worldUnavailable();
     const parent = await lockWorld(tx, found.worldId), now = await databaseClock(tx);
@@ -254,7 +244,6 @@ export async function worldAccessAuditHistory(userId: string, worldId: string, r
   const parent = await authorizeWorldRead(userId, worldId, review, "shell");
   if (parent.permission.role !== "owner" && parent.permission.role !== "administrator-review") throw worldUnavailable();
   if (!Number.isInteger(offset) || offset < 0 || offset > 10000) throw new WorldError("Choose an available audit page.", 400);
-  if (!await collaborationAvailable()) return { events: [], hasMore: false };
   const rows = await db.select({ event: audit, actorName: user.name }).from(audit).innerJoin(user, eq(user.id, audit.actorId)).where(eq(audit.worldId, worldId)).orderBy(desc(audit.createdAt), desc(audit.id)).limit(51).offset(offset);
   return { events: rows.slice(0,50).map(({ event, actorName }) => ({ id: event.id, actorId: event.actorId, actorName, targetId: event.targetId, action: event.action, outcome: event.outcome, before: event.before, after: event.after, requestId: event.requestId, createdAt: event.createdAt.toISOString() })), hasMore: rows.length > 50 };
 }
@@ -262,7 +251,7 @@ export async function recordAdministratorWorldReview(userId: string, worldId: st
   const command = administratorWorldReviewSchema.parse(input), actor = await worldActor(userId), authority = worldRequestAuthority();
   if (!actor.admin || !authority || authority.userId !== userId) throw new WorldError("Administrator access is required.", 403);
   await db.transaction(async tx => {
-    await requireTables(tx); await lockWorld(tx, worldId); await authorizeWorldRead(userId, worldId, true, "shell", tx);
+ await lockWorld(tx, worldId); await authorizeWorldRead(userId, worldId, true, "shell", tx);
     if (!await activeWorldSession(tx, userId, authority.sessionId, await databaseClock(tx))) throw new WorldError("Sign in again.", 401);
     const previous = await receipt(tx, worldId, userId, command.requestId, command); if (previous) return;
     await writeAudit(tx, { worldId, actorId: userId, requestId: command.requestId, command, action: "administrator-access-review", after: { note: command.note, reviewed: true }, result: { saved: true } });

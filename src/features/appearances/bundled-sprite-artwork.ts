@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { inArray, sql } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { spriteBundledAsset } from "@/db/sprite-appearance-schema";
 import { artworkPackageV3 } from "@/features/map-rendering/artwork-package";
 import { WorldError } from "@/features/worlds/world-errors";
@@ -51,7 +51,6 @@ export function bundledSpriteCollection(asset: BundledAsset) {
 }
 
 export async function installedBundledSprites(tx: WorldConnection) {
-  if (!(await tx.execute<{ available: boolean }>(sql`select to_regclass('public.sprite_bundled_asset') is not null available`)).rows[0]?.available) return [];
   const rows = await tx.select().from(spriteBundledAsset).where(inArray(spriteBundledAsset.collectionId, collectionIds));
   const byVersion = new Map(rows.map(row => [`${row.assetId}:${row.version}`, row]));
   return bundledSpriteAssets.filter(asset => {

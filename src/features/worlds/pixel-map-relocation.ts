@@ -5,7 +5,6 @@ import { mapDocument, type MapDocument } from "@/features/map-rendering/map-docu
 import type { PixelMapCommand } from "@/features/map-rendering/map-commands";
 import { structureBounds, structurePlacement } from "@/features/map-rendering/map-structures";
 import { validateMapConnections } from "./pixel-map-connections";
-import { mapTransitionsAvailable } from "./pixel-map-transitions";
 import type { WorldTransaction } from "./world-access-service";
 import { WorldError } from "./world-errors";
 
@@ -65,7 +64,7 @@ export async function relocatePixelStructure(tx:WorldTransaction,worldId:string,
     await tx.update(worldPixelMap).set({document,revision:map.revision+1,authorId:userId,updatedAt}).where(eq(worldPixelMap.id,map.id));
   }
 
-  if(linked.size&&await mapTransitionsAvailable(tx)){
+  if(linked.size){
     const entries=await tx.select().from(worldPixelTransition).where(sql`${worldPixelTransition.worldId}=${worldId} and ${worldPixelTransition.archivedAt} is null and (${worldPixelTransition.sourceMapId}=${source.id} or ${worldPixelTransition.targetMapId}=${source.id})`);
     const bounds=structureBounds(original);
     const {x:originalX,y:originalY}=original;

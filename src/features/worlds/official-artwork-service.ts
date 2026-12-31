@@ -6,7 +6,7 @@ import {bundledSpriteCollection, bundledSpriteImage, bundledSpriteReference, ins
 import {spriteRegistration} from "@/features/appearances/sprite-artwork";
 import type {PackageAsset} from "@/features/map-rendering/artwork-package";
 import {bundledArtwork, bundledArtworkImage} from "@/features/map-rendering/bundled-artwork";
-import {artworkLibraryAvailable, collectionAccess} from "./artwork-library-service";
+import { collectionAccess } from "./artwork-library-service";
 import {artworkGalleryPageSize, artworkItemKey, artworkPreviewUrl, officialArtworkFilters, type ArtworkGalleryRow, type ArtworkIdentity, type ArtworkInspector, type ArtworkUsage} from "./official-artwork-model";
 import type {WorldConnection} from "./world-access-service";
 import {WorldError} from "./world-errors";
@@ -15,12 +15,6 @@ import {currentWorldUsageActor} from "./world-usage-service";
 type GalleryData = ArtworkGalleryRow & {asset:PackageAsset|null};
 export async function requireOfficialArtworkAdmin(tx:WorldConnection,userId:string,write=false) {
   if (!(await currentWorldUsageActor(tx,userId,write)).admin) throw new WorldError("The official artwork library requires administrator access.",403);
-  if (!await artworkLibraryAvailable(tx) || !(await tx.execute<{ready:boolean}>(sql`
-    select to_regclass('public.sprite_appearance_pin') is not null
-      and to_regclass('public.world_pixel_construction_use') is not null
-      and to_regclass('public.atlas_pixel_bundled_artwork') is not null ready`)).rows[0]?.ready) {
-    throw new WorldError("This library needs the previously reviewed Atlas and sprite database updates. Saved artwork remains available through its existing records.",409);
-  }
 }
 
 export function artworkImage(collectionId:string,collectionVersion:number,assetId:string,assetVersion:number) {

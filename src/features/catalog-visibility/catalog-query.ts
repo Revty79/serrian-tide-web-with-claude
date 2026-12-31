@@ -14,9 +14,8 @@ export type CatalogSourceLabel = "canon" | "mine" | "context" | "other";
 
 export async function getCatalogBrowseState(currentUserId: string, catalog: CatalogKey): Promise<CatalogBrowseState> {
   const preferences = await bindCatalogPreferenceOperations(async () => currentUserId).read();
-  const presence = await db.execute<{ present: boolean }>(sql`select to_regclass('public.catalog_visibility_scope_activation') is not null as present`);
-  const activation = presence.rows[0].present ? await db.select({ key: catalogVisibilityScopeActivation.catalogKey })
-    .from(catalogVisibilityScopeActivation).where(eq(catalogVisibilityScopeActivation.catalogKey, catalog)).limit(1) : [];
+  const activation = await db.select({ key: catalogVisibilityScopeActivation.catalogKey })
+    .from(catalogVisibilityScopeActivation).where(eq(catalogVisibilityScopeActivation.catalogKey, catalog)).limit(1);
   return { mode: preferences[catalog], enabled: activation.length === 1 };
 }
 

@@ -8,7 +8,6 @@ const source = (path: string) => readFileSync(path, "utf8");
 
 test("preserved G.O.D. combat entry retains Scene tools", () => {
   const workspace = source("src/app/heavens/tabletop/tabletop-workspace.tsx");
-  const scene = source("src/app/heavens/tabletop/scene-workspace.tsx");
   assert.match(workspace, /<SceneWorkspace/);
   assert.match(workspace, /<CalledCheckWorkspace/);
   assert.match(workspace, /scene && initialLocationData \? <SceneLocationWorkspace data=\{initialLocationData\} visits=\{initialShopVisitData\}/);

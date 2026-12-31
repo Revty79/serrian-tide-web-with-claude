@@ -6,7 +6,7 @@ import {randomUUID} from "node:crypto";
 import {sql} from "drizzle-orm";
 import {ensure,authorize,roster,one,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {issueCalledCheckInTransaction} from "@/features/tabletop-operations/called-check-service";
-import {room,mapsReady,mapUpdate,loadPin} from "@/features/tabletop-map/records";
+import { room, loadPin } from "@/features/tabletop-map/records";
 import {changeBoard,playable,selected} from "@/features/tabletop-map/binding";
 import {same,type Spot} from "@/features/tabletop-map/model";
 import {access,interactions,logEvent,save} from "./records";
@@ -189,7 +189,6 @@ async function resolve(tx:Tx,c:Context,data:Scene,a:Extract<Command,{op:"check"|
   return "Ruling recorded.";
 }
 export async function interact(tx:Tx,c:Context,a:Command){
-  ensure(await mapsReady(tx),mapUpdate);
   await playable(tx,c);
   const state=await interactions(tx,c),{data}=state;
   const prior=new Map(data.targets.map(t=>[t.id,{where:t.where,version:t.version}]));

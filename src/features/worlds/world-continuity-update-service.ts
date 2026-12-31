@@ -18,7 +18,6 @@ import {recordSourceUse} from "./source-rights-store";
 import {sourceImportRuleIssues} from "./world-continuity-import-rules";
 
 async function updateContext(tx:WorldTransaction,userId:string,worldId:string,write=false){
- if(!(await tx.execute<{ready:boolean}>(sql`select to_regclass('public.world_continuity_unit') is not null ready`)).rows[0].ready)throw new WorldError("Selective importing requires migration 0172. Existing acquired definitions remain retained.",503);
  const row=(await tx.execute<{contextId:string;campaignId:number;sourceWorldId:string;sourceTimelineId:string;releaseId:string;revision:number;timelineId:string;removed:boolean}>(sql`select x.context_id "contextId",c.campaign_id "campaignId",c.world_id "sourceWorldId",c.timeline_id "sourceTimelineId",x.release_id "releaseId",x.revision,t.id "timelineId",c.removed_at is not null removed from world_campaign_continuity x join world_campaign_context c on c.id=x.context_id join world_timeline t on t.world_id=x.world_id and t.is_primary where x.world_id=${worldId}`)).rows[0];
  if(!row)throw worldUnavailable();await lockContinuityCampaign(tx,userId,row.campaignId,write,!write);
  if(write){if(row.removed)throw new WorldError("Restore this Campaign association before importing new source content. Acquired definitions remain retained.",409);await lockWorldForWrite(tx,userId,worldId,"owner");}

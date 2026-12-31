@@ -9,7 +9,7 @@ import {readAtlasModel} from "@/features/worlds/atlas-read-model";
 import {terrain} from "./terrain";
 import type {MapOperation,Pin,Publication,Room,Settings} from "./model";
 import {approvedSource,entrances,readPublished} from "./source";
-import {loadPin,store,mapsReady,mapUpdate} from "./records";
+import { loadPin, store } from "./records";
 
 export async function choices(tx:Tx,c:Context){
   const list=await rows<{map:string;world:string;name:string;worldName:string;revision:number;width:number;height:number;
@@ -86,7 +86,6 @@ export async function changePublication(tx:Tx,c:Context,op:Extract<MapOperation,
 // Publication is a separate explicit Atlas control. A normal map save can
 // advance the editor head without changing an ongoing game.
 export async function publishAtlas(user:string,world:string,map:string,revision:number){
-  ensure(await mapsReady(db),mapUpdate);
   const candidates=await db.execute<{campaign:number}>(sql`select m.campaign_id as campaign from tabletop_map_state m
     join campaign c on c.id=m.campaign_id where c.created_by_user_id=${user} and c.archived_at is null
     and m.subject=${"publication:"+map} and m.details->>'world'=${world} and m.details->>'active'='true' order by c.id`);

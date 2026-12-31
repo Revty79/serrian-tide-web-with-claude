@@ -10,17 +10,16 @@ import { PixelWorldLocationPicker } from "./pixel-world-location-picker";
 type Picker = Pick<Parameters<typeof PixelWorldLocationPicker>[0], "worldId" | "suffix" | "api">;
 const detailedFamilies: readonly MapFamily[] = ["continental", "regional", "settlement", "local", "building"];
 
-export function PixelDetailedMap({ parent, document, anchor, feature, availableFamilies, dirty, disabled, worldId, suffix, api, onCreate }: Picker & {
+export function PixelDetailedMap({ parent, document, anchor, feature, dirty, disabled, worldId, suffix, api, onCreate }: Picker & {
   parent: { id: string; name: string };
   document: MapDocument;
   anchor: MapAnchor | undefined;
   feature: MapGeographicFeature | undefined;
-  availableFamilies: readonly MapFamily[];
   dirty: boolean;
   disabled: boolean;
   onCreate: (name: string, geographyId: string | null, document: MapDocument) => void;
 }) {
-  const families = detailedFamilies.filter(family => availableFamilies.includes(family));
+  const families = detailedFamilies;
   const preferred = document.family === "world" ? "continental" : document.family === "continental" ? "regional" : document.family === "regional" ? "settlement" : "local";
   const [family, setFamily] = useState<MapFamily>(families.includes(preferred) ? preferred : families[0] ?? "local");
   const [name, setName] = useState(feature?.name ? `${feature.name} detail`.slice(0, 160) : "");

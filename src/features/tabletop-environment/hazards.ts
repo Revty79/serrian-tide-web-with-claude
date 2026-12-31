@@ -8,14 +8,14 @@ import {interactions,logEvent,save} from "@/features/tabletop-interaction/record
 import {includes} from "@/features/tabletop-interaction/model";
 import {catalog} from "@/features/tabletop-interaction/inventory";
 import {selected} from "@/features/tabletop-map/binding";
-import {loadPin,room,mapsReady} from "@/features/tabletop-map/records";
+import { loadPin, room } from "@/features/tabletop-map/records";
 import {fire} from "./danger";
 import {contact,known,occupants,grant,reset} from "./hazard-policy";
 import {handle,apply} from "./handling";
 import type {Order,Hazard} from "./hazard-model";
 
 export async function manageHazards(tx:Tx,c:Context,o:Order){
-  ensure(c.session&&c.scene&&await mapsReady(tx));
+  ensure(c.session&&c.scene);
   const prep=c.sceneStatus==="planned"&&c.status!=="completed";
   ensure(prep?!c.player:c.status==="active"&&c.sceneStatus==="active");
   if(!prep)await guardPlay(tx,c.session,{session:c.session,revision:c.playRevision??0});

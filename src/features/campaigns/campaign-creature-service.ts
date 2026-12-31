@@ -14,17 +14,10 @@ export const creatureSelectionSchema=z.strictObject({revision:z.int().nonnegativ
 export type CreatureSelection=z.infer<typeof creatureSelectionSchema>;
 export const unavailable="This Creature is unavailable for new use in this Campaign. Review Campaign settings → Creatures.";
 
-export async function creatureSelectionReady(tx:Reader){
-  const result=await tx.execute(sql`select to_regclass('public.campaign_creature_selection') is not null
-    and to_regclass('public.campaign_creature') is not null ready`);
-  return result.rows[0]?.ready===true;
-}
-
 // Callers authorize the Campaign and actor. Availability never widens master
 // catalog access. A never-configured internal Campaign uses the creator's
 // active catalog. Migration and both website save paths record explicit sets.
 export async function campaignCreatureWhere(tx:Reader,campaignId:number){
-  if(!await creatureSelectionReady(tx))return sql`false`;
   return and(isNull(creature.archivedAt),campaignCatalogWhere(creature,campaignId),sql`(
     not exists(select 1 from campaign_creature_selection where campaign_id=${campaignId})
     or exists(select 1 from campaign_creature allowed where allowed.campaign_id=${campaignId}
@@ -42,8 +35,7 @@ export async function assertCampaignCreature(tx:Tx,campaignId:number,id:number){
   if(!found)throw new Error(unavailable);
 }
 
-export async function readCreatureSelection(tx:Reader,campaignId:number):Promise<CreatureSelection|null>{
-  if(!await creatureSelectionReady(tx))return null;
+export async function readCreatureSelection(tx:Reader,campaignId:number):Promise<CreatureSelection>{
   const row=await tx.execute<{revision:number;ids:number[]}>(sql`select s.revision,
     array(select creature_id from campaign_creature where campaign_id=s.campaign_id order by creature_id) ids
     from campaign_creature_selection s where s.campaign_id=${campaignId}`);
@@ -84,7 +76,6 @@ export async function saveCreatureSelection(tx:Tx,campaignId:number,actor:string
 }
 
 export async function campaignCreatureCatalog(creatorId:string,actorId:string,campaignId?:number){
-  if(!await creatureSelectionReady(db))return null;
   const retained=campaignId?sql`exists(select 1 from campaign_creature picked where picked.campaign_id=${campaignId}
     and picked.creature_id=${creature.id})`:undefined;
   const records=await db.select({id:creature.id,name:creature.canonicalName,size:creature.size,
@@ -100,7 +91,7 @@ export async function campaignCreatureCatalog(creatorId:string,actorId:string,ca
   const known=new Set(records.map(c=>c.id)),inUse=new Set(used.map(r=>r.id));
   return {actorId,records:records.map(c=>({...c,parentId:c.parentId&&known.has(c.parentId)?c.parentId:null,inUse:inUse.has(c.id)}))};
 }
-export type CreatureCatalog=NonNullable<Awaited<ReturnType<typeof campaignCreatureCatalog>>>;
+export type CreatureCatalog=Awaited<ReturnType<typeof campaignCreatureCatalog>>;
 
 export async function creatureSummary(creatorId:string,id:number){
   return db.transaction(async tx=>{

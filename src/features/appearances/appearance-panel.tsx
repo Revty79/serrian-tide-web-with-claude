@@ -186,7 +186,7 @@ export function EquipmentAppearancePanel({ actorId, itemId, name, equipment, inv
   }, [actorId, url]);
   const document = data?.document;
   const variants = document && "variants" in document ? document.variants : [];
-  const enabled = data?.ready && data.canEdit && !disabled && !saving;
+  const enabled = data?.canEdit && !disabled && !saving;
   async function save(next: SpriteReference[], illustration?: SpriteReference | null, retry = false) {
     if (!data || !enabled) {
       if (retry) throw Error("This item is no longer ready to change. Reopen it and try again.");
@@ -222,13 +222,12 @@ export function EquipmentAppearancePanel({ actorId, itemId, name, equipment, inv
       purpose={{kind:"portrait",subject:"item"}} allowOfficial={data.canPublish} onUploaded={({ref})=>save(variants,ref,true)}/>}
     {enabled && data?.illustration && <button type="button" className="st-button is-secondary" onClick={()=>void save(variants,null)}>Remove inventory image</button>}
     {message && <p role="status">{message}</p>}
-    {data && !data.ready && <p>Artwork needs the reviewed database update.</p>}
     {!inventoryOnly && <>
     <h3 className="text-lg font-semibold">Equipped appearance</h3>
     <p>This artwork appears when a Character or NPC wears or holds the item. Choose a body it fits.</p>
     {data?.canEdit && !disabled && <BodyMatchedUpload actorId={actorId} equipment={equipment ?? {slot:"main-hand",state:"wielded"}} destination={name ?? "This equipment"}
       allowOfficial={data.canPublish} onUploaded={uploaded=>chooseEquipment(importedSprite(uploaded),true)}/>}
-    {data?.ready && variants.length === 0 && <p>No artwork assigned.</p>}
+    {data && variants.length === 0 && <p>No artwork assigned.</p>}
     {variants.length > 0 && <ul className="grid gap-3">{variants.map(ref => {
       const key = spriteReferenceKey(ref);
       const asset = data?.assets.find(layer => spriteReferenceKey(layer.ref) === key);
@@ -273,7 +272,7 @@ export function AppearancePanel({ actorId, subject, disabled = false, draftFound
       if (loadedScope.current === scope) {
         // The equipment request may finish after an appearance save. Keep the
         // active draft and only update layers composed for the same saved body.
-        setData(current => current?.ready && current.revision === value.revision ? { ...current, equipped: value.equipped } : current);
+        setData(current => current && current.revision === value.revision ? { ...current, equipped: value.equipped } : current);
       } else {
         loadedScope.current = scope;
         setData(value);
@@ -391,8 +390,7 @@ export function AppearancePanel({ actorId, subject, disabled = false, draftFound
       <p className="text-sm">{subject.kind === "race" ? "Choose the starting look for this race. Players can customize the look for their own character." : subject.kind === "creature" ? "Save the usual sprite for this creature. NPC authors can use it or choose a different sprite." : "Choose how this figure looks."}</p></header>
     {subject.kind === "race" && saveControls}
     {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
-    {data?.ready && !data.mutationReady && <p>This database needs migration 0190 for the updated appearance editor.</p>}
-    {data?.ready && <section className="grid gap-2" aria-label={illustrationLabel}>
+    {data && <section className="grid gap-2" aria-label={illustrationLabel}>
       <h4 className="font-semibold">{illustrationLabel}</h4>
       {illustration && <Illustration art={illustration} src={data.illustration && spriteReferenceKey(data.illustration.ref) === spriteReferenceKey(illustration.ref) ? savedImage(subject,data.revision,illustration.ref) : libraryImage(illustration.ref)}/>}
       {data.canEdit && !disabled && <ContextArtworkUpload actorId={actorId} destination={destination}
@@ -404,7 +402,7 @@ export function AppearancePanel({ actorId, subject, disabled = false, draftFound
         }}/>}
       {illustration && editable && <button type="button" className="st-button is-secondary justify-self-start" onClick={()=>setIllustration(null)}>Remove {illustrationLabel.toLowerCase()}</button>}
     </section>}
-    {!data ? !error && <p role="status">Loading appearance…</p> : !data.ready ? <p>This database still needs the sprite appearance migrations. You can keep using the rest of the character sheet.</p> : subject.kind === "race" ? <>
+    {!data ? !error && <p role="status">Loading appearance…</p> : subject.kind === "race" ? <>
       <details open={!pref?.bodyFamily}>
         <summary>{pref ? `Body shape · ${spriteBodyFamilies[pref.bodyFamily as keyof typeof spriteBodyFamilies] ?? pref.bodyFamily}` : "Choose a body shape"}</summary>
         <GuidedField label="Body shape" help="Choose the closest shape. It controls which bodies and clothes can fit this race.">

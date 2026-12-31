@@ -12,7 +12,7 @@ import { worldCampaignContinuity, worldContinuityOperation, worldContinuityPrevi
 import type { WorldTransaction } from "./world-access-service";
 import { currentWorldUsageActor, lockWorldUsage } from "./world-usage-service";
 import { checkWorldUsageDependencies, type UsageDependency } from "./world-usage-dependencies";
-import { authorizedSourceRelease, createSourceReleaseInTransaction, requireContinuitySchema, sourceReleaseRows } from "./world-source-release-service";
+import { authorizedSourceRelease, createSourceReleaseInTransaction, sourceReleaseRows } from "./world-source-release-service";
 import { associationCommandSchema } from "./campaign-associations";
 import { continuityConfigSchema, continuityInitializeSchema, type ContinuityPreview, type ContinuityResult } from "./world-continuity";
 import { stableWorldJson, worldContentHash, type WorldSnapshotRow } from "./world-continuity-codec";
@@ -41,7 +41,6 @@ async function campaignContentCounts(tx: WorldTransaction, campaignId: number | 
 export async function previewWorldContinuity(userId: string, input: unknown): Promise<ContinuityPreview> {
   const parsed = z.object({ campaignId: z.number().int().positive().max(2147483647).nullable(), config: continuityConfigSchema }).strict().parse(input);
   return db.transaction(async tx => {
-    await requireContinuitySchema(tx);
     const actor = await currentWorldUsageActor(tx, userId, true); if (!actor.canCreate) throw worldUnavailable();
     if (parsed.campaignId !== null) await lockContinuityCampaign(tx, userId, parsed.campaignId);
     const { release, authority } = await authorizedSourceRelease(tx, userId, parsed.config.releaseId);
@@ -64,7 +63,7 @@ export async function previewWorldContinuity(userId: string, input: unknown): Pr
   });
 }
 export async function initializeWorldContinuityInTransaction(tx: WorldTransaction, userId: string, input: unknown, campaignCreationHash?: string): Promise<ContinuityResult> {
-  await requireContinuitySchema(tx); const command = continuityInitializeSchema.parse(input), hash = worldContentHash(command);
+ const command = continuityInitializeSchema.parse(input), hash = worldContentHash(command);
   const owned = await lockContinuityCampaign(tx, userId, command.campaignId, true);
   const [old] = await tx.select().from(worldContinuityOperation).where(and(eq(worldContinuityOperation.actorId, userId), eq(worldContinuityOperation.requestId, command.requestId)));
   if (old) { if (old.inputHash !== hash || old.campaignId !== command.campaignId) throw new WorldError("This retained continuity request has different original details.", 409); return old.result as ContinuityResult; }
@@ -130,9 +129,8 @@ export async function initializeNewWorldCampaigns(tx: WorldTransaction, userId: 
  * Changing those Campaign designations never edits the original World. */
 export async function changeContinuityAssociation(userId: string, input: unknown) {
   const command = associationCommandSchema.parse(input);
-  if (command.action === "link") throw new WorldError("Review and initialize an independent World before creating a new association.", 409);
   return db.transaction(async tx => {
-    await requireContinuitySchema(tx); await lockContinuityCampaign(tx, userId, command.campaignId, true);
+ await lockContinuityCampaign(tx, userId, command.campaignId, true);
     const contextId = "id" in command ? command.id : command.contextId;
     const [context] = contextId ? await tx.select().from(worldCampaignContext).where(and(eq(worldCampaignContext.id, contextId), eq(worldCampaignContext.campaignId, command.campaignId), eq(worldCampaignContext.creatorId, userId))).for("update") : [];
     if (contextId && !context) throw worldUnavailable();
@@ -180,7 +178,6 @@ export async function changeContinuityAssociation(userId: string, input: unknown
 export async function campaignContinuities(userId: string, campaignId: number) {
   return db.transaction(async tx => {
     await lockContinuityCampaign(tx, userId, campaignId,false,true);
-    await requireContinuitySchema(tx);
     const rows = await tx.execute<{ context_id: string; world_id: string; name: string; classification: string; release_id: string; revision: number; context_revision: number; home_revision: number; removed: boolean; home: boolean; source_name: string; source_timeline: string }>(sql`select x.context_id,x.world_id,x.name,x.classification,x.release_id,x.revision,c.revision context_revision,h.revision home_revision,(c.removed_at is not null) removed,(h.context_id=c.id) home,r.name source_name,r.timeline_name source_timeline from world_campaign_context c join world_campaign_continuity x on x.context_id=c.id join world_source_release r on r.id=x.release_id left join world_campaign_home h on h.campaign_id=c.campaign_id where c.campaign_id=${campaignId} order by x.created_at,x.context_id limit 2001`);
     if (rows.rows.length > 2000) throw new WorldError("This Campaign exceeds the retained context allowance.", 409);
     return { continuities: rows.rows.map(r => ({ contextId: r.context_id, worldId: r.world_id, name: r.name, classification: r.classification, releaseId: r.release_id, revision: r.revision, contextRevision:r.context_revision,homeRevision:r.home_revision, removed: r.removed, home: r.home, sourceName: r.source_name, sourceTimeline: r.source_timeline })) };

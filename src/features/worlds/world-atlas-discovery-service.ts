@@ -30,22 +30,16 @@ async function pixelGeographyMaps(tx: HistoryTx, context: WorldAtlasContext, acc
   const branchIds = [...new Set(accounts.flatMap(account => account.branchId ? [account.branchId] : []))];
   if ((!ids.length && !branchIds.length) || context.year !== undefined || context.review ||
       worldOrdinaryContent(context.worldId, context.ordinary) || !worldScopeAllowed(context.worldId, "atlas")) return [];
-  const capabilities = (await tx.execute<{ maps: boolean; appearances: boolean; structures: boolean }>(
-    sql`select to_regclass('public.world_pixel_map') is not null maps,
-       to_regclass('public.world_pixel_appearance') is not null appearances,
-       to_regclass('public.world_pixel_structure_use') is not null structures`
-  )).rows[0];
-  if (!capabilities?.maps) return [];
   const requested = sql`any(${sql.param(ids)}::text[])`;
   const candidates = (await tx.execute<{ id: string; name: string; linkedMap: boolean }>(sql`
     select m.id,m.name,coalesce(m.geography_id=${requested},false) "linkedMap"
     from world_pixel_map m
     where m.world_id=${context.worldId} and m.archived_at is null
-      ${capabilities.appearances ? sql`and ${stablePixelMap()}` : sql``}
+      ${sql`and ${stablePixelMap()}`}
       and (m.geography_id=${requested} or exists (
         select 1 from jsonb_array_elements(coalesce(m.document->'geography','[]'::jsonb)) feature
         where feature->>'geographyId'=${requested}
-      ) ${capabilities.structures ? sql`or exists (
+      ) ${sql`or exists (
         select 1 from world_pixel_structure_use structure
         where structure.map_id=m.id and structure.revision=m.revision and structure.world_id=m.world_id
           and (structure.town_id=${requested} or structure.place_id=${requested} or structure.geography_id=${requested}
@@ -56,7 +50,7 @@ async function pixelGeographyMaps(tx: HistoryTx, context: WorldAtlasContext, acc
                 and branch.removed_at is null
                 and (branch.place_id is null or structure.place_id is null or branch.place_id=structure.place_id)
             )` : sql``})
-      )` : sql``})
+      )`})
     order by m.name,m.id limit 65`
   )).rows;
   return bounded(candidates,64,"Atlas map selection").map(map => ({
@@ -72,10 +66,6 @@ async function pixelHistoryMaps(tx:HistoryTx,context:WorldAtlasContext,entry:Ent
   if(!versionId||entry.archived||associationAtYear(entry.time,year)==="outside"||context.review||
     (year!==undefined&&coveredUntil!=null&&year>coveredUntil)||
     worldOrdinaryContent(worldId,context.ordinary)||!worldScopeAllowed(worldId,"atlas")||!worldScopeAllowed(worldId,"appearances"))return [];
-  const [capabilities]=(await tx.execute<{available:boolean}>(
-    sql`select to_regclass('public.world_pixel_appearance') is not null available`,
-  )).rows;
-  if(!capabilities?.available)return [];
   // An appearance links a timeline's event identity. A retained earlier
   // account does not imply that its author had already linked this map.
   const rows=(await tx.execute<{id:string;name:string}>(sql`

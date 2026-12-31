@@ -539,5 +539,4 @@ test("Pass 6 protects owned classifications and keeps combat-window ownership se
   assert.match(lifecycle, /character_derived_ability/);
   assert.match(action, /assertAcyclicDerivedAbilityGraph/);
   assert.doesNotMatch(action + lifecycle, /reactionWindow/);
-  assert.match(source("drizzle/meta/_journal.json"), /0020_derived_ability_character_runtime/);
 });

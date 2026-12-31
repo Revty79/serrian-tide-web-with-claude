@@ -401,14 +401,6 @@ test("the constructor presents progressive shared fields without raw JSON", () =
 });
 
 test("canonical definitions remain zero-effect compatible while Pass 6 adds Character runtime", () => {
-  const canonicalNames = [
-    "Durable Muscles",
-    "Ambidexterity",
-    "Poison Resistance",
-    "Eidetic Memory",
-    "Indomitable Will",
-    "Likeable",
-  ];
   const action = source("src/app/heavens/derived-abilities/actions.ts");
   const schema = source("src/db/derived-ability-schema.ts");
   assert.match(`${action}\n${schema}`, /characterDerivedAbility/);

@@ -25,7 +25,6 @@ import {assertCampaignRaceGrantsInTransaction} from "@/features/campaigns/campai
 import {currentWorldUsageActor} from "./world-usage-service";
 
 async function gameplayContext(tx:WorldTransaction,userId:string,worldId:string,write=false){
- if(!(await tx.execute<{ready:boolean}>(sql`select to_regclass('public.world_gameplay_mapping') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='town_shop_membership' and column_name='place_id') ready`)).rows[0].ready)throw new WorldError("Gameplay materialization requires migrations 0170 and 0171. Existing definitions and gameplay remain retained.",503);
  const [row]=(await tx.execute<{contextId:string;campaignId:number;revision:number;releaseId:string;removed:boolean}>(sql`select x.context_id "contextId",c.campaign_id "campaignId",x.revision,x.release_id "releaseId",c.removed_at is not null removed from world_campaign_continuity x join world_campaign_context c on c.id=x.context_id where x.world_id=${worldId}`)).rows;
  if(!row)throw worldUnavailable();await lockContinuityCampaign(tx,userId,row.campaignId,write);
  if(row.removed)throw new WorldError("Restore this Campaign association before materializing new gameplay records. Existing records remain usable through their established lifecycle.",409);

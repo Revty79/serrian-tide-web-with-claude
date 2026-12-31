@@ -15,7 +15,6 @@ function source(path: string): string {
 }
 
 const schema = source("src/db/chat-schema.ts");
-const config = source("drizzle.config.ts");
 
 test("current Crossroads room scope extends the historical foundation with direct rooms", () => {
   assert.deepEqual(chatRoomScope.enumValues, ["global", "campaign", "direct"]);

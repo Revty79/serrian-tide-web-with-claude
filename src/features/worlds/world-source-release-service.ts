@@ -7,7 +7,6 @@ import { world, worldTimeline } from "@/db/world-schema";
 import { worldSourceBlob, worldSourceRecord, worldSourceRelease } from "@/db/world-continuity-schema";
 import { assertWorldUsage, currentWorldUsageActor, lockWorldUsage } from "./world-usage-service";
 import type { WorldTransaction } from "./world-access-service";
-import { continuitySchemaAvailable } from "./world-continuity-state";
 import { captureWorldDefinitionRows } from "./world-continuity-capture";
 import { stableWorldJson, worldContentHash, type WorldSnapshotRow } from "./world-continuity-codec";
 import { WorldError, worldUnavailable } from "./world-errors";
@@ -15,11 +14,8 @@ import { worldCanonStateSql } from "./world-canon-state";
 import { TIMELINE_LIMIT } from "./branching-history";
 import { sourceReleaseCommandSchema, type SourceReleaseChoice } from "./world-continuity";
 
-export async function requireContinuitySchema(tx: WorldTransaction | typeof db) {
-  if (!await continuitySchemaAvailable(tx)) throw new WorldError("Independent Campaign Worlds require migration 0169. Existing Worlds, associations and Campaign gameplay remain retained.", 503);
-}
 export async function createSourceReleaseInTransaction(tx: WorldTransaction, userId: string, input: unknown) {
-  await requireContinuitySchema(tx); const command = sourceReleaseCommandSchema.parse(input), inputHash = worldContentHash(command);
+ const command = sourceReleaseCommandSchema.parse(input), inputHash = worldContentHash(command);
   await currentWorldUsageActor(tx, userId, true);
   const decision = await lockWorldUsage(tx, userId, command.worldId, { protectedContent: command.scope === "protected" });
   if (decision.source !== "owner" && (decision.source !== "system-canon" || command.scope !== "ordinary" || !command.published)) throw new WorldError("Only the original owner can prepare private/protected source releases. Other accounts use deliberately published authorized releases.", 403);
@@ -44,7 +40,6 @@ export async function createSourceReleaseInTransaction(tx: WorldTransaction, use
 }
 export async function createSourceRelease(userId: string, input: unknown) { return db.transaction(tx => createSourceReleaseInTransaction(tx, userId, input)); }
 export async function authorizedSourceRelease(tx: WorldTransaction, userId: string, releaseId: string) {
-  await requireContinuitySchema(tx);
   const [release] = await tx.select().from(worldSourceRelease).where(eq(worldSourceRelease.id, releaseId)); if (!release) throw worldUnavailable();
   const [timeline]=await tx.select({archivedAt:worldTimeline.archivedAt}).from(worldTimeline).where(and(eq(worldTimeline.id,release.timelineId),eq(worldTimeline.worldId,release.worldId)));
   if(!timeline||timeline.archivedAt)throw worldUnavailable();
@@ -64,7 +59,6 @@ export async function sourceReleaseRows(tx: WorldTransaction, releaseId: string)
 }
 export async function sourceReleaseChoices(userId: string, input: { worldId?: string; offset?: number; search?: string } = {}): Promise<{ releases: SourceReleaseChoice[]; hasMore: boolean }> {
   const actor = await currentWorldUsageActor(db, userId); if (!actor.canCreate) throw worldUnavailable();
-  if (!await continuitySchemaAvailable(db)) return { releases: [], hasMore: false };
   const query = z.object({ worldId: z.string().uuid().optional(), offset: z.number().int().min(0).max(10000).default(0), search: z.string().trim().max(160).default("") }).parse(input);
   const canon = worldCanonStateSql(sql`w.id`);
   const rows = (await db.execute<{ id: string; world_id: string; timeline_id: string; primary:boolean; name: string; timeline_name: string; owner_name: string; scope: "ordinary" | "protected"; content_hash: string; counts: Record<string, number>; created_at: Date }>(sql`
@@ -80,7 +74,6 @@ export async function sourceReleaseChoices(userId: string, input: { worldId?: st
 }
 export async function sourceWorldChoices(userId: string, input: { worldId?: string; offset?: number; search?: string } = {}) {
   const actor = await currentWorldUsageActor(db, userId); if (!actor.canCreate) throw worldUnavailable();
-  if (!await continuitySchemaAvailable(db)) return { sources: [], sourcesHaveMore: false };
   const query = z.object({ worldId: z.string().uuid().optional(), offset: z.number().int().min(0).max(10000).default(0), search: z.string().trim().max(160).default("") }).parse(input);
   const canon = worldCanonStateSql(sql`w.id`);
   const rows = (await db.execute<{ id: string; name: string; owner_name: string; owned: boolean; timeline_id: string; timeline_name: string }>(sql`select w.id,w.name,u.name owner_name,(w.owner_id=${userId}) owned,t.id timeline_id,t.name timeline_name from world w join "user" u on u.id=w.owner_id join world_timeline t on t.world_id=w.id and t.is_primary where w.archived_at is null and (w.owner_id=${userId} or (${canon}->>'isCanon')::boolean) and not exists(select 1 from world_campaign_continuity c where c.world_id=w.id) ${query.worldId ? sql`and w.id=${query.worldId}` : sql``} ${query.search ? sql`and w.name ilike ${query.search.replace(/[\\%_]/g, "\\$&") + "%"} escape chr(92)` : sql``} order by w.name,w.id limit 51 offset ${query.offset}`)).rows;
@@ -88,7 +81,6 @@ export async function sourceWorldChoices(userId: string, input: { worldId?: stri
 }
 export async function sourceTimelineChoices(userId:string,worldId:string){
   return db.transaction(async tx=>{
-    await requireContinuitySchema(tx);
     const permission=await assertWorldUsage(tx,userId,worldId);
     if(permission.source!=="owner"&&permission.source!=="system-canon")return {timelines:[]};
     const rows=await tx.select({id:worldTimeline.id,name:worldTimeline.name}).from(worldTimeline).where(and(eq(worldTimeline.worldId,worldId),sql`${worldTimeline.archivedAt} is null`)).orderBy(sql`${worldTimeline.primary} desc`,worldTimeline.name,worldTimeline.id).limit(TIMELINE_LIMIT+1);

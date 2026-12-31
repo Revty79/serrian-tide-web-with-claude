@@ -15,20 +15,15 @@ import { ordinaryCanReadAppearance, pixelMapAppearanceLocation } from "./pixel-m
 const TRANSITION_LIMIT = 256;
 const resultSchema = z.object({ id: z.uuid(), kind: z.literal("pixel-transition"), revision: z.number().int().positive() });
 
-export async function mapTransitionsAvailable(tx: Pick<WorldTransaction, "execute"> = db) {
-  return !!(await tx.execute<{ ready: boolean }>(sql`select to_regclass('public.world_pixel_transition') is not null ready`)).rows[0].ready;
-}
-
 export async function getMapTransitions(userId: string, worldId: string, mapId: string, archived: boolean, forceOrdinary: boolean, offset=0) {
   const { permission } = await worldReadAccess(userId, worldId, false, "atlas");
   z.number().int().min(0).max(100000).parse(offset);
   const ordinary = worldOrdinaryContent(worldId, forceOrdinary);
-  if (!await mapTransitionsAvailable()) return { ready: false, records: [], hasMore: false };
   const [map] = await db.select({ protected: worldPixelMap.protected, archivedAt: worldPixelMap.archivedAt }).from(worldPixelMap).where(and(eq(worldPixelMap.worldId, worldId),eq(worldPixelMap.id,mapId)));
   const appearance = await pixelMapAppearanceLocation(db, worldId, mapId);
   if (!map || ordinary && (map.protected || appearance && (map.archivedAt || !await ordinaryCanReadAppearance(worldId, appearance)))) throw new WorldError("This map is unavailable.",404);
   const locationId = appearance?.locationId ?? mapId;
-  if (archived && ordinary) return { ready: true, records: [], hasMore: false };
+  if (archived && ordinary) return { records: [], hasMore: false };
   type Row = typeof worldPixelTransition.$inferSelect & { sourceName: string; targetName: string };
   const rows = (await db.execute<Row>(sql`
     select l.id,l.revision,l.name,l.classification,l.protected,l.reciprocal,l.archived_at "archivedAt",
@@ -49,7 +44,7 @@ export async function getMapTransitions(userId: string, worldId: string, mapId: 
     source:{mapId:row.sourceMapId,x:row.sourceX,y:row.sourceY,name:row.sourceName},
     destination:{mapId:row.targetMapId,x:row.targetX,y:row.targetY,name:row.targetName},
   }));
-  return {ready:true,records,hasMore:rows.length>TRANSITION_LIMIT};
+  return {records,hasMore:rows.length>TRANSITION_LIMIT};
 }
 
 async function validateEndpoints(tx: WorldTransaction, worldId: string, id: string, source: MapTransitionEndpoint, destination: MapTransitionEndpoint) {
@@ -70,7 +65,6 @@ async function validateEndpoints(tx: WorldTransaction, worldId: string, id: stri
 
 export async function changeMapTransition(userId: string, worldId: string, input: unknown) {
   const command=mapTransitionCommand.parse(input),inputHash=worldContentHash(command);
-  if(!await mapTransitionsAvailable())throw new WorldError("Entrances require the reviewed Atlas database update.",409);
   return worldWriteTransaction(userId,worldId,async (tx,{permission})=>{
     if(worldOrdinaryContent(worldId))throw new WorldError("Full map editing access is required to change entrances.",403);
     const [current]=await tx.select().from(worldPixelTransition).where(and(eq(worldPixelTransition.id,command.id),eq(worldPixelTransition.worldId,worldId)));
@@ -101,7 +95,7 @@ export async function changeMapTransition(userId: string, worldId: string, input
 }
 
 export async function validateMapTransitionExtent(tx: WorldTransaction, worldId: string, mapId: string, document: MapDocument, previous: MapDocument | undefined, archived: boolean) {
-  if(!previous||(!archived&&document.width>=previous.width&&document.height>=previous.height)||!await mapTransitionsAvailable(tx))return;
+  if(!previous||(!archived&&document.width>=previous.width&&document.height>=previous.height))return;
   const affected=await tx.execute(sql`select 1 from world_pixel_transition where world_id=${worldId} and archived_at is null and (
     source_map_id=${mapId} and (${archived} or source_x>=${document.width} or source_y>=${document.height})
     or target_map_id=${mapId} and (${archived} or target_x>=${document.width} or target_y>=${document.height})

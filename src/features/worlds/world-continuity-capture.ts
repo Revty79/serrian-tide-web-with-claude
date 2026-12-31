@@ -34,12 +34,9 @@ function ordinaryRow(row: Row): Row | null {
  * timeline; original timeline/version provenance remains in the snapshot. */
 export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: string, timelineId: string, protectedContent: boolean): Promise<WorldSnapshotRow[]> {
   const tables = new Map<string, Row[]>(); let count = 0, bytes = 0;
-  const appearanceSchema = (await tx.execute<{ ready: boolean }>(sql`select to_regclass('public.world_pixel_appearance') is not null ready`)).rows[0].ready;
   const needed=(await tx.execute<{kind:string;id:string}>(sql`select * from (${continuityVersionGraph(worldId,timelineId)}) graph limit 20001`)).rows;
   if(needed.length>WORLD_SNAPSHOT_ROWS)throw new WorldError("This effective version graph exceeds the 20,000-record baseline allowance.",413);
   for (const [name, plan] of continuityTables) {
-    if (name === "world_pixel_appearance" && !appearanceSchema) continue;
-    if ((name === "world_pixel_map" || name === "world_pixel_transition") && !(await tx.execute<{ready:boolean}>(sql`select to_regclass(${"public."+name}) is not null ready`)).rows[0].ready) continue;
     let condition = name === "world" ? sql`id=${worldId}` : name==="world_timeline"?sql`world_id=${worldId} and id=${timelineId}`:plan.columns.some(c => c.name === "world_id") ? sql`world_id=${worldId}` : name === "world_entry_era" ? sql`entry_id in (select id from world_historical_entry where world_id=${worldId})` : null;
     if (!condition) throw new WorldError(`The ${name} capture scope has not been reviewed. No baseline was created.`, 409);
     const loreVersion=name==="world_lore_version"?"id":plan.foreignKeys.some(f=>f.table==="world_lore_version"&&f.columns.includes("version_id"))?"version_id":null;
@@ -49,7 +46,7 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
     if(name==="world_link_version")condition=sql`${condition} and id in (select version_id from world_link_head where world_id=${worldId} and timeline_id=${timelineId} and mode in ('authored','inherited','interpretation'))`;
     if(name==="world_pixel_transition"&&!protectedContent)condition=sql`${condition} and archived_at is null`;
     if (name === "world_pixel_appearance") condition = sql`${condition} and timeline_id=${timelineId}`;
-    if (name === "world_pixel_map" && appearanceSchema) condition = sql`${condition} and not exists (
+    if (name === "world_pixel_map") condition = sql`${condition} and not exists (
       select 1 from world_pixel_appearance a where a.map_id=s.id and a.timeline_id<>${timelineId}
     )`;
     const size = (await tx.execute<{ count: number; bytes: number; largest: number }>(sql`select count(*)::integer count, coalesce(sum(octet_length(to_jsonb(s)::text)),0)::bigint bytes, coalesce(max(octet_length(to_jsonb(s)::text)),0)::integer largest from ${sql.identifier(name)} s where ${condition}`)).rows[0];
@@ -126,8 +123,7 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
   const unselectedEras=new Set(get("world_history_version").flatMap(v=>Array.isArray((v.payload as Row).eraIds)?(v.payload as Row).eraIds as string[]:[]).filter(id=>!historyIds.has(id)));
   for(const era of get("world_historical_era"))if(unselectedEras.has(String(era.id))){historyIds.add(era.id);era.archived_at=era.archived_at??era.updated_at;era.timeline_id=timelineId;}
   for (const table of ["world_historical_entry", "world_historical_era"]) tables.set(table, get(table).filter(r => historyIds.has(r.id)));
-  if (appearanceSchema) {
-    const maps = new Set(get("world_pixel_map").map(row => row.id));
+  const maps = new Set(get("world_pixel_map").map(row => row.id));
     const withheld = new Set<unknown>();
     tables.set("world_pixel_appearance", get("world_pixel_appearance").filter(row => {
       const include = maps.has(row.location_id) && maps.has(row.map_id)
@@ -136,7 +132,6 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
       return include;
     }));
     tables.set("world_pixel_map", get("world_pixel_map").filter(row => !withheld.has(row.id)));
-  }
   // Materialize selected effective History into the independent primary roots.
   for (const head of get("world_history_head")) {
     const version = get("world_history_version").find(v => v.id === head.version_id)!, payload = version.payload as Row;

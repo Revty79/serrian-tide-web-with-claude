@@ -1,10 +1,9 @@
 import {projectImages} from "@/features/map-rendering/map-images";
 import "server-only";
 import {matchesBundledArtwork} from "@/features/map-rendering/bundled-artwork";
-import {isCelestialFamily} from "@/features/map-rendering/map-family";
-import {mapTransitionsAvailable,validateMapTransitionExtent} from "./pixel-map-transitions";
+import { validateMapTransitionExtent } from "./pixel-map-transitions";
 import {relocatePixelStructure,validateMobilePositions} from "./pixel-map-relocation";
-import {pixelMapLevelsAvailable,projectMapParent,validateMapConnections,validateMapLevel} from "./pixel-map-connections";
+import { projectMapParent, validateMapConnections, validateMapLevel } from "./pixel-map-connections";
 import {ordinaryMapGeography,ordinaryMapObject,ordinaryExportObject,mapHasBase,withoutFloorPlanNotes} from "./pixel-map-geography";
 import type { MapChunkOverview } from "@/features/map-rendering/map-overview";
 import { randomUUID } from "node:crypto";
@@ -23,35 +22,19 @@ import { worldContentHash } from "./world-continuity-codec";
 import { WorldError } from "./world-errors";
 import { assertSourceUse, assetRightsId } from "./source-rights-store";
 import {pixelArtworkEntitled,collectionAccess} from "./artwork-library-service";
-import {
-  activePixelMapAppearance, appearanceCommand, ordinaryCanReadAppearance, pixelMapAppearanceLocation,
-  pixelMapAppearancesAvailable, stablePixelMap, verifyAppearanceHistoryLink,
-} from "./pixel-map-appearances";
+import { activePixelMapAppearance, appearanceCommand, ordinaryCanReadAppearance, pixelMapAppearanceLocation, stablePixelMap, verifyAppearanceHistoryLink } from "./pixel-map-appearances";
 
 const id = z.string().uuid(), rev = z.number().int().positive();
 export {pixelMapCommand} from "@/features/map-rendering/map-commands";
 function unavailable(): never { throw new WorldError("This map is unavailable in the selected World.", 404); }
-export async function pixelMapAvailable() { return !!(await db.execute<{ ready: boolean }>(sql`select to_regclass('public.world_pixel_map') is not null ready`)).rows[0].ready; }
-async function pixelMapWindowsAvailable() { return !!(await db.execute<{ready:boolean}>(sql`select to_regclass('public.world_pixel_chunk_overview') is not null ready`)).rows[0].ready; }
-async function pixelMapStructuresAvailable(){return !!(await db.execute<{ready:boolean}>(sql`select to_regclass('public.world_pixel_structure_use') is not null ready`)).rows[0].ready;}
-async function pixelMapConstructionAvailable(){return !!(await db.execute<{ready:boolean}>(sql`select to_regprocedure('public.world_pixel_construction_guard()') is not null ready`)).rows[0].ready;}
-async function pixelMapFloorPlansAvailable(){
- return !!(await db.execute<{ready:boolean}>(sql`select to_regprocedure('public.world_pixel_floor_plan_guard()') is not null ready`)).rows[0].ready;
-}
-async function celestialMapsAvailable(){
- return !!(await db.execute<{ready:boolean}>(sql`select to_regprocedure('public.world_pixel_celestial_scale_valid(jsonb)') is not null ready`)).rows[0].ready;
-}
 export async function listPixelMaps(userId: string, worldId: string, archived = false, offset = 0, forceOrdinary = false, search = "") {
   z.string().max(160).parse(search);
   await worldReadAccess(userId, worldId, false, "atlas"); z.number().int().min(0).max(100000).parse(offset);
-  if (!await pixelMapAvailable()) return { ready: false, records: [], hasMore: false };
-  const appearances = await pixelMapAppearancesAvailable();
-  const records = (await db.execute<{ id: string; name: string; description: string; revision: number; family: string; width: number; height: number; geographyId: string | null; protected: boolean }>(sql`select id,name,description,revision,document->>'family' family,(document->>'width')::int width,(document->>'height')::int height,geography_id "geographyId",protected from world_pixel_map m where world_id=${worldId} and (archived_at is not null)=${archived} and position(lower(${search}) in lower(name))>0 ${appearances ? sql`and ${stablePixelMap()}` : sql``} ${worldOrdinaryContent(worldId,forceOrdinary) ? sql`and not protected` : sql``} order by name,id limit 51 offset ${offset}`)).rows;
-  const celestial=await celestialMapsAvailable();
-  const bundledArtwork = celestial ? (await db.execute<{ id: string; version: number }>(
+  const records = (await db.execute<{ id: string; name: string; description: string; revision: number; family: string; width: number; height: number; geographyId: string | null; protected: boolean }>(sql`select id,name,description,revision,document->>'family' family,(document->>'width')::int width,(document->>'height')::int height,geography_id "geographyId",protected from world_pixel_map m where world_id=${worldId} and (archived_at is not null)=${archived} and position(lower(${search}) in lower(name))>0 ${sql`and ${stablePixelMap()}`} ${worldOrdinaryContent(worldId,forceOrdinary) ? sql`and not protected` : sql``} order by name,id limit 51 offset ${offset}`)).rows;
+  const bundledArtwork = (await db.execute<{ id: string; version: number }>(
     sql`select asset_id id, version from atlas_pixel_bundled_artwork order by asset_id, version`,
-  )).rows.map(({ id, version }) => `${id}:${version}`) : [];
-  return { ready: true, appearances, largeMaps:await pixelMapWindowsAvailable(),construction:await pixelMapConstructionAvailable(),structures:await pixelMapStructuresAvailable(),floorPlans:await pixelMapFloorPlansAvailable(),levels:await pixelMapLevelsAvailable(),entrances:await mapTransitionsAvailable(),celestial,bundled:celestial,bundledArtwork,connections:!!(await db.execute(sql`select 1 from pg_class where oid=to_regclass('public.world_pixel_parent_use')`)).rows.length, records: records.slice(0, 50), hasMore: records.length > 50 };
+  )).rows.map(({ id, version }) => `${id}:${version}`);
+  return { bundledArtwork, records: records.slice(0, 50), hasMore: records.length > 50 };
 }
 export async function readBodies(tx: Pick<WorldTransaction, "execute">, chunks: MapDocument["chunks"]) {
   const hashes = [...new Set(Object.values(chunks))];
@@ -118,7 +101,7 @@ async function mapOverviews(chunks:MapDocument["chunks"]){
 export async function getPixelMap(userId: string, worldId: string, mapId: string, revision?: number, forceOrdinary = false, manifestOnly = false, forExport = false) {
  const {row,current,appearance,ordinary,canReadFloorNotes}=await readMapRevision(userId,worldId,mapId,revision,forceOrdinary);
  let document=mapDocument.parse(row.document);if(ordinary)document=ordinaryMapGeography(document);else if(!canReadFloorNotes)document=withoutFloorPlanNotes(document);document=await projectMapParent(db,worldId,document,ordinary);const overviews:Record<string,MapChunkOverview>={};
-  const windowed=manifestOnly&&await pixelMapWindowsAvailable();
+  const windowed=manifestOnly;
  let bodies:Record<string,MapChunk>={};
  const references=ordinary?visibleChunks(document,document.chunks):document.chunks;
  if(windowed){
@@ -264,7 +247,6 @@ function preserveFloorNotes(document:MapDocument,previous?:MapDocument){
 }
 export async function changePixelMapAppearance(userId: string, worldId: string, input: unknown) {
   const command = appearanceCommand.parse(input);
-  if (!await pixelMapAppearancesAvailable()) throw new WorldError("Map appearances require the reviewed Atlas database update.", 409);
   const inputHash = worldContentHash(command);
   return worldWriteTransaction(userId, worldId, async (tx, { permission }) => {
     if (worldOrdinaryContent(worldId)) throw new WorldError("Authoring map appearances requires full Atlas editing access.", 403);
@@ -350,13 +332,6 @@ export async function changePixelMapAppearance(userId: string, worldId: string, 
 }
 export async function changePixelMap(userId: string, worldId: string, input: unknown) {
   const c = pixelMapCommand.parse(input), inputHash = worldContentHash(c);
-  if((c.action==="create"||c.action==="save")&&(c.document.structuresVersion||c.document.objects.some(o=>o.structure||o.placementVersion))&&!await pixelMapStructuresAvailable())throw new WorldError("Settlement structures require the reviewed Atlas database update through serrian-update. Your draft is retained.",409);
-  if((c.action==="create"||c.action==="save")&&(c.document.constructionVersion||c.document.geography)&&!await pixelMapConstructionAvailable())throw new WorldError("Geographic construction requires the reviewed Atlas database update through serrian-update. Your draft is retained.",409);
-  if((c.action==="create"||c.action==="save")&&(c.document.width>1024||c.document.height>1024||c.document.family==="continental"||c.document.wrapEastWest||c.document.layers.some(l=>l.background!==undefined))&&!await pixelMapWindowsAvailable())throw new WorldError("Large maps and repeated terrain require the reviewed Atlas database update through serrian-update. Your draft is retained.",409);
-  if((c.action==="create"||c.action==="save")&&(c.document.parent||c.document.constructionSources?.length)&&!(await db.execute(sql`select 1 from pg_class where oid=to_regclass('public.world_pixel_parent_use')`)).rows.length)throw new WorldError("Connected maps require the reviewed Atlas database update. Your draft is retained.",409);
-  if((c.action==="create"||c.action==="save")&&c.document.geography?.some(f=>f.floorPlan)&&!await pixelMapFloorPlansAvailable())throw new WorldError("Floor plans require the reviewed Atlas database update through serrian-update. Your draft is retained.",409);
-  if((c.action==="create"||c.action==="save")&&c.document.level&&!await pixelMapLevelsAvailable())throw new WorldError("Levels require the reviewed Atlas database update. Your draft is retained.",409);
-  if((c.action==="create"||c.action==="save")&&(isCelestialFamily(c.document.family)||c.document.artwork.some(matchesBundledArtwork))&&!await celestialMapsAvailable())throw new WorldError("Celestial maps and new built-in artwork require the reviewed Atlas database update. Your draft is retained.",409);
   return worldWriteTransaction(userId, worldId, async (tx,{permission}) => {
     if (worldOrdinaryContent(worldId)) throw new WorldError("Full map editing requires protected-content editing access. This visual preview is read-only.", 403);
     const [retry] = await tx.select().from(worldCreationOperation).where(eq(worldCreationOperation.requestId, c.requestId));

@@ -6,7 +6,6 @@ import {createOfferingDefinitionInTransaction,createShopDefinitionInTransaction}
 import {normalizeShopOfferingValues} from "@/features/shops/shop-builder";
 import {ensure,notify,rows,one,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {startOrAddShopVisitInTransaction,endShopVisitInTransaction} from "@/features/tabletop-operations/shop-visit-service";
-import {mapsReady} from "@/features/tabletop-map/records";
 import type {Audience,Command,Scene,Target} from "./model";
 import {logEvent} from "./records";
 import {catalog} from "./inventory";
@@ -111,7 +110,6 @@ export async function manage(tx:Tx,c:Context,data:Scene,t:Target,a:Management){
 }
 
 export async function retireSessionShops(tx:Tx,campaign:number,session:number,user:string){
-  if(!await mapsReady(tx))return;
   const ids=await rows<{id:number}>(tx,sql`select distinct (t->'merchant'->>'id')::int id
     from tabletop_map_state b,lateral jsonb_array_elements(b.details->'targets') t
     where b.campaign_id=${campaign} and b.session_id=${session} and b.subject like 'scene:%:interactions'

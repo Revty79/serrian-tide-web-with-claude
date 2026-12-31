@@ -1,6 +1,6 @@
 import "server-only";
-import {assertWorldSourceUse,sourceRightsAvailable,retainArtworkSourceUses} from "./source-rights-store";
-import { worldCanonStateSql, type WorldCanonState } from "./world-canon-state";
+import { assertWorldSourceUse, retainArtworkSourceUses } from "./source-rights-store";
+import { worldCanonStateSql } from "./world-canon-state";
 import {retainedWorldSourceRead} from "./world-retained-source-authority";
 import {continuityAccessState} from "./world-continuity-state";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
@@ -21,10 +21,6 @@ export const editorTokenHash = (token: string) => createHash("sha256").update(to
 export function sameEditorToken(token: string, digest: string | null): boolean {
   if (!digest || !/^[a-f0-9]{64}$/.test(digest)) return false;
   return timingSafeEqual(Buffer.from(editorTokenHash(token), "hex"), Buffer.from(digest, "hex"));
-}
-export async function collaborationAvailable(connection: Pick<WorldConnection, "execute"> = db) {
-  const result = await connection.execute<{ available: boolean }>(sql`select to_regclass('public.world_access_participant') is not null and to_regclass('public.world_access_invitation') is not null and to_regclass('public.world_editor_lease') is not null and to_regclass('public.world_access_audit') is not null available`);
-  return !!result.rows[0]?.available;
 }
 export async function databaseClock(connection: Pick<WorldConnection, "execute">): Promise<Date> {
   const result = await connection.execute<{ clock: Date | string }>(sql`select clock_timestamp() as clock`);
@@ -70,8 +66,7 @@ export async function authorizeWorldRead(userId: string, worldId: string, review
   const actor = await worldActor(userId, connection);
   if (!/^[0-9a-f-]{36}$/i.test(worldId)) throw worldUnavailable();
   if (review && !actor.admin) throw new WorldError("Administrator review requires administrator access.", 403);
-  const available = await collaborationAvailable(connection);
-  const [record] = await connection.select({ parent:world, canon:available?worldCanonStateSql(sql`"world"."id"`):sql<WorldCanonState>`'{"isCanon":false,"revision":0}'::jsonb` }).from(world).where(eq(world.id, worldId)).limit(1);
+  const [record] = await connection.select({ parent:world, canon:worldCanonStateSql(sql`"world"."id"`) }).from(world).where(eq(world.id, worldId)).limit(1);
   if (!record) throw worldUnavailable();
   const {parent,canon}=record;
   let permission: WorldPermission;
@@ -79,7 +74,7 @@ export async function authorizeWorldRead(userId: string, worldId: string, review
   else if (parent.ownerId === userId) permission = { actorId:userId,role: "owner", scopes: [...worldScopes], protectedContent: true, canEdit: !parent.archivedAt && !authority, canCreateWorld: actor.canCreate, grantRevision: null };
   else {
     if (!authority) throw worldUnavailable();
-    const [participant] = available ? await connection.select().from(worldParticipant).where(and(eq(worldParticipant.worldId, worldId), eq(worldParticipant.userId, userId))).limit(1) : [];
+    const [participant] = await connection.select().from(worldParticipant).where(and(eq(worldParticipant.worldId, worldId), eq(worldParticipant.userId, userId))).limit(1);
     const grant=participant?.state==="active"?participant:undefined;
     if (parent.archivedAt || !grant && !canon.isCanon) throw worldUnavailable();
     // Canon has one ordinary, read-only audience for every Player. Retain the
@@ -94,7 +89,7 @@ export async function authorizeWorldRead(userId: string, worldId: string, review
   if (canon.isCanon) permission.canEdit = false;
   for (const scope of scopes) if (!hasWorldScope(permission, scope)) throw worldUnavailable();
   if(permission.role!=="owner"&&permission.role!=="administrator-review")await assertWorldSourceUse(connection,worldId,["display","customer-access"],true);
-  if (available && !canon.isCanon && authority?.proof && !review && !authority.review && permission.role !== "viewer") {
+  if (!canon.isCanon && authority?.proof && !review && !authority.review && permission.role !== "viewer") {
     const [lease] = await connection.select().from(worldEditorLease).where(eq(worldEditorLease.worldId, worldId));
     const now = await databaseClock(connection);
     permission.canEdit = !!lease && editorProofMatches(lease, userId, authority.sessionId, authority.proof) && await editorLeaseAlive(connection, parent, lease, now);
@@ -127,16 +122,12 @@ export async function lockWorldForWrite(tx: WorldTransaction, userId: string, wo
   const [locked] = await tx.select().from(world).where(eq(world.id, worldId)).for("update");
   if (!locked) throw worldUnavailable();
   const access = await authorizeWorldRead(userId, worldId, false, scope, tx);
-  if(!sourceReviewOperation&&await sourceRightsAvailable(tx))await assertWorldSourceUse(tx,worldId,["display","modify"]);
+  if(!sourceReviewOperation)await assertWorldSourceUse(tx,worldId,["display","modify"]);
   if (access.permission.canon) throw new WorldError("This canon World is locked. Create a personal World to author your own maps and stories.", 403);
   if (access.archivedAt && !allowArchived) throw new WorldError("Restore this World before editing.", 400);
   if (access.permission.role === "viewer" || access.permission.role === "administrator-review") throw new WorldError("This World access is read-only.", 403);
   const authority = worldRequestAuthority();
   if (authority?.review) throw new WorldError("Administrator review is read-only.", 403);
-  if (!await collaborationAvailable(tx)) {
-    if (authority || access.ownerId !== userId) throw new WorldError("Migration 0159 is required for safe World editing. Existing work is retained.", 503);
-    return access;
-  }
   const [lease] = await tx.select().from(worldEditorLease).where(eq(worldEditorLease.worldId, worldId));
   const now = await databaseClock(tx);
   if (!authority) {
@@ -157,12 +148,10 @@ export async function authorizedWorldWrite<T>(userId: string, worldId: string, r
   });
 }
 export async function finishWorldContentWrite(tx:WorldTransaction,userId:string,worldId:string,scope:WorldOperationScope|readonly WorldOperationScope[],result?:unknown){
-  if(await sourceRightsAvailable(tx))await retainArtworkSourceUses(tx,worldId);
-  if (await collaborationAvailable(tx)) {
-      await tx.update(world).set({updatedAt:await databaseClock(tx)}).where(eq(world.id,worldId));
+  await retainArtworkSourceUses(tx,worldId);
+  await tx.update(world).set({updatedAt:await databaseClock(tx)}).where(eq(world.id,worldId));
       const requestId = worldRequestAuthority()?.operationId ?? randomUUID();
       await tx.insert(worldAccessAudit).values({ id: randomUUID(), worldId, actorId: userId, action: "content-write", requestId, inputHash: editorTokenHash(JSON.stringify(scope)), outcome: "accepted", before: null, after: { scopes: scope, contributions:worldRequestAuthority()?.contributions?.filter(value=>value.worldId===worldId).map(({worldId:_,...value})=>{void _;return value;}),resource:contentReceipt(result) }, result: { saved: true },createdAt:await databaseClock(tx) }).onConflictDoNothing();
-    }
     // Check again after slow work: an expired session or lease cannot commit
     // merely because it was valid before a long operation began.
     await lockWorldForWrite(tx, userId, worldId, scope);

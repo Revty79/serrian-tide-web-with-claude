@@ -44,17 +44,6 @@ function targetColumn(kind: AppearanceTarget["kind"]) {
   }
 }
 
-export async function spriteAppearanceAvailable(tx: WorldConnection = db) {
-  return !!(await tx.execute<{ ready: boolean }>(sql`select to_regclass('public.sprite_appearance_pin') is not null and to_regprocedure('public.valid_sprite_collection_manifest(jsonb)') is not null ready`)).rows[0]?.ready;
-}
-
-async function equipmentSpritesAvailable(tx: WorldConnection = db) {
-  return !!(await tx.execute<{ ready: boolean }>(sql`
-    select exists(select 1 from pg_attribute where attrelid=to_regclass('public.sprite_appearance_target')
-      and attname='item_id' and not attisdropped) ready
-  `)).rows[0]?.ready;
-}
-
 type TargetAccess = { canEdit: boolean; canPublish: boolean; isPlayerCharacter?: boolean; raceId?: number | null; creatureId?: number | null; size?: string; equipment?: boolean };
 
 async function targetAccess(tx: WorldConnection, userId: string, subject: AppearanceTarget): Promise<TargetAccess> {
@@ -104,7 +93,7 @@ async function resolveIllustration(tx: WorldConnection, userId: string, subject:
 /** Buying or carrying an item does not grant access to an artist's private file. */
 export async function itemIllustrations(userId: string, ids: readonly number[], campaignId?: number) {
   const actor = await currentWorldUsageActor(db,userId);
-  if (!ids.length || !await equipmentSpritesAvailable()) return [];
+  if (!ids.length) return [];
   const access = campaignId ? (await db.select({ owner:campaign.createdByUserId, player:campaignPlayer.userId }).from(campaign)
     .leftJoin(campaignPlayer,and(eq(campaignPlayer.campaignId,campaign.id),eq(campaignPlayer.userId,userId))).where(eq(campaign.id,campaignId)))[0] : undefined;
   const campaignItems = access && (access.owner === userId || access.player === userId || actor.roles.includes("admin"))
@@ -220,11 +209,10 @@ async function raceFoundation(tx: WorldConnection, raceId: number | null | undef
 
 /** The Character reader already authorizes access to its exact saved or offered race. */
 export async function readAuthorizedRaceSpriteFoundation(raceId: number) {
-  return await spriteAppearanceAvailable() ? raceFoundation(db, raceId) : null;
+  return raceFoundation(db, raceId);
 }
 
 export async function readAuthorizedCharacterAppearance(characterId: number) {
-  if (!await spriteAppearanceAvailable()) return undefined;
   const record = await storedAppearance(db, { kind: "character", id: characterId });
   if (!record) return undefined;
   return { revision: record.revision, document: spriteAppearanceSet.nullable().parse(record.document) };
@@ -232,7 +220,6 @@ export async function readAuthorizedCharacterAppearance(characterId: number) {
 
 /** Called from the existing Character save transaction after locking its profile. */
 export async function saveRaceStartingAppearance(tx: WorldTransaction, userId: string, characterId: number, raceId: number) {
-  if (!await spriteAppearanceAvailable(tx) || !await equipmentSpritesAvailable(tx)) return;
   const subject = { kind: "character", id: characterId } as const;
   if (await storedAppearance(tx, subject)) return;
   const primary = raceStartingSprite(await raceFoundation(tx, raceId));
@@ -274,10 +261,6 @@ async function authorizedCreatureDefault(userId: string, creatureId: number | nu
 
 export async function readAppearance(userId: string, subject: AppearanceTarget) {
   const access = await targetAccess(db, userId, subject);
-  const spriteReady = await spriteAppearanceAvailable();
-  const mutationReady = spriteReady && await equipmentSpritesAvailable();
-  const ready = spriteReady && (subject.kind !== "item" || mutationReady);
-  if (!ready) return { ready, mutationReady, canEdit: false, canPublish:false, revision: 0, document: null, foundation: null, defaultArtwork: null, creatureDefault: null, illustration: null, assets: [], forms: [], equipped: [] };
   const record = await storedAppearance(db, subject);
   const pins = record ? await db.select().from(spriteAppearancePin).where(and(eq(spriteAppearancePin.targetId, record.targetId), eq(spriteAppearancePin.revision, record.revision))) : [];
   const artRef = record?.document?.illustration;
@@ -301,7 +284,7 @@ export async function readAppearance(userId: string, subject: AppearanceTarget) 
   }
   const primary = record?.document && "primary" in record.document ? record.document.primary : null;
   const base = primary ? artworks.find(asset => asset && spriteReferenceKey(asset.ref) === spriteReferenceKey(primary.kind === "modular" ? primary.body : primary.artwork)) : null;
-  const equipped = subject.kind === "character" && base && mutationReady ? await characterEquipmentArtwork(userId, subject.id, base) : [];
+  const equipped = subject.kind === "character" && base ? await characterEquipmentArtwork(userId, subject.id, base) : [];
   const known = await knownForms(db, subject, access.raceId);
   const installed = known.length ? await installedBundledSprites(db) : [];
   const formDefaults: Readonly<Record<string, string>> = officialDefaults.raceForms;
@@ -329,7 +312,7 @@ export async function readAppearance(userId: string, subject: AppearanceTarget) 
     ? { ...document, variants: artworks.flatMap(asset => asset ? [asset.ref] : []) }
     : document;
   return {
-    ready, mutationReady, canEdit: access.canEdit && mutationReady, canPublish: access.canPublish, revision: record?.revision ?? 0, document: authorizedDocument ?? null,
+    canEdit: access.canEdit, canPublish: access.canPublish, revision: record?.revision ?? 0, document: authorizedDocument ?? null,
     isPlayerCharacter: access.isPlayerCharacter ?? false,
     foundation, defaultArtwork, creatureDefault: access.canEdit ? await authorizedCreatureDefault(userId, access.creatureId) : null,
     forms, illustration, assets: artworks.filter(artwork => artwork !== null), equipped,
@@ -339,8 +322,6 @@ export async function readAppearance(userId: string, subject: AppearanceTarget) 
 
 /** Server actions may use this in their existing transaction, after authenticating the actor. */
 export async function saveAppearance(tx: WorldTransaction, userId: string, subject: AppearanceTarget, revision: number, input: unknown) {
-  if (!await spriteAppearanceAvailable(tx)) throw new WorldError("Sprite appearances need the reviewed website update. Your existing character or creature is still available.", 409);
-  if (!await equipmentSpritesAvailable(tx)) throw new WorldError("The database needs migration 0190 for the updated appearance editor.", 409);
   await targetAccess(tx, userId, subject);
   if (subject.kind === "character") {
     await tx.select({ id: campaignCharacter.id }).from(campaignCharacter).where(eq(campaignCharacter.id, subject.id)).for("update");
@@ -458,8 +439,6 @@ export async function saveAppearance(tx: WorldTransaction, userId: string, subje
 
 export async function readAppearanceImage(userId: string, subject: AppearanceTarget, revision: number, ref: SpriteReference) {
   await targetAccess(db, userId, subject);
-  if (!await spriteAppearanceAvailable()) notAvailable();
-  if (subject.kind === "item" && !await equipmentSpritesAvailable()) notAvailable();
   const stored = await storedAppearance(db, subject, revision);
   if (!stored) notAvailable();
   const [pin] = await db.select({ targetId: spriteAppearancePin.targetId }).from(spriteAppearancePin).where(and(

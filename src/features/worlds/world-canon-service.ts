@@ -8,7 +8,7 @@ import { user } from "@/db/auth-schema";
 import { world, worldEra, worldEntry, worldEntryEra } from "@/db/world-schema";
 import { worldAccessAudit as audit, worldEditorLease as leases } from "@/db/world-collaboration-schema";
 import { copyCanonPlaces } from "./world-canon-places-copy";
-import { activeWorldSession, authorizeWorldRead, collaborationAvailable, databaseClock, editorTokenHash, worldActor, type WorldTransaction } from "./world-access-service";
+import { activeWorldSession, authorizeWorldRead, databaseClock, editorTokenHash, worldActor, type WorldTransaction } from "./world-access-service";
 import { capturePrimaryVersion, effectiveHistory, selectedTimeline } from "./history-version-service";
 import { worldRequestAuthority } from "./world-authorization-context";
 import { readWorldCanon, worldCanonStateSql } from "./world-canon-state";
@@ -31,7 +31,6 @@ export async function changeWorldCanon(userId: string, worldId: string, input: u
   return db.transaction(async tx => {
     if (!(await worldActor(userId, tx)).admin) throw new WorldError("Only an Administrator may mark a World as canon.", 403);
     if (command.isCanon && await isCampaignContinuityWorld(tx, worldId)) throw new WorldError("A private Campaign continuity cannot be published as System Canon. Original ownership and acquired rights remain distinct.", 403);
-    if (!await collaborationAvailable(tx)) throw new WorldError("Migration 0159 is required for canon management.", 503);
     const [parent] = await tx.select().from(world).where(eq(world.id, worldId)).for("update");
     if (!parent) throw worldUnavailable();
     await currentSession(tx, userId);
@@ -54,7 +53,6 @@ export async function changeWorldCanon(userId: string, worldId: string, input: u
 export async function canonWorldPage(userId: string, input: unknown = {}) {
   const query = z.object({ offset: z.coerce.number().int().min(0).max(1000000).default(0), search: z.string().trim().max(160).default("") }).parse(input);
   await worldActor(userId);
-  if (!await collaborationAvailable()) return { worlds: [] as CanonWorldCard[], hasMore: false };
   // Keep the outer reference qualified inside the correlated subquery. Drizzle
   // unqualifies Column chunks in a single-table SELECT, where bare id would
   // otherwise resolve to the inner audit row instead of the outer World.
@@ -119,7 +117,6 @@ export async function createPersonalCanonWorld(userId: string, worldId: string, 
 
 export async function personalWorldCanonSource(userId: string, worldId: string): Promise<CanonSource | null> {
   await authorizeWorldRead(userId, worldId, worldRequestAuthority()?.review, "overview");
-  if (!await collaborationAvailable()) return null;
   const [record] = await db.select({ source: audit.after }).from(audit).where(and(eq(audit.worldId, worldId), eq(audit.action, "canon-source"))).limit(1);
   if(!record)return null;
   const source=record.source as CanonSource;
