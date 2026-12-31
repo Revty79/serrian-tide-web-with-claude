@@ -153,7 +153,7 @@ function Choices({ report, review, busy, begin }: { report: TransferReport; revi
         {report.administrators?.length ? <label className={styles.field} style={{ maxWidth: "24rem" }}>Your account on the original site
           <select value={owner} onChange={event => setOwner(event.target.value)}>{report.administrators.map(name => <option key={name}>{name}</option>)}</select>
           <small>This administrator becomes the Website Owner. You sign in with its original password.</small></label>
-          : <Notice tone="warn">The original has no administrator account. After copying, run npm run owner on the server to choose the Website Owner.</Notice>}
+          : <Notice tone="warn">The original has no administrator account. After copying, choose the Website Owner on the server: <code>./serrian owner username</code>, or <code>npm run owner -- username</code> without Docker.</Notice>}
         {local.length > 0 && <label className={styles.check}><input type="checkbox" checked={leave} onChange={event => setLeave(event.target.checked)} /><span>Leave accounts made only on this site behind<small>{local.join(", ")}. They stay in the recovery copy.</small></span></label>}
       </>}
       {mode !== "choose" && <div className={styles.toolbar} style={{ marginBottom: 0 }}>

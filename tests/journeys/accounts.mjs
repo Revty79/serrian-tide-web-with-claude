@@ -22,6 +22,13 @@ export async function register(page, name) {
   return account;
 }
 
+export async function signIn(page, username, password) {
+  await page.goto("/login");
+  await page.fill("#username", username); await page.fill("#password", password);
+  await page.locator("form[method=post] button[type=submit]").click();
+  await page.waitForURL(/\/access/);
+}
+
 export async function grantRoles(pool, username, roles) {
   for (const role of roles) {
     await pool.query(`insert into user_role (user_id, role) select id, $2 from "user" where username = $1 on conflict do nothing`, [username, role]);

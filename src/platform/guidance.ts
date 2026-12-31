@@ -63,7 +63,7 @@ const guides: [RegExp, PageHelp][] = [
   } }],
   [/^\/admin\/system(?:\/|$)/, { title: "System", introduction: "Check the database, disk space and backups, and release the official libraries.", steps: ["Look for anything marked as needing attention.", "Choose Back up now before a large change.", "Mark the official libraries so members can see them."], topics: {
     "Official libraries": "Races, Creatures, Skills and Items that come with Serrian Tide stay hidden from members until an administrator marks them official. This changes only that mark, never the content.",
-    "Restoring a backup": "This is done on the server with npm run backup -- restore. The database it replaces is kept.",
+    "Restoring a backup": "This is done on the server: ./serrian restore, or npm run backup -- restore without Docker. The database it replaces is kept.",
   } }],
   [/^\/admin\/history(?:\/|$)/, { title: "Activity History", introduction: "See who changed what in Administration, when, and why.", steps: ["Search by person or subject.", "Open an entry to compare the values before and after."], topics: {
     "Permanent record": "No page edits or removes these entries.",

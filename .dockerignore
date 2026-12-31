@@ -1,0 +1,20 @@
+# Only what the site needs. Everything private or made on this computer stays out.
+**
+!package.json
+!package-lock.json
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
+!data
+!data/**
+!drizzle
+!drizzle/**
+!public
+!public/**
+!src
+!src/**
+!tools
+!tools/**
+**/.env*
+**/*.test.ts
+**/*.test.tsx

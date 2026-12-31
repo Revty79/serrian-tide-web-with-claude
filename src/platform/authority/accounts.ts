@@ -148,7 +148,7 @@ export async function ownerState() {
 export async function claimOwnership(actorId: string) {
   await db.transaction(async tx => {
     const administrators = await lockAdministratorRosterInTransaction(tx);
-    if (administrators.length !== 1 || administrators[0] !== actorId) throw new Refused("Several accounts are administrators. Run npm run owner on the server to choose the Website Owner.");
+    if (administrators.length !== 1 || administrators[0] !== actorId) throw new Refused("Several accounts are administrators. Choose the Website Owner on the server: ./serrian owner username, or npm run owner -- username without Docker.");
     const inserted = await tx.insert(websiteOwner).values({ userId: actorId }).onConflictDoNothing().returning();
     if (!inserted.length) throw new Refused("This site already has a Website Owner.");
     await recordEvent(tx, { actorId, targetId: actorId, action: "owner.claimed" });

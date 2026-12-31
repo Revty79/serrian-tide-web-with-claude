@@ -8,9 +8,9 @@ export const origin = process.env.SERRIAN_TEST_ORIGIN ?? "http://localhost:3210"
 export const shots = path.join(root, ".local/shots");
 mkdirSync(shots, { recursive: true });
 
-export async function launch() {
+export async function launch(options = {}) {
   for (const channel of ["chrome", "msedge"]) {
-    try { return await chromium.launch({ channel, headless: true }); } catch { /* Try the next installed browser. */ }
+    try { return await chromium.launch({ channel, headless: true, ...options }); } catch { /* Try the next installed browser. */ }
   }
   throw new Error("Install Google Chrome or Microsoft Edge to run the browser journeys.");
 }

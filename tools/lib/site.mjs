@@ -6,7 +6,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statfsSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { databaseNameOf, loadEnvironment, openWritable, postgresTool, root } from "./database.mjs";
+import { allowCopies, describeAddress, loadEnvironment, openWritable, postgresTool, root } from "./database.mjs";
 import { backupRoot, listBackups } from "./backup.mjs";
 import { FOLDERS, folderPath } from "./files.mjs";
 import { inspectDatabase } from "./migrations.mjs";
@@ -20,7 +20,8 @@ export const port = () => Number(process.env.PORT ?? 3200);
 
 /** The finished build that npm start uses, or null when nothing is built. */
 export function currentBuild() {
-  const chosen = existsSync(choice) ? readFileSync(choice, "utf8").trim() : "";
+  if (!existsSync(choice)) { const [only, second] = slots.filter(complete); return only && !second ? only : null; } // A container has one build.
+  const chosen = readFileSync(choice, "utf8").trim();
   return slots.includes(chosen) && complete(chosen) ? chosen : null;
 }
 export function switchBuild(folder) {
@@ -34,6 +35,7 @@ const next = path.join(root, "node_modules/next/dist/bin/next");
 /** Build into the folder that isn't in use. The running site keeps its own files until the switch. */
 export function build() {
   const folder = slots.find(slot => slot !== currentBuild());
+  mkdirSync(local, { recursive: true }); // A new installation doesn't have it yet.
   rmSync(path.join(root, folder), { recursive: true, force: true });
   // Compile, then check types in a second program: one program for both needs more memory than Node allows by default.
   const environment = { ...process.env, SERRIAN_NEXT_DIR: folder, SERRIAN_BUILD_SEQUENTIAL_CHECKS: "1", NEXT_TELEMETRY_DISABLED: "1" };
@@ -123,9 +125,10 @@ export async function examine() {
   await check("Database", "Start PostgreSQL and check DATABASE_URL.", async () => {
     const pool = await openWritable(loadEnvironment());
     try {
-      const { rows: [{ version }] } = await pool.query("select current_setting('server_version') as version");
+      const { rows: [{ version, copies }] } = await pool.query("select current_setting('server_version') as version, (select rolcreatedb or rolsuper from pg_roles where rolname=current_user) as copies");
+      if (!copies) note("Database login", "problem", "may not create databases", `Backups, updates and the Migration Center work on separate copies. ${allowCopies(loadEnvironment())}`);
       const { problems, pending, twoParts } = await inspectDatabase(pool);
-      const name = `${databaseNameOf(loadEnvironment())}, PostgreSQL ${version}`;
+      const name = `${describeAddress(loadEnvironment())}, PostgreSQL ${version}`;
       if (twoParts) return ["attention", `${name}, older layout`, "Run npm run backup, then npm run db:migrate."];
       if (problems.length) return ["problem", problems[0], "This database doesn't belong to this release. Don't migrate it."];
       if (pending.length) return ["attention", `${name}, ${pending.length} changes waiting`, "Run npm run backup, then npm run db:migrate."];

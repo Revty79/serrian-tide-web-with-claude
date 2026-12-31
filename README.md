@@ -10,6 +10,8 @@ The website for the Serrian Tide tabletop role-playing game. G.O.D.s write World
 
 ## Install
 
+On a server with Docker, follow the [server guide](docs/SERVER.md): `./serrian install`. To run the site on your own computer, or without Docker:
+
 You need [Node.js 24](https://nodejs.org) or later, PostgreSQL 18, and a database login that may create databases. The same commands work on Windows and Ubuntu.
 
 ```
@@ -18,7 +20,7 @@ npm run setup -- --database "postgresql://ROLE:PASSWORD@127.0.0.1:5432/serrian_t
 npm run site -- start
 ```
 
-Setup writes `.env.local` with a new secret, creates the database and builds the site. For a public address, put a web server with HTTPS in front and set `BETTER_AUTH_URL` to that address.
+Setup writes `.env.local` with a new secret, creates the database and builds the site. If you make the database login yourself in pgAdmin, turn on **Create databases?** under its Privileges. For a public address, put a web server with HTTPS in front and set `BETTER_AUTH_URL` to that address.
 
 ## First steps
 
@@ -56,6 +58,7 @@ Read [CLAUDE.md](CLAUDE.md) before changing anything.
 - [Progress](docs/DEVELOPMENT-PROGRESS.md), [next steps](docs/NEXT-STEPS.md) and [known issues](docs/KNOWN-ISSUES.md)
 - [What it does, compared with the original](docs/FEATURE-PARITY.md) and [test results](docs/TEST-RESULTS.md)
 - [Architecture](docs/ARCHITECTURE.md) and [database](docs/DATABASE-COMPATIBILITY.md)
+- [Running it on a server, and replacing the old site](docs/SERVER.md)
 - [Moving data from the original site](docs/MIGRATION-GUIDE.md)
 - [Visual design](docs/VISUAL-DESIGN.md)
 - [Memberships, Shop and the decisions still open](docs/COMMERCIAL-SYSTEMS.md)

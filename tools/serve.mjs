@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
-import { databaseNameOf, loadEnvironment, root } from "./lib/database.mjs";
+import { describeAddress, loadEnvironment, root } from "./lib/database.mjs";
 import { startOwnPostgres } from "./lib/own-postgres.mjs";
 import { currentBuild, endProcess, stateFile, watchForStop } from "./lib/site.mjs";
 
@@ -26,7 +26,7 @@ if (!free) {
 const folder = mode === "start" ? currentBuild() : null;
 if (mode === "start" && !folder) { console.error("Nothing is built yet. Run npm run build first."); process.exit(1); }
 await startOwnPostgres(databaseUrl);
-console.log(`Serrian Tide (${mode}) on http://localhost:${port}, database ${databaseNameOf(databaseUrl)}`);
+console.log(`Serrian Tide (${mode}) on http://localhost:${port}, database ${describeAddress(databaseUrl)}`);
 const child = spawn(process.execPath,
   [path.join(root, "node_modules/next/dist/bin/next"), mode, "-p", String(port), "-H", host],
   { cwd: root, stdio: "inherit", windowsHide: true, env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", ...(folder ? { SERRIAN_NEXT_DIR: folder } : {}) } });

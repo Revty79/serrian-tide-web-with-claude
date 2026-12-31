@@ -5,6 +5,7 @@
 //   choose     Bring only some records: --choices <file.json>, such as {"races": true, "campaign": ["[\"3\"]"]}.
 //   review     Show what those choices would bring, without changing anything.
 //   compare    Check that every source record matches this website.
+//   fetch      Save a backup of the running original (SERRIAN_SOURCE_DATABASE_URL) in .local/import. Changes nothing else.
 //   files      Copy uploaded artwork: --from <the original site's storage folder>
 //   check      List stored files that the database expects but this computer does not have.
 //   settle     Decide a conflict: --run <id> --position <n> --keep ours|theirs
@@ -21,7 +22,7 @@ import { loadEnvironment, openWritable } from "./lib/database.mjs";
 import { listChoices, markPresent, reviewChoices } from "./lib/choose.mjs";
 import { checkFiles, copyFiles } from "./lib/files.mjs";
 import {
-  TransferRefused, bringChosen, checkFile, compareDatabases, describePlan, hasTransferred, importFolder, localAccounts, madeHere, planCopy, prepareSource, preparedCopy, replaceAll, settleConflict, undo, updateFrom,
+  TransferRefused, bringChosen, checkFile, compareDatabases, describePlan, fetchBackup, hasTransferred, importFolder, localAccounts, madeHere, planCopy, prepareSource, preparedCopy, replaceAll, settleConflict, undo, updateFrom,
 } from "./lib/transfer.mjs";
 
 const [command, ...options] = process.argv.slice(2);
@@ -47,11 +48,11 @@ function newestBackup() {
   if (!files.length) throw new TransferRefused(`No backup was found in ${importFolder}. Add one, or use --file or --live.`);
   return files.map(name => path.join(importFolder, name)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 }
-function chosenSource() {
-  if (!flag("live")) return { file: option("file") ?? newestBackup() };
+function runningSource() {
   if (!process.env.SERRIAN_SOURCE_DATABASE_URL) throw new TransferRefused("Set SERRIAN_SOURCE_DATABASE_URL in .env.local to read a running database.");
-  return { live: process.env.SERRIAN_SOURCE_DATABASE_URL };
+  return process.env.SERRIAN_SOURCE_DATABASE_URL;
 }
+const chosenSource = () => flag("live") ? { live: runningSource() } : { file: option("file") ?? newestBackup() };
 async function confirm(expected, question) {
   if (option("confirm") === expected) return;
   if (!process.stdin.isTTY) throw new TransferRefused(`Confirmation is required: --confirm "${expected}"`);
@@ -124,6 +125,8 @@ try {
     report = await undo(id, { log });
   } else if (command === "settle") {
     await settleConflict(option("run"), Number(option("position")), option("keep"));
+  } else if (command === "fetch") {
+    console.log("Saved as " + path.basename((await fetchBackup(runningSource(), log)).file));
   } else if (command === "files") {
     if (!option("from")) throw new TransferRefused("Add --from with the original site's storage folder.");
     report = { files: await copyFiles(option("from"), log) };
@@ -136,7 +139,7 @@ try {
     const pool = await openWritable(loadEnvironment());
     try { console.table((await pool.query("select id, mode, source, status, started_at from transfer_run order by started_at desc limit 20")).rows); } finally { await pool.end(); }
   } else {
-    console.log("Commands: rehearse, review, choose, replace, update, compare, files, check, undo, history. See docs/MIGRATION-GUIDE.md.");
+    console.log("Commands: rehearse, review, choose, replace, update, compare, fetch, files, check, undo, history. See docs/MIGRATION-GUIDE.md.");
   }
   // The last check compared the backup with a site that has now changed.
   if (["replace", "update", "choose", "undo"].includes(command)) rmSync(checkFile, { force: true });

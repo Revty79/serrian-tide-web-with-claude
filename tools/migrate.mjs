@@ -1,6 +1,6 @@
 // npm run db:migrate   Bring the site's database up to this release
 // npm run db:check     Say what that would do, and change nothing
-import { databaseNameOf, loadEnvironment, openWritable, withMaintenance, workName } from "./lib/database.mjs";
+import { closeConnections, databaseNameOf, describeAddress, loadEnvironment, openWritable, withMaintenance, workName } from "./lib/database.mjs";
 import { inspectDatabase, updateDatabase } from "./lib/migrations.mjs";
 import { startOwnPostgres } from "./lib/own-postgres.mjs";
 import { rebuildInto } from "./lib/rebuild.mjs";
@@ -17,7 +17,7 @@ async function joinParts() {
     // Nobody may save anything between the copy and the switch.
     await readOnly(name, true);
     try {
-      await maintenance.query("select pg_terminate_backend(pid) from pg_stat_activity where datname=$1", [name]);
+      await closeConnections(maintenance, [name]);
       const done = await rebuildInto(base, fresh, base);
       await swapIntoPlace(maintenance, name, fresh, previous);
       current = previous;
@@ -34,7 +34,7 @@ try {
   let state;
   try {
     state = await inspectDatabase(pool);
-    console.log(`Database: ${name}, ${state.twoParts ? "in its older two-part layout" : `${state.applied} of ${state.total} changes`}`);
+    console.log(`Database: ${describeAddress(base)}, ${state.twoParts ? "in its older two-part layout" : `${state.applied} of ${state.total} changes`}`);
     if (state.problems.length && !state.twoParts) throw new Error(state.problems.join("\n") + "\nNothing was changed.");
     for (const tag of state.twoParts ? [] : state.pending) console.log("  waiting: " + tag);
     if (process.argv.includes("--check")) { if (state.twoParts || state.pending.length) console.log("Run npm run backup, then npm run db:migrate."); state = null; }

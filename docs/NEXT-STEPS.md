@@ -7,18 +7,16 @@ Decisions only the owner can make:
 1. **Payment company.** Until one is chosen, nothing can be sold for real money.
 2. **Prices, commission, refunds.** Plan prices and rules match the owner's document in the visual project. Commission and the refund window are empty. The owner's goal is that creators keep about 90% or more. See [COMMERCIAL-SYSTEMS.md](COMMERCIAL-SYSTEMS.md).
 3. **When Campaign and World limits start.** One switch: Admin → Shop → Rules → Enforce membership limits.
-4. **Where the site runs.** It needs Node.js 24, PostgreSQL 18, HTTPS and a place for backups. Setup is in the [README](../README.md).
-5. **A lost password.** Add email, or a staff tool that gives someone a new recovery code.
-6. **Five later Skills** that aren't on the official list. Admin → System has the checkbox.
-7. **Terms, privacy policy, tax.** These need professional advice.
+4. **A lost password.** Add email, or a staff tool that gives someone a new recovery code.
+5. **Five later Skills** that aren't on the official list. Admin → System has the checkbox.
+6. **Terms, privacy policy, tax.** These need professional advice.
 
 Work:
 
 1. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow once the tabletop is settled. See the [Shop directions](rules/shop-directions-2026-12-30.md).
 2. Bring over what the main site finishes on the tabletop, then walk through a whole Session with real players.
 3. Connect the chosen payment company and repeat the Shop tests in its test mode.
-4. Install the site on its server, restore a backup there, and try an update.
-5. Copy the original's `storage` folder (Migration Center → Uploaded artwork and map files).
+4. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here.
 
 ## How work moves here
 

@@ -1,0 +1,46 @@
+# The website and its database on a server. Don't start this by hand: ./serrian fills in the settings and checks each step.
+name: serrian-tide
+services:
+  database:
+    image: postgres:18
+    container_name: serrian-tide-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: serrian
+      POSTGRES_PASSWORD: ${SERRIAN_DATABASE_PASSWORD:?Run ./serrian install first}
+      POSTGRES_DB: serrian_tide_claude
+    volumes: ["database:/var/lib/postgresql"]
+    # Only programs on this server can reach it, such as pgAdmin through SSH.
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U serrian -d serrian_tide_claude"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  site:
+    image: serrian-tide:${SERRIAN_VERSION:?Run ./serrian install first}
+    build: .
+    container_name: serrian-tide-site
+    init: true
+    restart: unless-stopped
+    user: ${SERRIAN_USER:-1000:1000}
+    depends_on:
+      database: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://serrian:${SERRIAN_DATABASE_PASSWORD}@database:5432/serrian_tide_claude
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Run ./serrian install first}
+      BETTER_AUTH_URL: ${SERRIAN_ADDRESS}
+      BETTER_AUTH_TRUSTED_ORIGINS: ${SERRIAN_OTHER_ADDRESSES:-}
+      SERRIAN_PAYMENTS: ${SERRIAN_PAYMENTS:-}
+      SERRIAN_TIDE_ENABLE_PERMANENT_DELETION: ${SERRIAN_TIDE_ENABLE_PERMANENT_DELETION:-false}
+    ports: ["${SERRIAN_LISTEN:-0.0.0.0}:${SERRIAN_PORT}:3200"]
+    # Backups, imports and uploaded files stay in this folder on the server.
+    volumes: ["./.local:/app/.local", "./storage:/app/storage"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3200/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+volumes:
+  database: {}

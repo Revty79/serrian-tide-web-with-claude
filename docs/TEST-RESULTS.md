@@ -7,9 +7,10 @@ Run on December 30, 2026, on Windows 11 with Node.js 24 and PostgreSQL 18. All d
 | Types | `npm run typecheck` | No errors |
 | Code style | `npm run lint` | No warnings |
 | Game rules and screens | `npm run test:unit` | 2,139 of 2,139 |
-| Services on a real database | `npm run test:platform` | 97 of 97 |
+| Services on a real database | `npm run test:platform` | 101 of 101 |
 | Browser journeys, on the built site | `npm run test:journeys` | 8 of 8 |
 | Production build | `npm run build` | Succeeds |
+| Replacing the old site on a server | GitHub, **Server** | Passes |
 
 ## Browser journeys
 
@@ -24,13 +25,28 @@ Run on December 30, 2026, on Windows 11 with Node.js 24 and PostgreSQL 18. All d
 | tour | 58 pages on a computer and a phone: each opens, has a heading, shows no errors and never scrolls sideways |
 | transfer | Check a copy, choose records, undo, copy everything, sign in with the original password, undo |
 
+## Replacing the old site
+
+GitHub starts a throwaway Ubuntu server with a made-up old site on it: its container on port 3003, its own database and an uploaded picture. The test then does what [SERVER.md](SERVER.md) says, with a real browser where a person would use one:
+
+1. Install beside the old site, register, become the owner.
+2. Collect the old data and copy everything in the Migration Center. Sign in with the old password.
+3. Go live on the old site's port, visited over HTTPS as through a tunnel. Bring in what was added since.
+4. Go back to the old site, then live again.
+5. Back up, damage a record, restore.
+6. Update to a good version, to one that damages the database and doesn't start, and to one that can't be built. The last two leave the site as it was.
+7. Restart Docker. The new site comes back by itself and the old one stays off.
+
 ## The real database
+
+A backup of the original's development database (195 changes, 24,340 records) was imported into a fresh copy of this site from GitHub, in a browser: the check took about 35 seconds and the copy 40. All 10 passwords, 5 Campaigns, 23 Characters and 2 Worlds arrived. Then 140 pages were opened with that data, on a computer and a phone, without a fault. The same import, update, backup, restore and undo were repeated with an ordinary database login, like one made in pgAdmin.
 
 The change to one database history was rehearsed on a copy of the real database: 48,374 records moved, and a separate comparison of every record found no differences.
 
 ## Not tested
 
-- A real payment company, email, and a public server with HTTPS.
+- A real payment company and email.
+- The real server, its tunnel, and a backup of the server's own database, which may be older than the one tested.
 - Many people at once. The largest test has four.
 - Firefox and Safari. Journeys use Chrome or Edge.
 - A full evening of play with real people.

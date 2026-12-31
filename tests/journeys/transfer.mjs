@@ -3,27 +3,17 @@
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import { hashPassword } from "better-auth/crypto";
-import { TEST_PREFIX, dropTestDatabase, loadEnvironment, openWritable, root, withMaintenance } from "../../tools/lib/database.mjs";
+import { dropTestDatabase, loadEnvironment, root, withMaintenance } from "../../tools/lib/database.mjs";
 import { backupDatabase } from "../../tools/lib/transfer.mjs";
-import { createTestDatabase } from "../../tools/test-database.mjs";
-import { makeOriginal } from "../fixtures/original-site.mjs";
+import { ORIGINAL, originalDatabase } from "../fixtures/original-database.mjs";
 import { launch, shot, visitor } from "./browser.mjs";
-import { grantRoles, register, testPool } from "./accounts.mjs";
+import { grantRoles, register, signIn, testPool } from "./accounts.mjs";
+import { checkCopy, copyEverything } from "./moving.mjs";
 
 const base = loadEnvironment(), name = `journey-${Date.now()}.dump`, folder = path.join(root, ".local/test-storage/uploads"), file = path.join(folder, name);
 mkdirSync(folder, { recursive: true });
-const originUrl = await createTestDatabase("journey_origin", base), originDb = await openWritable(originUrl, { testOnly: true });
-const password = "Original-Password-1";
-await makeOriginal(originDb);
-await originDb.query(`insert into "user" (id, name, email, username, display_username) values ('original-owner','Original Owner','original@example.test','originalowner','OriginalOwner')`);
-await originDb.query("insert into account (id, issuer, account_id, provider_id, user_id, password, updated_at) values ('a1','local:credential','original-owner','credential','original-owner',$1,now())", [await hashPassword(password)]);
-await originDb.query("insert into user_role (user_id, role) values ('original-owner','admin'),('original-owner','god'),('original-owner','player')");
-await originDb.query("insert into skill (name, created_by_user_id) values ('Harborcraft','original-owner'),('Left Behind','original-owner')");
-await originDb.query("insert into races (name, created_by_user_id) values ('Harborfolk','original-owner')");
-await originDb.query("insert into race_skill_links (race_id, skill_id, link_type) select r.id, s.id, 'related' from races r, skill s where r.name='Harborfolk' and s.name='Harborcraft'");
-await originDb.end();
-await backupDatabase(originUrl, file);
+const original = await originalDatabase(base);
+await backupDatabase(original.url, file);
 
 const browser = await launch(); let pool = await testPool(), screen;
 try {
@@ -36,10 +26,7 @@ try {
 
   await page.goto("/admin/transfer");
   await page.setInputFiles("input[type=file]", file);
-  await page.getByRole("radio", { name: new RegExp(name) }).waitFor();
-  await page.getByRole("radio", { name: new RegExp(name) }).check();
-  await page.getByRole("button", { name: "Check this copy" }).click();
-  await page.getByRole("heading", { name: "Check finished" }).waitFor({ timeout: 120000 });
+  await checkCopy(page, name);
   await page.getByText("All 1 passwords will keep working").waitFor();
   await shot(page, "transfer-checked", { fullPage: true });
 
@@ -81,20 +68,11 @@ try {
   await page.getByText("The transfer was undone").waitFor({ timeout: 120000 });
 
   await page.goto("/admin/transfer");
-  await page.getByRole("radio", { name: new RegExp(name) }).check();
-  await page.getByRole("button", { name: "Check this copy" }).click();
-  await page.getByRole("heading", { name: "Check finished" }).waitFor({ timeout: 120000 });
-  await page.getByRole("radio", { name: /Copy everything/ }).check();
-  await page.getByRole("checkbox", { name: /Leave accounts made only on this site/ }).check();
-  await page.getByLabel("Type COPY EVERYTHING").fill("COPY EVERYTHING");
-  await page.getByRole("button", { name: "Copy everything" }).click();
-  await page.getByText("Your site now runs on the copied data").waitFor({ timeout: 240000 });
+  await checkCopy(page, name);
+  await copyEverything(page);
   await shot(page, "transfer-done");
 
-  await page.goto("/login");
-  await page.fill("#username", "OriginalOwner"); await page.fill("#password", password);
-  await page.locator("form[method=post] button[type=submit]").click();
-  await page.waitForURL(/\/access/);
+  await signIn(page, ORIGINAL.username, ORIGINAL.password);
   await page.goto("/heavens/skills?search=Harborcraft");
   await page.getByText("Harborcraft").first().waitFor();
   await page.goto("/commons");
@@ -111,7 +89,7 @@ try {
 } catch (error) { if (screen) await shot(screen, "transfer-failed", { fullPage: true }).catch(() => {}); throw error; } finally {
   await browser.close(); await pool.end().catch(() => {});
   rmSync(file, { force: true }); rmSync(path.join(root, ".local/test-storage/transfer", process.env.SERRIAN_TEST_DATABASE ?? "journey"), { recursive: true, force: true });
-  await dropTestDatabase(base, TEST_PREFIX + "journey_origin");
+  await original.forget();
   const spare = await withMaintenance(base, async client => (await client.query("select datname from pg_database where datname like 'serrian\\_tide\\_claude\\_test\\_%'")).rows.map(row => row.datname));
   for (const database of spare) if (/_test_t_(previous|undone|source)(_\d+)?$/.test(database)) await dropTestDatabase(base, database);
 }

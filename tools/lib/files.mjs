@@ -25,13 +25,16 @@ export function* walk(directory, base = directory) {
   }
 }
 
-/** Copy the original site's storage folder. `source` holds atlas-assets. */
+/** Where a storage folder keeps this kind of file. The original's server calls its artwork folder "artwork". */
+const keptIn = (from, folder) => [folder.name, ...(folder.name === "atlas-assets" ? ["artwork"] : [])].map(name => path.join(from, name)).find(place => existsSync(place));
+
+/** Copy the original site's storage folder. `source` holds atlas-assets, or artwork on its server. */
 export async function copyFiles(source, log = () => {}) {
   const from = path.resolve(source), report = [];
-  if (!FOLDERS.some(folder => existsSync(path.join(from, folder.name)))) throw new Error(`No atlas-assets folder was found in ${from}.`);
+  if (!FOLDERS.some(folder => keptIn(from, folder))) throw new Error(`No atlas-assets or artwork folder was found in ${from}.`);
   for (const folder of FOLDERS) {
-    const origin = path.join(from, folder.name), target = folderPath(folder);
-    if (!existsSync(origin)) continue;
+    const origin = keptIn(from, folder), target = folderPath(folder);
+    if (!origin) continue;
     mkdirSync(target, { recursive: true });
     if (realpathSync(origin) === realpathSync(target)) throw new Error("The source and destination folders are the same.");
     log(`Copying ${folder.label} files`);

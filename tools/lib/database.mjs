@@ -25,6 +25,12 @@ export function databaseNameOf(connectionString) {
   return decodeURIComponent(new URL(connectionString).pathname.slice(1));
 }
 
+/** The database and its server. One computer can have the same name on two PostgreSQL servers. */
+export function describeAddress(connectionString) {
+  const url = new URL(connectionString);
+  return `${databaseNameOf(connectionString)} (${url.hostname}, port ${url.port || "5432"})`;
+}
+
 export function withDatabase(connectionString, name) {
   const url = new URL(connectionString);
   url.pathname = "/" + encodeURIComponent(name);
@@ -77,10 +83,28 @@ export async function databaseExists(connectionString, name) {
     (await client.query("select 1 from pg_database where datname = $1", [name])).rowCount === 1);
 }
 
-export async function createDatabase(connectionString, name) {
+/** What to do when the login can't make the separate copies that transfers, backups and updates work on. */
+export const allowCopies = connectionString => `In pgAdmin, open Login/Group Roles, right-click ${decodeURIComponent(new URL(connectionString).username)} and choose Properties. Under Privileges, turn on “Create databases?” and save.`;
+
+export async function createDatabase(connectionString, name, template = "template0") {
   assertAllowed(name);
   await withMaintenance(connectionString, client =>
-    client.query(`create database ${pg.escapeIdentifier(name)} template template0 encoding 'UTF8'`));
+    client.query(`create database ${pg.escapeIdentifier(name)} template ${pg.escapeIdentifier(template)} encoding 'UTF8'`)).catch(error => {
+    if (error.code !== "42501") throw error;
+    throw new Error(`The site works on a separate copy first, and its database login isn’t allowed to make one. ${allowCopies(connectionString)} Then try again. Nothing was changed.`);
+  });
+}
+
+/** An ordinary login can't close another login's connection, and a database in use can't be switched. */
+export async function assertNobodyElse(client, names) {
+  const { rows } = await client.query(`select distinct datname, coalesce(nullif(application_name, ''), 'Another program') as program from pg_stat_activity
+    where datname = any($1) and usesysid is not null and not pg_has_role(usesysid, 'usage')`, [names]);
+  if (rows.length) throw new Error(`${[...new Set(rows.map(row => row.program))].join(", ")} is connected to ${rows[0].datname} with another login. Close that connection and try again. In pgAdmin, right-click the database and choose Disconnect from database. The website was not changed.`);
+}
+export async function closeConnections(client, names) {
+  await assertNobodyElse(client, names);
+  await client.query(`select pg_terminate_backend(pid) from pg_stat_activity
+    where datname = any($1) and pid <> pg_backend_pid() and usesysid is not null and pg_has_role(usesysid, 'usage')`, [names]);
 }
 
 /**
@@ -92,8 +116,13 @@ export const workName = (connectionString, kind, time) =>
 
 export async function dropTestDatabase(connectionString, name) {
   assertAllowed(name, { testOnly: true });
-  await withMaintenance(connectionString, client =>
-    client.query(`drop database if exists ${pg.escapeIdentifier(name)} with (force)`));
+  const drop = `drop database if exists ${pg.escapeIdentifier(name)}`;
+  await withMaintenance(connectionString, client => client.query(drop + " with (force)").catch(async error => {
+    if (error.code !== "42501") throw error;
+    // An ordinary login may not force PostgreSQL's own housekeeping out. A plain drop asks it to leave.
+    await closeConnections(client, [name]);
+    await client.query(drop);
+  }));
 }
 
 export function postgresTool(name) {

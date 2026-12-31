@@ -10,6 +10,7 @@ This is the master version. The main site (`serrian-tide-website`) is where new 
 - `src/platform/`: accounts, levels and staff (`authority`, `membership`), The Commons (`community`), the Shop (`store`), World lists (`worlds`), data transfer (`transfer`), and the shared page parts (`ui`).
 - `src/db/`: one schema file for each area. `drizzle/`: the one database history.
 - `tools/`: setup, backup, update, transfer and test databases. `tests/platform/`: services on a real database. `tests/journeys/`: real browsers.
+- `serrian`, `Dockerfile`, `compose.yaml`: running it on the owner's server (`docs/SERVER.md`). `tests/server/` only runs on GitHub, because it takes over a whole server.
 - `docs/DEVELOPMENT-PROGRESS.md` and `docs/NEXT-STEPS.md` hold current status. Read them first. `docs/rules/` holds the owner's rulings.
 
 ## Rules

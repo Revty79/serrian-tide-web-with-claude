@@ -32,4 +32,11 @@ test("stored files copy once, never overwrite, and damage is reported", async ()
   const [second] = await copyFiles(from);
   assert.deepEqual([second.copied, second.present], [0, 1]);
 });
+test("the original server's own folder names work too", async () => {
+  const server = path.join(base, "server"), file = store(path.join(server, "artwork"), "a painted lighthouse");
+  mkdirSync(path.join(server, "terrain"), { recursive: true });
+  const [report] = await copyFiles(server);
+  assert.deepEqual([report.folder, report.copied, report.problems.length], ["atlas-assets", 1, 0]);
+  assert.equal(readFileSync(path.join(to, "atlas-assets", file), "utf8"), "a painted lighthouse");
+});
 test("a wrong folder is refused", async () => { await assert.rejects(copyFiles(base), /No atlas-assets/); });

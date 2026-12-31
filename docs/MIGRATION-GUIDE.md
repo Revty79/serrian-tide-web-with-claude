@@ -2,6 +2,8 @@
 
 The original database is only ever read. Everything happens on a copy.
 
+On the server, `./serrian collect` does the preparation below for you. See the [server guide](SERVER.md).
+
 ## Before you start
 
 You need two things from the computer that runs the original site.
@@ -13,7 +15,9 @@ You need two things from the computer that runs the original site.
    ```
 
    Change the port or user if yours differ. It asks for that database's password.
-2. **The `storage` folder.** Uploaded artwork, terrain and height maps are files, so they aren't in the database backup.
+2. **The `storage` folder.** Uploaded artwork, terrain and height maps are files, so they aren't in the database backup. The artwork folder inside it is called `atlas-assets`, or `artwork` on the original's server.
+
+This site's own database login must be allowed to create databases, because copies are made in a separate one. In pgAdmin: **Login/Group Roles**, right-click the login, **Properties**, **Privileges**, **Create databases?**
 
 ## In the website
 
@@ -64,7 +68,17 @@ You can keep using the original and bring its newer work over again. Make a new 
 - The backup really comes from the original site. Anything in it that has no place here is counted and shown.
 - Every record is compared with its source, table by table, after copying.
 - Records that point at something missing stop a full copy.
+- Older backups work too. One from before Campaigns listed their Creatures (December 29, 2026) gets those lists, filled the way the original's own update filled them.
 - Sign-in sessions and one-time codes are never copied. Password hashes are, so passwords keep working.
+
+## If it stops
+
+The website stays as it was, and you can press the button again.
+
+| Message | What to do |
+|---|---|
+| Its database login isn't allowed to make a copy | Turn on **Create databases?** as described above |
+| pgAdmin is connected with another login | In pgAdmin, right-click the site's database and choose **Disconnect from database** |
 
 ## From the command line
 
@@ -75,6 +89,7 @@ npm run transfer -- choose --choices <file.json>
 npm run transfer -- replace --owner <username>
 npm run transfer -- update
 npm run transfer -- compare
+npm run transfer -- fetch
 npm run transfer -- files --from <storage folder>
 npm run transfer -- undo
 ```

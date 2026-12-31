@@ -11,6 +11,14 @@ import { describeTables, insertRows, liftLinks, packSql, readChecksums, steady, 
 const quote = pg.escapeIdentifier;
 /** These describe artwork that ships in this site's own files. Its rows stay, and others are added to them. */
 const SHIPPED = new Set(["sprite_bundled_asset", "atlas_pixel_bundled_artwork"]);
+/** What the original site's own updates did to records it already had. A copy made before such an update still needs it. */
+const CATCH_UP = [
+  // Since December 2026 a Campaign lists its Creatures. Until then it had the official ones and its creator's.
+  { since: "campaign_creature_selection", fills: ["campaign_creature_selection", "campaign_creature"], steps: [
+    "insert into campaign_creature_selection (campaign_id) select id from campaign",
+    `insert into campaign_creature (campaign_id, creature_id) select a.id, c.id from campaign a join creatures c on c.is_system_canon or c.created_by_user_id = a.created_by_user_id where c.archived_at is null`,
+  ] },
+];
 export class CannotRebuild extends Error {}
 
 const count = async (client, table, where = "true") => (await client.query(`select count(*)::int as n from ${tableName(table)} t where ${where}`)).rows[0].n;
@@ -78,6 +86,10 @@ export async function rebuild(from, to) {
   }
   try { await restore(); }
   catch (error) { throw error.code === "23503" ? new CannotRebuild(`Some records point to records that don't exist: ${error.detail ?? error.message}`) : error; }
+  for (const { since, fills, steps } of CATCH_UP) if (!arrived.some(table => table.name === since)) {
+    for (const step of steps) records += (await to.query(step)).rowCount;
+    arrived.push(...fills.map(name => ({ name, columns: here.get(name).columns })));
+  }
   await to.query("commit");
   await from.query("commit");
   return { arrived, records, left };

@@ -5,7 +5,7 @@ import path from "node:path";
 import { origin } from "./browser.mjs";
 
 try { await fetch(origin + "/login"); } catch { console.error(`Start the test site first: npm run dev:test (${origin})`); process.exit(1); }
-const helpers = new Set(["all.mjs", "browser.mjs", "accounts.mjs"]), only = process.argv.slice(2);
+const helpers = new Set(["all.mjs", "browser.mjs", "accounts.mjs", "moving.mjs"]), only = process.argv.slice(2);
 const files = readdirSync(import.meta.dirname).filter(name => name.endsWith(".mjs") && !helpers.has(name) && (!only.length || only.includes(name.slice(0, -4))));
 // The transfer journey replaces the whole test database, so it goes last.
 files.sort((a, b) => (a === "transfer.mjs") - (b === "transfer.mjs") || a.localeCompare(b));

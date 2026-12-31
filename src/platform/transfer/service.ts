@@ -97,6 +97,7 @@ export async function startTransfer(actorId: string, command: TransferCommand, o
     if (options.source === "live") { if (!liveSourceName()) throw new Refused("No live source is set up."); args.push("--live"); }
     else { const file = backupPath(options.source ?? ""); if (!existsSync(file)) throw new Refused("Choose a backup first."); args.push("--file", file); }
   }
+  if (command === "replace" && !options.owner && (await lastCheck())?.report.administrators?.length) throw new Refused("Choose your account on the original site. It becomes the Website Owner.");
   if (command === "files") {
     if (!options.folder || !path.isAbsolute(options.folder)) throw new Refused("Enter the full path of the original site’s storage folder.");
     args.push("--from", options.folder);

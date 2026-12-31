@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# The website on a server with Docker. docs/SERVER.md explains each step.
+#
+#   ./serrian install                    First time: builds the site and starts it beside the old one, to try out
+#   ./serrian owner <username>           Makes a registered account the Website Owner
+#   ./serrian collect                    Copies the old site's database and uploaded artwork here. Only reads the old site
+#   ./serrian go-live [https://<domain>] Takes the old site's place, at the same addresses unless you name others
+#   ./serrian go-back                    Puts the old site back
+#   ./serrian update                     Newest version. Goes back by itself if anything fails
+#   ./serrian backup                     Saves the database and uploaded files
+#   ./serrian restore <backup name>
+#   ./serrian status | logs
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+say() { printf '\n%s\n' "$*"; }
+stop() { printf '\n%s\n' "$*" >&2; exit 1; }
+setting() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -n 1; }
+chosen() { local given="${!1:-}"; [ -n "$given" ] || given="$(setting "$1")"; printf '%s' "${given:-$2}"; }
+
+# To use others, put them in front of ./serrian install, which remembers them.
+LIVE_PORT="$(chosen SERRIAN_LIVE_PORT 3003)"      # Where the tunnel or web server sends visitors.
+TRIAL_PORT="$(chosen SERRIAN_TRIAL_PORT 3203)"    # Where the new site runs until it goes live.
+OLD_SITE="$(chosen SERRIAN_OLD_SITE serriantide)" # The container of the site it replaces.
+
+keep() { # keep NAME VALUE: written whole to a new file first, so a full disk can't leave half of it
+  (umask 077; { grep -v "^$1=" .env 2>/dev/null || true; printf '%s=%s\n' "$1" "$2"; } > .env.new)
+  mv .env.new .env
+}
+secret() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+# Runs one of the site's own tools beside it, with the same settings and folders.
+tool() { docker compose run --rm --no-deps -T site node "$@" < /dev/null; }
+healthy() {
+  for _ in $(seq 60); do
+    docker compose exec -T site node -e 'fetch("http://127.0.0.1:3200/api/health").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))' < /dev/null > /dev/null 2>&1 && return 0
+    sleep 2
+  done
+  docker compose logs --tail 30 site >&2
+  return 1
+}
+start_site() { docker compose up -d --no-deps site && healthy; }
+installed() { [ -n "$(setting SERRIAN_VERSION)" ] || stop "The site isn't installed here yet. Run ./serrian install."; }
+version() { git rev-parse --short=12 HEAD; }
+old_site() { docker inspect -f "$1" "$OLD_SITE" 2>/dev/null; }
+old_setting() { old_site '{{range .Config.Env}}{{println .}}{{end}}' | sed -n "s/^$1=//p" | head -n 1; }
+
+install() {
+  command -v docker > /dev/null || stop "Install Docker first: https://docs.docker.com/engine/install/"
+  docker compose version > /dev/null 2>&1 || stop "Docker's compose plugin is missing. On Ubuntu: sudo apt install docker-compose-plugin"
+  docker info > /dev/null 2>&1 || stop "This account may not use Docker. Run: sudo usermod -aG docker $(id -un), then sign out and in again."
+  [ -z "$(setting SERRIAN_VERSION)" ] || stop "The site is already installed here. Use ./serrian update."
+  local ip; ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  mkdir -p .local/import storage
+  # Kept from an earlier try: a database remembers the password it was made with.
+  [ -n "$(setting SERRIAN_DATABASE_PASSWORD)" ] || keep SERRIAN_DATABASE_PASSWORD "$(secret)"
+  [ -n "$(setting BETTER_AUTH_SECRET)" ] || keep BETTER_AUTH_SECRET "$(secret)"
+  if [ "$(id -u)" = 0 ]; then keep SERRIAN_USER 1000:1000; chown -R 1000:1000 .local storage; else keep SERRIAN_USER "$(id -u):$(id -g)"; fi
+  keep SERRIAN_LIVE_PORT "$LIVE_PORT"; keep SERRIAN_TRIAL_PORT "$TRIAL_PORT"; keep SERRIAN_OLD_SITE "$OLD_SITE"
+  keep SERRIAN_TRIAL_ADDRESS "${1:-http://${ip:-localhost}:$TRIAL_PORT}"
+  keep SERRIAN_ADDRESS "$(setting SERRIAN_TRIAL_ADDRESS)"
+  keep SERRIAN_PORT "$TRIAL_PORT"
+  keep SERRIAN_LISTEN 0.0.0.0
+  export SERRIAN_VERSION; SERRIAN_VERSION="$(version)"
+  say "Building the site. The first time takes several minutes."
+  docker compose build site
+  say "Making the database"
+  docker compose up -d --wait database
+  tool tools/migrate.mjs
+  start_site || stop "The site didn't start. The reason is above. The old site wasn't touched."
+  keep SERRIAN_VERSION "$SERRIAN_VERSION"
+  say "The new site is running beside the old one: $(setting SERRIAN_ADDRESS)
+Register your account there, then run ./serrian owner <your username>."
+}
+
+collect() {
+  installed
+  old_site '{{.Id}}' > /dev/null || stop "The old site's container ($OLD_SITE) isn't on this server."
+  local image artwork; image="serrian-tide:$(setting SERRIAN_VERSION)"
+  export SERRIAN_SOURCE_DATABASE_URL; SERRIAN_SOURCE_DATABASE_URL="$(old_setting DATABASE_URL)"
+  [ -n "$SERRIAN_SOURCE_DATABASE_URL" ] || stop "The old site doesn't say where its database is. Make a backup in pgAdmin instead (docs/SERVER.md)."
+  say "Copying the old site's database. Nothing in it changes."
+  # That database answers on the server itself, so this step uses the server's network. It never opens the new database.
+  docker run --rm --network host --user "$(setting SERRIAN_USER)" -v "$PWD/.local:/app/.local" -e SERRIAN_SOURCE_DATABASE_URL \
+    -e DATABASE_URL=postgresql://nobody@127.0.0.1:1/serrian_tide_claude "$image" node tools/transfer.mjs fetch < /dev/null
+  artwork="$(old_setting SERRIAN_ASSET_ROOT)"
+  if [ -n "$artwork" ]; then
+    say "Copying uploaded artwork"
+    docker run --rm --network none --user "$(setting SERRIAN_USER)" --volumes-from "$OLD_SITE:ro" -v "$PWD/storage:/app/storage" \
+      -e DATABASE_URL=postgresql://nobody@127.0.0.1:1/serrian_tide_claude "$image" node tools/transfer.mjs files --from "$(dirname "$artwork")" < /dev/null \
+      || say "The artwork wasn't copied; the reason is above. The database copy is fine."
+  else say "The old site has no folder for uploaded artwork."; fi
+  say "Now open Admin, Migration Center on the new site and check the newest copy: $(setting SERRIAN_ADDRESS)/admin/transfer"
+}
+
+go_live() {
+  installed
+  # shellcheck disable=SC2046 # One address in each word.
+  [ $# -gt 0 ] || set -- $( { old_setting BETTER_AUTH_URL; old_setting BETTER_AUTH_TRUSTED_ORIGINS; } | tr -s ', ' '\n' | grep '^https://' | sed 's,/*$,,' | awk '!seen[$0]++')
+  [ $# -gt 0 ] || stop "Add the address people use, for example ./serrian go-live https://example.com"
+  local address policy="" listen="0.0.0.0" others=""
+  for address in "$@"; do [[ "$address" =~ ^https?://[A-Za-z0-9.:-]+$ ]] || stop "$address isn't a complete address. It looks like https://example.com, without anything after it."; done
+  address="$1"; shift; others="$(IFS=,; echo "$*")"
+  if [ "$(old_site '{{.State.Running}}')" = true ]; then
+    policy="$(old_site '{{.HostConfig.RestartPolicy.Name}}')"
+    if old_site '{{json .Config.Env}}' | grep -q 'SERRIAN_WEBSITE_LISTEN=127.0.0.1'; then listen="127.0.0.1"; fi
+    say "Stopping the old site. It stays here, unchanged, for ./serrian go-back."
+    keep SERRIAN_OLD_POLICY "${policy:-no}"
+    docker update --restart=no "$OLD_SITE" > /dev/null
+    docker stop --time 30 "$OLD_SITE" > /dev/null
+  fi
+  keep SERRIAN_ADDRESS "$address"; keep SERRIAN_OTHER_ADDRESSES "$others"; keep SERRIAN_PORT "$LIVE_PORT"; keep SERRIAN_LISTEN "$listen"
+  if start_site; then say "The new site is live on port $LIVE_PORT: $address
+Open it and sign in. Then run ./serrian collect once more and choose Bring in changes in the Migration Center,
+for anything people added to the old site since your last copy. If something is wrong, ./serrian go-back returns the old site."
+  else say "The new site didn't start there."; go_back; exit 1; fi
+}
+
+go_back() {
+  installed
+  keep SERRIAN_ADDRESS "$(setting SERRIAN_TRIAL_ADDRESS)"; keep SERRIAN_OTHER_ADDRESSES ""; keep SERRIAN_PORT "$TRIAL_PORT"; keep SERRIAN_LISTEN 0.0.0.0
+  start_site || say "The new site isn't healthy. See ./serrian logs."
+  if old_site '{{.Id}}' > /dev/null; then
+    docker start "$OLD_SITE" > /dev/null
+    docker update --restart="$(setting SERRIAN_OLD_POLICY | grep . || echo unless-stopped)" "$OLD_SITE" > /dev/null
+    say "The old site is back on port $LIVE_PORT. The new one is at $(setting SERRIAN_ADDRESS)."
+  else say "There is no old site here to go back to. The new one is at $(setting SERRIAN_ADDRESS)."; fi
+}
+
+backup() { tool tools/backup.mjs; }
+
+update() {
+  installed
+  [ -z "$(git status --porcelain)" ] || stop "Files in this folder were changed. Undo that first; git status lists them."
+  local before after old new saved
+  before="$(git rev-parse HEAD)"; old="$(setting SERRIAN_VERSION)"
+  git fetch --quiet
+  after="$(git rev-parse '@{upstream}')"
+  if [ "$before" = "$after" ] && [ "$old" = "$(version)" ]; then say "This is already the newest version."; return; fi
+  git merge --ff-only --quiet "$after"
+  new="$(version)"
+  say "Building version $new. The site keeps running."
+  if ! SERRIAN_VERSION="$new" docker compose build site; then git reset --quiet --keep "$before"; stop "The new version couldn't be built. Nothing changed."; fi
+  say "Switching. The site is away for a moment."
+  docker compose stop site
+  # Nobody can save anything between this backup and the switch, so going back never loses work.
+  if ! saved="$(backup)"; then git reset --quiet --keep "$before"; start_site || true; stop "The backup failed, so nothing was updated."; fi
+  saved="$(printf '%s' "$saved" | sed -n 's/^Backup \(site-[0-9]*\) is complete.*/\1/p')"
+  if SERRIAN_VERSION="$new" tool tools/migrate.mjs && SERRIAN_VERSION="$new" start_site; then
+    keep SERRIAN_VERSION "$new"
+    say "Updated to $new. Backup: $saved."
+    docker image ls serrian-tide --format '{{.Tag}}' | grep -vxF -e "$new" -e "$old" | sed 's/^/serrian-tide:/' | xargs -r docker image rm > /dev/null 2>&1 || true
+    return
+  fi
+  say "The new version didn't work. Going back to $old."
+  docker compose stop site
+  git reset --quiet --keep "$before"
+  tool tools/backup.mjs restore "$saved" --confirm "RESTORE BACKUP"
+  start_site || stop "The version before didn't start either. See ./serrian logs. The backup is $saved."
+  stop "The site is back on $old, with everything it had. The reason is above."
+}
+
+restore() {
+  installed
+  [ $# = 1 ] || { say "Choose a backup: ./serrian restore <name>"; tool tools/backup.mjs list; exit 1; }
+  docker compose stop site
+  if ! tool tools/backup.mjs restore "$1" --confirm "RESTORE BACKUP"; then start_site || true; stop "Nothing was restored."; fi
+  start_site
+}
+
+main() {
+  local command="${1:-help}"; shift || true
+  case "$command" in
+    install) install "$@" ;;
+    go-live) go_live "$@" ;;
+    go-back) go_back ;;
+    update) update ;;
+    restore) restore "$@" ;;
+    backup) installed; backup ;;
+    collect) collect ;;
+    owner) installed; [ $# = 1 ] || stop "Add the username: ./serrian owner <username>"; tool tools/owner.mjs "$1" ;;
+    status)
+      installed; docker compose ps
+      docker compose exec -T site node tools/site.mjs doctor < /dev/null | sed -E 's,npm run (backup|owner|update)( --)?,./serrian \1,g' ;;
+    logs) docker compose logs --tail 200 "$@" site ;;
+    *) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "$0" ;;
+  esac
+}
+# Read whole before anything runs, because an update replaces this file.
+main "$@"; exit

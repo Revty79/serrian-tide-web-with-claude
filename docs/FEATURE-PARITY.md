@@ -72,7 +72,7 @@
 | Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
 | Migration Center | `src/app/admin/transfer`, `tools/transfer.mjs` | transfer | Verified | New. Reads the original, never changes it |
 | Setup, backup, restore, update | `tools/` | | Working | Replaces the original's Ubuntu installer |
-| Docker and server publishing files | Original: `Dockerfile`, `ops/` | | Replaced | Removed. They were for the original's server. Hosting is still open |
+| Docker and server publishing files | Original: `Dockerfile`, `ops/` | `serrian`, `Dockerfile`, `compose.yaml` | Replaced | One script installs, updates, backs up and replaces the old site. See [SERVER.md](SERVER.md) |
 | Selling Races, Creatures, Skills, Derived Abilities and Items | `src/platform/store/creations.ts` | creations, store | Verified | New. [How it works](rules/shop-directions-2026-12-30.md) |
 | Real payments, creator payouts, tax | | | Not built | [Decisions needed](COMMERCIAL-SYSTEMS.md) |
 

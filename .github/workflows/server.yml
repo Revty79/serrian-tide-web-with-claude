@@ -1,0 +1,45 @@
+# Replaces a made-up old site with this one on a throwaway Ubuntu server, then updates, breaks and restores it.
+# It never touches a real server.
+name: Server
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, server-*]
+    paths: [Dockerfile, .dockerignore, compose.yaml, serrian, "tools/**", "drizzle/**", "tests/server/**", package-lock.json, next.config.ts, .github/workflows/server.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      old-database:
+        image: postgres:18
+        env: { POSTGRES_USER: serrian, POSTGRES_PASSWORD: only-for-this-check }
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd "pg_isready -U serrian" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://serrian:only-for-this-check@127.0.0.1:5432/serrian_tide_claude
+      SERRIAN_POSTGRES_BIN: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: shellcheck serrian
+      - name: Install the PostgreSQL 18 tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+      - run: npm ci
+      - run: node --conditions=react-server --import tsx tests/server/replace.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pictures, path: .local/shots, include-hidden-files: true, retention-days: 7 }

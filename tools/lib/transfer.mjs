@@ -9,7 +9,7 @@ import { createReadStream, existsSync, mkdirSync, openSync, readSync, closeSync,
 import path from "node:path";
 import pg from "pg";
 import {
-  APPLICATION_DATABASE, TEST_PREFIX, assertAllowed, createDatabase, databaseExists, databaseNameOf, dropTestDatabase,
+  APPLICATION_DATABASE, TEST_PREFIX, assertAllowed, assertNobodyElse, closeConnections, createDatabase, databaseExists, databaseNameOf, dropTestDatabase,
   loadEnvironment, openReadOnly, openWritable, postgresTool, root, toolConnection, workName, withDatabase, withMaintenance,
 } from "./database.mjs";
 import { AREAS, SETTINGS, keepOnly, readShape } from "./choose.mjs";
@@ -76,22 +76,28 @@ const withClient = async (pool, work) => {
   try { return await work(await steady(client)); } finally { client.release(); }
 };
 
+/** Save a backup of a running original site in the import folder. The original is only read. */
+export async function fetchBackup(live, log = () => {}) {
+  if (databaseNameOf(live) === APPLICATION_DATABASE) throw new TransferRefused("The source and destination are the same database.");
+  const check = await openReadOnly(live);
+  let origin;
+  try {
+    const { rows } = await check.query("select current_database() as name, to_regclass('public.skill') is not null as valid");
+    if (!rows[0].valid) throw new TransferRefused(`"${rows[0].name}" does not look like a Serrian Tide database.`);
+    origin = rows[0].name;
+  } finally { await check.end(); }
+  log(`Copying ${origin} (reading only)`);
+  const file = path.join(importFolder, `${origin}-${stamp()}.dump`);
+  await backupDatabase(live, file);
+  return { origin, file };
+}
+
 /** Restore the source as it is, then move its records into a scratch database of this release. */
 export async function prepareSource({ file, live, scratch }, log = () => {}) {
   const base = loadEnvironment();
   let origin;
-  if (live) {
-    if (databaseNameOf(live) === APPLICATION_DATABASE) throw new TransferRefused("The source and destination are the same database.");
-    const check = await openReadOnly(live);
-    try {
-      const { rows } = await check.query("select current_database() as name, to_regclass('public.skill') is not null as valid");
-      if (!rows[0].valid) throw new TransferRefused(`"${rows[0].name}" does not look like a Serrian Tide database.`);
-      origin = rows[0].name;
-    } finally { await check.end(); }
-    log(`Copying ${origin} (reading only)`);
-    file = path.join(importFolder, `${origin}-${stamp()}.dump`);
-    await backupDatabase(live, file);
-  } else {
+  if (live) ({ origin, file } = await fetchBackup(live, log));
+  else {
     file = assertBackupFile(file);
     origin = path.basename(file);
   }
@@ -223,7 +229,7 @@ export async function swapIntoPlace(client, live, incoming, previous) {
   // Block new connections during the swap, then move the old one aside.
   for (const name of names) await client.query(`alter database ${quote(name)} with allow_connections false`);
   try {
-    await client.query("select pg_terminate_backend(pid) from pg_stat_activity where datname = any($1) and pid <> pg_backend_pid()", [names]);
+    await closeConnections(client, names);
     await client.query("begin");
     await client.query(`alter database ${quote(live)} rename to ${quote(previous)}`);
     await client.query(`alter database ${quote(incoming)} rename to ${quote(live)}`);
@@ -249,6 +255,7 @@ export async function replaceAll(source, { actor, owner, leaveBehind = false, lo
   const base = loadEnvironment(), started = new Date(), id = randomUUID();
   if (source.orphans.length) throw new TransferRefused("The source has records that point to missing records. Review the rehearsal report first.");
   return exclusively(base, async maintenance => {
+    await assertNobodyElse(maintenance, [databaseNameOf(base)]); // Before the long part, not after it.
     const sourcePool = await openWritable(source.url, { testOnly: true }), targetPool = await openWritable(base);
     let result, previous;
     try {
@@ -624,7 +631,7 @@ export async function planCopy(source, targetPool, { actor } = {}) {
   const { rows: [{ skipped }] } = await targetPool.query("select exists(select 1 from transfer_record where checksum=$1) as skipped", [NOT_CHOSEN]);
   if (!skipped) { const pool = await openWritable(source.url, { testOnly: true }); try { return await planUpdate(pool, targetPool); } finally { await pool.end(); } }
   await dropTestDatabase(base, name);
-  await withMaintenance(base, client => client.query(`create database ${quote(name)} template ${quote(source.name)}`));
+  await createDatabase(base, name, source.name);
   const pool = await openWritable(withDatabase(base, name), { testOnly: true });
   try { return await planUpdate(pool, targetPool, await narrowSource(pool, targetPool, { actor })); }
   finally { await pool.end(); await dropTestDatabase(base, name); }
@@ -637,6 +644,7 @@ export async function planCopy(source, targetPool, { actor } = {}) {
 async function startFromChoices(source, picks, { actor, leaveBehind = false, log }) {
   const base = loadEnvironment(), started = new Date(), id = randomUUID();
   return exclusively(base, async maintenance => {
+    await assertNobodyElse(maintenance, [databaseNameOf(base)]); // Before the long part, not after it.
     const sourcePool = await openWritable(source.url, { testOnly: true }), targetPool = await openWritable(base);
     let result, previous;
     try {

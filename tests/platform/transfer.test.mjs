@@ -38,6 +38,28 @@ after(async () => {
   rmSync(file, { force: true });
 });
 
+test("a copy from before Campaigns listed their Creatures gets those lists, as the original's own update made them", async () => {
+  const old = await createTestDatabase("xfer_older", real), copy = path.join(root, ".local/test-storage/older.dump");
+  const pool = await openWritable(old, { testOnly: true });
+  try {
+    await makeOriginal(pool);
+    await pool.query("drop table campaign_creature, campaign_creature_selection cascade");
+    await pool.query(`insert into "user" (id, name, email, username, display_username) values ('god-1','Brannan','god@example.test','brannan','Brannan'), ('god-2','Kaden','other@example.test','kaden','Kaden')`);
+    for (const [name, owner, archived] of [["Reef Drake", "god-1", null], ["Old Drake", "god-1", "now()"], ["Someone Else's Drake", "god-2", null]])
+      await pool.query(`insert into creatures (canonical_id, canonical_name, size, created_by_user_id, archived_at) values (upper(regexp_replace($1, '\\W+', '-', 'g')),$1,'Large',$2,${archived ?? "null"})`, [name, owner]);
+    await pool.query(`insert into campaign (name,overview,attribute_points,skill_points,max_starting_skill,points_to_unlock_next_tier,max_points_in_skill,starting_credit_amount,currency_system,fate_point_method,assigned_fate_points,created_by_user_id) values ('Tides of Old','',1,1,1,1,1,1,'Credits','Assigned',1,'god-1')`);
+  } finally { await pool.end(); }
+  try {
+    await engine.backupDatabase(old, copy);
+    const source = await engine.prepareSource({ file: copy, scratch: "xfer_older_scratch" });
+    assert.equal(source.counts.campaign_creature_selection, 1);
+    const names = (await query(source.url, "select c.canonical_name as name from campaign_creature p join creatures c on c.id=p.creature_id where not c.is_system_canon")).map(row => row.name);
+    assert.deepEqual(names, ["Reef Drake"], "the creator's own, not archived ones or someone else's");
+    const [{ official, listed }] = await query(source.url, "select (select count(*)::int from creatures where is_system_canon and archived_at is null) as official, (select count(*)::int from campaign_creature) as listed");
+    assert.equal(listed, official + 1);
+  } finally { rmSync(copy, { force: true }); }
+});
+
 let first;
 test("a first copy keeps every record, identifier and password, and drops only sign-in sessions", async () => {
   const source = await capture();
