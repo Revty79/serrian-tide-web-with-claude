@@ -1,5 +1,7 @@
 import { visibleReceipts } from "@/features/tabletop-multiplayer/receipts";
 import { LiveProvider } from "@/features/tabletop-multiplayer/connection";
+import { SheetSections } from "@/features/tabletop-multiplayer/sheet-sections";
+import { CHARACTER_ATTRIBUTE_KEYS, CHARACTER_ATTRIBUTE_LABELS } from "@/features/characters/models";
 import { playerMaterialsInTransaction } from "@/features/tabletop-session/read";
 import { Companion } from "@/features/convergence/workspace/companion";
 import { convergenceFoundation } from "@/features/convergence/foundation-service";
@@ -111,6 +113,22 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
   const skills = aggregate.skillAllocations.filter(skill=>skill.points>0).map(skill=>({
     id:skill.id, name:skill.skillName, points:skill.points,
   }));
+
+  if (query.companion === "sheet") return <Companion campaign={view.identity.campaignId} character={characterId} title={view.identity.characterName} rolls={[]}>
+    <SheetSections sections={[
+      { title: "Health and Mana", lines: [
+        ...view.health.tracks.map(track => ({ name: track.name, detail: `${track.remainingHp ?? "—"} / ${track.maximumHp ?? "—"} HP · ${track.damage} damage` })),
+        ...view.mana.pools.map(pool => ({ name: pool.system, detail: `${pool.currentMana} / ${pool.maximumMana} Mana` })),
+      ] },
+      { title: "Attributes", lines: CHARACTER_ATTRIBUTE_KEYS.flatMap(key => aggregate.attributes.filter(saved => saved.attributeKey === key).map(({ value }) => ({ name: CHARACTER_ATTRIBUTE_LABELS[key], detail: String(value) }))) },
+      { title: "Skills", lines: skills.map(skill => ({ name: skill.name, detail: skill.points + " points" })) },
+      { title: "Inventory and equipment", lines: view.items.map(item => ({ name: item.quantity > 1 ? `${item.name} × ${item.quantity}` : item.name, detail: item.equipmentState })) },
+      { title: "Spells and abilities", lines: [
+        ...view.spells.map(spell => ({ name: spell.name, detail: spell.available ? spell.activationLabel : "Unavailable" })),
+        ...view.derivedAbilities.map(ability => ({ name: ability.name, detail: ability.availability })),
+      ] },
+    ]}/>
+  </Companion>;
 
   return <LiveProvider character={characterId} campaign={view.identity.campaignId} live={reader.live}><ConvergenceTabletopProvider mode="player"><PlayerTabletopWorkspace reader={reader} key={characterId} account={access.user.id} skills={skills} campaigns={foundation.campaigns.map(({id,name})=>({id,name}))} characters={characters} view={view} specialAbilityMechanics={aggregate.specialAbilityMechanics} equipmentState={runtime.equipment} shopVisit={shopVisit} shopCommerce={shopCommerce} combatEncounters={combatEncounters} combatUnavailable={runtime.hierarchy.encounter?.encounterType === "combat"} sourceUses={sourceUses} closeoutAwards={closeoutAwards} /></ConvergenceTabletopProvider></LiveProvider>;
 }

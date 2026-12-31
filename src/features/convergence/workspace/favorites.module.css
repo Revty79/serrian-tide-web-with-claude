@@ -1,0 +1,8 @@
+.frequent { margin: .4rem 0; padding: .45rem .7rem; border: 1px solid var(--st-border); border-radius: .6rem; background: var(--st-surface-soft); font-size: .85rem; }
+.frequent > summary { cursor: pointer; font-weight: 650; }
+.choices { max-height: 40vh; overflow: auto; }
+.choices fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: 0 .9rem; margin: .5rem 0; padding: .3rem .6rem .5rem; border: 1px solid var(--st-border); border-radius: .5rem; }
+.choices legend { padding: 0 .3rem; color: var(--st-text-soft); font-size: .78rem; }
+.choices label { display: flex; align-items: center; gap: .5rem; min-height: 2.1rem; }
+.choices input { width: 1rem; min-height: 1rem; height: 1rem; flex: none; }
+@media (pointer: coarse) { .choices label { min-height: 44px; } }

@@ -283,6 +283,173 @@ step("a fight starts, both players act in turn, and the G.O.D. closes it", async
   await closing(god, "Reconcile and return to exploration", "Resume exploration");
   await god.getByRole("button", { name: "Start a fight", exact: true }).first().waitFor({ timeout: 60000 });
 });
+const token = id => `.tt-token[data-actor="${id}"]`;
+const mapControls = page => page.getByRole("navigation", { name: "Map controls" });
+async function onMap(page, url) { await visit(page, url); await button(page, "Map").first().click(); await page.locator(".tt-map").waitFor(); }
+async function openTool(page, name) {
+  await button(page, "Tools").click();
+  await button(page.getByRole("group", { name: "All tools" }), name).click();
+}
+step("the G.O.D. adds the World's map, and the party walks onto it as their own figures", async () => {
+  const god = await person("god");
+  await visit(god, table("god/prepare"));
+  await button(god, "Maps").first().click();
+  await button(god, "Add World map").first().click();
+  const library = god.getByRole("dialog", { name: "Campaign maps" });
+  await library.getByLabel("World and map").selectOption({ index: 0 });
+  await library.getByLabel("Where can Players walk?").selectOption("open");
+  await library.getByRole("checkbox", { name: /^I reviewed revision/ }).check();
+  await button(library, "Approve for this Campaign").click();
+  await library.getByRole("heading", { name: "Manage World map" }).waitFor({ timeout: 60000 });
+  await onMap(god, runs());
+  await god.getByLabel("Opening map").selectOption({ index: 1 });
+  await button(god, "Open selected map").click();
+  for (const key of ["wren", "tam"]) {
+    const page = await person(key);
+    await onMap(page, plays(key, "rolls"));
+    await button(page, "Enter map").click();
+    await page.locator(token(state.characters[key]) + '[data-own="true"][data-painted]').waitFor({ timeout: 60000 });
+  }
+  await shot(await person("wren"), "play-map-player"); await shot(god, "play-map-god");
+});
+// Checks every drawn frame: the figure is there, it really moves, and its fallback initial never flashes up.
+async function watch(page, id) {
+  await page.locator(token(id) + "[data-painted]").waitFor({ timeout: 60000 });
+  await page.evaluate(selector => {
+    const actor = document.querySelector(selector), canvas = document.querySelector(".tt-actors"), ink = canvas.getContext("2d");
+    const seen = { frames: 0, letters: 0, blank: 0, moving: 0, poses: new Set() };
+    window.walked = () => { seen.done = true; return { ...seen, poses: seen.poses.size }; };
+    requestAnimationFrame(function check() {
+      if (seen.done) return;
+      seen.frames++;
+      if (getComputedStyle(actor.querySelector("b")).visibility !== "hidden") seen.letters++;
+      const box = actor.getBoundingClientRect(), area = canvas.getBoundingClientRect(), wide = Math.round(box.width), high = Math.round(box.height * 1.3);
+      const data = ink.getImageData(Math.round(box.x - area.x), Math.round(box.y - area.y - box.height * .35), wide, high).data;
+      let sum = 0, count = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i]) { count++; sum = (31 * sum + data[i - 1] + data[i - 2]) | 0; }
+      if (!count) seen.blank++;
+      seen.poses.add(sum);
+      const { translate } = getComputedStyle(actor);
+      if (!["none", "0px", "0px 0px"].includes(translate)) seen.moving++;
+      requestAnimationFrame(check);
+    });
+  }, token(id));
+}
+step("a Character walks smoothly on every screen, and the G.O.D. can focus on them", async () => {
+  const god = await person("god"), wren = await person("wren"), tam = await person("tam"), id = state.characters.wren, { wren: name } = await names();
+  const place = page => page.locator(".tt-map footer").innerText().then(text => text.split(" · ").find(part => /^\d+, \d+$/.test(part)));
+  for (const page of [wren, tam, god]) await watch(page, id);
+  const pictures = [];
+  wren.on("request", request => { if (request.url().includes(`resource=pose-${id}-`)) pictures.push(request.url()); });
+  const field = wren.locator(".tt-viewport"), [x, y] = (await place(wren)).split(", ").map(Number);
+  for (const [press, at] of [["s", [x, y + 1]], ["s", [x, y + 2]], ["d", [x + 1, y + 2]], ["ArrowDown", [x + 1, y + 3]]]) {
+    await field.press(press);
+    await wren.waitForFunction(text => document.querySelector(".tt-map footer").innerText.includes(text), at.join(", ") + " ·");
+  }
+  await wren.waitForTimeout(700);
+  for (const [who, page] of [["wren", wren], ["tam", tam], ["god", god]]) {
+    const seen = await page.evaluate(() => window.walked());
+    console.log(`   ${who} saw`, JSON.stringify(seen));
+    assert.ok(seen.letters === 0 && seen.blank === 0 && seen.moving > 0 && seen.poses > 1, `${who}: ${JSON.stringify(seen)}`);
+  }
+  assert.equal(pictures.length, 0, "walking never downloads the figure again");
+  const focus = button(god, "Focus map on " + name);
+  await focus.click();
+  await god.waitForFunction(text => document.querySelector(".tt-map footer")?.innerText.includes(text), `${x + 1}, ${y + 3} ·`);
+  assert.equal(await focus.getAttribute("aria-pressed"), "true");
+  assert.match(await mapControls(god).getByLabel("Map focus").locator("option:checked").innerText(), new RegExp("Focus on " + name));
+  await shot(god, "play-map-focus");
+});
+step("a player keeps favorites and reads their sheet in a second window", async () => {
+  const wren = await person("wren"), { wren: name } = await names();
+  await button(wren, "Manage Character favorites").click();
+  const options = wren.locator('[data-tool="shortcuts"]');
+  await options.getByLabel("Review injuries", { exact: true }).check();
+  await options.locator("fieldset").filter({ has: wren.locator("legend", { hasText: "Skills" }) }).getByRole("checkbox").first().check();
+  await shot(wren, "play-favorites");
+  await onMap(wren, plays("wren"));
+  await button(wren, "★ Review injuries").click();
+  const [sheet] = await Promise.all([wren.waitForEvent("popup"), button(wren, "Pop out Character sheet").click()]);
+  await sheet.getByRole("heading", { name: "Character sheet · " + name }).waitFor({ timeout: 60000 });
+  for (const part of ["Health and Mana", "Attributes", "Skills", "Inventory and equipment", "Spells and abilities"]) await sheet.getByRole("heading", { name: part, exact: true }).waitFor();
+  const strength = await one("select value from campaign_character_attribute where character_id=$1 and attribute_key='STR'", [state.characters.wren]);
+  assert.match(await sheet.getByRole("listitem").filter({ hasText: "Strength" }).innerText(), new RegExp("\\b" + strength.value + "\\b"));
+  await shot(sheet, "play-sheet-window", { fullPage: true });
+  await sheet.close();
+  // The same favorites are on the Character's own page.
+  await visit(wren, "/realms/characters/" + state.characters.wren);
+  await wren.getByRole("tab", { name: /^Skills/ }).first().click();
+  await wren.getByText("Frequently Used Skills", { exact: true }).click();
+  assert.equal(await wren.locator("details").filter({ hasText: "Frequently Used Skills" }).locator("input:checked").count(), 1);
+  await shot(wren, "play-favorites-sheet");
+});
+step("sheets stay private until the G.O.D. allows sharing and the player chooses who sees what", async () => {
+  const god = await person("god"), wren = await person("wren"), tam = await person("tam"), who = await names();
+  await visit(wren, plays("wren", "status")); await visit(tam, plays("tam", "status"));
+  const consent = wren.locator("details").filter({ hasText: "Share my Character sheet" }).first(), received = tam.locator("details").filter({ hasText: "Shared with you · " + who.wren }).first();
+  assert.equal(await consent.count(), 0, "off until the G.O.D. allows it");
+  await visit(god, runs("live"));
+  await button(god, "Allow sheet sharing").click();
+  await consent.waitFor({ timeout: 60000 });
+  await consent.locator("summary").first().click();
+  await consent.getByLabel(who.tam, { exact: true }).check();
+  await consent.getByLabel("Attributes", { exact: true }).check();
+  await button(consent, "Save sheet access").click();
+  await received.waitFor({ timeout: 60000 });
+  await received.locator("summary").first().click();
+  await received.getByRole("heading", { name: "Attributes" }).waitFor();
+  await shot(tam, "play-shared-sheet"); await shot(wren, "play-share-sheet");
+  // Only the chosen part leaves the server, not merely the screen.
+  const skill = (await one("select s.name from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and a.points>0 order by length(s.name) desc limit 1", [state.characters.wren])).name;
+  const [shared] = (await (await tam.request.get(plays("tam", "status"))).text()).match(/Shared with you[\s\S]{0,4000}/) ?? [""];
+  assert.ok(!shared.includes(skill), "Skills were not shared");
+  await button(consent, "Stop sharing my sheet").click();
+  await received.waitFor({ state: "detached", timeout: 60000 });
+  // Turning sharing off ends every share, and turning it on again brings none of them back.
+  await consent.getByLabel(who.tam, { exact: true }).check();
+  await button(consent, "Select full sheet").click();
+  await button(consent, "Save sheet access").click();
+  await received.waitFor({ timeout: 60000 });
+  await button(god, "Turn off sheet sharing").click();
+  await received.waitFor({ state: "detached", timeout: 60000 });
+  await button(god, "Allow sheet sharing").click();
+  await consent.waitFor({ timeout: 60000 });
+  await tam.waitForTimeout(1500);
+  assert.equal(await received.count(), 0, "an old choice is not revived");
+});
+step("a prepared group and several of one Creature join a fight, each on its own square", async () => {
+  const god = await person("god"), who = await names();
+  await visit(god, runs("encounters"));
+  const groups = god.locator("section").filter({ has: god.getByRole("heading", { name: "Prepared groups" }) }).first();
+  await groups.getByText("Prepare a group or reinforcements", { exact: true }).click();
+  await groups.getByLabel("Group name").fill("Harbor pack");
+  await groups.getByLabel("Find NPCs or Creature definitions").fill("wolf");
+  await groups.getByLabel("Creature definition").selectOption({ index: 1 });
+  const creature = Number(await groups.getByLabel("Creature definition").inputValue());
+  await groups.getByLabel(/^Quantity/).fill("3");
+  await button(groups, "Save prepared group").click();
+  await groups.getByText("Harbor pack · group").waitFor({ timeout: 60000 });
+  await onMap(god, runs());
+  await god.locator(token(state.characters.wren)).waitFor({ timeout: 60000 });
+  await button(god, "Start a fight").first().click();
+  const fight = panel(god);
+  for (const name of Object.values(who)) await fight.getByRole("checkbox", { name, exact: true }).check();
+  await fight.getByLabel("Find a participant").fill("wolf");
+  await button(fight, "Use Harbor pack × 3").click();
+  for (const [i, [x, y]] of [[2, 2], [4, 2], [6, 2]].entries()) { await fight.getByLabel(`#${i + 1} X`).fill(String(x)); await fight.getByLabel(`#${i + 1} Y`).fill(String(y)); }
+  await fight.getByText("Set or correct map scale").click();
+  await fight.getByLabel("Feet per square").fill("3");
+  await fight.locator("[name=why]").last().fill("Three feet to a square.");
+  await shot(god, "play-group-setup");
+  await button(fight, "Start combat").click();
+  await fight.getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
+  const { n } = await one("select count(*)::int n from campaign_session_encounter_participant p join campaign_session_encounter e on e.id=p.encounter_id where e.session_id=$1 and e.status='active' and p.creature_id is not null", [state.session]);
+  assert.equal(n, 3, "three separate Creatures of " + creature);
+  await shot(god, "play-group-fight");
+  await closing(god, "End encounter", "End combat");
+  await closing(god, "Reconcile and return to exploration", "Resume exploration");
+  await button(god, "Start a fight").first().waitFor({ timeout: 60000 });
+});
 step("the Session is finalized and its history stays", async () => {
   const god = await person("god"), wren = await person("wren");
   for (const [tool, name] of [["scenes", "Complete Scene"], ["closeout", "Finalize Session"]]) {
