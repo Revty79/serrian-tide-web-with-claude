@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { db } from "@/db";
 import { appearanceTargetKind } from "@/features/appearances/appearance-target";
-import { readAppearance, readAppearanceImage, saveAppearance } from "@/features/appearances/appearance-service";
+import { readAppearance, readAppearanceImage, readSmallFigure, saveAppearance } from "@/features/appearances/appearance-service";
 import { spriteReference } from "@/features/appearances/sprite-appearance";
+import { spriteDye } from "@/features/appearances/sprite-dyes";
 import { boundedArtworkBody, pixelImageResponse } from "@/features/worlds/artwork-http";
 import { worldRequest } from "@/features/worlds/http";
 import { currentWorldUsageActor } from "@/features/worlds/world-usage-service";
@@ -18,12 +19,13 @@ export async function GET(request: Request) {
   return worldRequest(request, false, async userId => {
     const query = new URL(request.url).searchParams;
     const subject = target(query);
+    if (query.has("figure")) return pixelImageResponse(await readSmallFigure(userId, subject));
     if (!query.has("asset")) return readAppearance(userId, subject);
     const ref = spriteReference.parse({
       collectionId: query.get("collection"), collectionVersion: identity.parse(query.get("collectionVersion")),
       assetId: query.get("asset"), assetVersion: identity.parse(query.get("assetVersion")),
     });
-    return pixelImageResponse(await readAppearanceImage(userId, subject, identity.parse(query.get("revision")), ref));
+    return pixelImageResponse(await readAppearanceImage(userId, subject, identity.parse(query.get("revision")), ref, spriteDye.optional().parse(query.get("dye") ?? undefined)));
   });
 }
 

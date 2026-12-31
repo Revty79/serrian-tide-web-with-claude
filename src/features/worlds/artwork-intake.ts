@@ -18,7 +18,8 @@ export type ArtworkPurpose =
   | { kind: "equipment"; body: ResolvedSpriteArtwork; equipment: NonNullable<BodyLayer["equipment"]>; placement?: BodyLayer["placement"] }
   | { kind: "map"; family: MapFamily; category: string; use: "object" | "tiles" | "connected"; connectionFrames?: number[]; connectionTurns?: number[]; placementSize?: [number, number] };
 
-const nearestFrameSize = (size: number): FramePixels => size < 48 ? 32 : size < 96 ? 64 : 128;
+const nearestFrameSize = (size: number) => size < 48 ? 32 : size < 96 ? 64 : 128;
+const nearestSpriteSize = (size: number): FramePixels => size < 192 ? nearestFrameSize(size) : 256;
 const wholeImage = (source: ArtworkFile): ArtworkGrid => ({ width: source.width, height: source.height, columns: 1, rows: 1, spacing: 0, margin: 0 });
 const tightlyPacked = (width: number, height: number, columns: number, rows: number): ArtworkGrid => ({ width: width / columns, height: height / rows, columns, rows, spacing: 0, margin: 0 });
 
@@ -85,7 +86,7 @@ export function buildContextArtwork(input: {
     throw Error("Use the selected body's template. This image does not have the same movement grid.");
   }
   const sprite = isSprite ? spriteFor(purpose, grid, assetId) : undefined;
-  const framePixels = body ? nearestFrameSize(body.slicing.framePixels) : nearestFrameSize(Math.max(width,height));
+  const framePixels = isSprite ? nearestSpriteSize(body ? body.slicing.framePixels : Math.max(width,height)) : nearestFrameSize(Math.max(width,height));
   const category = purpose.kind === "map" ? purpose.category : purpose.kind === "portrait" ? "Illustrations" : "Sprites";
   const footprint: [number, number] = purpose.kind === "map" && purpose.use === "object" ? purpose.placementSize ?? [1,1] : [1,1];
   const family: MapFamily = purpose.kind === "map" ? purpose.family : "tactical";

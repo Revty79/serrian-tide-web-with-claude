@@ -7,12 +7,12 @@ export function suggestedEquippedArtwork(group: string | null | undefined, descr
   if (!group) return undefined;
   if (/\b(shields?|bucklers?)\b/.test(text)) return { slot:"off-hand",state:"wielded" };
   if (group === "weapon" || /\b(tools?|staff|swords?|axes?)\b/.test(text)) return { slot:"main-hand",state:"wielded" };
-  if (/\b(helms?|helmets?|hoods?|hats?|crowns?)\b/.test(text)) return { slot:"head",state:"worn",occludes:["hair"] };
-  if (/\b(gloves?|gauntlets?)\b/.test(text)) return { slot:"hands",state:"worn" };
-  if (/\b(boots?|sandals?|shoes?)\b/.test(text)) return { slot:"feet",state:"worn" };
-  if (/\b(leggings?|greaves?|trousers?)\b/.test(text)) return { slot:"legs",state:"worn" };
+  if (/\b(helms?|helmets?|hoods?|hats?|crowns?)\b/.test(text)) return { slot:"head",state:"worn",occludes:["hair","headwear"] };
+  if (/\b(gloves?|gauntlets?)\b/.test(text)) return { slot:"hands",state:"worn",occludes:["gloves"] };
+  if (/\b(boots?|sandals?|shoes?)\b/.test(text)) return { slot:"feet",state:"worn",occludes:["footwear"] };
+  if (/\b(leggings?|greaves?|trousers?)\b/.test(text)) return { slot:"legs",state:"worn",occludes:["legwear"] };
   if (/\b(cloaks?|capes?|backpacks?|packs?|quivers?)\b/.test(text)) return { slot:"back",state:"worn" };
-  if (/\b(belts?|pouches?)\b/.test(text)) return { slot:"waist",state:"worn" };
+  if (/\b(belts?|pouches?)\b/.test(text)) return { slot:"waist",state:"worn",occludes:["belt"] };
   if (group === "armor" || /\b(shirts?|clothes|clothing|coats?|jackets?|tunics?)\b/.test(text)) return { slot:"torso",state:"worn" };
   if (/\b(accessories|containers?|amulets?|necklaces?)\b/.test(text)) return { slot:"torso",state:"equipped" };
   return undefined;

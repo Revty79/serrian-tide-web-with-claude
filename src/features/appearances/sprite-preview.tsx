@@ -12,6 +12,18 @@ const directionNames: Record<SpriteDirection, string> = {
   southwest: "Southwest", southeast: "Southeast", northwest: "Northwest", northeast: "Northeast",
 };
 
+// Hard pixels suit the small art. Larger art is always shown smaller than it is.
+const smoothing = (framePixels: number) => framePixels > 128 ? { imageRendering: "auto" as const } : undefined;
+
+/** One standing pose, for lists. It doesn't load a whole sheet. */
+export function SpritePicture({ src, framePixels, label = "", thumbnail }: { src: string; framePixels: number; label?: string; thumbnail?: boolean }) {
+  const [failed, setFailed] = useState("");
+  return <span className={styles.preview} data-thumbnail={thumbnail || undefined}><span className={styles.frame} data-thumbnail={thumbnail || undefined}>
+    {failed === src ? <span>Sprite image unavailable</span>
+      : <Image unoptimized alt={label} className={styles.picture} src={src} width={Math.min(framePixels, 128)} height={Math.min(framePixels, 128)} style={smoothing(framePixels)} onError={() => setFailed(src)} />}
+  </span></span>;
+}
+
 async function measureSpriteLayer(layer: SpritePreviewLayer) {
   const {columns,rows,framePixels}=layer.slicing;
   const image=document.createElement("img");
@@ -27,7 +39,7 @@ async function measureSpriteLayer(layer: SpritePreviewLayer) {
   return {framePixels,bounds:visibleSpriteBounds(context.getImageData(0,0,canvas.width,canvas.height).data,framePixels,columns,frames)};
 }
 
-export function SpritePreview({ layers, label, controls = false, thumbnail = false, characterSheet = false, inspection = false }: { layers: readonly SpritePreviewLayer[]; label: string; controls?: boolean; thumbnail?: boolean; characterSheet?: boolean; inspection?:boolean }) {
+export function SpritePreview({ layers, label, controls = false, characterSheet = false, inspection = false }: { layers: readonly SpritePreviewLayer[]; label: string; controls?: boolean; characterSheet?: boolean; inspection?:boolean }) {
   const [direction, setDirection] = useState<SpriteDirection>("south");
   const [motion, setMotion] = useState<SpriteMotion>();
   const [tick, setTick] = useState(0);
@@ -61,8 +73,8 @@ export function SpritePreview({ layers, label, controls = false, thumbnail = fal
   const canIdle = (exactSpriteClip(base.sprite, facing, "idle")?.frames.length ?? 0) > 1;
   const unavailable = failed.includes(base.imageUrl);
   const fit=characterSheet&&measured?.layers===layers ? measured.fit : null;
-  return <div className={styles.preview} data-thumbnail={thumbnail || undefined} data-character-sheet={characterSheet || undefined} data-inspection={inspection||undefined}>
-    <div className={styles.frame} data-thumbnail={thumbnail || undefined} role={label && !unavailable ? "img" : undefined} aria-label={unavailable ? undefined : label || undefined}>
+  return <div className={styles.preview} data-character-sheet={characterSheet || undefined} data-inspection={inspection||undefined}>
+    <div className={styles.frame} role={label && !unavailable ? "img" : undefined} aria-label={unavailable ? undefined : label || undefined}>
       {unavailable ? <p>Sprite image unavailable</p> : spriteLayersForDirection(layers.filter(layer => !failed.includes(layer.imageUrl)), facing).map(part => {
         const clip = spriteClip(part.sprite, facing, motion ?? "idle");
         const selectedFrame = clip.frames[(inspection || playing ? tick : 0) % clip.frames.length];
@@ -71,6 +83,7 @@ export function SpritePreview({ layers, label, controls = false, thumbnail = fal
         return <Image unoptimized alt="" aria-hidden="true" key={part.imageUrl} className={styles.layer} src={part.imageUrl} onError={() => setFailed(values => [...values, part.imageUrl])}
           width={columns * framePixels} height={rows * framePixels}
           style={{
+            ...smoothing(framePixels),
             width:`${columns*100}%`,height:`${rows*100}%`,
             left:`${100*((fit?.left??0)-column*(fit?.scale??1))}%`,
             top:`${100*((fit?.top??0)-row*(fit?.scale??1))}%`,

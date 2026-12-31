@@ -9,6 +9,11 @@ export type MapArtwork = Readonly<{
   columns: number;
   rows: number;
 }>;
+/** The size of a map tile. Only figures may be sharper than 128. */
+export function mapFramePixels(pixels: number): MapArtwork["framePixels"] {
+  if (pixels !== 32 && pixels !== 64 && pixels !== 128) throw Error("This artwork is a figure. Choose artwork made for maps.");
+  return pixels;
+}
 export type MapTile = Readonly<{ artwork: string; frame: number; turn?: 0 | 1 | 2 | 3; mirrorX?: boolean; mirrorY?: boolean }>;
 export type MapRenderLayer = Readonly<{ id: string; visible: boolean; opacity: number; background?: MapTile | null }>;
 export type MapRenderObject = Readonly<{

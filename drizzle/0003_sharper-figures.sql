@@ -1,0 +1,2 @@
+ALTER TABLE "atlas_pixel_artwork" DROP CONSTRAINT "atlas_pixel_artwork_frame_pixels_check";--> statement-breakpoint
+ALTER TABLE "atlas_pixel_artwork" ADD CONSTRAINT "atlas_pixel_artwork_frame_pixels_check" CHECK ("atlas_pixel_artwork"."frame_pixels" IN (32,64,128) OR ("atlas_pixel_artwork"."frame_pixels" = 256 AND "atlas_pixel_artwork"."manifest" ? 'sprite'));

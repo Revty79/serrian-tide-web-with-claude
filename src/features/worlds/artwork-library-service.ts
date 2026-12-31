@@ -114,8 +114,9 @@ export async function listArtwork(userId: string, offset = 0, managed = false, s
     : sql`exists (select 1 from jsonb_array_elements(v.manifest->'assets') as asset where ${
       use==="maps" ? sql`asset ? 'mapImage'`
       : illustration ? sql`asset->>'illustration'=${illustration}`
-      : use==="hair"||use==="facial-hair"||use==="clothing" ? sql`asset->'sprite'->>'component'=${use}`
-      : use==="physical" ? sql`asset->'sprite'->>'component' in ('coloration','markings','tail','wings','ears','horns','crest','accessory')`
+      : use==="hair"||use==="facial-hair" ? sql`asset->'sprite'->>'component'=${use}`
+      : use==="clothing" ? sql`asset->'sprite'->>'component' in ('clothing','legwear','footwear','gloves','belt','outerwear','headwear')`
+      : use==="physical" ? sql`asset->'sprite'->>'component' in ('coloration','markings','tail','wings','ears','horns','crest','accessory','eyes','eyebrows')`
       : use==="body" ? sql`asset->'sprite'->>'kind'='body'`
       : use==="equipment" ? sql`asset->'sprite' ? 'equipment'`
       : use==="npc"||use==="form"||use==="creature" ? sql`asset->'sprite'->>'kind'='complete' and (

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { spriteBodyFamily, spriteLayerOrder } from "@/features/appearances/sprite-artwork";
+import { spriteBodyFamily, spriteCategories } from "@/features/appearances/sprite-artwork";
 import { spriteReference } from "@/features/appearances/sprite-appearance";
 import { listSpriteArtwork, readAssignableSprite } from "@/features/appearances/sprite-library-service";
 import { worldRequest } from "@/features/worlds/http";
@@ -17,10 +17,10 @@ export async function GET(request: Request) {
       return readAssignableSprite(userId, ref);
     }
     return listSpriteArtwork(userId, {
-      family: spriteBodyFamily.optional().parse(query.get("family") ?? undefined),
+      families: query.has("family") ? z.array(spriteBodyFamily).max(4).parse(query.getAll("family")) : undefined,
       kind: z.enum(["body", "layer", "figure", "complete"]).optional().parse(query.get("kind") ?? undefined),
       alignment: spriteBodyFamily.optional().parse(query.get("alignment") ?? undefined),
-      component: z.enum(spriteLayerOrder).optional().parse(query.get("component") ?? undefined),
+      component: z.enum(spriteCategories).optional().parse(query.get("component") ?? undefined),
       gear: z.enum(["yes", "no"]).transform(value => value === "yes").optional().parse(query.get("gear") ?? undefined),
       uploaded: query.get("source") === "uploaded",
       search: z.string().max(120).parse(query.get("search") ?? ""),

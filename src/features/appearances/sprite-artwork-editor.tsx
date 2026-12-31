@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { PackageAsset } from "@/features/map-rendering/artwork-package";
-import { allSpriteDirections, spriteAnimationLabel, spriteDirections, spriteEquipmentSlots, spriteLayerOrder, spriteLocomotion, spriteRegistration, standardSpriteClips, standardSpriteColumns, type SpriteArtwork, type SpriteMovementStandard } from "./sprite-artwork";
+import { allSpriteDirections, categoryNames, hideableCategories, spriteAnimationLabel, spriteCategories, spriteDirections, spriteEquipmentSlots, spriteLocomotion, spriteRegistration, standardSpriteClips, standardSpriteColumns, type SpriteArtwork, type SpriteMovementStandard } from "./sprite-artwork";
 import { LibraryChooser, libraryImage, type LibraryAsset } from "./sprite-library-chooser";
 import { SpritePreview } from "./sprite-preview";
 
@@ -68,7 +68,7 @@ export function SpriteArtworkEditor({ actorId, asset, change, frozen, imageUrl }
     if (sprite.kind !== "layer") return;
     const { bodyFamily, alignment, locomotion, visualWidth, visualHeight, clips, movementStandard } = reference.sprite;
     const { columns, rows, framePixels } = reference.slicing;
-    if (framePixels !== 32 && framePixels !== 64 && framePixels !== 128) {
+    if (framePixels !== 32 && framePixels !== 64 && framePixels !== 128 && framePixels !== 256) {
       setLayoutError("This body uses an unsupported frame resolution.");
       return;
     }
@@ -90,7 +90,7 @@ export function SpriteArtworkEditor({ actorId, asset, change, frozen, imageUrl }
     const columns = movementStandard ? standardSpriteColumns : value === "single" ? 1 : 3;
     const rows = value === "single" ? 1 : clips.length / 2;
     const sourcePixels = asset.width / columns;
-    const framePixels = movementStandard && (sourcePixels === 32 || sourcePixels === 64) ? sourcePixels : 128;
+    const framePixels = movementStandard && (sourcePixels === 32 || sourcePixels === 64 || sourcePixels === 256) ? sourcePixels : 128;
     setSheet(columns, rows, framePixels, {
       ...sprite, locomotion: value === "single" ? "none" : sprite.locomotion === "none" ? "walk" : sprite.locomotion, movementStandard, clips,
     });
@@ -110,7 +110,7 @@ export function SpriteArtworkEditor({ actorId, asset, change, frozen, imageUrl }
     <label>Body family <input className="st-control" list="sprite-body-families" value={sprite.bodyFamily} onChange={event => patch({ ...sprite, bodyFamily: event.target.value })} /></label>
     <datalist id="sprite-body-families">{Object.entries(spriteBodyFamilies).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</datalist>
     {sprite.kind === "layer" && !sprite.equipment && <label>Component category <select aria-label="Component category" className="st-control" value={sprite.component} onChange={event => patch({ ...sprite, component: event.target.value as typeof sprite.component })}>
-      {spriteLayerOrder.map(value => <option key={value} value={value}>{value.replaceAll("-", " ")}</option>)}
+      {spriteCategories.map(value => <option key={value} value={value}>{categoryNames[value]}</option>)}
     </select></label>}
     {sprite.kind === "layer" && sprite.equipment && <EquipmentLayerFields sprite={{ ...sprite, equipment: sprite.equipment }} patch={patch} />}
     {sprite.kind === "layer" && <div className="grid gap-2">
@@ -155,11 +155,11 @@ function EquipmentLayerFields({ sprite, patch }: { sprite: EquipmentLayer & { eq
     <label>Show when <select aria-label="Show when" className="st-control" value={equipment.state} onChange={event => patch({ ...sprite, equipment: { ...equipment, state: event.target.value as typeof equipment.state } })}>
       <option value="worn">Worn</option><option value="wielded">Wielded</option><option value="equipped">Equipped</option>
     </select></label>
-    {(["hair", "facial-hair", "crest", "ears", "clothing"] as const).map(part => <label key={part}>
+    {hideableCategories.map(part => <label key={part}>
       <input type="checkbox" checked={equipment.occludes?.includes(part) ?? false} onChange={event => {
         const prior = equipment.occludes ?? [];
         patch({ ...sprite, equipment: { ...equipment, occludes: event.target.checked ? [...prior, part] : prior.filter(value => value !== part) } });
-      }} /> Hide {part.replaceAll("-", " ")}
+      }} /> Hide {categoryNames[part].toLowerCase()}
     </label>)}
   </div>;
 }

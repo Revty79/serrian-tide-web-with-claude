@@ -133,7 +133,7 @@ export async function createScene(canvas: HTMLCanvasElement): Promise<SpriteScen
       const { pixels: size, columns, anchors } = art.sheet;
       if (request.signal.aborted || image.naturalWidth !== columns*size || image.naturalHeight !== Math.ceil(anchors.length/columns)*size)
         throw new Error("Invalid pose");
-      const source = new ImageSource({ resource: image, scaleMode: "nearest" });
+      const source = new ImageSource({ resource: image, scaleMode: art.sheet.smooth ? "linear" : "nearest" });
       const texture = new Texture({ source, frame: new Rectangle(0, 0, size, size), dynamic: true });
       const next = new Sprite(texture);
       clear(a);

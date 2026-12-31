@@ -21,7 +21,7 @@
 | Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | |
 | Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | |
 | Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | |
-| Appearances and sprites | `src/features/appearances` | sprite-appearance | Working | |
+| Appearances and sprites | `src/features/appearances` | sprite-appearance, wardrobe | Working | The wardrobe's layers, colours and shared builds work. New bodies, clothes and the new screen come next |
 | Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight, favorite tools |
 | Walking on a map | `src/features/tabletop-map` | tabletop | Verified | Characters walk as their own figures, on every screen at once |
 | Sharing a Character sheet | `src/features/tabletop-multiplayer` | tabletop | Verified | Private until the G.O.D. allows sharing and the player chooses who sees what |

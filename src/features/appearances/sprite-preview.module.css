@@ -17,6 +17,7 @@
 }
 
 .layer { position: absolute; image-rendering: pixelated; max-width: none; max-height: none; }
+.picture { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .frame[data-thumbnail] { width: 3.5rem; }
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
 .controls label { display: inline-flex; align-items: center; gap: .45rem; }

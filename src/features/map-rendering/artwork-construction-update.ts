@@ -1,9 +1,10 @@
 import type {ArtworkPackage,PackageAsset} from "./artwork-package";
+import {mapFramePixels} from "./model";
 
 /** Bind the whole source of an illustration as well as the existing tile layout. */
 export function constructionArtworkPin(asset:PackageAsset) {
  const {id,version,slicing:{framePixels,columns,rows}}=asset;
- return {id,version,framePixels,columns,rows,
+ return {id,version,framePixels:mapFramePixels(framePixels),columns,rows,
   ...(asset.mapImage?{image:{width:asset.width,height:asset.height}}:{})};
 }
 

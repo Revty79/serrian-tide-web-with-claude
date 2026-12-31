@@ -2,7 +2,7 @@ import { MAP_FAMILIES } from "./map-family";
 import { z } from "zod";
 import {constructionDefinition} from "./map-construction-library";
 import {matchesBundledArtwork} from "./bundled-artwork";
-import { spriteArtwork, standardSpriteClips, standardSpriteColumns } from "../appearances/sprite-artwork";
+import { spriteArtwork, spriteRegistration, standardSpriteClips, standardSpriteColumns } from "../appearances/sprite-artwork";
 
 export const ARTWORK_LIMITS = Object.freeze({ packageBytes: 64 * 1024 * 1024, manifestBytes: 2 * 1024 * 1024, files: 129, assets: 64, imageBytes: 8 * 1024 * 1024, pixels: 16777216, frameCount: 4096, planBytes: 256 * 1024 * 1024, ownerVersions: 512, ownerMetadataBytes: 64 * 1024 * 1024, ownerOperations: 4096 });
 export const artworkIllustration = z.enum(["race", "creature", "character", "item"]);
@@ -23,7 +23,8 @@ const packageAssetBase = z.object({ id: z.uuid(), version, kind: z.enum(["tile-s
   animations: z.array(z.object({ id: label, frames: z.array(z.number().int().min(0).max(4095)).min(2).max(64), milliseconds: z.number().int().min(80).max(10000) }).strict()).max(64),
   autotiles: z.array(z.object({ id: label, neighbors: z.literal("cardinal-4"), frames: z.array(z.number().int().min(0).max(4095)).length(16),turns:z.array(z.number().int().min(0).max(3)).length(16).optional() }).strict()).max(64), license: artworkLicense,
 }).strict();
-function validateAsset(a:Omit<z.infer<typeof packageAssetBase>,"families">,c:z.RefinementCtx){
+type Sliced=Omit<z.infer<typeof packageAssetBase>,"families"|"slicing">&{slicing:Omit<z.infer<typeof packageAssetBase>["slicing"],"framePixels">&{framePixels:number}};
+function validateAsset(a:Sliced,c:z.RefinementCtx){
   const s = a.slicing, count = s.columns * s.rows;
   if (a.width * a.height > ARTWORK_LIMITS.pixels || count > 4096 || s.columns * s.width + (s.columns - 1) * s.spacing + s.margin * 2 > a.width || s.rows * s.height + (s.rows - 1) * s.spacing + s.margin * 2 > a.height) c.addIssue({ code: "custom", message: "Image dimensions and sheet slicing must agree within the pixel budget." });
   if (a.frames.length !== count || new Set(a.frames.map(f => f.index)).size !== count || a.frames.some(f => f.index >= count)) c.addIssue({ code: "custom", message: "Describe every sliced frame exactly once." });
@@ -55,6 +56,8 @@ export const packageSprite = packageAssetBase.extend({
   autotiles: z.tuple([]),
   animations: z.tuple([]),
   mapImage:z.never().optional(), illustration: z.never().optional(),
+  // Figures may be sharper than map tiles. The map shows them at 128.
+  slicing: packageAssetBase.shape.slicing.extend({ framePixels: z.union([z.literal(32), z.literal(64), z.literal(128), z.literal(256)]) }),
   sprite: spriteArtwork,
 }).superRefine((asset, context) => {
   validateAsset(asset, context);
@@ -89,12 +92,28 @@ export const artworkPackageV3 = z.strictObject({
   if (p.dependencies.some(d => !p.assets.some(a => a.id === d.assetId && a.version === d.version))) {
     context.addIssue({ code: "custom", message: "Include each exact dependency with the portable sprite collection." });
   }
+  const extra = p.assets.filter(asset => asset.sprite.kind === "layer" && asset.sprite.picture).map(asset => asset.id);
+  const used = p.assets.flatMap(asset => {
+    if (asset.sprite.kind !== "layer" || !asset.sprite.pictures) return [];
+    const { component, equipment, dyeGroup } = asset.sprite;
+    return Object.entries(asset.sprite.pictures).map(([role, wanted]) => {
+      const picture = p.assets.find(other => other.id === wanted?.id && other.version === wanted.version);
+      const same = picture?.sprite.kind === "layer" && picture.sprite.picture === role && picture.sprite.component === component && picture.sprite.dyeGroup === dyeGroup
+        && picture.sprite.equipment?.slot === equipment?.slot && spriteRegistration(picture.sprite, picture) === spriteRegistration(asset.sprite, asset);
+      if (!same) context.addIssue({ code: "custom", message: `${asset.name}: its ${role} picture is missing or doesn't match the piece.`, path: ["assets"] });
+      return wanted?.id;
+    });
+  });
+  if (new Set(used).size !== used.length || extra.some(id => !used.includes(id))) {
+    context.addIssue({ code: "custom", message: "Every extra picture belongs to exactly one piece of the collection.", path: ["assets"] });
+  }
   if (p.retiredSpriteIds && new Set(p.retiredSpriteIds).size !== p.retiredSpriteIds.length) {
     context.addIssue({ code: "custom", message: "List each retired sprite once.", path: ["retiredSpriteIds"] });
   }
 });
 export const artworkPackage=z.union([artworkPackageV1,artworkPackageV2,artworkPackageV3]);
-export type PackageAsset = z.infer<typeof packageAssetV2> & { sprite?: z.infer<typeof spriteArtwork> };
+export type MapPackageAsset = z.infer<typeof packageAssetV2>;
+export type PackageAsset = Omit<z.infer<typeof packageAssetV2>, "slicing"> & { slicing: z.infer<typeof packageSprite>["slicing"]; sprite?: z.infer<typeof spriteArtwork> };
 export type ArtworkPackage = (
   Omit<z.infer<typeof artworkPackageV1>,"assets"> | Omit<z.infer<typeof artworkPackageV2>,"assets"> | Omit<z.infer<typeof artworkPackageV3>,"assets">
 ) & { assets: PackageAsset[] };

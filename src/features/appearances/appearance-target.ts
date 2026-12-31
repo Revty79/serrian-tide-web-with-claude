@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { spriteLayerOrder } from "./sprite-artwork";
+import { spriteCategories } from "./sprite-artwork";
 import type { RaceSpriteFoundation } from "./sprite-appearance";
 
 export const appearanceTargetKind = z.enum(["race", "character", "creature", "item"]);
@@ -27,10 +27,13 @@ export function reviewedRaceScalePalette(name: string) {
 
 export function reviewedRaceSpriteFoundation(name: string, sourceSystem: string | null, isSystemCanon = false): RaceSpriteFoundation | null {
   if ((!isSystemCanon && sourceSystem !== "serrian-tide-race-sheet") || !Object.hasOwn(reviewedFamilies, name)) return null;
-  return { version: 1, bodyFamily: reviewedFamilies[name], defaultBody: null, optionalComponents: [...spriteLayerOrder], forms: [] };
+  return { version: 1, bodyFamily: reviewedFamilies[name], defaultBody: null, optionalComponents: [...spriteCategories], forms: [] };
 }
 
 const reviewedFormFamilies: Readonly<Record<string, string>> = {
+  "33f7dceb9ce4924aacab85954a847aed": "quadruped", // Shift-Folk Animalistic Form
+  "457ca492078d6a5ea29a053905c77ff2": "bestial", // Shift-Folk Hybrid Form
+  "0595ebec90c4d84654d0271a4d377914": "beast-form", // Shift-Folk Beast Form
   "39dc0719389e2bd0c95baa876ef5592f": "quadruped", // Feline Animal Form
   "6d9a690df81bcc1d40fe0d3b9975863d": "bestial", // Feline Hybrid Form
   "b101b984042d7fb273a0fc85184d76e8": "bestial", // Lupine Hybrid Form

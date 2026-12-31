@@ -1,5 +1,5 @@
 import { bundledArtworkCatalog } from "./bundled-artwork-catalog";
-import type { PackageAsset } from "./artwork-package";
+import type { MapPackageAsset } from "./artwork-package";
 import type { MapArtwork } from "./model";
 
 type ImageReceipt = { sha256: string; bytes: number };
@@ -9,7 +9,7 @@ export type BundledArtworkPack = {
   version: number;
   name: string;
   description: string;
-  asset: PackageAsset;
+  asset: MapPackageAsset;
   output: Record<MapArtwork["framePixels"], ImageReceipt>;
 };
 
@@ -41,7 +41,7 @@ export function bundledArtworkPin(pack: BundledArtworkPack): Omit<MapArtwork,"ur
   return {id:pack.asset.id,version:pack.asset.version,framePixels,columns,rows};
 }
 
-export function matchesBundledArtwork(pin: Omit<MapArtwork,"url">) {
+export function matchesBundledArtwork(pin: Omit<MapArtwork,"url"|"framePixels"> & { framePixels: number }) {
   const pack = bundledArtworkById(pin.id);
   return !!pack && pack.asset.version === pin.version && pack.asset.slicing.columns === pin.columns
     && pack.asset.slicing.rows === pin.rows && (pin.framePixels === 32 || pin.framePixels === 64 || pin.framePixels === 128);

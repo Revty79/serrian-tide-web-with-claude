@@ -5,6 +5,7 @@ import {db} from "@/db";
 import {bundledSpriteAsset, bundledSpriteReference, installedBundledSprites, readBundledSpriteImage} from "@/features/appearances/bundled-sprite-artwork";
 import {spriteClip} from "@/features/appearances/sprite-artwork";
 import {visibleSpriteBounds} from "@/features/appearances/sprite-visible-bounds";
+import type {PackageAsset} from "@/features/map-rendering/artwork-package";
 import {bundledArtwork} from "@/features/map-rendering/bundled-artwork";
 import {mapReader} from "@/features/map-rendering/map-document";
 import {pixelMapExportOptions} from "@/features/map-rendering/pixel-map-export";
@@ -54,12 +55,12 @@ export async function officialArtworkPreview(userId:string,identity:ArtworkIdent
     const result=await renderPixelMapOutput({title:kit.name,document:{...document,geography:document.geography},reader:mapReader(document,bodies,String(kit.version),()=>""),assets,credits:[],recheck:async()=>{}},options);
     bytes=result.bytes;
   } else {
-    const asset=sprite??environment?.asset??access?.saved.manifest.assets.find(row=>row.id===identity.id&&row.version===version);
+    const asset:PackageAsset|undefined=sprite??environment?.asset??access?.saved.manifest.assets.find(row=>row.id===identity.id&&row.version===version);
     if(!asset) throw new WorldError("This exact artwork is unavailable.",404);
     if(sprite) {
       if (!(await installedBundledSprites(db)).some(item=>item.id===sprite.id&&item.version===sprite.version)) throw new WorldError("The built-in edition is unavailable.",404);
       bytes=await readBundledSpriteImage(bundledSpriteReference(sprite));
-    } else if(environment) bytes=await readBuiltInPixelArtwork({id:asset.id,version:asset.version,...asset.slicing});
+    } else if(environment) bytes=await readBuiltInPixelArtwork({id:asset.id,version:asset.version,...environment.asset.slicing});
     else bytes=await artworkCollectionImage(userId,identity.collectionId,collectionVersion,identity.id,version);
     if (small) {
       const {columns,framePixels}=asset.slicing;

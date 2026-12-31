@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { BodyMatchedUpload } from "@/features/appearances/context-sprite-upload";
 import { spriteBodyFamilies } from "@/features/appearances/sprite-artwork-editor";
+import { categoryNames, type SpriteComponent } from "@/features/appearances/sprite-artwork";
 import { ContextArtworkUpload, type ContextArtworkResult } from "./context-artwork-upload";
 import type { ArtworkPurpose } from "./artwork-intake";
 
+const parts = ["hair","facial-hair","eyebrows","eyes","coloration","clothing","legwear","footwear","gloves","belt","outerwear","headwear","accessory"] as const satisfies readonly SpriteComponent[];
 const categories = [
-  ["body","Character body"],["hair","Hairstyle"],["facial-hair","Facial hair"],["coloration","Skin, fur or scales"],
-  ["clothing","Clothing"],["accessory","Accessory"],["gear","Equipped artwork"],["creature","Creature sprite"],
+  ["body","Character body"],...parts.map(part=>[part,categoryNames[part]] as const),["gear","Equipped artwork"],["creature","Creature sprite"],
   ["preset","NPC preset"],["form","Alternate form"],["race","Race illustration"],["creature-image","Creature illustration"],
   ["character","Portrait"],["item","Inventory image"],["object","Map object"],["tiles","Map tilesheet"],
 ] as const;
@@ -21,7 +22,7 @@ export function ArtworkLibraryIntake({actorId,official,appearanceOnly,disabled,o
   const [family,setFamily]=useState("humanoid");
   const [presentation,setPresentation]=useState<"Masculine"|"Feminine"|undefined>();
   const body = ["body","creature","preset","form"].includes(category);
-  const matching = category==="hair"||category==="facial-hair"||category==="coloration"||category==="clothing"||category==="accessory"||category==="gear";
+  const part = parts.find(key=>key===category), matching = !!part||category==="gear";
   const purpose:ArtworkPurpose|undefined =
     category==="body" ? {kind:"body",family,presentation,locomotion:"walk"}
     : category==="creature"||category==="form"||category==="preset" ? {kind:category,family,locomotion:category==="preset"?"walk":"none"}
@@ -40,7 +41,7 @@ export function ArtworkLibraryIntake({actorId,official,appearanceOnly,disabled,o
         <option value="">Any presentation</option><option>Masculine</option><option>Feminine</option>
       </select></label>}
       {matching && !disabled && <BodyMatchedUpload key={category} actorId={actorId}
-        component={category==="gear"?undefined:category} equipment={category==="gear"?{slot:"main-hand",state:"wielded"}:undefined}
+        component={part} equipment={category==="gear"?{slot:"main-hand",state:"wielded"}:undefined}
         destination="Artwork library" allowOfficial={official} onUploaded={onUploaded}/>}
       {purpose && <ContextArtworkUpload key={category} actorId={actorId} action="Upload artwork" destination="Artwork library"
         purpose={purpose} allowOfficial={official} disabled={disabled} onUploaded={onUploaded}/>}

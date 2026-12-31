@@ -88,6 +88,7 @@ async function gallery(tx:WorldConnection,filters:Filters,identity?:ArtworkIdent
           case when entry->'sprite' ? 'equipment' then 'equipment'
                when entry->'sprite'->>'kind'='body' then 'body'
                when entry->'sprite'->>'component' in ('coloration','hair','facial-hair','clothing','armor','accessory') then entry->'sprite'->>'component'
+               when entry->'sprite'->>'component' in ('legwear','footwear','gloves','belt','outerwear','headwear') then 'clothing'
                when entry->'sprite'->>'kind'='layer' then 'anatomy'
                when entry->'sprite'->>'kind'='complete' and (entry->'tags' ? 'preset' or lower(entry->>'name') like '%npc%') then 'npc'
                when entry->'sprite'->>'kind'='complete' and (entry->'tags' ? 'form' or lower(entry->>'name') like '%form%') then 'form'

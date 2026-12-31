@@ -3,15 +3,17 @@
 import { useEffect, useId, useState } from "react";
 import { artworkApi } from "@/features/worlds/artwork-client";
 import { spriteAnimationLabel } from "./sprite-artwork";
-import { spriteReferenceKey, type ResolvedSpriteArtwork, type SpriteReference } from "./sprite-appearance";
-import { SpritePreview } from "./sprite-preview";
+import { chosenDye, spriteReferenceKey, type ResolvedSpriteArtwork, type SpriteAppearance, type SpriteReference } from "./sprite-appearance";
+import type { SpriteDye } from "./sprite-dyes";
+import { SpritePicture } from "./sprite-preview";
 
-export type LibraryAsset = ResolvedSpriteArtwork & { canUse: boolean };
+/** The pictures are the other parts of the same piece. */
+export type LibraryAsset = ResolvedSpriteArtwork & { canUse: boolean; pictures?: ResolvedSpriteArtwork[] };
 
-export function libraryImage(ref: SpriteReference) {
-  return `/api/artwork/image?collection=${ref.collectionId}&collectionVersion=${ref.collectionVersion}&asset=${ref.assetId}&version=${ref.assetVersion}`;
+export function libraryImage(ref: SpriteReference, dye?: SpriteDye, small = false) {
+  return `/api/artwork/image?collection=${ref.collectionId}&collectionVersion=${ref.collectionVersion}&asset=${ref.assetId}&version=${ref.assetVersion}${dye ? `&dye=${dye}` : ""}${small ? "&small=1" : ""}`;
 }
-export function LibraryChooser({ actorId, family, kind, alignment, component, gear, filter, choose }: { actorId: string; family?: string; kind: "body" | "layer" | "figure" | "complete"; alignment?: string; component?: string; gear?: boolean; filter?: (asset: LibraryAsset) => boolean; choose: (asset: LibraryAsset) => void }) {
+export function LibraryChooser({ actorId, families, kind, alignment, component, gear, dyes, filter, choose }: { actorId: string; families?: readonly string[]; dyes?: Extract<SpriteAppearance, { kind: "modular" }>["dyes"]; kind: "body" | "layer" | "figure" | "complete"; alignment?: string; component?: string; gear?: boolean; filter?: (asset: LibraryAsset) => boolean; choose: (asset: LibraryAsset) => void }) {
   const descriptionId = useId();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -19,11 +21,12 @@ export function LibraryChooser({ actorId, family, kind, alignment, component, ge
   const [offset, setOffset] = useState(0);
   const [result, setResult] = useState<{ assets: LibraryAsset[]; hasMore: boolean }>();
   const [error, setError] = useState("");
+  const family = families?.join(" ");
   useEffect(() => {
     let active = true;
     const params = new URLSearchParams({ kind, search: query, offset: String(offset) });
     if (uploaded) params.set("source", "uploaded");
-    if (family) params.set("family", family);
+    family?.split(" ").forEach(value => params.append("family", value));
     if (alignment) params.set("alignment", alignment);
     if (component) params.set("component", component);
     if (gear !== undefined) params.set("gear", gear ? "yes" : "no");
@@ -46,7 +49,7 @@ export function LibraryChooser({ actorId, family, kind, alignment, component, ge
     {!!options.length && <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(8rem,100%),1fr))] gap-2">
       {options.map(asset => <li key={spriteReferenceKey(asset.ref)}>
         <button type="button" className="st-button is-secondary flex h-full w-full flex-col items-center gap-2 text-center" aria-label={asset.name} aria-describedby={`${descriptionId}-${asset.ref.assetId}`} onClick={() => choose(asset)} disabled={!asset.canUse}>
-          <SpritePreview layers={[{ ...asset, imageUrl: libraryImage(asset.ref) }]} label="" />
+          <SpritePicture src={libraryImage(asset.ref, chosenDye(asset.sprite, dyes), true)} framePixels={asset.slicing.framePixels} />
           <span>{asset.name}</span><small id={`${descriptionId}-${asset.ref.assetId}`}>{asset.canUse ? spriteAnimationLabel(asset.sprite) : "View only"}</small>
         </button>
       </li>)}

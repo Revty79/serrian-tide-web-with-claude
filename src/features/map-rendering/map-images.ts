@@ -1,6 +1,7 @@
 import {z} from "zod";
 import type {MapDocument} from "./map-document";
 import type {PackageAsset} from "./artwork-package";
+import {mapFramePixels} from "./model";
 
 const extent = z.number().finite().min(.000001).max(262144);
 export const imageSource = z.strictObject({width:z.int().positive().max(8192),height:z.int().positive().max(8192)})
@@ -33,7 +34,7 @@ export function setImages(doc:MapDocument,images:ImagePlane[],asset?:PackageAsse
   const prior=artwork.find(pin=>pin.id===asset.id);
   if(prior&&(!prior.image||prior.version!==asset.version))throw Error("Use one version of this image per map.");
   if(!prior)artwork.push({id:asset.id,version:asset.version,image:{width:asset.width,height:asset.height},
-    framePixels:asset.slicing.framePixels,columns:1,rows:1});
+    framePixels:mapFramePixels(asset.slicing.framePixels),columns:1,rows:1});
  }
  return {...doc,artwork,images:[...images].sort((a,b)=>a.at-b.at)};
 }

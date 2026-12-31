@@ -5,16 +5,18 @@ import { db } from "@/db";
 import { atlasPixelArtwork } from "@/db/world-pixel-map-schema";
 import { WorldError } from "@/features/worlds/world-errors";
 import { packageSprite } from "@/features/map-rendering/artwork-package";
-import { collectionAccess } from "@/features/worlds/artwork-library-service";
+import { artworkCollectionImage, collectionAccess } from "@/features/worlds/artwork-library-service";
 import { assetRightsId, assertSourceUse } from "@/features/worlds/source-rights-store";
 import { currentWorldUsageActor } from "@/features/worlds/world-usage-service";
 import type { WorldConnection } from "@/features/worlds/world-access-service";
 import { spriteArtwork, type SpriteComponent } from "./sprite-artwork";
-import { type ResolvedSpriteArtwork, type SpriteReference } from "./sprite-appearance";
+import { spritePictureReferences, type ResolvedSpriteArtwork, type SpriteReference } from "./sprite-appearance";
 import { bundledSpriteAsset, bundledSpriteReference, installedBundledSprites, reservedSpriteArtworkId } from "./bundled-sprite-artwork";
+import type { SpriteDye } from "./sprite-dyes";
+import { keepPublicImage, smallSprite, spriteSheet } from "./sprite-render";
 
 /** Retained asset metadata still needs source rights. The caller must first prove the exact entity pin. */
-export async function resolveSpriteArtwork(tx: WorldConnection, userId: string, ref: SpriteReference, purpose: "assign" | "saved-view" | "retained-equipment") {
+export async function resolveSpriteArtwork(tx: WorldConnection, userId: string, ref: SpriteReference, purpose: "assign" | "saved-view" | "retained-equipment"): Promise<ResolvedSpriteArtwork> {
   if (reservedSpriteArtworkId(ref.assetId) || reservedSpriteArtworkId(ref.collectionId)) {
     const asset = bundledSpriteAsset(ref);
     if (!asset || !(await installedBundledSprites(tx)).some(installed => installed.id === asset.id)) throw new WorldError("This built-in sprite requires the matching reviewed website release.", 409);
@@ -38,24 +40,56 @@ export async function resolveSpriteArtwork(tx: WorldConnection, userId: string, 
   return { ref, name: asset.name, sprite: asset.sprite, width: asset.width, height: asset.height, slicing: asset.slicing, frames: asset.frames } satisfies ResolvedSpriteArtwork;
 }
 
-export async function readAssignableSprite(userId: string, ref: SpriteReference) {
-  await currentWorldUsageActor(db, userId);
-  return { ...await resolveSpriteArtwork(db, userId, ref, "assign"), canUse: true };
+/** A piece and its other pictures. They are always allowed, saved and shown together. */
+export async function resolveSpritePiece(tx: WorldConnection, userId: string, ref: SpriteReference, purpose: Parameters<typeof resolveSpriteArtwork>[3]) {
+  const piece = await resolveSpriteArtwork(tx, userId, ref, purpose);
+  const pictures = [];
+  for (const picture of spritePictureReferences(ref, piece.sprite)) pictures.push(await resolveSpriteArtwork(tx, userId, picture, purpose));
+  return [piece, ...pictures] as const;
 }
 
-export async function listSpriteArtwork(userId: string, filter: { family?: string; kind?: "body" | "layer" | "figure" | "complete"; alignment?: string; component?: SpriteComponent; gear?: boolean; uploaded?: boolean; search: string; offset: number }) {
+export async function readAssignableSprite(userId: string, ref: SpriteReference) {
+  await currentWorldUsageActor(db, userId);
+  const [piece, ...pictures] = await resolveSpritePiece(db, userId, ref, "assign");
+  return { ...piece, pictures, canUse: true };
+}
+
+/** A picture for the choosers: in the chosen colour, or one small standing pose. */
+export async function librarySpriteImage(userId: string, ref: SpriteReference, { dye, small }: { dye?: SpriteDye; small: boolean }) {
+  // This decides whether the person may see the artwork at all.
+  const sheet = await artworkCollectionImage(userId, ref.collectionId, ref.collectionVersion, ref.assetId, ref.assetVersion);
+  const bundled = bundledSpriteAsset(ref);
+  const asset = bundled ?? packageSprite.safeParse((await db.select({ manifest: atlasPixelArtwork.manifest }).from(atlasPixelArtwork)
+    .where(and(eq(atlasPixelArtwork.assetId, ref.assetId), eq(atlasPixelArtwork.version, ref.assetVersion))))[0]?.manifest).data;
+  if (!asset) throw new WorldError("This artwork version is unavailable as a sprite.", 404);
+  const draw = async () => {
+    const image = dye ? await spriteSheet(ref, asset.sprite, dye) : sheet;
+    return small ? smallSprite(image, asset) : image;
+  };
+  return bundled && small ? keepPublicImage(`small ${ref.assetId} ${ref.assetVersion} ${dye}`, draw) : draw();
+}
+
+export async function listSpriteArtwork(userId: string, filter: { families?: readonly string[]; kind?: "body" | "layer" | "figure" | "complete"; alignment?: string; component?: SpriteComponent; gear?: boolean; uploaded?: boolean; search: string; offset: number }) {
   await currentWorldUsageActor(db, userId);
   const match = filter.search.trim().toLowerCase();
   const kind = filter.kind === "figure" ? ["body", "complete"] : filter.kind ? [filter.kind] : ["body", "layer", "complete"];
   const builtIn = filter.uploaded ? [] : await installedBundledSprites(db);
-  const bundled = builtIn.filter(asset => kind.includes(asset.sprite.kind) && (!filter.family || asset.sprite.bodyFamily === filter.family)
+  const { families } = filter;
+  const bundled = builtIn.filter(asset => kind.includes(asset.sprite.kind) && (!families || families.includes(asset.sprite.bodyFamily))
+    && !(asset.sprite.kind === "layer" && asset.sprite.picture)
     && (!filter.alignment || asset.sprite.alignment === filter.alignment)
     && (!filter.component || asset.sprite.kind === "layer" && asset.sprite.component === filter.component)
     && (filter.gear === undefined || (asset.sprite.kind === "layer" && !!asset.sprite.equipment) === filter.gear)
     && (!match || [asset.name, asset.sprite.bodyFamily, ...asset.tags, ...asset.genres, asset.sprite.kind === "complete" ? asset.sprite.creatureType : ""].join(" ").toLowerCase().includes(match)))
     .sort((a, b) => Number(!!b.sprite.movementStandard) - Number(!!a.sprite.movementStandard) || a.name.localeCompare(b.name));
+  const describe = (asset: typeof bundled[number]) => ({
+    ref: bundledSpriteReference(asset), name: asset.name, sprite: asset.sprite, width: asset.width, height: asset.height, slicing: asset.slicing, frames: asset.frames,
+  });
   const first = bundled.slice(filter.offset, filter.offset + 24).map(asset => ({
-    ref: bundledSpriteReference(asset), name: asset.name, canUse: true, sprite: asset.sprite, width: asset.width, height: asset.height, slicing: asset.slicing, frames: asset.frames,
+    ...describe(asset), canUse: true, pictures: spritePictureReferences(bundledSpriteReference(asset), asset.sprite).flatMap(ref => {
+      const picture = bundledSpriteAsset(ref);
+      return picture ? [describe(picture)] : [];
+    }),
   }));
   const remaining = 24 - first.length;
   const rows = (await db.execute<{ collectionId: string; collectionVersion: number; assetId: string; assetVersion: number; name: string; canUse: boolean }>(sql`
@@ -77,7 +111,8 @@ export async function listSpriteArtwork(userId: string, filter: { family?: strin
     where edition.manifest->>'version'='3' and p.manifest ? 'sprite'
     and not coalesce(head.manifest->'retiredSpriteIds' ? a.asset_id, false)
     and p.manifest->'sprite'->>'kind' in (${sql.join(kind.map(value => sql`${value}`), sql`, `)})
-    and ${filter.family ? sql`p.manifest->'sprite'->>'bodyFamily'=${filter.family}` : sql`true`}
+    and not (p.manifest->'sprite' ? 'picture')
+    and ${families ? sql`p.manifest->'sprite'->>'bodyFamily' in (${sql.join(families.map(family => sql`${family}`), sql`, `)})` : sql`true`}
     and ${filter.alignment ? sql`p.manifest->'sprite'->>'alignment'=${filter.alignment}` : sql`true`}
     and ${filter.component ? sql`p.manifest->'sprite'->>'component'=${filter.component}` : sql`true`}
     and ${filter.gear === undefined ? sql`true` : filter.gear ? sql`p.manifest->'sprite' ? 'equipment'` : sql`not (p.manifest->'sprite' ? 'equipment')`}
@@ -93,7 +128,11 @@ export async function listSpriteArtwork(userId: string, filter: { family?: strin
       if (!asset || !sprite.success) return null;
       const source = await assetRightsId(db, ref.assetId, ref.assetVersion);
       await assertSourceUse(db, source, ["display"]);
-      return { ref, name, canUse: canUse && access.canUse, sprite: sprite.data, width: asset.width, height: asset.height, slicing: asset.slicing, frames: asset.frames };
+      const pictures = access.saved.manifest.assets.flatMap(other => {
+        const needed = spritePictureReferences(ref, sprite.data).find(picture => picture.assetId === other.id && picture.assetVersion === other.version);
+        return needed && other.sprite ? [{ ref: needed, name: other.name, sprite: other.sprite, width: other.width, height: other.height, slicing: other.slicing, frames: other.frames }] : [];
+      });
+      return { ref, name, pictures, canUse: canUse && access.canUse, sprite: sprite.data, width: asset.width, height: asset.height, slicing: asset.slicing, frames: asset.frames };
     } catch (error) {
       if (error instanceof WorldError && [404,409].includes(error.status)) return null;
       throw error;

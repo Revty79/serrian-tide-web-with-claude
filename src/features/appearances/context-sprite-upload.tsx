@@ -46,7 +46,7 @@ export function BodyMatchedUpload({ actorId, body, family, component, equipment,
       {chosen && <span className="text-sm">{chosen.name}</span>}
       <button type="button" className="st-button is-secondary" aria-expanded={browsing} onClick={()=>setBrowsing(value=>!value)}>{browsing ? "Close body choices" : chosen ? "Choose another body" : "Choose the body this artwork fits"}</button>
     </div>}
-    {browsing && <LibraryChooser actorId={actorId} kind="body" family={family} filter={asset=>!equipment||!!asset.sprite.movementStandard}
+    {browsing && <LibraryChooser actorId={actorId} kind="body" families={family === undefined ? undefined : [family]} filter={asset=>!equipment||!!asset.sprite.movementStandard}
       choose={asset=>{setChosen(asset);setBrowsing(false);}} />}
     {selected && <button type="button" className="st-button is-secondary" onClick={()=>downloadBodyGuide(selected)}>Download matching frame guide</button>}
     {purpose && <ContextArtworkUpload key={selected?.ref.assetId} actorId={actorId} action={action} purpose={purpose} destination={destination} allowOfficial={allowOfficial} onUploaded={onUploaded}/>}

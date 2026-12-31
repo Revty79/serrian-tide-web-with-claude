@@ -4,6 +4,8 @@ import { spriteFrame, spriteReferenceKey, type ResolvedSpriteArtwork } from "@/f
 export type Track = { milliseconds: number; frames: number[] };
 export type MotionSheet = {
   pixels: number; columns: number; anchors: [number, number][];
+  /** Larger art, made smaller for the map. It needs soft scaling, not hard pixels. */
+  smooth?: true;
   clips: Partial<Record<SpriteDirection, Record<SpriteMotion, Track>>>;
 };
 
@@ -32,7 +34,8 @@ export function storyboard(layers: ResolvedSpriteArtwork[], only?: SpriteDirecti
     });
     clips[direction] = { idle, move };
   }
-  const sheet: MotionSheet = { pixels: base.slicing.framePixels, columns: Math.min(8, frames.length),
-    anchors: frames.map(pose => pose[0].anchor), clips };
+  const source = base.slicing.framePixels;
+  const sheet: MotionSheet = { pixels: Math.min(source, 128), columns: Math.min(8, frames.length),
+    anchors: frames.map(pose => pose[0].anchor), clips, ...(source > 128 ? { smooth: true } : {}) };
   return { sheet, frames };
 }
