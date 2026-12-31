@@ -8,16 +8,16 @@ Decisions only the owner can make:
 2. **Prices, commission, refunds.** Plan prices and rules match the owner's document in the visual project. Commission and the refund window are empty. The owner's goal is that creators keep about 90% or more. See [COMMERCIAL-SYSTEMS.md](COMMERCIAL-SYSTEMS.md).
 3. **When Campaign and World limits start.** One switch: Admin → Shop → Rules → Enforce membership limits.
 4. **A lost password.** Add email, or a staff tool that gives someone a new recovery code.
-5. **The rules questions** in the [rules check](rules/rules-check-2026-12-31.md), starting with the 5 Spells whose text gives no amount, and with mana that doesn't match the owner's sheet.
+5. **Rules.** Whether the owner's sheet decides the mana and levels of Spells, and the [details that the 50 rulings leave open](rules/owner-rulings-status-2026-12-31.md#gaps-the-rulings-leave-open).
 6. **Terms, privacy policy, tax.** These need professional advice.
 
 Work:
 
 1. **The character wardrobe:** new bodies, hair, clothes and gear that can be dyed. Step 1, the foundation, is done. Next come the art command with a realistic picture for the character sheet, the new screen, and new bodies for each Race when the art is there.
 2. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow once the tabletop is settled. See the [Shop directions](rules/shop-directions-2026-12-30.md).
-3. Bring over what the main site finishes on the tabletop, then walk through a whole Session with real players.
+3. Bring over what the main site finishes on the tabletop, once it is handed over. Until then the tabletop, combat, money, Health and Character rules stay as they are here. Then walk through a whole Session with real players.
 4. Connect the chosen payment company and repeat the Shop tests in its test mode.
-5. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here. Once its data is in, correct its Spells: Admin → System → Spell amounts.
+5. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here. Once its data is in, go to Admin → System and use **Spell amounts**, **Allies and enemies** and **Dodge**, in this order.
 
 ## How work moves here
 
@@ -25,7 +25,7 @@ New features are tried on the main site first. `npm run original` lists what is 
 
 ## Later
 
-- Remove Admin → System → Spell amounts, `data/spells/amounts.json` and their code once the real site's Spells are corrected.
+- Remove Admin → System → Spell amounts and Allies and enemies, `data/spells/` and their code once the real site's Spells are corrected.
 - **Freeing storage.** Artwork can be archived but not deleted, so a member's used storage never goes down. Add a safe way to delete artwork that nothing uses.
 - Move `src/platform/` next to the game features in `src/features/`. It works as it is; this is only tidier.
 - Creator payouts, invoices and plan changes in the middle of a period.

@@ -521,9 +521,7 @@ New Current: -4
 
 Further capacity reductions apply immediately even while negative.
 
-If capacity is later restored while the combatant is already negative, that recovery does NOT immediately pull them back upward during that round.
-
-The restored capacity applies when the next round begins.
+Capacity that is restored while the combatant is negative counts at once, during the same round. (The owner's ruling 49 of December 31, 2026. Before it, the restored capacity waited for the next round.)
 
 ---
 
@@ -727,6 +725,8 @@ The system must not reverse combat chronology.
 ---
 
 # 31. Combat Casting
+
+> Newer: rulings 23 to 27 of [December 31](owner-rulings-2026-12-31.md) say when a caster can defend.
 
 Combat Casting remains a **Special Ability**.
 

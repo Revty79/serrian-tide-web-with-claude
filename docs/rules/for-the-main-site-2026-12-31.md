@@ -5,7 +5,8 @@ This page is for Cody, to bring `serrian-tide-website` in line with the owner's 
 - **The corrections are commit `3960713`** in this repository. Their numbers match [the rules check](rules-check-2026-12-31.md).
 - **Compared with your `main` at `d9027706`** (December 31). All fourteen mistakes are still there. None of the eleven missing rules has been added to its live fight since.
 - **Correction 12 has grown.** The owner has since answered question 8, about money smaller than a coin. That work is in later commits on `main`, not in `3960713`.
-- **76 Spells had the wrong damage, healing or draining.** The owner has since approved correcting them from their text. Your records are the same ones. `data/spells/amounts.json` gives every part before and after, and `src/features/spell-construction/amount-corrections.ts` applies it. Also in later commits.
+- **81 Spells had the wrong damage, healing or draining.** The owner has since approved correcting them from their text. Your records are the same ones. `data/spells/amounts.json` gives every part before and after, and `src/features/spell-construction/amount-corrections.ts` applies it. Also in later commits.
+- **The owner has since answered nearly every open question** in [the 50 rulings](owner-rulings-2026-12-31.md). Where this page says that a rule needs an answer, look there first. [Built here since](#built-here-since-the-50-rulings) says what changed.
 
 Paths start at `src/features/` unless they start with `src/`, `tests/` or `docs/`. A path is the same in both repositories unless the text says otherwise. Rulings are files in `docs/rules/` here.
 
@@ -195,6 +196,21 @@ A trap works only for the G.O.D. who placed it. Stepping on someone else's gave 
 
 Some wording: the aiming label (`firearm-attack.ts` `getAimTargetModifier`), the Static Assignment note (`spell-construction/data/spellRules.ts`), two help texts (`guidance/field-help.ts`) and a clearer reason for a failed Roll (`action-effect-bridge.ts`).
 
+## Built here since: the 50 rulings
+
+[The status page](owner-rulings-status-2026-12-31.md) names the file and the test for each ruling. M4 (dragging, ruling 14) and M9 (Spell range on the map, with ruling 40) below are built too.
+
+These faults came up along the way. They are in the main site as well:
+
+| What goes wrong | Where | Here |
+|---|---|---|
+| 141 of the 159 Creatures with a head can never lose it. Their hit location carries an ordinary note ("Use the existing injury and body-part rules for this pool."), and any note switches the rules off | `tabletop-operations/combat-limb-state.ts` and the head rules | `body-parts.ts` `needsOwnRuling` knows the ordinary notes |
+| 13 Creatures reach one Head by two hit results and count as having two heads | The same | Parts are counted by their own ID |
+| A Spell or attack that hurts the whole body again and again can't be applied. It is saved with the part the attack hit, which a whole-body effect may not have | `tabletop-operations/action-effect-plan-service.ts` | `repeatsWhere` in the same file |
+| After **Approve and apply**, a part that the G.O.D. must do by hand can no longer be recorded, and the fight stays blocked | `tabletop-battle/action-picker.tsx`, `resolve.ts` | Each part has its name, can be recorded later, and one choice finishes them all |
+| Nobody can Dodge until `defense_skill_path_mapping` says which Skills count, and no page fills it | | Admin → System → **Dodge**, `src/platform/system/dodge-skills.ts` |
+| A second way of counting restored Dexterity is left over from an older rule | "penalty-recovery" in `tabletop-operations/initiative-runtime.ts` | Removed (ruling 49) |
+
 ## Eleven rules not in the live fight
 
 The live fight is `tabletop-battle/`. The rules check lists these without numbers. They are numbered here in the same order. For most of them the lower layer already exists in both repositories. Your closed `combat-screen/` has older screens for M1, M3, M5, M6 and M7.
@@ -204,13 +220,13 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 | M1 | Called shots | The request, the ruling and the damage | Who sets the penalty, and shots without a firearm |
 | M2 | Moving during a Dodge, walking and flying | The Initiative change | Whether a failed Dodge still moves |
 | M3 | Acting after a Hold | The timing, with tests | No |
-| M4 | Dragging someone held | Nothing | **Yes, all of it** |
+| M4 | Dragging someone held | Nothing | Answered: ruling 14 |
 | M5 | Raising the dead by Spell | The recovery services | One saving roll |
 | M6 | An NPC giving up | The operation and the award | No |
 | M7 | A message when someone falls | The alerts | No |
 | M8 | An unfinished fight in another Scene | Part of the message | Whether a fight may be set aside |
 | M9 | Spell range on the map | The distance and the range check | How far Touch and Melee Reach go |
-| M10 | Uses of Creature abilities, Special Abilities | The stored limits | **Yes, for Special Abilities** |
+| M10 | Uses of Creature abilities, Special Abilities | The stored limits | Answered: ruling 28 |
 | M11 | Delayed release, backlash, components, surroundings | The options and their cost | **Yes, except delayed release in part** |
 
 ### M1. Called shots
@@ -239,7 +255,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Ruling:** there isn't one. `tabletop-continuation.md`, "026 and 037", says it "does not define dragging". Your `docs/architecture/tabletop-rebuild/rulings.md` lists it as needing a rule too.
 - **Now:** someone held can't move, and the holder moves without them.
 - **Where:** `grapple.ts`, `path-service.ts` (`planRoutes`, `settlePaths`) and `flow.ts`.
-- **Missing:** the cost, the distance, what size and strength do, and whether the person held can resist. Don't build it before the owner answers.
+- **Answered since:** ruling 14. The person held counts as weight, and rulings 34 and 35 say how weight slows someone down. Built here in `tabletop-battle/load.ts`.
 
 ### M5. Raising the dead by Spell
 
@@ -280,7 +296,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Ruling:** `combat-completion-contract.md`, "Rules to services", row "Item / ability" (supported costs, charges and consumption). `initiative-runtime-contract.md` §31 covers Combat Casting.
 - **Now:** a Creature's `useLimits` are stored (`creatures/creature-authoring.ts`) and ignored by `resolveCreatureSource` in `action-source-resolver-service.ts`. Limits on Derived Abilities are enforced. For a Special Ability only the number is used.
 - **Where:** `resolveCreatureSource` for the check, and the place where Mana is paid for the count. `combat-derived-ability-service.ts` is the example to follow. Special Ability effects are described in `special-abilities/v2-models.ts`, which nothing in the live fight reads.
-- **Missing:** questions 5, 6 and 7 of the rules check: Rattlesnake Venom, the levels of Combat Casting, and whether Special Abilities need a Roll.
+- **Answered since:** Combat Casting (rulings 23 to 27) and Rolls for Special Abilities (28). What Rattlesnake Venom does is still not written down.
 
 ### M11. Delayed release, backlash, components and surroundings
 

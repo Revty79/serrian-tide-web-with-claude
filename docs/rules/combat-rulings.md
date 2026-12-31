@@ -1,12 +1,12 @@
 # Combat rulings
 
-Confirmed by the owner in September 2026. They win over the two older contracts in this folder. Work logs and test records stay in the main site's repository.
+Confirmed by the owner in September 2026. They win over the two older contracts in this folder. Work logs and test records stay in the main site's repository. Lines marked † follow [the 50 rulings](owner-rulings-2026-12-31.md) of December 31, which changed them.
 
 ## Acting and responding
 
 - Reaching a free, able combatant's Initiative stops the clock and shows "[Name] can act now." The G.O.D. isn't asked whether they may act.
 - That combatant chooses freely: another affordable action with its own target, movement, Hold, Pass, or an available defense. They are never forced to answer the original attacker.
-- Someone busy with an unfinished action can't defend, respond, interrupt or start another normal action. This is checked when the chance is created, on the server, and on the screen.
+- † Someone casting a Spell may be able to defend (rulings 23 to 27). Anyone else busy with an unfinished action can't defend, respond, interrupt or start another normal action. This is checked when the chance is created, on the server, and on the screen.
 - Simultaneous choices stay sealed until all are in.
 - Ambush is settled before combat begins.
 
@@ -25,11 +25,11 @@ Confirmed by the owner in September 2026. They win over the two older contracts 
 - Fixed damage gains the same bonus from additional successes as an ordinary weapon attack. With four successes, fixed damage of 2 becomes 5, and "2 per success" becomes 8.
 - Fixed healing and other fixed amounts gain nothing.
 - A progressive spell uses the modifiers of the tier being cast.
-- Area reports calculate damage. They don't apply it to people on a map.
+- † An area Spell applies its effects to everyone inside (ruling 40).
 
 ## Injury
 
-- A two-handed action with one working hand costs double Initiative. One-handed actions with the good hand cost the normal amount.
+- † A two-handed action with one working hand costs double Initiative, drawing and reloading included (ruling 20). One-handed actions with the good hand cost the normal amount.
 - With one of two legs disabled, moving costs double for the same distance.
 - No other injury penalties are confirmed.
 
@@ -50,4 +50,4 @@ Confirmed by the owner in September 2026. They win over the two older contracts 
 
 ## Still open
 
-Ask before building these: fixed and per-success parts mixed in one spell, clips, separate chambers, mixed ammunition in one magazine, spell components and anatomy, applying area damage to people on a map, and the missing values on some weapons.
+Ask before building these: fixed and per-success parts mixed in one spell, clips, separate chambers, mixed ammunition in one magazine, spell components and anatomy, and the missing values on some weapons.

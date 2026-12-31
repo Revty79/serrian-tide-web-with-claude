@@ -16,10 +16,10 @@
 | Register, sign in, sign out | `src/app/login`, `register`, `src/lib/auth.ts` | auth | Verified | Passwords from the original keep working |
 | Password recovery with saved codes | `src/app/forgot-password`, `src/features/authorization` | password-recovery | Working | No email. See [known issues](KNOWN-ISSUES.md) |
 | Choose a path | `src/app/access` | authorization | Verified | Visual's illustrated cards |
-| Build and complete a Character | `src/app/realms`, `src/features/characters` | realm | Verified | Same calculations and limits |
+| Build and complete a Character | `src/app/realms`, `src/features/characters` | realm | Verified | Same calculations and limits. New: **Roll 1d10** for Fate Points, once |
 | Random and guided Characters | `.../random/guided` | realm | Working | |
-| Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | |
-| Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | |
+| Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | Casting outside a fight rolls and is verified. Spells can have parts for allies and parts for enemies |
+| Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | New: armor layers, verified in a fight |
 | Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | |
 | Appearances and sprites | `src/features/appearances` | sprite-appearance, wardrobe | Working | The wardrobe's layers, colours and shared builds work. New bodies, clothes and the new screen come next |
 | Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight, favorite tools |
@@ -37,7 +37,7 @@
 | NPCs and Creature individuals | `src/app/heavens/npcs` | creature, realm | Working | |
 | Towns and in-game shops | `src/app/heavens/towns`, `shops` | town, shop | Working | In-game money only |
 | Prepare and run a Session | `src/app/convergence/god`, `src/features/tabletop-*` | tabletop | Verified | |
-| Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | Whole fights, groups of Creatures, close. [Rulings](rules/README.md), [rules check](rules/rules-check-2026-12-31.md) |
+| Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | Whole fights, groups of Creatures, close. All [50 rulings](rules/owner-rulings-status-2026-12-31.md) of December 31: areas aimed on the map, poison, casting while defending, dragging, who sees a roll. [What isn't built yet](rules/rules-check-2026-12-31.md) |
 | Session shop visits, awards, history | `src/features/tabletop-operations` | tabletop-shop-visit, tabletop-closeout-award | Working | |
 
 ## Worlds
@@ -72,6 +72,7 @@
 | Website Owner and staff roles | `src/app/admin/staff`, `src/platform/authority` | administration | Verified | New |
 | Shop, Creator Workshop, orders, refunds | `src/app/shop`, `src/platform/store` | store | Verified | New. Test payments only |
 | Correct imported Spells from the owner's text | `src/platform/system/spell-amounts.ts`, `src/app/admin/system` | spell-amounts | Working | New. Shows every Spell before and after; one button, after a backup |
+| Which Spell parts reach allies or enemies, which Skills count for Dodge | `src/platform/system`, `src/app/admin/system` | skill, tabletop-operations | Verified | New. Each shows the list first; one button |
 | Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
 | Migration Center | `src/app/admin/transfer`, `tools/transfer.mjs` | transfer | Verified | New. Reads the original, never changes it |
 | Setup, backup, restore, update | `tools/` | | Working | Replaces the original's Ubuntu installer |

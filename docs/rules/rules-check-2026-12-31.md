@@ -4,7 +4,7 @@ Every game rule that the site works out by itself was compared with the owner's 
 
 - **The arithmetic was right.** Rolls, successes, damage, protection, Initiative, movement, Skills, Health, mana, money, weight and Experience all give the right numbers.
 - **Fourteen things around the numbers were wrong.** They are fixed here. The original site has the same mistakes.
-- **Some rules need the owner's word.** They are numbered below, with the status of each. The game keeps working as it did until each one is answered. No answer is not a yes: a rule that is pending has not been approved.
+- **Some rules needed the owner's word.** They are numbered below. The owner answered 25 of the 26 on the same day, most of them in [the 50 rulings](owner-rulings-2026-12-31.md). Question 2, mana and levels of Spells, is still open.
 - **For the main site:** [for-the-main-site-2026-12-31.md](for-the-main-site-2026-12-31.md) lists the fourteen corrections and what the live fight still lacks, with places in the code and proof.
 
 The proof is in `tests/rules/` (the numbers) and `tests/platform/fights.test.mts` (whole fights on a real database).
@@ -44,94 +44,66 @@ They follow the rulings, but no ruling says them in so many words. Say so if one
 - **Prices below the smallest coin (question 8).** Keep the exact amount, and show clearly what is left over. The purse shows whole coins and then the rest (`9 Mark · 0.85 Mark left over`). A price is written with the smallest coin (`0.15 Mark`). A live Shop used to refuse such a purchase. Now it goes through, and what is left over becomes coins again as soon as there is enough of it. `src/features/characters/currency-rules.ts`, `src/features/tabletop-operations/shop-commerce-service.ts`; proof in `tests/platform/money.test.mts` and `tests/rules/characters-and-world.test.ts`.
 - **Attacks without a damage number.** Give them one that fits. The game has none: all 430 Creature attacks have a number. Only the old starter list had gaps.
 
-- **Spell damage, healing and draining (question 1).** Correct them from the owner's own text. Admin → System has a panel, **Spell amounts**, that shows every Spell before and after and corrects them with one button, after a backup. The list is `data/spells/amounts.json`; proof in `tests/platform/spell-amounts.test.mts`. What it doesn't settle is under [Spell amounts](#spell-amounts-what-is-corrected-and-what-isnt).
+- **Spell damage, healing and draining (question 1).** Correct them from the owner's own text. Admin → System has a panel, **Spell amounts**, that shows every Spell before and after and corrects them with one button, after a backup. The list is `data/spells/amounts.json`, with 81 Spells; proof in `tests/platform/spell-amounts.test.mts`. What it doesn't settle is under [Spell amounts](#spell-amounts-what-is-corrected-and-what-isnt).
 
-## Questions for the owner
+## The 26 questions
 
-Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills and 1,089 Items. An earlier version of this page counted the old starter list by mistake, so its numbers no longer count.
+Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills and 1,089 Items. The last column names the [ruling](owner-rulings-2026-12-31.md) that answers a question. [What the site does with each ruling](owner-rulings-status-2026-12-31.md) says where it is built, how it was tested and what a ruling still leaves open.
 
 ### These need a decision
 
-Questions 1 and 8 are answered above. Question 2 is approved for a preview only: the owner has a comparison of every Spell. The others are pending owner review.
-
 | # | About | Question | What the game does now | Suggestion |
 |---|---|---|---|---|
-| 1 | Spell damage and healing | Many Spells don't do what your own Spell text says, because the first import couldn't read the amounts. Eternal Black Sun says 5 damage a round, and the game counts 1. Edge Sigil should add 6 damage to a weapon, and the game treats it as 1 damage to the target. May I correct them from your text? | **Answered:** yes, from the text. | |
-| 2 | Spell level and mana | 282 of 371 Spells cost different mana in the game than on your sheet, and 138 have a different level. Cataclysm is Grand Master, 150 mana on your sheet, and High Master, 51 mana in the game. After question 1 is fixed, should your sheet win wherever they still differ? | Learning uses the level on your sheet. Casting spends the game's mana. | Yes, your sheet wins. See the tab Spell level and mana. |
-| 3 | Body parts | Which of these can be disabled at 0 Health, like an arm or a leg? Tail (80 Creatures), Neck (18), Claw (7), Foot (6), Fin (4), Fin Skirt (3). | None of them. | Tail, Claw, Foot, Fin and Fin Skirt. Not Neck. |
-| 4 | Creatures without a head | What kills them? Seven have no head: Bulwarkrab, Dunepinch, Geodaclaw, Glasscarap, Pocklet, Sailcarap and Teacarap. Threadlet, Loomtail and Tapestrix have a Cephalothorax instead. Does that count as a head? | At 0 total Health they are out of the fight. They never die by themselves. | Dead at -1 total Health. A Cephalothorax counts as a head. |
-| 5 | Rattlesnake Venom | What does the poison do? Your text says "exact poison resolution remains to be defined". It is the only one of 138 Creature abilities without an effect. | The G.O.D. decides each time. |  |
-| 6 | Combat Casting | At what level can someone defend while casting? Your text says it depends on mastery, but gives no levels. | Never. |  |
-| 7 | Special Abilities | Do they need a roll? A Changeling starts with Glamour Shift 5, which would need 95 or more. | The number is worked out, but the printed sheet leaves it out. |  |
-| 8 | Prices below the smallest coin | What happens to the change? 85 items cost part of a credit, such as a .22 LR cartridge at 0.15. In one of your Campaigns the smallest coin is 1 Mark. | **Answered:** the change is kept and shown as left over. | |
-| 9 | Rolled Fate Points | Which die is rolled? Two of your five Campaigns use "Rolled". | Any whole number is accepted. |  |
+| 2 | Spell level and mana | 282 of 371 Spells cost different mana in the game than on the owner's sheet, and 138 have a different level. Cataclysm is Grand Master, 150 mana on the sheet, and High Master, 51 mana in the game before its damage was corrected. Should the sheet win wherever they still differ? | Learning uses the level on the sheet. Casting spends the game's mana, which follows the Spell's parts. | Yes, the sheet wins. Approved for a preview only: the owner has a comparison of every Spell. |
+
+### Answered
+
+| # | About | What the game did before | Answer |
+|---|---|---|---|
+| 1 | Spell damage and healing | The first import couldn't read many amounts and used 1 | Correct them from the text |
+| 3 | Body parts that can be lost at 0 | Arms, legs, wings and tentacles only | 2, 4 |
+| 4 | Creatures without a head | They never died by themselves | 3, 5 |
+| 5 | Rattlesnake Venom | The G.O.D. decided each time | 29. Its effect is still not written down |
+| 6 | Defending while casting | Never | 23 to 27 |
+| 7 | Rolls for Special Abilities | Always | 28 |
+| 8 | Prices below the smallest coin | A live Shop refused them | 38 |
+| 9 | Rolled Fate Points | Any whole number was accepted | 39 |
+| 10 | Damage to the whole body | A Character and a Creature were treated differently | 6 |
+| 11 | Healing one body part | It raised the total for a Creature only | 7, 8 |
+| 12 | Total Health at 0, head and body working | Out of the fight, not dead | 1 |
+| 13 | Area Spells | The G.O.D. ticked everyone | 40 |
+| 14 | Paralyzed and freed in the same Round | 6 more on top of 12 | 11, 12 |
+| 15 | Awake again in the middle of a Round | No Initiative until the next | 9, 10 |
+| 16 | Stopped halfway through a step | The whole step when forced, the paid part by choice | 18, 19 |
+| 17 | Someone who holds | They kept the hold, whatever happened to them | 13, 15 |
+| 18 | Ties when escaping a hold | The escaper's double zero always won | 16, 17 |
+| 19 | One working arm and a two-handed weapon | Only the attack cost double | 20 |
+| 20 | Who sees a roll | The player and the G.O.D. | 41 |
+| 21 | Spending in a fight | Everything was allowed | 21 |
+| 22 | Casting outside a fight | Successes weren't counted | 22 |
+| 23 | A Race's highest Attribute | An Evolution could pass it | 32 |
+| 24 | A trap the G.O.D. sets off | It hit Players' Characters only | 33 |
+| 25 | Carrying and wearing | Never enforced | 34 to 37 |
+| 26 | Numbers that were only in the original's code | | 42 to 50. All confirmed |
 
 ### Spell amounts: what is corrected and what isn't
 
-81 of the 110 Spells that deal damage, heal or drain were wrong. 76 are corrected. Four of those could not be cast at all, because their damage was in a part without a target: Cataclysm, Nightmare Dominion, Grasp of the Pale Host and Revelry Unending.
+81 of the 110 Spells that deal damage, heal or drain were wrong. All 81 are corrected. Four could not be cast at all, because their damage was in a part without a target: Cataclysm, Nightmare Dominion, Grasp of the Pale Host and Revelry Unending.
 
-- **5 have no number in the text**, so they stay as they are: Weapon Spark, Vital Wellspring, Pale Legion, Crown of Thorns and Hive Dominion.
+- **5 had no number in the text.** The owner said to go by the description or what is assigned, and to fix the description where needed:
+  - Weapon Spark adds 1 to each hit of the weapon. The caster chooses fire, frost, lightning or arcane.
+  - Pale Legion does 1 spirit damage to enemies and gives allies +10%.
+  - Crown of Thorns takes 10% off will and coordination, and does 1 psychic damage each time the target resists.
+  - Hive Dominion does 1 psychic damage, takes 25% off resistance and drains 1 Health from everyone in the zone.
+  - Vital Wellspring heals 1, 2, 3, 5 or 10, growing with the caster's level.
+- **34 other Spells that should grow with the caster don't yet**, such as Flaming Dart. Their levels are described in words only.
 - **Two parts wait for the owner.** Pale Harvest also has 1 damage that its text doesn't mention. The game has no way to share damage between allies, so the G.O.D. does that for Chain of Vitality.
 - **Mana follows the parts**, so it changed for most of them. Whether the sheet's mana should win is question 2.
-- **A damage part can now be added to a weapon's hits, or come later.** Both are left to the G.O.D., with the amount and the condition written out.
+- **A damage part can be added to a weapon's hits, or come later.** Both are left to the G.O.D., with the amount and the condition written out.
 - **Damage each Round** is still dealt once when the Spell is cast. The part says when it repeats.
 - **Bonuses in percent** are written as a bonus. What 5% or 10% of a small amount is stays a question.
 - **Types** are set only where the text names one the game has. Lightning, water, necrotic, psychic, sonic and resonant are in the description.
 - **Numbers of targets** are untouched. Titan's Grasp and Chain of Vitality reach two, and their texts say four and three.
-
-### Pending owner review
-
-The game keeps doing what the middle column says for now. None of it has been approved.
-
-| # | About | What the game does now | Suggestion |
-|---|---|---|---|
-| 10 | Damage to the whole body | Hellstorm Crucible burns everyone in it for 4. A Character loses 4 from the total and 4 from every body part. A Creature loses 4 from the total only. | Treat Creatures like Characters. |
-| 11 | Healing one body part | For a Creature it also raises total Health. For a Character it doesn't. | Raise the total for both. |
-| 12 | Total Health at 0, head and body still working | Out of the fight, not dead. |  |
-| 13 | Area Spells | They take Health from everyone the G.O.D. ticks. In September you said to only report the damage until there was a map. | Keep it, now that there is a map. |
-| 14 | Paralyzed and freed in the same Round | Someone who already got 12 Initiative this Round gets 6 more, so 18. | Stay at 12. |
-| 15 | Knocked out, then awake in the middle of a Round | They get no Initiative until the next Round. |  |
-| 16 | Stopped halfway through a step that costs 3, with 1 spent | They pay 3 when someone grabs them, and 1 when they give the step up. |  |
-| 17 | Holding someone | The holder can walk away, attack someone else or be paralyzed, and still keep the hold. |  |
-| 18 | A tie when escaping a hold, where the escaper rolled double zero | The escaper gets free. Your newest ruling says ties go to the defender. |  |
-| 19 | One working hand and a two-handed weapon | Attacking takes twice as long. Drawing and reloading don't. |  |
-| 20 | Rolls in a fight | A Player's roll is seen by that Player and the G.O.D. The website always rolls, never real dice. |  |
-| 21 | Experience and Quintessence | Players can spend them during a fight. |  |
-| 22 | Casting outside a fight | A Spell always does its basic amount. Successes aren't counted. |  |
-| 23 | A Race's highest Attribute, such as Strength 55 for a Dwarf | It is the limit for life. Quintessence can't go past it. An Evolution can. |  |
-| 24 | A trap the G.O.D. sets off | It hits only the Players' Characters, not NPCs. |  |
-| 25 | Carrying and wearing | The most someone can carry is shown but never enforced. Three suits of armor can be worn at once. |  |
-
-### Pending owner review: numbers without a ruling
-
-26. **These numbers are only in the original's code. No ruling mentions them, and the owner has not confirmed them:**
-    - Range: 10 easier at short, no change at medium, 10 harder at long.
-    - Casting in a fight takes half the mana as Initiative, rounded up.
-    - Better practitioners pay less mana.
-    - Quintessence: 5 for an Attribute point, 10 for a Fate Point, 25 for a quarter step, 1 for 10 Experience.
-    - Changes to the same number are added together.
-    - One bullet hits for each success, and each defense success removes one.
-    - The ones die chooses where a hit lands.
-    - Dexterity or Movement that comes back while someone is in debt counts at once, not from the next Round.
-    - Protection comes off in this order: armor, resistance, natural Soak, temporary Soak. It rounds up once at the end.
-
-### Ties when someone breaks out of a hold (question 18)
-
-Checked against the December 29 ruling, "defender priority on matching results". The holder is the defender.
-
-| Case | Now | Follows the ruling? |
-|---|---|---|
-| Both have the same number of successes | The holder wins | Yes |
-| Both roll the same number, even if the escaper has more successes | The holder wins | Yes |
-| Both miss | The holder wins | Yes |
-| The holder rolls double zero and it is a tie | The holder wins | Yes |
-| The escaper rolls double zero but has fewer successes | The holder wins | Yes, it is no tie |
-| **The escaper rolls double zero and it is a tie** | **The escaper gets free** | **No** |
-| Both roll double zero, both roll 01, or one of each | The G.O.D. decides | No ruling covers it |
-
-The one exception comes from an older rule in `initiative-runtime-contract.md`: an attacker's double zero wins a tie. It is in `compareAttackAndDefense` (`percentile-resolution.ts`), which ordinary attacks use as well, and `grappleResult` (`round-continuity.ts`) takes it over. Following the ruling only needs a change in `grappleResult`; attacks would keep their exception. Nothing was changed, because question 18 is pending. Proof: "every kind of tie in a hold" in `tests/rules/rolls-and-damage.test.ts`.
-
-Starting a hold is never settled by dice. The G.O.D. decides it.
 
 ## In the rulings, but not in the live fight yet
 
@@ -140,12 +112,10 @@ The game doesn't pretend these work. The G.O.D. handles them by hand. The main s
 - Called shots.
 - Moving as part of a Dodge, and changing between walking and flying in the middle of a fight.
 - Starting your own action later after a Hold. A Hold can only answer someone else's.
-- Dragging someone who is held. The rulings mention it without saying how it works.
 - Bringing someone back from the dead with the right Spell during a fight.
 - An NPC giving up, with its award.
 - A message to the G.O.D. and the Player when someone is knocked out, killed or loses a limb. What a trap, poison or gas does is in the combat log. After an attack it is only in the record of that attack and in the person's state.
 - Going back to an unfinished fight in another Scene.
-- Checking a Spell's range against the map.
 - Counting the uses of a Creature's abilities, and anything a Special Ability does besides its number.
 - Delayed release, backlash, components and surroundings for Spells. They change the cost only.
 

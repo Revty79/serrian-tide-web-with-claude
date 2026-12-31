@@ -1,5 +1,7 @@
 # Combat spell resolution clarification
 
+> Newer: the points about areas held until there was a map. Ruling 40 of [December 31](owner-rulings-2026-12-31.md) now applies an area's effects to everyone inside.
+
 Authority: Brannan's combat testing instructions on 9 September 2026.
 
 - A spell available in combat is a Skill owned by the character. Its own calculated percentage governs the casting Roll; the general magic framework percentage is not substituted.
