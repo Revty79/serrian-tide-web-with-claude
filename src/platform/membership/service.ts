@@ -22,16 +22,18 @@ export const listPlans = (connection: Connection = db) => connection.select().fr
 export const listHosting = (connection: Connection = db) => connection.select().from(hostingProduct).orderBy(sql`case ${hostingProduct.resource} when 'campaigns' then 1 when 'worlds' then 2 else 3 end`);
 
 /** Everyone has the Player plan. The highest level in effect counts: see level.ts for what makes one. */
-export async function membershipOf(userId: string, connection: Connection = db, now = new Date()) {
+export async function membershipOf(userId: string, connection: Connection = db, at?: Date) {
+  // Some start times come from the database's clock and some from this server's. Something just given counts at once, whichever is behind.
+  const now = at ?? new Date(), started = at ? sql`${at.toISOString()}::timestamptz` : sql`greatest(clock_timestamp(), ${now.toISOString()}::timestamptz)`;
   const plans = await listPlans(connection), player = plans.find(plan => plan.id === "player")!;
-  const terms = await connection.select().from(membershipTerm).where(and(eq(membershipTerm.userId, userId), isNull(membershipTerm.closedAt), lte(membershipTerm.startsAt, now), or(isNull(membershipTerm.endsAt), gt(membershipTerm.endsAt, now))));
+  const terms = await connection.select().from(membershipTerm).where(and(eq(membershipTerm.userId, userId), isNull(membershipTerm.closedAt), lte(membershipTerm.startsAt, started), or(isNull(membershipTerm.endsAt), gt(membershipTerm.endsAt, now))));
   const { rows: [{ owner, given }] } = await connection.execute<{ owner: boolean; given: boolean }>(sql`select exists (select 1 from ${websiteOwner} o where o.user_id = ${userId}) as owner,
     exists (select 1 from ${userRole} r where r.user_id = ${userId} and r.role = 'god' and not r.included) as given`);
   const held: { term: typeof membershipTerm.$inferSelect | null; plan: Plan }[] = terms.map(term => ({ term, plan: plans.find(plan => plan.id === term.planId)! }));
   if (given) held.push({ term: null, plan: plans.find(plan => plan.id === "god")! });
   if (owner) held.push({ term: null, plan: plans.at(-1)! });
   held.sort((a, b) => b.plan.position - a.plan.position);
-  const extras = await connection.select().from(allowance).where(and(eq(allowance.userId, userId), isNull(allowance.closedAt), lte(allowance.startsAt, now), or(isNull(allowance.endsAt), gt(allowance.endsAt, now))));
+  const extras = await connection.select().from(allowance).where(and(eq(allowance.userId, userId), isNull(allowance.closedAt), lte(allowance.startsAt, started), or(isNull(allowance.endsAt), gt(allowance.endsAt, now))));
   const plan = held[0]?.plan ?? player, extra = (resource: Resource) => extras.filter(entry => entry.resource === resource).reduce((sum, entry) => sum + entry.amount, 0);
   return {
     plan, term: held[0]?.term ?? null, extras, owner,
