@@ -28,6 +28,9 @@ export interface EffectSelection {
   description?: string;
   /** Optional shared damage vocabulary for this Damage effect; never a calculation input. */
   damageType?: string;
+  /** Without this, casting the Spell deals the damage. "weapon-hits" adds it to
+   * each hit with a weapon. "later" is only dealt when its description happens. */
+  damageApplication?: 'weapon-hits' | 'later';
   healingScope?: 'full-body' | 'area';
   /** Optional explicit consequence; the construction rule still owns calculation. */
   runtimeApplication?: {

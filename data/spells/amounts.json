@@ -1,0 +1,988 @@
+[
+ {
+  "id": "spell-5cf1988f05bd84726ca5",
+  "name": "Arsenal Field",
+  "parts": [
+   {
+    "part": "effect-a95b213aff96efb6e2ed",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 10, "description": "Resonant, each hit: allies' weapons in the zone", "damageApplication": "weapon-hits" }
+   }
+  ]
+ },
+ {
+  "id": "spell-5b442bd0d9625779a7db",
+  "name": "Ascendant Weapon Sigil",
+  "parts": [
+   {
+    "part": "effect-af8d9c2abbcbf484dfd5",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 18, "description": "Resonant, each hit: one weapon", "damageApplication": "weapon-hits" }
+   }
+  ]
+ },
+ {
+  "id": "spell-4ac2f1e7dfb17d32adbd",
+  "name": "Avalanche",
+  "parts": [
+   {
+    "part": "effect-140ab0c513bf4fa2d6d0",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Once: everyone in the path" }
+   },
+   {
+    "part": "effect-0cebf5a26d9a32e7014c",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Each Round until freed: those who are buried", "damageApplication": "later" }
+   }
+  ]
+ },
+ {
+  "id": "spell-952e71be8fc06ac65393",
+  "name": "Carnival of Courage",
+  "parts": [
+   {
+    "part": "effect-abe4f238e6efaf61fad7",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "buff", "quantity": 2, "description": "+10% damage, 1 Round: allies in the cone" }
+   }
+  ]
+ },
+ {
+  "id": "spell-17b2a9cd5e7bcc7d0aac",
+  "name": "Cataclysm",
+  "parts": [
+   {
+    "part": "effect-756e1d93484fb6333325",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 8, "description": "Once: everyone in the sphere", "damageType": "Fire" },
+    "in": "calculator-container-02c48f767998f0b30755"
+   },
+   {
+    "part": "spell-17b2a9cd5e7bcc7d0aac-part-1",
+    "was": null,
+    "now": { "ruleId": "damage", "quantity": 8, "description": "Lightning, once: everyone in the sphere" },
+    "in": "calculator-container-02c48f767998f0b30755"
+   },
+   {
+    "part": "spell-17b2a9cd5e7bcc7d0aac-part-2",
+    "was": null,
+    "now": { "ruleId": "damage", "quantity": 6, "description": "Once: everyone in the sphere", "damageType": "Blunt" },
+    "in": "calculator-container-02c48f767998f0b30755"
+   }
+  ]
+ },
+ {
+  "id": "spell-cfbdaf17b26951038d43",
+  "name": "Cataclysmic Convergence",
+  "parts": [
+   {
+    "part": "effect-6f551a12c898ec6e983a",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 8, "description": "Each Round: everyone in the sphere" },
+    "in": "calculator-container-174e61d964fe8be1ac17"
+   }
+  ],
+  "fold": {
+   "from": "calculator-container-92dd8b6ce48b8f7b4141",
+   "into": "calculator-container-174e61d964fe8be1ac17"
+  }
+ },
+ {
+  "id": "spell-6fdd8edc5d4a3b6ec86d",
+  "name": "Cellular Mend",
+  "parts": [
+   {
+    "part": "effect-e9e7bddea6be3d397e72",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 2, "description": "Once: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-3e0213e0e93f98054547",
+  "name": "Cellular Regeneration",
+  "parts": [
+   {
+    "part": "effect-054b53c9567277313fcd",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 2, "description": "Once: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-4d9f7260a04c61bea724",
+  "name": "Chain of Vitality",
+  "parts": [
+   {
+    "part": "effect-4aca60ed7309bc154530",
+    "was": { "ruleId": "healing", "quantity": 2 },
+    "now": { "ruleId": "healing", "quantity": 2, "description": "Each Round: up to 3 linked allies" }
+   },
+   {
+    "part": "effect-6a9a72df893701cfb74a",
+    "was": { "ruleId": "transfer-life-force", "quantity": 2 },
+    "now": { "ruleId": "transfer-life-force", "quantity": 2, "description": "Half of the damage to one linked ally is shared by all of them. Nobody is drained." }
+   }
+  ]
+ },
+ {
+  "id": "spell-316e807f4cfb7e75fdcf",
+  "name": "Charged Grasp",
+  "parts": [
+   {
+    "part": "effect-729b77db798180eaf37a",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Lightning, once: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-4712852036ed0ef4a0b1",
+  "name": "Continental Rift",
+  "parts": [
+   {
+    "part": "effect-883a7c58ea6992472410",
+    "was": { "ruleId": "damage", "quantity": 7 },
+    "now": { "ruleId": "damage", "quantity": 5, "description": "Once: everyone in the line" }
+   },
+   {
+    "part": "effect-be4a0884107cc33a3cb4",
+    "was": { "ruleId": "damage", "quantity": 5 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Once, only who falls in: those who fail", "damageApplication": "later" }
+   }
+  ]
+ },
+ {
+  "id": "spell-7d7cc0f9ec639614ea2e",
+  "name": "Crushing Grasp",
+  "parts": [
+   {
+    "part": "effect-78a4fd0853a8f65367d4",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Each Step: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-18c2eefe057ad2d85e12",
+  "name": "Cycle of Rebirth",
+  "parts": [
+   {
+    "part": "effect-4b5cacdb5320badd92f4",
+    "was": { "ruleId": "healing", "quantity": 4 },
+    "now": { "ruleId": "healing", "quantity": 3, "description": "Each Round: allies in the area" }
+   },
+   {
+    "part": "effect-094c65e9fd2c30aa37d8",
+    "was": { "ruleId": "healing", "quantity": 2 },
+    "now": { "ruleId": "healing", "quantity": 5, "description": "Once, when a fallen ally rises: fallen allies" }
+   },
+   {
+    "part": "effect-0ba54e402e6d26418469",
+    "was": { "ruleId": "transfer-life-force", "quantity": 3 },
+    "now": { "ruleId": "transfer-life-force", "quantity": 3, "description": "Each Round: enemies in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-ff906e8dbdcf405fa8bd",
+  "name": "Cyclone Prison",
+  "parts": [
+   {
+    "part": "effect-cdf90c5477e0d76d41ca",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Each Round: enemies inside" }
+   }
+  ]
+ },
+ {
+  "id": "spell-b886695db1ee0bd2872e",
+  "name": "Earthen Grasp",
+  "parts": [
+   {
+    "part": "effect-a866ec5ea3d85dc49fdd",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Each Round: one target", "damageType": "Crushing" }
+   }
+  ]
+ },
+ {
+  "id": "spell-1d1f7f66ab67a73a7051",
+  "name": "Edge Sigil",
+  "parts": [
+   {
+    "part": "effect-9bfd155361c49faf80b7",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 6, "description": "Resonant, each hit: one weapon", "damageApplication": "weapon-hits" }
+   }
+  ]
+ },
+ {
+  "id": "spell-7adee69f2313261da685",
+  "name": "Eternal Black Sun",
+  "parts": [
+   {
+    "part": "effect-a333bba38f3e9a7bd96b",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 5, "description": "Necrotic, each Round: living creatures in the zone" }
+   }
+  ]
+ },
+ {
+  "id": "spell-c58d39e00a6dc0f1beac",
+  "name": "Eternal Bloom",
+  "parts": [
+   {
+    "part": "effect-740fcf9e91d2e0ec133b",
+    "was": { "ruleId": "healing", "quantity": 5 },
+    "now": { "ruleId": "healing", "quantity": 4, "description": "Each Round: allies in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-16f46d0635c8fe2f1395",
+  "name": "Eternal Jubilee",
+  "parts": [
+   {
+    "part": "spell-16f46d0635c8fe2f1395-part-1",
+    "was": null,
+    "now": { "ruleId": "buff", "quantity": 2, "description": "+2 damage, while it lasts: allies in the area" },
+    "in": "calculator-container-b622117c632ccbfef898"
+   },
+   {
+    "part": "effect-5ccc68eba61064034817",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 2, "description": "Each Round: allies in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-17d3b9dae5771c2b77d5",
+  "name": "Festival Spark",
+  "parts": [
+   {
+    "part": "effect-46f53a076fd5dbb4376b",
+    "was": { "ruleId": "buff", "quantity": 5 },
+    "now": { "ruleId": "buff", "quantity": 1, "description": "+5% damage, 1 Round: allies in the cone" }
+   },
+   {
+    "part": "effect-4f9ecce54a2eabeae755",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": null
+   }
+  ]
+ },
+ {
+  "id": "spell-2a89696ad2620db04f2e",
+  "name": "Flame Jet",
+  "parts": [
+   {
+    "part": "effect-20c5fbdd9e034b8c0491",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Once: everyone in the cone", "damageType": "Fire" }
+   }
+  ]
+ },
+ {
+  "id": "spell-c1e6bc821c07cf2cca5b",
+  "name": "Force Lance",
+  "parts": [
+   {
+    "part": "effect-68a2e042dd1c79534795",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Once: everyone in the line", "damageType": "Piercing" }
+   }
+  ]
+ },
+ {
+  "id": "spell-ca0f5886ac6d48c6dbd0",
+  "name": "Fracture of the Infinite",
+  "parts": [
+   {
+    "part": "effect-991598d4eb40cff84bb9",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 10, "description": "Sonic, once: the first target" }
+   },
+   {
+    "part": "effect-cb1b5974ca9fa4e4d9a2",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 5, "description": "Sonic, once: everyone within 30 ft" }
+   }
+  ]
+ },
+ {
+  "id": "spell-7479ea0358829f8a5c52",
+  "name": "Genesis Dominion",
+  "parts": [
+   {
+    "part": "effect-ef4a259df7fb9da2c00b",
+    "was": { "ruleId": "healing", "quantity": 11 },
+    "now": { "ruleId": "healing", "quantity": 8, "description": "Once: allies in the area" }
+   },
+   {
+    "part": "effect-ed50431fb74e667eaea4",
+    "was": { "ruleId": "healing", "quantity": 3 },
+    "now": { "ruleId": "healing", "quantity": 5, "description": "Each Round: allies in the area" }
+   },
+   {
+    "part": "effect-6ac5bba1e76188cf0f99",
+    "was": { "ruleId": "transfer-life-force", "quantity": 5 },
+    "now": { "ruleId": "transfer-life-force", "quantity": 6, "description": "Each Round: enemies in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-8944752fe11e921b4f07",
+  "name": "Genesis Renewal",
+  "parts": [
+   {
+    "part": "effect-0b810b001ff28bf92e74",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 10, "description": "Once: allies" }
+   },
+   {
+    "part": "effect-df1eebb71c48bcd0e185",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 5, "description": "Once: enemies" }
+   }
+  ]
+ },
+ {
+  "id": "spell-10b4d7b99f6db862f5b9",
+  "name": "Grasp of the Pale Host",
+  "parts": [
+   {
+    "part": "effect-b672fc06d14c956c22d1",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Psychic, once, only on a failed save: everyone in the radius" },
+    "in": "calculator-container-7d46b137d34850784f0b"
+   }
+  ]
+ },
+ {
+  "id": "spell-84e28e8cf2ed96406427",
+  "name": "Grave Cataclysm",
+  "parts": [
+   {
+    "part": "effect-8930f76a5594603949dd",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Necrotic, each Round: everyone in the sphere" }
+   }
+  ]
+ },
+ {
+  "id": "spell-795838f9d9a997608d13",
+  "name": "Healing Chorus",
+  "parts": [
+   {
+    "part": "effect-582693f4dc3ab183ae28",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 4, "description": "Once: allies in the radius" }
+   }
+  ]
+ },
+ {
+  "id": "spell-94ab286a2d39cf58308a",
+  "name": "Hellstorm Crucible",
+  "parts": [
+   {
+    "part": "effect-468fb63d712eeb00ed4b",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Each Round: everyone in the zone", "damageType": "Fire" }
+   }
+  ]
+ },
+ {
+  "id": "spell-a73bab53acea849e3dab",
+  "name": "Hypermetabolic Overdrive",
+  "parts": [
+   {
+    "part": "effect-cb07162befcc99f6f21a",
+    "was": { "ruleId": "damage", "quantity": 2 },
+    "now": { "ruleId": "buff", "quantity": 2, "description": "+2 damage, while it lasts: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-761da189ad569ace141d",
+  "name": "Infernal Maelstrom",
+  "parts": [
+   {
+    "part": "effect-3f39e9e201d277b10931",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Each Round: everyone in the zone", "damageType": "Fire" }
+   },
+   {
+    "part": "spell-761da189ad569ace141d-part-1",
+    "was": null,
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Once, after the Spell ends: everyone in the zone", "damageType": "Fire", "damageApplication": "later" },
+    "in": "calculator-container-16b0d7fbdeb08754ef47"
+   }
+  ]
+ },
+ {
+  "id": "spell-1e333e47c088b9a77244",
+  "name": "Inferno Wave",
+  "parts": [
+   {
+    "part": "effect-fc97a44324f56a8f78a4",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Once: everyone in the cone", "damageType": "Fire" }
+   }
+  ]
+ },
+ {
+  "id": "spell-6e100630436f1f8af5a2",
+  "name": "Leviathan’s Awakening",
+  "parts": [
+   {
+    "part": "effect-ddeb17bbaea65b33236f",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 6, "description": "Water, each Round: everyone in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-7102500f460a968140b3",
+  "name": "Lightning Chain",
+  "parts": [
+   {
+    "part": "effect-d0a29c3679f14afb9abc",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Lightning, once: the first target" }
+   },
+   {
+    "part": "spell-7102500f460a968140b3-part-1",
+    "was": null,
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Lightning, once: 3 more targets" },
+    "in": "spell-7102500f460a968140b3-container-1"
+   }
+  ],
+  "split": {
+   "from": "calculator-container-54dc163f4e6bc4c004d3",
+   "into": "spell-7102500f460a968140b3-container-1",
+   "additionalTargets": 2
+  }
+ },
+ {
+  "id": "spell-6c90196fb4953fa8f6fd",
+  "name": "Maelstrom",
+  "parts": [
+   {
+    "part": "effect-967dcbb9aa589eec83d3",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Water, each Round: everyone in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-1d6d482489f01d2f2076",
+  "name": "Maelstrom Vortex",
+  "parts": [
+   {
+    "part": "effect-cf15009654df2c8053eb",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Each Step: enemies in the vortex" }
+   }
+  ]
+ },
+ {
+  "id": "spell-621b1623285b44a0a869",
+  "name": "Marrow Rot",
+  "parts": [
+   {
+    "part": "effect-bf5abb931439625f218f",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Necrotic, each Round: one target, then one more" }
+   }
+  ]
+ },
+ {
+  "id": "spell-76f3d87840a64e056659",
+  "name": "Mending Serenade",
+  "parts": [
+   {
+    "part": "effect-1b4ceff979b0c8e56701",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 2, "description": "Once: allies in the radius" }
+   }
+  ]
+ },
+ {
+  "id": "spell-240111e9819fbf061779",
+  "name": "Metabolic Dominion",
+  "parts": [
+   {
+    "part": "effect-bed483be72380c1ba0fa",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "buff", "quantity": 2, "description": "+2 damage, while it lasts: allies" }
+   },
+   {
+    "part": "effect-4619ea3ba5599695a702",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "debuff", "quantity": 2, "description": "−2 damage, while it lasts: enemies" }
+   }
+  ]
+ },
+ {
+  "id": "spell-bbd5cad6be78fc5e282c",
+  "name": "Nightfang Manifest",
+  "parts": [
+   {
+    "part": "effect-cab74f423e6a351814f5",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Each Step: whoever the beast attacks" }
+   }
+  ]
+ },
+ {
+  "id": "spell-c58482cc564cc518581d",
+  "name": "Nightmare Dominion",
+  "parts": [
+   {
+    "part": "effect-06bf9d73d186664a0dbb",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 8, "description": "Psychic, each Round: enemies in the sphere" },
+    "in": "calculator-container-f1dd58c6787254f6a570"
+   }
+  ]
+ },
+ {
+  "id": "spell-5738b06639ffe3551b5b",
+  "name": "Oblivion Eclipse",
+  "parts": [
+   {
+    "part": "effect-dda8210727a4c615ba42",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 10, "description": "Each Round: everyone inside" }
+   }
+  ]
+ },
+ {
+  "id": "spell-48a6ab6b400d6a128b86",
+  "name": "Pale Harvest",
+  "parts": [
+   {
+    "part": "effect-222322471a3d6656d9c1",
+    "was": { "ruleId": "transfer-life-force", "quantity": 1 },
+    "now": { "ruleId": "transfer-life-force", "quantity": 2, "description": "Each Round: everyone in the zone. The caster regains half of everything drained." }
+   }
+  ]
+ },
+ {
+  "id": "spell-fc25358b11a32689dda7",
+  "name": "Phoenix Surge",
+  "parts": [
+   {
+    "part": "effect-d05e8ef17acee3b544f4",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Once: everyone within 20 ft", "damageType": "Fire" }
+   }
+  ]
+ },
+ {
+  "id": "spell-e9587457737d68580f31",
+  "name": "Psi-Edge Blade",
+  "parts": [
+   {
+    "part": "effect-a67439727f6f338b9aa0",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Each hit: the summoned blade", "damageApplication": "weapon-hits" }
+   }
+  ]
+ },
+ {
+  "id": "spell-a36f8846a0f2abbcf888",
+  "name": "Pyroclasm",
+  "parts": [
+   {
+    "part": "effect-e36cd47aa8f5c6e0c8a8",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Once: everyone it hits", "damageType": "Fire" }
+   },
+   {
+    "part": "spell-a36f8846a0f2abbcf888-part-1",
+    "was": null,
+    "now": { "ruleId": "damage", "quantity": 1, "description": "Each Step, only when crossed: anyone on the burning ground", "damageType": "Fire", "damageApplication": "later" },
+    "in": "calculator-container-8afe6afa40be120e3412"
+   }
+  ]
+ },
+ {
+  "id": "spell-dbda3a8f0c4647d1f532",
+  "name": "Quantum Convergence",
+  "parts": [
+   {
+    "part": "effect-d9f5f7daa40f43a73d1b",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 15, "description": "Sonic, once: the first target" }
+   },
+   {
+    "part": "effect-39a7ad2870f432964b96",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 8, "description": "Sonic, each Round: enemies in the sphere" }
+   }
+  ]
+ },
+ {
+  "id": "spell-61feae7f704c9033503a",
+  "name": "Regenerative Metamorphosis",
+  "parts": [
+   {
+    "part": "effect-499bfe2590012a64f547",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 8, "description": "Once: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-38f7cdadcc9b7e71dcd6",
+  "name": "Resonant Shatter",
+  "parts": [
+   {
+    "part": "effect-d7f79c1bbc8a99dcd65a",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Sonic, once: one object" }
+   }
+  ]
+ },
+ {
+  "id": "spell-f697b5d3647f294ca287",
+  "name": "Revelry Unending",
+  "parts": [
+   {
+    "part": "effect-c4850816f19e74273b85",
+    "was": { "ruleId": "buff", "quantity": 10 },
+    "now": { "ruleId": "buff", "quantity": 2, "description": "+10% damage, 1 Round: allies in the area" }
+   },
+   {
+    "part": "effect-1f3836fb37f433a33069",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": null
+   }
+  ]
+ },
+ {
+  "id": "spell-68436736545307ffe2d6",
+  "name": "Riptide Grasp",
+  "parts": [
+   {
+    "part": "effect-860b377f6e50cf80521d",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Water, once: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-314aeb9995a28dd33d49",
+  "name": "Rock Shard",
+  "parts": [
+   {
+    "part": "effect-be4947b19254a5528121",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Once: one target", "damageType": "Blunt / Piercing" }
+   }
+  ]
+ },
+ {
+  "id": "spell-a499f719aaff457e719c",
+  "name": "Scorching Ray",
+  "parts": [
+   {
+    "part": "effect-9b987abccc0dc7b8efe7",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Once: one target", "damageType": "Fire" }
+   }
+  ]
+ },
+ {
+  "id": "spell-a929e6f5e25246addf3f",
+  "name": "Seismic Fury",
+  "parts": [
+   {
+    "part": "effect-c8892ec227c7be4295d4",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 9, "description": "Once: enemies in the sphere" },
+    "in": "calculator-container-1b961c1ccfcb633f12cd"
+   }
+  ]
+ },
+ {
+  "id": "spell-6c43aefd95e1dbcce3ed",
+  "name": "Seismic Rupture",
+  "parts": [
+   {
+    "part": "effect-3b56ae26f522ad29a1e0",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 6, "description": "Each Step: everyone in the zone" }
+   }
+  ]
+ },
+ {
+  "id": "spell-95035ac16a6bb0370ff6",
+  "name": "Shadow Cataclysm",
+  "parts": [
+   {
+    "part": "effect-849f9954f5267e897309",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 6, "description": "Each Round: everyone inside" }
+   }
+  ]
+ },
+ {
+  "id": "spell-8a775373e8fd501af276",
+  "name": "Shadow Maw",
+  "parts": [
+   {
+    "part": "effect-57df2e7cbb704353bd3e",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Once: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-9f84e7ef6c22d4f3ebd8",
+  "name": "Soothing Pulse",
+  "parts": [
+   {
+    "part": "effect-fc30d371519422ff71c9",
+    "was": { "ruleId": "healing", "quantity": 1 },
+    "now": { "ruleId": "healing", "quantity": 2, "description": "Once: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-c69a71803a6562366929",
+  "name": "Spark of Wrath",
+  "parts": [
+   {
+    "part": "effect-a4c307a063913ed12cbf",
+    "was": { "ruleId": "buff", "quantity": 5 },
+    "now": { "ruleId": "buff", "quantity": 1, "description": "+1 damage, 1 Step: one target" }
+   },
+   {
+    "part": "effect-e0bd6b29fa5ed7f16671",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": null
+   }
+  ]
+ },
+ {
+  "id": "spell-9e99cbb3dc4e21f15f6a",
+  "name": "Spatial Rend",
+  "parts": [
+   {
+    "part": "effect-29e6486614b08103aaba",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Each Round: everyone in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-b0a2db92c1dd1ae08799",
+  "name": "Stoke the Line",
+  "parts": [
+   {
+    "part": "effect-61cffbb2b9382a0b211a",
+    "was": { "ruleId": "buff", "quantity": 5 },
+    "now": { "ruleId": "buff", "quantity": 1, "description": "+1 damage, 1 Round: allies in the area" }
+   },
+   {
+    "part": "effect-3b18987553ea6fd4d567",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": null
+   }
+  ]
+ },
+ {
+  "id": "spell-bd673860bf7df4226698",
+  "name": "Stone Maelstrom",
+  "parts": [
+   {
+    "part": "effect-9ed53176086400f313d4",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Once: everyone within 20 ft" }
+   }
+  ]
+ },
+ {
+  "id": "spell-6de7d51179b7e52ec374",
+  "name": "Stone Spire",
+  "parts": [
+   {
+    "part": "effect-37e6d03f479138839750",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Once: one place", "damageType": "Blunt / Piercing" }
+   }
+  ]
+ },
+ {
+  "id": "spell-94d35eba1bfbe2648bd7",
+  "name": "Storm Nexus",
+  "parts": [
+   {
+    "part": "effect-2db6b754bad8f08e3ff4",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Each Round: everyone in the storm" },
+    "in": "calculator-container-9c42f725ab1c46e7fc28"
+   }
+  ],
+  "fold": {
+   "from": "calculator-container-1d27bcf0dad06105790c",
+   "into": "calculator-container-9c42f725ab1c46e7fc28"
+  }
+ },
+ {
+  "id": "spell-e5e4f90527ee3c78725e",
+  "name": "Stormcall Surge",
+  "parts": [
+   {
+    "part": "effect-e23767fd321860ee4afe",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Lightning, each Round: everyone in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-e791acc85f35a8af6493",
+  "name": "Symphony of Exultation",
+  "parts": [
+   {
+    "part": "effect-23f2b2c45ea286f3aeb6",
+    "was": { "ruleId": "buff", "quantity": 10 },
+    "now": { "ruleId": "buff", "quantity": 2, "description": "+2 damage, 1 Round: allies in the area" }
+   },
+   {
+    "part": "effect-96770eda18a75a14b983",
+    "was": { "ruleId": "damage", "quantity": 2 },
+    "now": null
+   }
+  ]
+ },
+ {
+  "id": "spell-9294204b41571d79a3e2",
+  "name": "Telekinetic Crush",
+  "parts": [
+   {
+    "part": "effect-f40a8c0acc95d72748f1",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Each Round: one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-fbc739a4977a996bf2b6",
+  "name": "Telekinetic Maelstrom",
+  "parts": [
+   {
+    "part": "effect-c989ca43a707e6e0e232",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 6, "description": "Each Round: everyone within the radius" },
+    "in": "calculator-container-d22d561accca9bf70203"
+   }
+  ],
+  "fold": {
+   "from": "calculator-container-f23152d3702480dc7cf6",
+   "into": "calculator-container-d22d561accca9bf70203"
+  }
+ },
+ {
+  "id": "spell-d102d0ae84a5154eadeb",
+  "name": "Tempest Barrage",
+  "parts": [
+   {
+    "part": "effect-74d96802e065647fff55",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Once: everyone in the cone" }
+   }
+  ]
+ },
+ {
+  "id": "spell-a2ba2a3f8a2619a4d34d",
+  "name": "Tempest Crown",
+  "parts": [
+   {
+    "part": "effect-47c36e4bde0f86be5617",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 3, "description": "Lightning, each Round: enemies in the area" }
+   }
+  ]
+ },
+ {
+  "id": "spell-2e62177ed38499227851",
+  "name": "Titan's Grasp",
+  "parts": [
+   {
+    "part": "effect-ffedcd05e10c8d2a75ea",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 5, "description": "Each Round until free: up to 4 targets" }
+   }
+  ]
+ },
+ {
+  "id": "spell-aa705c18fdb581a6ea4e",
+  "name": "Vital Exchange",
+  "parts": [
+   {
+    "part": "effect-95bd65a51e4d813ee427",
+    "was": { "ruleId": "transfer-life-force", "quantity": 1 },
+    "now": { "ruleId": "transfer-life-force", "quantity": 2, "description": "Once: from the caster to one target" }
+   }
+  ]
+ },
+ {
+  "id": "spell-d86e3f4cd4235934c428",
+  "name": "Wind Shear",
+  "parts": [
+   {
+    "part": "effect-7fbe53cf14550c52da11",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 2, "description": "Once: everyone in the line" }
+   }
+  ]
+ },
+ {
+  "id": "spell-6ec5b1d8167f8782b578",
+  "name": "Worldfire Convergence",
+  "parts": [
+   {
+    "part": "effect-eb020d7189afe1fbe513",
+    "was": { "ruleId": "damage", "quantity": 1 },
+    "now": { "ruleId": "damage", "quantity": 10, "description": "Each Round: everyone inside", "damageType": "Fire" }
+   }
+  ]
+ },
+ {
+  "id": "spell-45c4408cfd6753e5f2b3",
+  "name": "Worldshaper’s Bastion",
+  "parts": [
+   {
+    "part": "effect-539e11ce13cfda7c26f9",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": { "ruleId": "damage", "quantity": 4, "description": "Each Round: enemies inside", "damageType": "Crushing" },
+    "in": "calculator-container-e981b920f179bd2c1e47"
+   },
+   {
+    "part": "effect-903104e028700bf5eef5",
+    "was": { "ruleId": "damage", "quantity": 4 },
+    "now": null
+   }
+  ],
+  "fold": {
+   "from": "calculator-container-96270374d2ea4209b447",
+   "into": "calculator-container-e981b920f179bd2c1e47"
+  }
+ },
+ {
+  "id": "spell-e3a2403da203f96d838f",
+  "name": "Worldstorm",
+  "parts": [
+   {
+    "part": "effect-9fa9f2f10b7c363107ec",
+    "was": { "ruleId": "damage", "quantity": 7 },
+    "now": { "ruleId": "damage", "quantity": 5, "description": "Each Round: everyone in the storm" }
+   }
+  ]
+ }
+]

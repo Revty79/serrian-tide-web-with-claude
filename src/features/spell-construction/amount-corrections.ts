@@ -1,0 +1,67 @@
+import { z } from "zod";
+import list from "../../../data/spells/amounts.json";
+import type { EffectSelection, SpellContainer, SpellDocument } from "./models/spell";
+
+// The first import couldn't read some amounts on the owner's Spell sheet and used 1. These are the amounts, kinds and
+// people the owner's own text gives, agreed on December 31, 2026. Each change names the part it is for and what must
+// still be there, so a Spell that someone has changed since is left alone.
+const amount = z.strictObject({ ruleId: z.enum(["damage", "healing", "transfer-life-force", "buff", "debuff"]), quantity: z.number().int().min(1) });
+const correction = z.strictObject({
+  id: z.string(), name: z.string(),
+  parts: z.array(z.strictObject({
+    part: z.string(), was: amount.nullable(), in: z.string().optional(),
+    now: amount.extend({ description: z.string(), damageType: z.string().optional(), damageApplication: z.enum(["weapon-hits", "later"]).optional() }).nullable(),
+  })).min(1),
+  /** The import made up a target to hold the damage. Its range and duration belong to the area. */
+  fold: z.strictObject({ from: z.string(), into: z.string() }).optional(),
+  /** Different damage for the first target and the others needs two groups of targets. */
+  split: z.strictObject({ from: z.string(), into: z.string(), additionalTargets: z.number().int() }).optional(),
+});
+export type AmountCorrection = z.infer<typeof correction>;
+export const amountCorrections = z.array(correction).parse(list);
+
+const everyContainer = (containers: readonly SpellContainer[]): SpellContainer[] => containers.flatMap(entry => [entry, ...everyContainer(entry.children)]);
+const everyPart = (spell: SpellDocument) => new Map(everyContainer(spell.containers).flatMap(entry => entry.effects).map(effect => [effect.id, effect]));
+
+/** "waiting" can be corrected, "done" already is, and "changed" is neither. */
+export function amountState(spell: SpellDocument, { id, parts }: AmountCorrection): "waiting" | "done" | "changed" {
+  const saved = everyPart(spell);
+  const is = (part: string, expected: Partial<EffectSelection> | null) => {
+    const found = saved.get(part);
+    return expected && found ? (Object.keys(expected) as (keyof EffectSelection)[]).every(key => found[key] === expected[key]) : !expected && !found;
+  };
+  if (spell.id !== id) return "changed";
+  if (parts.every(({ part, now }) => is(part, now))) return "done";
+  return parts.every(({ part, was }) => is(part, was) && !saved.get(part)?.damageType && !saved.get(part)?.damageApplication) ? "waiting" : "changed";
+}
+
+export function correctAmounts(spell: SpellDocument, { parts, fold, split }: AmountCorrection): SpellDocument {
+  const next = structuredClone(spell);
+  const container = (id: string) => {
+    const found = everyContainer(next.containers).find(entry => entry.id === id);
+    if (!found) throw new Error(`${spell.name} no longer has the part ${id}.`);
+    return found;
+  };
+  if (split) {
+    const from = container(split.from), multiTarget = from.multiTarget;
+    if (!multiTarget) throw new Error(`${spell.name} no longer has several targets.`);
+    delete from.multiTarget;
+    next.containers.splice(next.containers.indexOf(from) + 1, 0, { id: split.into, containerRuleId: "target", effects: [], modifiers: [], durations: [], children: [],
+      multiTarget: { ...multiTarget, additionalTargets: split.additionalTargets } });
+  }
+  for (const { part, now, in: into } of parts) {
+    const from = everyContainer(next.containers).find(entry => entry.effects.some(effect => effect.id === part));
+    const at = from?.effects.findIndex(effect => effect.id === part) ?? -1;
+    if (from && (!now || into && into !== from.id)) from.effects.splice(at, 1);
+    if (!now) continue;
+    const effect: EffectSelection = { id: part, ...now };
+    if (into && into !== from?.id) container(into).effects.push(effect);
+    else if (from) from.effects[at] = effect;
+  }
+  if (fold) {
+    const from = container(fold.from), into = container(fold.into);
+    Object.assign(into, { rangeRuleId: from.rangeRuleId, rangeDescription: from.rangeDescription, durations: from.durations });
+    next.containers = next.containers.filter(entry => entry !== from);
+  }
+  return next;
+}

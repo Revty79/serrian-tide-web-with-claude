@@ -5,6 +5,7 @@ This page is for Cody, to bring `serrian-tide-website` in line with the owner's 
 - **The corrections are commit `3960713`** in this repository. Their numbers match [the rules check](rules-check-2026-12-31.md).
 - **Compared with your `main` at `d9027706`** (December 31). All fourteen mistakes are still there. None of the eleven missing rules has been added to its live fight since.
 - **Correction 12 has grown.** The owner has since answered question 8, about money smaller than a coin. That work is in later commits on `main`, not in `3960713`.
+- **76 Spells had the wrong damage, healing or draining.** The owner has since approved correcting them from their text. Your records are the same ones. `data/spells/amounts.json` gives every part before and after, and `src/features/spell-construction/amount-corrections.ts` applies it. Also in later commits.
 
 Paths start at `src/features/` unless they start with `src/`, `tests/` or `docs/`. A path is the same in both repositories unless the text says otherwise. Rulings are files in `docs/rules/` here.
 
