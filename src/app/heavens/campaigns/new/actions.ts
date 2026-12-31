@@ -6,7 +6,8 @@ import { saveCampaignSkillExclusionsInTransaction } from "@/features/campaigns/c
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { ZodError } from "zod";
 
 import { db } from "@/db";
 import { userRole } from "@/db/authorization-schema";
@@ -30,7 +31,11 @@ import {
   campaignRace,
 } from "@/db/realm-schema";
 import { auth } from "@/lib/auth";
+import { Refused } from "@/platform/authority/access";
 import { requireRoom } from "@/platform/membership/service";
+import { worldStartSchema } from "@/platform/worlds/library";
+import { prepareWorldStart } from "@/platform/worlds/start-service";
+import { WorldError } from "@/features/worlds/world-errors";
 import { worldContinuityOperation } from "@/db/world-continuity-schema";
 import { continuityInitializeSchema } from "@/features/worlds/world-continuity";
 import { worldContentHash } from "@/features/worlds/world-continuity-codec";
@@ -78,6 +83,20 @@ function readPositiveIntegerList(formData: FormData, name: string) {
   ];
 }
 
+/** Creates the Campaign, or says what to fix while the long form keeps everything that was typed. */
+export async function createCampaignOrExplain(formData: FormData): Promise<{ error: string } | undefined> {
+  try {
+    await createCampaign(formData);
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof ZodError) return { error: error.issues[0].message };
+    // Only messages written for people are shown. A database or program error never is.
+    if (error instanceof WorldError || error instanceof Refused || error instanceof Error && Object.getPrototypeOf(error) === Error.prototype) return { error: error.message };
+    console.error("Campaign creation failed", error);
+    return { error: "The Campaign wasn't created. Everything you entered is still here. Try again in a moment." };
+  }
+}
+
 export async function createCampaign(formData: FormData) {
   const session = await auth.api.getSession({
     headers: await headers(),
@@ -109,8 +128,9 @@ export async function createCampaign(formData: FormData) {
     throw new Error("G.O.D. access is required.");
   }
 
-  const rawWorld = formData.get("worldContinuity");
-  const worldInitialization = typeof rawWorld === "string" && rawWorld ? continuityInitializeSchema.omit({ campaignId: true }).parse(JSON.parse(rawWorld)) : null;
+  const rawWorld = formData.get("worldContinuity"), rawStart = formData.get("worldStart");
+  const worldStart = typeof rawStart === "string" && rawStart ? worldStartSchema.parse(JSON.parse(rawStart)) : null;
+  const worldInitialization = worldStart ? { requestId: worldStart.requestId, previewId: worldStart.requestId, confirm: true as const } : typeof rawWorld === "string" && rawWorld ? continuityInitializeSchema.omit({ campaignId: true }).parse(JSON.parse(rawWorld)) : null;
   if(worldInitialization&&formData.get("worldActor")!==session.user.id)throw new Error("The signed-in account changed. The original World choices remain retained; reload before creating a Campaign from this account.");
   const worldCreationHash = worldInitialization ? worldContentHash([...formData.entries()].filter(([key])=>!key.startsWith("$ACTION_")).map(([key, value]) => { if (typeof value !== "string") throw new Error("Campaign creation fields must contain text values."); return [key, value]; })) : undefined;
   if (worldInitialization) {
@@ -541,7 +561,10 @@ export async function createCampaign(formData: FormData) {
       );
     }
 
-    if (worldInitialization) await withWorldRequestAuthority({ userId: session.user.id, sessionId: session.session.id, proof: null, review: false, operationId: worldInitialization.requestId, reads: new Map() }, () => initializeWorldContinuityInTransaction(tx, session.user.id, { ...worldInitialization, campaignId: createdCampaign.id }, worldCreationHash));
+    if (worldInitialization) await withWorldRequestAuthority({ userId: session.user.id, sessionId: session.session.id, proof: null, review: false, operationId: worldInitialization.requestId, reads: new Map() }, async () => {
+      if (worldStart) await prepareWorldStart(tx, session.user.id, worldStart, createdCampaign.id);
+      return initializeWorldContinuityInTransaction(tx, session.user.id, { ...worldInitialization, campaignId: createdCampaign.id }, worldCreationHash);
+    });
     return createdCampaign.id;
   });
 

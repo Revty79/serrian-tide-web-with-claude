@@ -7,11 +7,12 @@ import styles from "./campaign-race-selector.module.css";
 import ui from "./campaign-creatures.module.css";
 
 type Entry=CreatureCatalog["records"][number];
-type Props={campaign:number|null;catalog:CreatureCatalog|null;selected:number[];change:(ids:number[])=>void;disabled?:boolean};
+type Place="Campaign"|"World";
+type Props={campaign:number|null;catalog:CreatureCatalog|null;selected:number[];change:(ids:number[])=>void;disabled?:boolean;place?:Place;listTitle?:string};
 
-export function CampaignCreatures({campaign,catalog,selected,change,disabled}:Props){
+export function CampaignCreatures({campaign,catalog,selected,change,disabled,place="Campaign",listTitle="All Creatures"}:Props){
   const [preview,inspect]=useState<Entry>();
-  if(!catalog)return <p role="status">Update the website database to choose Creatures for this Campaign.</p>;
+  if(!catalog)return <p role="status">Update the website database to choose Creatures for this {place}.</p>;
   const all=catalog.records,active=all.filter(c=>!c.archived);
   const chosen=new Set(selected),byId=new Map(all.map(c=>[c.id,c]));
   const included=all.filter(c=>chosen.has(c.id));
@@ -25,8 +26,8 @@ export function CampaignCreatures({campaign,catalog,selected,change,disabled}:Pr
   function toggle(entry:Entry){update([entry],!chosen.has(entry.id));}
   const common={chosen,byId,disabled,inspect,toggle,update};
   return <section className={ui.selector} aria-label="Creature availability">
-    <h3>Which Creatures live in this Campaign?</h3>
-    <p>Choose which Creatures you can add to NPCs and encounters. Select variants separately. You’ll place them during preparation or play.</p>
+    <h3>Which Creatures live in this {place}?</h3>
+    {place==="World"?<p>New Campaigns set in this World start with these Creatures. Select variants separately.</p>:<p>Choose which Creatures you can add to NPCs and encounters. Select variants separately. You’ll place them during preparation or play.</p>}
     <div className={ui.row}>
       <button type="button" className="st-button" disabled={disabled||active.every(c=>chosen.has(c.id))} onClick={()=>update(active,true)}>Select All ({active.length})</button>
       <button type="button" className="st-button" disabled={disabled||!selected.length} onClick={()=>change([])}>Deselect All</button>
@@ -37,10 +38,10 @@ export function CampaignCreatures({campaign,catalog,selected,change,disabled}:Pr
     {hidden.length>0&&<p>{hidden.length} unavailable definitions are still on this list. Their private details are hidden.
       <button className="st-button" type="button" disabled={disabled} onClick={()=>change(included.map(c=>c.id))}>Remove unavailable entries</button></p>}
     <div className={ui.panels}>
-      <List {...common} records={active} title="All Creatures"/>
-      <List {...common} records={included} title="Campaign Creatures" restricted/>
+      <List {...common} records={active} title={listTitle}/>
+      <List {...common} records={included} title={place==="World"?"World Creatures":"Campaign Creatures"} restricted/>
     </div>
-    {preview&&<Preview entry={preview} campaign={campaign} catalog={catalog} close={()=>inspect(undefined)}
+    {preview&&<Preview place={place} entry={preview} campaign={campaign} catalog={catalog} close={()=>inspect(undefined)}
       selected={chosen.has(preview.id)} disabled={disabled} toggle={()=>toggle(preview)}/>}
   </section>;
 }
@@ -83,7 +84,7 @@ function List({records,title,restricted,chosen,byId,disabled,inspect,toggle,upda
   </section>;
 }
 
-function Preview({entry,catalog,campaign,close,toggle,disabled,selected}:{entry:Entry;catalog:CreatureCatalog;campaign:number|null;
+function Preview({entry,catalog,campaign,close,toggle,disabled,selected,place}:{place:Place;entry:Entry;catalog:CreatureCatalog;campaign:number|null;
   close:()=>void;toggle:()=>void;disabled?:boolean;selected:boolean}){
   const modal=useRef<HTMLDialogElement>(null);
   const [data,set]=useState<Awaited<ReturnType<typeof previewCampaignCreature>>|null>();
@@ -108,7 +109,7 @@ function Preview({entry,catalog,campaign,close,toggle,disabled,selected}:{entry:
       {data.abilities.length>0&&<><h4>Abilities</h4>{data.abilities.map((a,i)=><p key={i}><strong>{a.name}</strong> {a.description}</p>)}</>}
       {data.forms.length>0&&<p><b>Forms</b> · {data.forms.map(f=>f.name).join(", ")}</p>}
       {(related.length>0||data.variants.length>0)&&<p><b>Variants</b> · {[...data.variants,...related].map(v=>v.name).join(", ")}</p>}
-      <button type="button" disabled={disabled} className="st-button is-primary" onClick={toggle}>{selected?"Remove from Campaign":"Add to Campaign"}</button>
+      <button type="button" disabled={disabled} className="st-button is-primary" onClick={toggle}>{(selected?"Remove from ":"Add to ")+place}</button>
     </>}
   </dialog>;
 }

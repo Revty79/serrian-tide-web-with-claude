@@ -28,6 +28,13 @@ export type WorldLists = z.infer<typeof worldListsSchema>;
 export const emptyLists = (): WorldLists => ({ races: [], playableRaces: [], creatures: [], itemTags: [], items: [], systems: [], skillExclusions: [], currency: { system: "Credits", currencies: [] } });
 
 export type Moment = { id: number; what: MomentKind; entry: Pick<EntryRecord, "id" | "title" | "time" | "narrative" | "archived"> };
+export const DEFAULT_WORDS: Record<MomentKind, (name: string, world: string) => { title: string; account: string }> = {
+  appeared: (name, world) => ({ title: `${name} first appeared`, account: `${name} first appeared in ${world}.` }),
+  discovered: (name, world) => ({ title: `${name} was discovered`, account: `${name} was discovered in ${world}.` }),
+  vanished: (name, world) => ({ title: `${name} was lost`, account: `${name} disappeared from ${world}.` }),
+  returned: (name, world) => ({ title: `${name} returned`, account: `${name} returned to ${world}.` }),
+  other: name => ({ title: name, account: "" }),
+};
 export type ContentRecord = { kind: ContentKind; recordId: string; name: string; note: string; playable: boolean; moments: Moment[] };
 
 /** The years a date could mean. An uncertain date is read generously, so nothing is left out on a guess. */

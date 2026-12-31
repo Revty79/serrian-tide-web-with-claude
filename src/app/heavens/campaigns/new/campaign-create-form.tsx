@@ -6,7 +6,7 @@ import { fieldHelp } from "@/features/guidance/field-help";
 import { CampaignSkillSelector } from "../campaign-skill-selector";
 import type { CampaignSkillExclusion } from "@/features/campaigns/campaign-skill-access";
 import type { CampaignSystem } from "@/db/campaign-schema";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 
 import { getCampaignControlHref } from "@/features/campaigns/campaign-workflow";
 
@@ -14,8 +14,9 @@ import type { CampaignReferenceData } from "../actions";
 import { CampaignInventorySelector } from "../campaign-inventory-selector";
 import {CampaignCreatures} from "../campaign-creature-selector";
 import { CampaignRaceSelector } from "../campaign-race-selector";
-import { createCampaign } from "./actions";
-import { CampaignWorldInitializer } from "@/features/worlds/campaign-world-initializer";
+import { createCampaign, createCampaignOrExplain } from "./actions";
+import { CampaignWorldStart, KeepOrReplace, WorldScopeNote, type WorldPick } from "@/platform/ui/campaign-world-start";
+import type { WorldLists } from "@/platform/worlds/library";
 
 const CAMPAIGN_SYSTEM_OPTIONS = [
   "Tier 1",
@@ -36,12 +37,22 @@ type CurrencyRow = {
   creditsPerUnit: string;
 };
 
+/** The parts of the form a World can fill in, compared without caring about their order. */
+function signature(lists: WorldLists) {
+  const sorted = (ids: readonly number[]) => [...ids].sort((a, b) => a - b);
+  return JSON.stringify([sorted(lists.races), sorted(lists.playableRaces), sorted(lists.creatures), sorted(lists.itemTags), sorted(lists.items), [...lists.systems].sort(), lists.skillExclusions.map((row) => row.pathKey).sort(), lists.currency.system, lists.currency.system === "Credits" ? [] : lists.currency.currencies]);
+}
+const emptyCurrency = (): CurrencyRow => ({ name: "", description: "", creditsPerUnit: "" });
+type ListedPart = keyof WorldPick["fill"]["listed"];
+
 export function CampaignCreateForm({
   references,
   actorId,
+  initialWorldId,
 }: {
   references: CampaignReferenceData;
   actorId:string;
+  initialWorldId?: string;
 }) {
   const [currencySystem, setCurrencySystem] =
     useState<"Credits" | "Derived Currency">(
@@ -54,13 +65,7 @@ export function CampaignCreateForm({
     );
 
   const [currencies, setCurrencies] =
-    useState<CurrencyRow[]>([
-      {
-        name: "",
-        description: "",
-        creditsPerUnit: "",
-      },
-    ]);
+    useState<CurrencyRow[]>([emptyCurrency()]);
 
   const [skillExclusions, setSkillExclusions] = useState<CampaignSkillExclusion[]>([]);
   const [worldReady, setWorldReady] = useState(true);
@@ -71,6 +76,62 @@ export function CampaignCreateForm({
   const [allowedRaceIds, setAllowedRaceIds] = useState<number[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
   const [selectedItemIds, setSelectedItemIds] = useState<number[]>([]);
+
+  const [world, setWorld] = useState<WorldPick | null>(null);
+  const [everything, setEverything] = useState<ListedPart[]>([]);
+  const [waiting, setWaiting] = useState<WorldLists | null>(null);
+  const [error, setError] = useState("");
+  const [saving, startSaving] = useTransition();
+
+  function defaults(): WorldLists {
+    return { races: [], playableRaces: [], creatures: references.creatures?.records.filter((c) => !c.archived).map((c) => c.id) ?? [], itemTags: [], items: [], systems: [], skillExclusions: [], currency: { system: "Credits", currencies: [] } };
+  }
+  const filled = useRef("");
+  function fillFrom(lists: WorldLists) {
+    setCampaignRaceIds(lists.races); setAllowedRaceIds(lists.playableRaces); setCreatures(lists.creatures); setSelectedTagIds(lists.itemTags); setSelectedItemIds(lists.items);
+    setAllowedSystems(lists.systems); setSkillExclusions(lists.skillExclusions); setCurrencySystem(lists.currency.system);
+    setCurrencies(lists.currency.currencies.length ? lists.currency.currencies.map((row) => ({ ...row, creditsPerUnit: String(row.creditsPerUnit) })) : [emptyCurrency()]);
+    filled.current = signature(lists); setWaiting(null);
+  }
+  /** A World fills in what exists there. Choices someone already made are never replaced without asking. */
+  function pickWorld(pick: WorldPick | null) {
+    const start = defaults(), { lists, listed } = pick?.fill ?? {};
+    const next: WorldLists = !lists || !listed ? start : { ...lists, races: listed.races ? lists.races : start.races, playableRaces: listed.races ? lists.playableRaces : start.playableRaces, creatures: listed.creatures ? lists.creatures : start.creatures };
+    const chosen = signature({ races: campaignRaceIds, playableRaces: allowedRaceIds, creatures, itemTags: selectedTagIds, items: selectedItemIds, systems: allowedSystems, skillExclusions, currency: { system: currencySystem, currencies: currencies.map((row) => ({ ...row, creditsPerUnit: Number(row.creditsPerUnit) })) } });
+    setWorld(pick); setEverything([]); setWaiting(null);
+    if (chosen === signature(next)) filled.current = chosen;
+    else if (chosen === (filled.current || signature(start))) fillFrom(next);
+    else if (lists) setWaiting(next);
+  }
+  const latestPick = useRef(pickWorld);
+  useEffect(() => { latestPick.current = pickWorld; });
+  const onPick = useCallback((pick: WorldPick | null) => latestPick.current(pick), []);
+
+  const listed = (part: ListedPart) => Boolean(world?.fill.listed[part]);
+  /** The records a part offers. Undefined means the whole library. Whatever is chosen always stays visible. */
+  function offered<T>(part: ListedPart, own: readonly T[] | undefined, chosen: readonly T[]): T[] | undefined {
+    return own && listed(part) && !everything.includes(part) ? [...new Set([...own, ...chosen])] : undefined;
+  }
+  const scopeNote = (part: ListedPart, what: string) => <WorldScopeNote world={world} listed={listed(part)} what={what} everything={everything.includes(part)} onChange={(all) => setEverything((current) => all ? [...current, part] : current.filter((entry) => entry !== part))} />;
+  const worldLists = world?.fill.lists;
+  const offeredRaces = offered("races", worldLists?.races, campaignRaceIds);
+  const offeredCreatures = offered("creatures", worldLists?.creatures, creatures);
+  const offeredSystems = offered("systems", worldLists?.systems, allowedSystems);
+
+  /** Keeps everything that was typed when the Campaign can't be created yet. */
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setError("");
+    startSaving(async () => {
+      try {
+        const result = await createCampaignOrExplain(data);
+        if (result) setError(result.error);
+      } catch {
+        setError("The site couldn’t be reached. Everything you entered is still here. Check your Campaigns before trying again.");
+      }
+    });
+  }
 
   function addCampaignRace(raceId: number) {
     setCampaignRaceIds((current) => (current.includes(raceId) ? current : [...current, raceId]));
@@ -130,6 +191,7 @@ export function CampaignCreateForm({
   return (
     <form
       action={createCampaign}
+      onSubmit={submit}
       className="campaign-create space-y-4"
     >
       {campaignRaceIds.map((id) => (
@@ -146,6 +208,12 @@ export function CampaignCreateForm({
       ))}
 
       <input type="hidden" name="skillExclusions" value={JSON.stringify(skillExclusions)} />
+      <input type="hidden" name="worldActor" value={actorId}/>
+
+      {/* WORLD: first, because it decides what the rest starts with */}
+      <CampaignWorldStart key={actorId} actorId={actorId} initialWorldId={initialWorldId} onPick={onPick} onReady={setWorldReady}/>
+      {waiting && world && <KeepOrReplace world={world.name} onReplace={() => fillFrom(waiting)} onKeep={() => setWaiting(null)}/>}
+
       {/* CAMPAIGN BASICS */}
       <section
         className="
@@ -246,6 +314,7 @@ export function CampaignCreateForm({
           Campaign Race Workspace
         </h2>
         <p className="mt-3 text-sm text-slate-400">Open a parent Race to see its variants. Check each Race you want to include, then choose which Campaign Races are playable.</p>
+        <div className="mt-4 empty:hidden">{scopeNote("races", "Races")}</div>
         <GuidedField label="Search Races" help={fieldHelp("campaign", "Search Races")} className="mt-5 block">
           <input
             type="search"
@@ -258,10 +327,11 @@ export function CampaignCreateForm({
 
         <div className="mt-6 grid gap-4 lg:grid-cols-3">
           <CampaignRaceSelector
-            title="All Races"
-            subtitle="Creator's visible catalog"
+            title={offeredRaces && world ? `Races of ${world.name}` : "All Races"}
+            subtitle={offeredRaces ? "What exists in this World" : "Creator's visible catalog"}
             races={references.races}
             search={raceSearch}
+            availableIds={offeredRaces}
             selectedIds={campaignRaceIds}
             onToggle={(id) => {
               if (campaignRaceIds.includes(id)) {
@@ -304,7 +374,8 @@ export function CampaignCreateForm({
 
       <section className="campaign-section st-card">
         {references.creatures&&<input type="hidden" name="campaignCreatureIds" value={JSON.stringify(creatures)}/>}
-        <CampaignCreatures catalog={references.creatures} selected={creatures} campaign={null} change={setCreatures}/>
+        <div className="mb-4 empty:hidden">{scopeNote("creatures", "Creatures")}</div>
+        <CampaignCreatures catalog={references.creatures && offeredCreatures ? { ...references.creatures, records: references.creatures.records.filter((c) => offeredCreatures.includes(c.id)) } : references.creatures} listTitle={offeredCreatures && world ? `Creatures of ${world.name}` : undefined} selected={creatures} campaign={null} change={setCreatures}/>
       </section>
 
       {/* CAMPAIGN RULES */}
@@ -602,9 +673,10 @@ export function CampaignCreateForm({
           Choose which Serrian Tide systems are
           available within this campaign.
         </p>
+        <div className="mt-4 empty:hidden">{scopeNote("systems", "systems")}</div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {CAMPAIGN_SYSTEM_OPTIONS.map(
+          {CAMPAIGN_SYSTEM_OPTIONS.filter((system) => !offeredSystems || offeredSystems.includes(system)).map(
             (system) => (
               <label
                 key={system}
@@ -645,6 +717,8 @@ export function CampaignCreateForm({
       <CampaignSkillSelector library={references.skillLibrary} allowedSystems={allowedSystems} exclusions={skillExclusions} onChange={setSkillExclusions} />
       <CampaignInventorySelector
         campaignId={null}
+        note={listed("items") || worldLists ? scopeNote("items", "items") : null}
+        onlyItemIds={offered("items", worldLists?.items, [])}
         tags={references.tags}
         selectedTagIds={selectedTagIds}
         selectedItemIds={selectedItemIds}
@@ -660,8 +734,8 @@ export function CampaignCreateForm({
       </section>
 
       {/* SAVE */}
-      <input type="hidden" name="worldActor" value={actorId}/>
-      <CampaignWorldInitializer key={actorId} actorId={actorId} campaignId={null} onReady={setWorldReady}/>
+      {error && <p role="alert" className="rounded-xl border border-red-300/25 bg-red-950/20 p-4 text-sm text-red-200">{error}</p>}
+      {!worldReady && <p role="status" className="text-sm text-slate-400">Finish the World choice at the top, or choose No World.</p>}
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <a
           href={getCampaignControlHref()}
@@ -687,7 +761,7 @@ export function CampaignCreateForm({
 
         <button
           type="submit"
-          disabled={!worldReady}
+          disabled={!worldReady || saving || Boolean(waiting)}
           className="
             rounded-full
             border
@@ -704,7 +778,7 @@ export function CampaignCreateForm({
             hover:shadow-2xl
           "
         >
-          Create Campaign
+          {saving ? "Creating…" : "Create Campaign"}
         </button>
       </div>
     </form>

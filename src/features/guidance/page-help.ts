@@ -1,4 +1,4 @@
-import { platformHelp } from "@/platform/guidance";
+import { platformHelp, withAddedTopics } from "@/platform/guidance";
 
 import { FIELD_HELP } from "./field-help";
 
@@ -201,7 +201,7 @@ export function getPageHelp(pathname: string): PageHelp {
   else if (/\/characters(?:\/|$)/.test(pathname)) key = "character";
   else if (/\/shops(?:\/|$)/.test(pathname)) key = "shop";
   else if (/\/towns(?:\/|$)/.test(pathname)) key = "town";
-  return guides[key];
+  return withAddedTopics(key, guides[key]);
 }
 
 export function pageHelpTopics(guide: PageHelp): Array<[string, string]> {

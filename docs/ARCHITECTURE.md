@@ -44,7 +44,7 @@ Campaign ownership, World sharing, private notes and hidden table information ke
 
 - **The Heavens** (G.O.D.): Campaigns, Races, Skills, Creatures, Equipment, Inventory, NPCs.
 - **The Realms** (Player): Characters, advancement, spells.
-- **Worlds**: World building, history and the Atlas map maker. One window at a time edits a World. A Campaign takes its own copy of a World, so play never changes the original.
+- **Worlds**: World building, history and the Atlas map maker. One window at a time edits a World. A Campaign takes its own copy of a World, so play never changes the original. Each World can list the Races, Creatures, items, systems and currency that exist there (`platform.world_library`, `world_content`), and dates for them (`world_content_moment`) that are ordinary History entries. Create Campaign starts from that list through `src/platform/worlds/`; a World without a list, or no World, leaves every library open.
 - **Convergence**: preparing and running Sessions, maps, dice, conversation and live combat.
 - **The Commons**: chat rooms, private messages, friends, blocking and reports. Blocks and pauses are checked inside the original chat service, so no route around them exists.
 

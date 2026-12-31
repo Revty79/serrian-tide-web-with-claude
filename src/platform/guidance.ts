@@ -66,3 +66,17 @@ const guides: [RegExp, PageHelp][] = [
 ];
 
 export const platformHelp = (pathname: string) => guides.find(([address]) => address.test(pathname))?.[1];
+
+/** Topics this project adds to help the original already has. */
+const addedTopics: Record<string, PageHelp["topics"]> = {
+  worlds: {
+    "What exists in a World": "Open Races, Creatures & Items to list what lives and can be found there. A new Campaign set in the World starts with that list. Leave a part empty to keep that whole library open. Campaigns you already have don't change.",
+    "Dates for Races, Creatures and items": "Choose Add a date to record when something first appeared, was discovered, died out or returned. The date becomes an entry in the World's History, or you can connect an entry you've already written.",
+  },
+  campaign: {
+    "Choosing a World": "The World comes first on Create Campaign because it fills in the Races, Creatures, items, systems and currency. No World is always fine: every library stays open. You can change anything it filled in, and the World itself never changes.",
+    "Show everything": "With a World chosen, each part shows only what exists there. Show everything opens your whole library for that part.",
+    "Starting World year": "Things that first appear after that year, or are already gone by then, are left out. Something discovered later was there all along, so it stays.",
+  },
+};
+export const withAddedTopics = (key: string, guide: PageHelp): PageHelp => addedTopics[key] ? { ...guide, topics: { ...addedTopics[key], ...guide.topics } } : guide;

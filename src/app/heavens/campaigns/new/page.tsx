@@ -12,7 +12,8 @@ import { requireRoom } from "@/platform/membership/service";
 import { getCampaignCreationReferenceData } from "../actions";
 import { CampaignCreateForm } from "./campaign-create-form";
 
-export default async function NewCampaignPage() {
+export default async function NewCampaignPage({ searchParams }: { searchParams: Promise<{ world?: string | string[] }> }) {
+  const { world } = await searchParams;
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -57,7 +58,7 @@ export default async function NewCampaignPage() {
           </p>
         )}
 
-        <CampaignCreateForm key={session.user.id} actorId={session.user.id} references={references} />
+        <CampaignCreateForm key={session.user.id} initialWorldId={typeof world === "string" ? world : undefined} actorId={session.user.id} references={references} />
       </div>
     </main>
   );

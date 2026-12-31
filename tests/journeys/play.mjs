@@ -95,6 +95,8 @@ step("a Campaign takes its own copy of that World, with Races, systems and start
   const god = await person("god");
   await god.goto("/heavens/campaigns/new");
   await settled(god);
+  await god.getByLabel("Where it’s set").selectOption(state.world);
+  await god.getByText("doesn’t list what exists there yet").waitFor({ timeout: 60000 });
   const fields = { name: "Bridges of Tidewatch", overview: "Two friends follow a drowned bell.", attributePoints: 150, skillPoints: 100, maxStartingSkill: 50,
     pointsToUnlockNextTier: 25, maxPointsInSkill: 100, startingCreditAmount: 500, assignedFatePoints: 3 };
   for (const [name, value] of Object.entries(fields)) await god.locator(`[name="${name}"]`).fill(String(value));
@@ -106,12 +108,6 @@ step("a Campaign takes its own copy of that World, with Races, systems and start
   await god.waitForFunction(() => [...document.querySelectorAll("button")].some(button => button.textContent.trim() === "Move All →" && !button.disabled));
   await god.getByRole("button", { name: "Move All →" }).click();
   await god.getByText("All matching Items have been added.").waitFor();
-  await god.getByLabel("Source World", { exact: true }).selectOption(state.world);
-  await god.getByRole("button", { name: "Prepare current private baseline" }).click();
-  const review = god.getByRole("button", { name: "Review inheritance", exact: true });
-  await god.waitForFunction(() => [...document.querySelectorAll("button")].some(button => button.textContent === "Review inheritance" && !button.disabled));
-  await review.click();
-  await god.getByLabel("I reviewed this independent continuity and its pinned source baseline.").check();
   await god.getByRole("button", { name: "Create Campaign", exact: true }).click();
   await god.waitForURL(url => url.pathname === "/heavens" && url.searchParams.has("campaign"), { timeout: 120000 });
   state.campaign = Number(new URL(god.url()).searchParams.get("campaign"));

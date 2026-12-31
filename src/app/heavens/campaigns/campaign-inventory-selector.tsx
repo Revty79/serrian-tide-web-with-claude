@@ -32,6 +32,10 @@ type Props = {
   selectedItemIds: readonly number[];
   onSelectedTagIdsChange: (ids: number[]) => void;
   onSelectedItemIdsChange: (ids: number[]) => void;
+  place?: "Campaign" | "World";
+  /** Only offers these Items. Whatever is already selected stays visible. */
+  onlyItemIds?: readonly number[];
+  note?: React.ReactNode;
 };
 
 export function CampaignInventorySelector({
@@ -41,6 +45,9 @@ export function CampaignInventorySelector({
   selectedItemIds,
   onSelectedTagIdsChange,
   onSelectedItemIdsChange,
+  place = "Campaign",
+  onlyItemIds,
+  note,
 }: Props) {
   const [loadState, setLoadState] = useState<{
     requestKey: string;
@@ -56,7 +63,11 @@ export function CampaignInventorySelector({
   const selectedItemKey = selectedItemIds.join(",");
   const requestKey = `${campaignId ?? "new"}|${selectedTagKey}|${selectedItemKey}`;
   const loading = loadState.requestKey !== requestKey;
-  const items = loadState.items;
+  const items = useMemo(() => {
+    if (!onlyItemIds) return loadState.items;
+    const offered = new Set([...onlyItemIds, ...selectedItemIds]);
+    return loadState.items.filter((item) => offered.has(item.id));
+  }, [loadState.items, onlyItemIds, selectedItemIds]);
   const error = loading ? "" : loadState.error;
 
   useEffect(() => {
@@ -157,13 +168,13 @@ export function CampaignInventorySelector({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs uppercase tracking-[0.14em] text-purple-200">
-            Campaign Catalog
+            {place} Catalog
           </p>
           <h2 className="font-sans mt-2 text-3xl text-slate-100">
             Inventory Genres & Items
           </h2>
           <span className="mt-2 block text-xs text-slate-300">
-            {selectedTagIds.length} genres selected · {selectedItemIds.length} Campaign Items
+            {selectedTagIds.length} genres selected · {selectedItemIds.length} {place} Items
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -188,8 +199,9 @@ export function CampaignInventorySelector({
 
       <p className="mt-3 text-sm leading-6 text-slate-400">
         Choose genres to build the tagged Equipment and Inventory pool, then move
-        the records you want into this Campaign.
+        the records you want into this {place}.
       </p>
+      {note ? <div className="mt-4">{note}</div> : null}
 
       <div data-preserve-scroll="campaign-inventory-genres" className="mt-5 grid max-h-[24rem] gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3" aria-label="Item genres">
         {tags.map((tag) => {
@@ -310,19 +322,19 @@ export function CampaignInventorySelector({
             disabled={selectedItemIds.length === 0}
             onClick={() => onSelectedItemIdsChange([])}
           >
-            Clear Campaign Items
+            Clear {place} Items
           </TransferButton>
         </div>
 
         <InventoryList
           preserveKey="campaign-inventory-selected"
-          heading="Available in Campaign"
+          heading={place === "World" ? "Exists in this World" : "Available in Campaign"}
           count={`${selectedItemIds.length} selected`}
           items={selectedItems}
           activeId={activeCampaignId}
           emptyMessage={
             loading && selectedItemIds.length > 0
-              ? "Reading selected Campaign Items…"
+              ? "Reading the selected Items…"
               : "Double-click an Item on the left or use the transfer buttons."
           }
           onSelect={setActiveCampaignId}
@@ -331,7 +343,7 @@ export function CampaignInventorySelector({
       </div>
 
       <p className="mt-4 text-xs leading-5 text-slate-300">
-        Double-click Items to move them between lists. Genre, tab, and search changes remain unsaved until you save the Campaign.
+        Double-click Items to move them between lists. Genre, tab, and search changes remain unsaved until you save the {place}.
       </p>
     </section>
   );

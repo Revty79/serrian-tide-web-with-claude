@@ -79,6 +79,14 @@ export async function readWorldLibrary(userId: string, worldId: string, timeline
   return { records, lists: parent.permission.role === "owner" || parent.permission.role === "editor" ? stored.lists : null, revision: stored.revision, hidden };
 }
 
+/** What one History entry is about. */
+export async function entryRecords(userId: string, worldId: string, entryId: string, review = false) {
+  const parent = await worldReadAccess(userId, worldId, review, "peoples"), found = await db.select().from(worldContentMoment).where(and(eq(worldContentMoment.worldId, worldId), eq(worldContentMoment.entryId, entryId))).orderBy(worldContentMoment.id);
+  const names = new Map(found.filter(row => row.kind === "system").map(row => [`system:${row.recordId}`, row.recordId]));
+  for (const kind of KINDS) for (const row of await named(db, review ? parent.ownerId : userId, kind, found.filter(entry => entry.kind === kind).map(entry => Number(entry.recordId)))) names.set(`${kind}:${row.id}`, row.name);
+  return { records: found.flatMap(row => { const name = names.get(`${row.kind}:${row.recordId}`); return name ? [{ id: row.id, kind: row.kind, name, what: row.what }] : []; }) };
+}
+
 /** Everything the editor can choose from, and the Campaigns whose lists can be copied in. */
 export async function libraryChoices(userId: string, worldId: string) {
   const parent = await worldReadAccess(userId, worldId, false, "peoples");
