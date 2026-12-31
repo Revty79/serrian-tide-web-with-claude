@@ -15,7 +15,7 @@ import {
 import { AREAS, SETTINGS, keepOnly, readShape } from "./choose.mjs";
 import { CannotRebuild, fitRelease, rebuildInto } from "./rebuild.mjs";
 import {
-  HEADLINE, NEVER_COPIED, arrivedTables, columnList, describeReferences, describeTables, findOrphans, groupOf, insertRows, keySql,
+  HEADLINE, NEVER_COPIED, arrivedTables, columnList, describeReferences, describeTables, findOrphans, groupOf, insertRows, keySql, liftLinks,
   packSql, readChecksums, steady, summarize, tableName, unpackSql,
 } from "./records.mjs";
 
@@ -306,14 +306,17 @@ async function chooseOwner(client, username) {
   await client.query("insert into website_owner (singleton, user_id) values (true, $1) on conflict (singleton) do update set user_id=excluded.user_id, assigned_at=now()", [found.id]);
 }
 
-/** Copy the records of tables that only this site has, as long as the accounts and records they point to came along. */
+/**
+ * Copy the records of tables that only this site has, as long as the accounts and records they point to came along.
+ * One that only mentions a missing account, such as who changed a setting, stays without that name.
+ */
 async function carryOwn(fromPool, toPool, samePerson = new Map()) {
   return withClient(fromPool, from => withClient(toPool, async to => {
     const arrived = new Set((await arrivedTables(to)).map(table => table.name));
     const tables = (await describeTables(from)).filter(table => !arrived.has(table.name) && !table.name.startsWith("transfer_"));
     const own = new Set(tables.map(table => table.name)), references = (await describeReferences(from)).filter(ref => own.has(ref.child));
     await to.query("begin");
-    const restore = await deferConstraints(to, tables, references);
+    const restore = await liftLinks(to, "public", [...own]);
     let copied = 0, skipped = 0;
     for (const table of tables) await to.query(`delete from ${tableName(table)}`);
     for (const table of tables) {
@@ -321,6 +324,7 @@ async function carryOwn(fromPool, toPool, samePerson = new Map()) {
       renamePeople(rows, table, references, samePerson);
       for (let i = 0; i < rows.length; i += 200) copied += await insertRows(to, table, rows.slice(i, i + 200).map(r => r[0]));
     }
+    for (const ref of references) if (ref.emptied.length) await forget(to, ref);
     for (let removed = 1; removed;) {
       removed = 0;
       for (const ref of references) removed += await dropDangling(to, ref);
@@ -338,11 +342,11 @@ async function carryOwn(fromPool, toPool, samePerson = new Map()) {
   }));
 }
 
-async function dropDangling(client, ref) {
-  const child = `public.${quote(ref.child)}`, parent = `${quote(ref.parentSchema)}.${quote(ref.parent)}`;
-  const match = ref.childColumns.map((name, i) => `p.${quote(ref.parentColumns[i])} = c.${quote(name)}`).join(" and ");
-  return (await client.query(`delete from ${child} c where ${ref.childColumns.map(n => `c.${quote(n)} is not null`).join(" and ")} and not exists (select 1 from ${parent} p where ${match})`)).rowCount;
-}
+/** Records whose link leads nowhere. */
+const dangling = ref => `${ref.childColumns.map(name => `c.${quote(name)} is not null`).join(" and ")} and not exists (select 1 from ${quote(ref.parentSchema)}.${quote(ref.parent)} p
+  where ${ref.childColumns.map((name, i) => `p.${quote(ref.parentColumns[i])} = c.${quote(name)}`).join(" and ")})`;
+const dropDangling = async (client, ref) => (await client.query(`delete from public.${quote(ref.child)} c where ${dangling(ref)}`)).rowCount;
+const forget = (client, ref) => client.query(`update public.${quote(ref.child)} c set ${ref.emptied.map(name => `${quote(name)}=null`).join(", ")} where ${dangling(ref)}`);
 
 /**
  * Let related records arrive in any order inside this transaction. The returned

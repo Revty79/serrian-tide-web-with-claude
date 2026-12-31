@@ -154,6 +154,28 @@ test("a full copy refuses to leave accounts behind without being told", async ()
   await assert.rejects(engine.replaceAll(await capture()), /only on this site: Rachael|rachael/i);
 });
 
+test("a full copy leaves this site's own accounts with their Shop records, and keeps what only mentions them", async () => {
+  const [{ id: seller }] = await query(siteUrl, `select id from "user" where username='rachael'`), uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  // A product and its version point at each other, and a refund points at the order line. All of it belongs to the account that stays behind.
+  await query(siteUrl, `begin; set constraints all deferred;
+    insert into product (id, slug, seller_id, category_id, title) values ('${uuid(1)}','left-behind','${seller}',(select id from product_category order by id limit 1),'Left behind');
+    insert into product_version (id, product_id, number, contents, listing, created_by) values ('${uuid(2)}','${uuid(1)}',1,'[]','{}','${seller}');
+    update product set live_version_id='${uuid(2)}' where id='${uuid(1)}';
+    insert into store_order (id, user_id, request_id, status, currency, subtotal_cents, total_cents, provider) values ('${uuid(3)}','${seller}','${uuid(4)}','paid','USD',500,500,'sandbox');
+    insert into order_line (id, order_id, product_id, version_id, seller_id, title, price_cents, total_cents) values ('${uuid(5)}','${uuid(3)}','${uuid(1)}','${uuid(2)}','${seller}','Left behind',500,500);
+    insert into refund (order_id, line_id, amount_cents, requested_by, reason) values ('${uuid(3)}','${uuid(5)}',500,'${seller}','Bought twice');
+    insert into membership_term (user_id, plan_id, source, granted_by, reason) values ('player-1','creator','lifetime','${seller}','Thank you'), ('${seller}','god','lifetime',null,'Own');
+    update setting set value='1500', updated_by='${seller}' where key='store.commissionBps';
+    commit`);
+  const report = await engine.replaceAll(await capture(), { owner: "Brannan", leaveBehind: true });
+  assert.deepEqual(report.leftBehind.map(name => name.toLowerCase()), ["rachael"]);
+  assert.deepEqual(await query(siteUrl, "select (select count(*) from product)::int as products, (select count(*) from store_order)::int as orders, (select count(*) from refund)::int as refunds"), [{ products: 0, orders: 0, refunds: 0 }]);
+  assert.deepEqual(await query(siteUrl, "select user_id, plan_id, granted_by from membership_term"), [{ user_id: "player-1", plan_id: "creator", granted_by: null }], "a gift stays when the person who gave it doesn't come along");
+  assert.deepEqual(await query(siteUrl, "select value, updated_by from setting where key='store.commissionBps'"), [{ value: 1500, updated_by: null }]);
+  const links = "select count(*)::int as n, count(*) filter (where convalidated)::int as checked from pg_constraint where contype='f' and connamespace='public'::regnamespace";
+  assert.deepEqual(await query(siteUrl, links), await query(withDatabase(real, report.recovery), links), "every link between tables is back");
+});
+
 test("the original database was never changed by any of this", async () => {
   assert.equal((await query(originUrl, "select count(*)::int as n from session"))[0].n, 1);
   assert.equal((await query(originUrl, "select to_regclass('website_owner') as own"))[0].own, null);

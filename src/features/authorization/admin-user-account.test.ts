@@ -143,7 +143,7 @@ test("the admin route guards access, handles missing users, and preserves role c
   assert.match(detailPage, /getAdminUserAccountSummary\(userId\)/);
   assert.match(detailPage, /Race NPCs Controlled/);
   assert.match(detailPage, /Creature NPCs Controlled/);
-  assert.match(usersPage, /action=\{setUserRole\}/);
+  assert.match(usersPage, /setRole=\{setUserRole\}/);
   assert.match(usersPage, /View Account/);
 });
 

@@ -34,11 +34,13 @@ export async function arrivedTables(client) {
   return all.filter(table => arrived.has(table.name)).map(table => ({ ...table, columns: table.columns.filter(name => arrived.get(table.name).has(name)) }));
 }
 
+/** Every link between tables. `emptied` lists the columns that become empty when the other record goes, instead of taking this one along. */
 export async function describeReferences(client, schema = "public") {
   const { rows } = await client.query(`
     select k.conname as name, c.relname as child, p.relname as parent, pn.nspname as "parentSchema", k.condeferrable as deferrable, k.condeferred as deferred,
       array(select a.attname::text from unnest(k.conkey) with ordinality u(n,o) join pg_attribute a on a.attrelid=k.conrelid and a.attnum=u.n order by u.o) as "childColumns",
-      array(select a.attname::text from unnest(k.confkey) with ordinality u(n,o) join pg_attribute a on a.attrelid=k.confrelid and a.attnum=u.n order by u.o) as "parentColumns"
+      array(select a.attname::text from unnest(k.confkey) with ordinality u(n,o) join pg_attribute a on a.attrelid=k.confrelid and a.attnum=u.n order by u.o) as "parentColumns",
+      array(select a.attname::text from unnest(case when k.confdeltype='n' then coalesce(k.confdelsetcols, k.conkey) end) n join pg_attribute a on a.attrelid=k.conrelid and a.attnum=n) as emptied
     from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_class p on p.oid=k.confrelid
     join pg_namespace n on n.oid=c.relnamespace join pg_namespace pn on pn.oid=p.relnamespace
     where k.contype='f' and n.nspname=$1 and c.relkind='r' order by c.relname, k.conname`, [schema]);
@@ -91,13 +93,13 @@ export async function findOrphans(client, references, schema = "public") {
 }
 
 /**
- * For a scratch copy only: take every link between tables off, so records can be removed in any order. The
+ * For a scratch copy only: take the links off every table, or those named, so records can be removed in any order. The
  * returned function puts each one back exactly as it was, and PostgreSQL checks every record against it.
  */
-export async function liftLinks(client, schema) {
+export async function liftLinks(client, schema, only = null) {
   const { rows: links } = await client.query(`select conname as name, conrelid::regclass::text as "table", pg_get_constraintdef(oid) as rule from pg_constraint
-    where contype='f' and connamespace=$1::regnamespace order by conrelid::regclass::text, conname`, [schema]);
-  const tables = (await describeTables(client, schema)).map(tableName);
+    where contype='f' and connamespace=$1::regnamespace and ($2::text[] is null or (select relname from pg_class where oid=conrelid) = any($2)) order by conrelid::regclass::text, conname`, [schema, only]);
+  const tables = (await describeTables(client, schema)).filter(table => !only || only.includes(table.name)).map(tableName);
   for (const table of tables) await client.query(`alter table ${table} disable trigger user`);
   for (const link of links) await client.query(`alter table ${link.table} drop constraint ${quote(link.name)}`);
   return async () => {

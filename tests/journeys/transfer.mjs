@@ -25,10 +25,11 @@ await originDb.query("insert into race_skill_links (race_id, skill_id, link_type
 await originDb.end();
 await backupDatabase(originUrl, file);
 
-const browser = await launch(); let pool = await testPool();
+const browser = await launch(); let pool = await testPool(), screen;
 try {
   await pool.query("delete from website_owner; delete from user_role where role='admin'");
   const { page, problems } = await visitor(browser), boss = await register(page, "Sable");
+  screen = page;
   await grantRoles(pool, boss.username, ["admin", "god"]);
   await pool.query(`insert into website_owner (user_id) select id from "user" where username=$1`, [boss.username]);
   await pool.end();
@@ -107,7 +108,7 @@ try {
   assert.equal((await pool.query(`select count(*)::int as n from "user" where username=$1`, [boss.username])).rows[0].n, 1, "undo brings the earlier accounts back");
   assert.deepEqual(problems.filter(text => !/401|ERR_|Failed to (load|fetch)|503/.test(text)), []);
   console.log("Transfer journey passed.");
-} finally {
+} catch (error) { if (screen) await shot(screen, "transfer-failed", { fullPage: true }).catch(() => {}); throw error; } finally {
   await browser.close(); await pool.end().catch(() => {});
   rmSync(file, { force: true }); rmSync(path.join(root, ".local/test-storage/transfer", process.env.SERRIAN_TEST_DATABASE ?? "journey"), { recursive: true, force: true });
   await dropTestDatabase(base, TEST_PREFIX + "journey_origin");

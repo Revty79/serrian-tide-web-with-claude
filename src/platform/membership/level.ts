@@ -9,6 +9,9 @@ import { websiteOwner } from "@/db/administration-schema";
 //   the free Player plan
 // The Website Owner always has the highest level.
 
+/** The reason on what is left of a paid period after a plan change. It has no subscription any more, but it was paid for. */
+export const PAID_REMAINDER = "Paid period before a plan change";
+
 /** The plan ID of an account's level, for lists and searches. `account` is the column holding the account's ID. */
 export const levelOf = (account: SQL) => sql<string>`(select p.id from ${membershipPlan} p
   where p.id = 'player'

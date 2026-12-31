@@ -146,7 +146,7 @@ test("terminal authorization failures clear Chat state before navigation and eve
 test("role changes transactionally publish generic committed directory invalidations", () => {
   assert.match(roleActions, /db\.transaction\(\(tx\) => setUserRoleInTransaction/);
   assert.doesNotMatch(roleActions, /\.insert\(userRole\)|\.delete\(userRole\)/);
-  assert.match(roleService, /onConflictDoNothing\(\)[\s\S]*returning/);
+  assert.match(roleService, /onConflictDoUpdate[\s\S]*returning/);
   assert.match(roleService, /if \(changedRows\.length > 0\)[\s\S]*publishChatDirectoryInvalidationInTransaction\(tx\)/);
   assert.match(roleService, /You cannot remove your own administrator access/);
 });

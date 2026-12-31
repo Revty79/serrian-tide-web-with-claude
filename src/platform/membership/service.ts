@@ -13,6 +13,7 @@ import type { Permission } from "../authority/permissions";
 import { recordEvent } from "../authority/history";
 import { readSettings } from "../authority/settings";
 import { giveCreatorAccess } from "../store/fulfillment";
+import { PAID_REMAINDER } from "./level";
 
 export const RESOURCES: Record<Resource, string> = { campaigns: "Campaigns", worlds: "Worlds", storage: "Storage" };
 export type Plan = typeof membershipPlan.$inferSelect;
@@ -90,8 +91,8 @@ export async function setLevel(actorId: string, userId: string, level: string) {
     if (!plan && level !== NO_ACCESS) throw new Refused("Choose a level.");
     if (plan && !plan.active) throw new Refused(`${plan.name} isn’t in use.`);
     const given = await tx.select({ term: membershipTerm, plan: membershipPlan }).from(membershipTerm).innerJoin(membershipPlan, eq(membershipPlan.id, membershipTerm.planId))
-      // What is left of a paid period after a plan change has no subscription and no giver. It was paid for, so it stays.
-      .where(and(eq(membershipTerm.userId, userId), isNull(membershipTerm.closedAt), isNull(membershipTerm.subscriptionId), or(eq(membershipTerm.source, "lifetime"), sql`${membershipTerm.grantedBy} is not null`)));
+      // Someone who gave a membership may have left, so an empty giver alone doesn't mean it was paid for.
+      .where(and(eq(membershipTerm.userId, userId), isNull(membershipTerm.closedAt), isNull(membershipTerm.subscriptionId), sql`not (${membershipTerm.grantedBy} is null and ${membershipTerm.reason} = ${PAID_REMAINDER})`));
     const touched = [...(plan ? [plan] : []), ...given.map(entry => entry.plan)].filter(entry => entry.id !== "player" && entry.id !== "god");
     if ((given.length || touched.length) && !may("memberships.manage")) throw new Refused("Your account can’t give or take away memberships.");
     if (touched.some(entry => !entry.subscribable) && !may("store.rules")) throw new Refused(`Only the Website Owner can give or take away the ${touched.find(entry => !entry.subscribable)!.name} membership.`);

@@ -81,6 +81,13 @@ test("a paid level stays until it ends, and the tools stay open afterward", asyn
   assert.equal(after.plan.id, "player", "the room goes back to the free plan"); assert.equal(after.publishing, false); assert.equal(await roles("payer"), "god player", "they can still open what they made");
 });
 
+test("a gift can be taken back after its giver left, and what is left of a paid period can't", async () => {
+  await person("gifted", "player");
+  const term = (reason: string) => run("insert into membership_term (user_id, plan_id, source, ends_at, reason) values ('gifted','creator','complimentary',now()+interval '9 days',$1)", [reason]);
+  await term("Prize"); assert.equal(await levelOf("gifted"), "creator"); assert.equal(await membership.setLevel("owner", "gifted", "player"), "Player");
+  await term("Paid period before a plan change"); assert.equal(await membership.setLevel("owner", "gifted", "player"), "Creator");
+});
+
 test("a free Player can run the Campaign in their plan once memberships start", async () => {
   await enforce(false); await assert.rejects(membership.openTools("joe"), /haven’t started/);
   await enforce(true); await membership.openTools("joe"); await membership.openTools("joe");

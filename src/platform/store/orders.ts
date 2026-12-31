@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { allowance, hostingProduct, membershipPlan, membershipTerm, subscription, type Resource } from "@/db/membership-schema";
 import { cartItem, entitlement, ledgerEntry, orderLine, paymentEvent, product, promotion, refund, storeOrder } from "@/db/store-schema";
+import { PAID_REMAINDER } from "../membership/level";
 import { confirmPermission, Refused, type Connection, type Transaction } from "../authority/core";
 import { recordEvent } from "../authority/history";
 import { readSettings } from "../authority/settings";
@@ -243,7 +244,7 @@ async function applySubscriptionEvent(tx: Transaction, providerId: string, event
   if (current.kind === "plan") {
     if (planId !== current.planId && start > new Date()) {
       // The old plan finishes its paid period before the new one begins.
-      await tx.update(membershipTerm).set({ subscriptionId: null, source: "complimentary", reason: "Paid period before a plan change" }).where(eq(membershipTerm.subscriptionId, current.id));
+      await tx.update(membershipTerm).set({ subscriptionId: null, source: "complimentary", grantedBy: null, reason: PAID_REMAINDER }).where(eq(membershipTerm.subscriptionId, current.id));
       await tx.insert(membershipTerm).values({ userId: current.userId, planId: planId!, source: "subscription", subscriptionId: current.id, startsAt: start, endsAt: periodEnd, reason: "Plan change" });
     } else await tx.update(membershipTerm).set({ endsAt: periodEnd, planId: planId! }).where(eq(membershipTerm.subscriptionId, current.id));
   } else await tx.update(allowance).set({ endsAt: periodEnd }).where(eq(allowance.subscriptionId, current.id));
