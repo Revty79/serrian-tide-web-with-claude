@@ -15,6 +15,18 @@ No real money can move yet. The only payment provider is a sandbox that shows a 
 | Upgrading in the middle of a paid period | Not built | Plan changes start at the next renewal |
 | Tax, invoices, licence terms | Not built | Needs professional advice |
 
+## Levels
+
+Player, G.O.D., Creator and Ascendant are one ladder. An account's level is its membership, whether it was paid for, given until a date, or set by hand.
+
+- **Set a level by hand:** Admin → User Management, in the Level column. It has no end. Only the Website Owner can give Ascendant.
+- **Give one until a date:** Admin → Memberships, or the member's account page.
+- **Paid levels** can't be lowered by hand. They last to the end of what was paid for.
+- **When a level ends,** the member keeps everything they made and can still open it. They can add more only if the level they have now leaves room.
+- **The Website Owner** has every level and no limits.
+
+Limits count only when **Enforce membership limits** is on in Admin → Shop → Rules. Turn it on when memberships start. From then on a free Player can open The Heavens from their Membership page, for the one Campaign their plan includes. Until then, staff decide who can run Campaigns.
+
 ## Plans in place now
 
 These come from the owner's own accounts document in the visual reference project (`docs/accounts-and-authority.md`). Change them in Admin → Memberships.
@@ -32,7 +44,7 @@ Extra hosting each month: one Campaign $2.99, one World $4.99, 5 GB of storage $
 
 - **Shop:** search, categories, product pages, cart, codes, checkout, order history and a library of what you own.
 - **Products:** Worlds, adventures, series, maps, character expansions, content packs, books and handouts. A product has versions with files. Buyers get later versions.
-- **Memberships and hosting:** subscribe, change plan, cancel, resume. Complimentary memberships and extra hosting come from Admin.
+- **Memberships and hosting:** subscribe, change plan, cancel, resume. Levels, gifts and extra hosting come from Admin.
 - **Creator Workspace:** draft, submit for review, publish, see sales and earnings.
 - **Admin:** products, creator review, orders, refunds, promotions, plans, prices and rules. Every change is recorded.
 

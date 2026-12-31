@@ -20,7 +20,7 @@ You need two things from the computer that runs the original site.
 Sign in as the Website Owner and open **Admin → Migration Center**.
 
 1. Select the backup. If you didn't save it in `.local\import`, choose **Add a backup file**.
-2. Choose **Check this copy**. The site restores the backup into a scratch database, brings it up to date and reports what it holds: accounts, Characters, Campaigns, library records, passwords that keep working, and anything that needs attention. The website doesn't change.
+2. Choose **Check this copy**. The site restores the backup into a scratch database, moves its records into this site's tables and reports what it holds: accounts, Characters, Campaigns, library records, passwords that keep working, and anything that needs attention. The website doesn't change.
 3. Decide how much to bring: [only what you choose](#bring-only-what-you-choose), or [everything](#copy-everything).
 4. Under **Uploaded artwork and map files**, enter the path of the original `storage` folder and choose **Copy files**.
 5. Open **Admin → System** and choose **Mark as official**. Library records that match the official release then become visible to every account.
@@ -61,7 +61,7 @@ You can keep using the original and bring its newer work over again. Make a new 
 
 ## What is checked
 
-- The backup really comes from the original site, at a migration this release knows.
+- The backup really comes from the original site. Anything in it that has no place here is counted and shown.
 - Every record is compared with its source, table by table, after copying.
 - Records that point at something missing stop a full copy.
 - Sign-in sessions and one-time codes are never copied. Password hashes are, so passwords keep working.

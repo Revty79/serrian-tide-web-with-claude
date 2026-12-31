@@ -27,7 +27,7 @@ Backend verification establishes mechanics. The later interface and live tableto
 
 ## Implemented backend handoff
 
-The seven backend passes are complete; see the [Pass 7 evidence and limitations](../reports/combat-completion-pass-7-2026-09-08.md). This handoff records requirements for the subsequent screen assignment, not permission to build those screens now.
+The seven backend passes are complete; see the Pass 7 evidence and limitations (in the main site). This handoff records requirements for the subsequent screen assignment, not permission to build those screens now.
 
 | Screen operation | Existing server action / contract |
 | --- | --- |
@@ -48,7 +48,7 @@ The seven backend passes are complete; see the [Pass 7 evidence and limitations]
 
 Each entity supplies `currentInitiative`, `currentAction` (label, status, original/elapsed/remaining time, expected finish), `canActNow`, `canRespondNow`, `canControl`, `canInspect`, `actionReason`, `responseReason`, `statusText`, and exact eligible response opportunity IDs. `participation` carries revision, departure status, reason and kind. Green is `canActNow || canRespondNow`; red cards remain selectable. Availability is an engine opportunity, not a promise that every source can pass its own cost, target or governance validation.
 
-The [death and spell recovery correction](../reports/combat-closed-state-and-recovery-correction-2026-09-08.md) adds `condition` (current status, reason and revision), independently of voluntary `participation`. `closed` and `runtime.status` describe retained final combat; inspection remains available while ordinary action/response availability is false. G.O.D. entity detail includes `combatHistory` with retained damage/condition/defeat evidence and exact revival effect IDs. Show Cycle of Rebirth's pending stabilization ruling from that record. Use current condition for agency; an old defeat/XP receipt must not make a successfully revived entity appear currently dead. Generic return cannot bypass unresolved conditions.
+The death and spell recovery correction (in the main site) adds `condition` (current status, reason and revision), independently of voluntary `participation`. `closed` and `runtime.status` describe retained final combat; inspection remains available while ordinary action/response availability is false. G.O.D. entity detail includes `combatHistory` with retained damage/condition/defeat evidence and exact revival effect IDs. Show Cycle of Rebirth's pending stabilization ruling from that record. Use current condition for agency; an old defeat/XP receipt must not make a successfully revived entity appear currently dead. Generic return cannot bypass unresolved conditions.
 
 Keep public availability separate from control authority. The G.O.D. owns pause, participation and rulings, and controls NPC/Creature choices; Player Characters retain their Player choices. Use positive Character IDs and exact negative direct-Creature keys, never a Creature template ID in place of an occurrence.
 

@@ -1,0 +1,80 @@
+# What the site does, compared with the original
+
+"Original" is [serrian-tide-website](https://github.com/Revty79/serrian-tide-website) at `61add47a` (December 30, 2026). "Visual" is [Serrian-tide-web-final](https://github.com/Revty79/Serrian-tide-web-final). Paths are the same in the original unless a row says otherwise. Tables are in the schema files of `src/db/`.
+
+| Status | Meaning |
+|---|---|
+| Verified | Used in a real browser by a journey, or tested as a service on a real database |
+| Working | Here with its original unit tests, and its page opens without faults. Nobody has walked through all of it here |
+| Replaced | Something else does this now. The note says what |
+| Not built | Missing here and in the original |
+
+## Playing
+
+| Feature | Where | Tables | Status | Notes |
+|---|---|---|---|---|
+| Register, sign in, sign out | `src/app/login`, `register`, `src/lib/auth.ts` | auth | Verified | Passwords from the original keep working |
+| Password recovery with saved codes | `src/app/forgot-password`, `src/features/authorization` | password-recovery | Working | No email. See [known issues](KNOWN-ISSUES.md) |
+| Choose a path | `src/app/access` | authorization | Verified | Visual's illustrated cards |
+| Build and complete a Character | `src/app/realms`, `src/features/characters` | realm | Verified | Same calculations and limits |
+| Random and guided Characters | `.../random/guided` | realm | Working | |
+| Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | |
+| Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | |
+| Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | |
+| Appearances and sprites | `src/features/appearances` | sprite-appearance | Working | |
+| Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight |
+| Campaign chat | `src/app/convergence/communication` | chat | Working | Stays in its Campaign |
+
+## Running a game
+
+| Feature | Where | Tables | Status | Notes |
+|---|---|---|---|---|
+| Create a Campaign | `src/app/heavens/campaigns/new`, `src/platform/worlds` | campaign, world-library | Verified | New: choose the World first. A Campaign without a World works as before |
+| Campaign Settings, invitations, giving Characters | `src/app/heavens/campaigns` | campaign | Verified | |
+| Races, Skills, Creatures, Equipment, Inventory, Derived Abilities | `src/app/heavens/*` | race, skill, creature, item, derived-ability | Working | Compact layouts kept |
+| NPCs and Creature individuals | `src/app/heavens/npcs` | creature, realm | Working | |
+| Towns and in-game shops | `src/app/heavens/towns`, `shops` | town, shop | Working | In-game money only |
+| Prepare and run a Session | `src/app/convergence/god`, `src/features/tabletop-*` | tabletop | Verified | |
+| Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | One full fight and close. [Rulings](rules/README.md) |
+| Session shop visits, awards, history | `src/features/tabletop-operations` | tabletop-shop-visit, tabletop-closeout-award | Working | |
+
+## Worlds
+
+| Feature | Where | Tables | Status | Notes |
+|---|---|---|---|---|
+| Worlds, History, timelines, calendars | `src/app/worlds`, `src/features/worlds` | world, world-timeline, world-calendar | Verified | |
+| What exists in a World, with dates | `src/platform/worlds` | world-library | Verified | New |
+| Peoples, lore, story, settlements | `src/features/worlds` | world-peoples, world-story, world-town | Working | |
+| Atlas: pixel maps | `src/app/worlds/[worldId]/atlas`, `src/features/map-rendering` | world-pixel-map | Verified | Drawing, saving and reloading |
+| Older Atlas builders | Original: `src/features/worlds/atlas-*` | | Replaced | Pixel maps. Nothing opened them any more |
+| Collaborators and invitations | `src/features/worlds` | world-collaboration | Working | |
+| Official Worlds and personal copies | `src/features/worlds/world-canon-*` | world | Verified | Secret notes and archived places stay behind |
+| A Campaign's own copy of a World | `src/platform/worlds/start-service.ts` | world-continuity | Verified | Play never changes the World |
+
+## Community
+
+| Feature | Where | Tables | Status | Notes |
+|---|---|---|---|---|
+| Global Chat | `src/app/commons`, `src/app/chat`, `src/platform/community` | chat | Verified | Always there. The original's Crossroads room |
+| Board: posts and replies | same | chat, community | Verified | Visual's idea, built here |
+| Private messages, friends, notices, privacy, online status | same | chat, community | Verified | New |
+| Reports, pauses, blocks | `src/app/admin/community` | community | Verified | New |
+| Profile, picture, less motion | `src/app/profile` | community | Verified | New |
+
+## Running the site
+
+| Feature | Where | Tables | Status | Notes |
+|---|---|---|---|---|
+| Accounts and access | `src/app/admin/users` | authorization | Verified | |
+| Levels: Player, G.O.D., Creator, Ascendant | `src/platform/membership` | membership | Verified | From Visual's accounts document. [Rules](COMMERCIAL-SYSTEMS.md#levels) |
+| Website Owner and staff roles | `src/app/admin/staff`, `src/platform/authority` | administration | Verified | New |
+| Shop, Creator Workspace, orders, refunds | `src/app/shop`, `src/platform/store` | store | Verified | New. Test payments only |
+| Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
+| Migration Center | `src/app/admin/transfer`, `tools/transfer.mjs` | transfer | Verified | New. Reads the original, never changes it |
+| Setup, backup, restore, update | `tools/` | | Working | Replaces the original's Ubuntu installer |
+| Docker and server publishing files | Original: `Dockerfile`, `ops/` | | Replaced | Removed. They were for the original's server. Hosting is still open |
+| Real payments, creator payouts, tax | | | Not built | [Decisions needed](COMMERCIAL-SYSTEMS.md) |
+
+## Look
+
+From Visual: the animated dashboard, illustrated cards, nebula and alchemy backgrounds, artwork, typography and colours. See [Visual design](VISUAL-DESIGN.md).

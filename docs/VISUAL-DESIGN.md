@@ -26,17 +26,17 @@ New visitors see **Classic**, the violet galaxy of the visual reference. The ori
 | File | Holds |
 |---|---|
 | `src/app/globals.css` | Theme variables and shared controls (`st-button`, `st-control`) |
-| `src/platform/ui/site.css` | One look for the original's screens: width, headers, spacing, surfaces |
+| `src/platform/ui/site.css` | One look for every screen: width, headers, spacing, surfaces |
 | `src/platform/ui/platform.module.css` | Admin, account and community pages |
 | `src/platform/ui/shop.module.css` | The Shop |
 | `src/platform/ui/parts.tsx` | `Page`, `Panel`, `Table`, `Facts`, `Notice`, `Badge` and `Empty`, shared by the added pages |
 
-Restyling from `site.css` leaves the original's own files alone, so later updates merge cleanly. Its selectors begin with `html body` to win over them without `!important`.
+`site.css` gives every screen the same frame. Its selectors begin with `html body` to win over a screen's own file without `!important`.
 
 ## Checking a change
 
 Look at it in a browser at a wide and a phone width, with a real amount of content. Then run the appearance tests:
 
 ```
-node --import ./scripts/register-test-css.mjs --import tsx --test src/features/appearance/*.test.ts
+node --import ./tests/css-modules.mjs --import tsx --test src/features/appearance/*.test.ts
 ```

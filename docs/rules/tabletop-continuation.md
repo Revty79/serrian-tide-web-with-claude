@@ -1,6 +1,6 @@
 # Tabletop · controlling rulings, December 29, 2026
 
-[Full owner directions](../architecture/tabletop-rebuild/continuation-05-06.md) · [Decision record](../architecture/tabletop-rebuild/rulings.md) · [Historical Initiative contract](initiative-runtime-contract.md)
+[Full owner directions](tabletop-directions-2026-12-29.md) · [Combat rulings](combat-rulings.md) · [Historical Initiative contract](initiative-runtime-contract.md)
 
 ## 019 · eligibility and commitments
 

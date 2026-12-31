@@ -2,9 +2,9 @@
 
 **December 29, 2026 ruling** · [Tabletop continuation](tabletop-continuation.md) controls signed carryover, suspension and awareness, physical commitments, interrupted steps, escape, Scene time and conflicting simultaneous resolutions. Keep the earlier affordability correction.
 
-**Latest rulings:** read [COMBAT-RESUME.md](../../COMBAT-RESUME.md) before resuming. Its busy-actor prohibition supersedes this historical contract's permission to defend during an unfinished action. Its affordability/carryover rule also governs new commitments. Reconcile affected tests explicitly; preserve historical records.
+**Latest rulings:** read the [combat rulings](combat-rulings.md) first. Their busy-actor prohibition supersedes this historical contract's permission to defend during an unfinished action. Its affordability/carryover rule also governs new commitments. Reconcile affected tests explicitly; preserve historical records.
 
-Authority: [Brannan's settled assignment, 8 September 2026](combat-completion-assignment-2026-09-08.md). Existing code and the earlier audit are implementation evidence. This contract introduces no replacement UI or alternate combat engine.
+Authority: Brannan's settled assignment, 8 September 2026. Existing code and the earlier audit are implementation evidence. This contract introduces no replacement UI or alternate combat engine.
 
 Head damage follows the [9 September clarification](combat-head-health-clarification-2026-09-09.md): accumulated head HP at 0 causes unconsciousness; -1 or lower causes death. The earlier severing example is not the minimum death threshold.
 
@@ -30,7 +30,7 @@ The [spell resolution clarification](combat-spell-resolution-clarification-2026-
 
 ## Rules to services
 
-These are the implemented authoritative routes. The [Pass 7 report](../reports/combat-completion-pass-7-2026-09-08.md) records complete service encounters, validation and remaining source-specific ruling boundaries.
+These are the implemented authoritative routes. The Pass 7 report in the main site records complete service encounters, validation and remaining source-specific ruling boundaries.
 
 | Operation | Source / commitment | Timing and resolution | Application / retry identity |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ All Initiative persistence, including retained server actions, now passes throug
 
 Goblin 2's confirmed post-block value is 14; its next cost-4 attack projects to 10, crossing Rowan's 13. This projection is distinct from silently advancing past Mira's still-unselected next ordinary choice. The Hold variant is a separate explicit choice and uses the newly generated fixed defense Roll 36, obtained with `crypto.randomInt(1, 101)` during this assignment. It is not the discarded 94.
 
-Missing Goblin general armor/attributes and universal anatomy are not manufactured. The original trace preserves its supplied first-hit ruling. The follow-up normal-service regression derives 11 damage and the fatal result against the authored 3-HP head without injecting damage, injury narration or defeat. See the [closed-state and recovery correction](../reports/combat-closed-state-and-recovery-correction-2026-09-08.md) for current death/incapacity and source-linked revival behavior.
+Missing Goblin general armor/attributes and universal anatomy are not manufactured. The original trace preserves its supplied first-hit ruling. The follow-up normal-service regression derives 11 damage and the fatal result against the authored 3-HP head without injecting damage, injury narration or defeat. See the [closed-state and recovery correction] (in the main site) for current death/incapacity and source-linked revival behavior.
 
 | Trace checkpoint | Required evidence/outcome |
 | --- | --- |

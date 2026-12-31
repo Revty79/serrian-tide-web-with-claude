@@ -149,12 +149,6 @@ test("screen styles contain no independent color palettes", () => {
   }
 });
 
-test("the permanent repository standard documents and enforces shared theme development", () => {
-  const agents = read("docs/upstream/AGENTS.md");
-  assert.match(
-    agents,
-    /All new or modified interfaces must use the shared semantic theme variables for appearance colors\./,
-  );
-  assert.match(agents, /docs\/architecture\/theme-development\.md/);
-  assert.match(agents, /<!-- BEGIN:nextjs-agent-rules -->[\s\S]*<!-- END:nextjs-agent-rules -->/);
+test("the site standards require the shared theme", () => {
+  assert.match(read("docs/rules/site-standards.md"), /All interfaces use the shared theme variables\./);
 });

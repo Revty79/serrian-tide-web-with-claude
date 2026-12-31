@@ -1,0 +1,25 @@
+# Progress
+
+**Phase:** ready for the owner to use and compare. The site is not open to the public, and no real money can move.
+
+| | |
+|---|---|
+| Based on | serrian-tide-website `61add47a`, December 30, 2026 |
+| Database | One history, `drizzle/0000_serrian_tide.sql`: 392 tables |
+| Tests | [Results](TEST-RESULTS.md) |
+| Open | [Next steps](NEXT-STEPS.md), [known issues](KNOWN-ISSUES.md) |
+
+## Done
+
+1. **The game.** Characters, Campaigns, Worlds, libraries, Convergence, combat and the Atlas, with the original's rules and calculations. [Feature by feature](FEATURE-PARITY.md).
+2. **The look.** The visual project's dashboard, artwork, typography and colours on every page.
+3. **Accounts.** Website Owner, staff roles, the four levels, profiles, activity history.
+4. **The Commons.** Global Chat, a board with posts and replies, private messages, friends, notices, privacy, reports and moderation. Campaign chat stays in its Campaign.
+5. **Shop and memberships.** Products, versions, orders, refunds, promotions, creator sales and plans, with test payments.
+6. **Worlds first.** A World lists what exists in it, with dates on its timeline. Create Campaign starts by choosing a World, or none.
+7. **Moving data.** Copy everything, choose what to bring, bring in later changes, undo.
+8. **The clean build.** Two database histories became one. Tables, functions, pages, scripts and pictures that nothing used are gone: 5,292 files became about 2,230, and 499 tables became 392. Existing databases convert with `npm run db:migrate`, which checks every record and keeps the old database.
+
+## Continuing the work
+
+Read [CLAUDE.md](../CLAUDE.md), then [ARCHITECTURE.md](ARCHITECTURE.md). Run `npm run original` to see what the main site has added. The next task is the first unfinished line of work in [NEXT-STEPS.md](NEXT-STEPS.md).
