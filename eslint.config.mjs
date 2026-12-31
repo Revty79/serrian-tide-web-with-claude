@@ -2,24 +2,8 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-const eslintConfig = defineConfig([
+export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    ".next-*/**",
-    "artifacts/**",
-    // Private database/storage files and local operator launchers are not application source.
-    "storage/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-    // Private working files and read-only copies of the original sites.
-    ".local/**",
-    ".reference/**",
-  ]),
+  globalIgnores([".next/**", ".next-*/**", "next-env.d.ts", "storage/**", ".local/**", ".reference/**"]),
 ]);
-
-export default eslintConfig;

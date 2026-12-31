@@ -5,7 +5,7 @@ import "server-only";
 import {createHash,randomUUID} from "node:crypto";
 import {and,asc,eq,ilike,isNull,or,sql} from "drizzle-orm";
 import {db} from "@/db";
-import {worldGeography} from "@/db/world-atlas-schema";
+import {worldGeography} from "@/db/world-geography-schema";
 import {worldSettlementProfile} from "@/db/world-town-schema";
 import {worldTownPlace,worldShop,worldShopLocation,worldShopOffering,worldTownResident,worldPlacePerson,worldCreationOperation} from "@/db/world-town-commerce-schema";
 import {item,weaponProfile,armorProfile} from "@/db/item-schema";

@@ -14,7 +14,6 @@ import { hasWorldScope, type WorldScope } from "./world-permissions";
 import { ordinaryKnowledge } from "./knowledge-preview";
 import { WorldTownWorkspace } from "./world-town-workspace";
 import { PixelMapWorkspace } from "./pixel-map-workspace";
-import { normalizeWorldsQuery } from "./atlas-availability";
 import { LinkDirtyContext } from "./linking-panel";
 import { SkyWorkspace } from "./sky-workspace";
 
@@ -45,7 +44,7 @@ import { WorldCover } from "./world-registry";
 import { WorldAtlasContextProvider, WorldAtlasDateSelection, WorldAtlasReturn } from "./world-atlas-context-client";
 import { worldAtlasYear,worldContextUrl } from "./world-atlas-context";
 import {WorldRecordMapLinks} from "./world-atlas-discovery-client";
-import { requestNativeWorkspaceNavigation } from "./native-map-history-client";
+import { requestWorkspaceNavigation } from "./workspace-navigation";
 type Selected = {kind:"era";record:EraRecord} | {kind:"entry";record:EntryRecord};
 function HistoryDetails({ ordinary=false,timelineId,onLinked,selected, eras, displaySystem, review, canEdit, pending, error, onClose, onEdit, onLifecycle }: { ordinary?:boolean;timelineId:string;onLinked:()=>Promise<unknown>;selected: Selected; eras: EraRecord[]; displaySystem?:DatingSystem|null; review:boolean; canEdit: boolean; pending: boolean; error: string; onClose: () => void; onEdit: () => void; onLifecycle: () => Promise<void> }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -99,9 +98,8 @@ export function WorldWorkspace({ initialBundle, worlds, tags, review:initialRevi
     document.addEventListener("click",guard,true);return()=>document.removeEventListener("click",guard,true);
   },[atlasDirty]);
   const timeline=bundle.selectedTimeline;
-  function changeTab(next:typeof tab){if(next===tab)return;if(tab==="atlas"){requestNativeWorkspaceNavigation(`Open ${next}`,()=>applyTab(next));return;}applyTab(next);}
-  function applyTab(next:typeof tab){setAtlasDirty(false);if(linkDirty)return;if(peoplesDirty&&!window.confirm("Leave this record workspace and discard the unsaved draft?"))return;if(associationDirty&&!window.confirm("Leave Campaign Associations and discard the unsaved draft?"))return;setAssociationDirty(false);setPeoplesDirty(false);const tabUrl=new URL(window.location.href);tabUrl.search=normalizeWorldsQuery(tabUrl.searchParams).toString();tabUrl.searchParams.set("tab",next);tabUrl.searchParams.delete("entry");window.history.pushState(null,"",`${tabUrl.pathname}${tabUrl.search}`);setTab(next);}
-  useEffect(()=>{const url=new URL(window.location.href),normalized=normalizeWorldsQuery(url.searchParams);if(normalized.toString()!==url.searchParams.toString()){url.search=normalized.toString();window.history.replaceState(null,"",`${url.pathname}${url.search}`);}},[routeParams]);
+  function changeTab(next:typeof tab){if(next===tab)return;if(tab==="atlas"){requestWorkspaceNavigation(`Open ${next}`,()=>applyTab(next));return;}applyTab(next);}
+  function applyTab(next:typeof tab){setAtlasDirty(false);if(linkDirty)return;if(peoplesDirty&&!window.confirm("Leave this record workspace and discard the unsaved draft?"))return;if(associationDirty&&!window.confirm("Leave Campaign Associations and discard the unsaved draft?"))return;setAssociationDirty(false);setPeoplesDirty(false);const tabUrl=new URL(window.location.href);tabUrl.searchParams.set("tab",next);tabUrl.searchParams.delete("entry");window.history.pushState(null,"",`${tabUrl.pathname}${tabUrl.search}`);setTab(next);}
   const [editor,setEditor] = useState<EditorTarget|null>(null);
   const [editorGeneration,setEditorGeneration]=useState(0);
   const [manualSelected,setSelected] = useState<Selected|null>(null),[readKey,setReadKey]=useState("");
@@ -149,12 +147,12 @@ export function WorldWorkspace({ initialBundle, worlds, tags, review:initialRevi
   function retryBundle(){const api=currentBundleUrl();requestBundle(api).then(()=>{if(api===currentBundleUrl())setError("");}).catch(failure=>{if(api===currentBundleUrl())setError(failure.message);});}
   useEffect(()=>{const tracker=bundleRequests.current;return()=>{tracker.controller?.abort();tracker.generation++;};},[]);
   function selectTimeline(id:string,next:WorkspaceTab="history",savedAssociation=false){
-    if(tab==="atlas"){requestNativeWorkspaceNavigation("Switch World Timeline",()=>applyTimeline(id,next,savedAssociation));return;}applyTimeline(id,next,savedAssociation);
+    if(tab==="atlas"){requestWorkspaceNavigation("Switch World Timeline",()=>applyTimeline(id,next,savedAssociation));return;}applyTimeline(id,next,savedAssociation);
   }
   function applyTimeline(id:string,next:WorkspaceTab,savedAssociation:boolean){
     if((historyDirty||linkDirty||associationDirty||peoplesDirty)&&!savedAssociation&&!window.confirm("Switch timelines and discard unsaved changes?"))return;
     setAtlasDirty(false);setHistoryDirty(false);setAssociationDirty(false);setPeoplesDirty(false);setSelected(null);setEditor(null);setError("");
-    const url=new URL(window.location.href);url.searchParams.set("timeline",id);url.searchParams.set("atlasTimeline",id);for(const key of ["atlasState","atlasVersion","atlasConnectionSource","atlasConnection","atlasGeographyVersion","atlasEditing"])url.searchParams.delete(key);const locationId=url.searchParams.get("pixelMapLocation");if(locationId)url.searchParams.set("pixelMap",locationId);url.searchParams.delete("pixelMapLocation");url.searchParams.delete("pixelMapExact");url.searchParams.set("tab",next);url.search=normalizeWorldsQuery(url.searchParams).toString();window.history.pushState(null,"",`${url.pathname}${url.search}`);setTab(next);
+    const url=new URL(window.location.href);url.searchParams.set("timeline",id);url.searchParams.set("atlasTimeline",id);const locationId=url.searchParams.get("pixelMapLocation");if(locationId)url.searchParams.set("pixelMap",locationId);url.searchParams.delete("pixelMapLocation");url.searchParams.delete("pixelMapExact");url.searchParams.set("tab",next);window.history.pushState(null,"",`${url.pathname}${url.search}`);setTab(next);
     // A selection within the same tab must commit even when every draft flag
     // and the tab itself already have their requested values.
     setTimelineNavigation(value=>value+1);
@@ -211,7 +209,7 @@ export function WorldWorkspace({ initialBundle, worlds, tags, review:initialRevi
     <nav className={styles.workspaceTabs} aria-label="World workspace">{workspaceSections.filter(item=>tabAllowed(item.tab)).map(item=><button key={item.tab} aria-current={tab===item.tab?"page":undefined} className={tab===item.tab?styles.activeTab:""} onClick={()=>changeTab(item.tab)}>{item.label}{item.tab==="history"&&bundleReady&&!ordinaryHistory&&<span>{world.entryCount}</span>}</button>)}</nav>
     {!tabAllowed(tab)&&<p role="alert" className={styles.feedback}>This section is outside your current World permission. New reads and saves are blocked. Any open draft is retained on this tab; choose a permitted section or ask the owner to restore access.</p>}
     {allowed("history")&&<section className={styles.timelineSelection} aria-label="Selected historical timeline"><Field label="Selected timeline" help="Choose the version of this World history you are reading. An alternate timeline can retain an earlier source account or develop a different one; switching does not merge its events into primary History."><select value={requestedTimeline} onChange={event=>selectTimeline(event.target.value,tab)}>{bundle.timelines.map(item=><option key={item.id} value={item.id}>{item.name}{item.primary?" (primary)":""}{item.archived?" (archived)":""}</option>)}</select></Field><p>{bundleReady&&(timeline.primary?"Primary History":`Alternate history · start of canonical Year ${timeline.divergenceYear} · parent: ${bundle.timelines.find(item=>item.id===timeline.parentId)?.name}`)}{bundleReady&&timeline.archived?" · Archived; history is read-only":""}</p></section>}
-    <WorldAtlasReturn worldId={world.id} returnTo={searchParams.get("worldReturn")}/><WorldAtlasDateSelection context={worldContext} onChoose={year=>{const run=()=>{if(historyDirty||linkDirty||associationDirty||peoplesDirty){setNotice("Save or close the unfinished World record before changing its viewing context. You can browse related maps in a separate tab.");return;}const url=new URL(window.location.href);if(year===undefined)url.searchParams.delete("atlasYear");else url.searchParams.set("atlasYear",String(year));url.searchParams.set("timeline",timeline.id);url.searchParams.set("atlasTimeline",timeline.id);for(const key of ["atlasState","atlasVersion","atlasConnectionSource","atlasConnection","atlasGeographyVersion","atlasEditing"])url.searchParams.delete(key);window.history.pushState(null,"",url.pathname+url.search);window.dispatchEvent(new Event("atlas:navigate"));};if(tab==="atlas")requestNativeWorkspaceNavigation("Change World Viewing Year",run);else run();}}/>
+    <WorldAtlasReturn worldId={world.id} returnTo={searchParams.get("worldReturn")}/><WorldAtlasDateSelection context={worldContext} onChoose={year=>{const run=()=>{if(historyDirty||linkDirty||associationDirty||peoplesDirty){setNotice("Save or close the unfinished World record before changing its viewing context. You can browse related maps in a separate tab.");return;}const url=new URL(window.location.href);if(year===undefined)url.searchParams.delete("atlasYear");else url.searchParams.set("atlasYear",String(year));url.searchParams.set("timeline",timeline.id);url.searchParams.set("atlasTimeline",timeline.id);window.history.pushState(null,"",url.pathname+url.search);window.dispatchEvent(new Event("atlas:navigate"));};if(tab==="atlas")requestWorkspaceNavigation("Change World Viewing Year",run);else run();}}/>
     </div>
     {!bundleReady&&<p role="status" className={styles.feedback}>Loading the selected history view...</p>}
     {error&&!bundleReady&&<div className={styles.feedback} role="alert"><p>{error}</p><button className="st-button is-secondary" onClick={retryBundle}>Reload saved history</button></div>}

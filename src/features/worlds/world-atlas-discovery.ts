@@ -1,14 +1,10 @@
 import { z } from "zod";
 import type { HistoricalTime } from "./history";
-import { nativeHistoryScopeSchema, nativeMapTargetSchema, type NativeMapTarget } from "./native-map-history";
 import { yearSchema } from "./world-year";
 
-export const worldAtlasSourceSchema=z.object({kind:z.enum(["lore","history"]),id:z.uuid(),versionId:z.uuid(),territory:z.object({id:z.uuid(),relationshipId:z.uuid(),mapVersionId:z.uuid()}).strict().optional()}).strict().refine(value=>!value.territory||value.kind==="lore","Political relationships retain a real World lore identity.");
-export type WorldAtlasSource=z.infer<typeof worldAtlasSourceSchema>;
 export const worldAtlasSubjectSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["lore", "history", "town", "place", "region", "calendar", "chronology", "campaign"]), id: z.uuid(), versionId: z.uuid().optional() }).strict(),
   z.object({ kind: z.literal("shop"), id: z.uuid(), branchId: z.uuid().optional() }).strict(),
-  z.object({ kind: z.literal("map"), target: nativeMapTargetSchema, scope: nativeHistoryScopeSchema.optional(), objectId: z.uuid().optional(), source:worldAtlasSourceSchema.optional() }).strict(),
   z.object({ kind: z.literal("world") }).strict(),
 ]);
 export const worldAtlasDiscoverySchema = z.object({ timelineId: z.uuid(), year: yearSchema.optional(), subject: worldAtlasSubjectSchema }).strict();
@@ -33,14 +29,9 @@ export type WorldsRecordLink = {
   name: string; relationship: string; coverage: AssociationCoverage; href: string;
   versionId?: string; associationId?: string; associationVersionId?: string;territoryId?:string;
 };
-export type AtlasRepresentation = {
-  id: string; target: NativeMapTarget; name: string; relationship: string;
-  coverage: AssociationCoverage; href: string; objectId?: string;locationName?:string;
-  stateId?: string; versionId?: string; point?: { x: number; y: number };
-};
 export type WorldAtlasDiscovery = {
   worldId: string; timelineId: string; year?: number; sourceName: string;
-  records: WorldsRecordLink[]; maps: AtlasRepresentation[];
+  records: WorldsRecordLink[];
   pixelMaps: { id: string; name: string; relationship: string; href: string }[];
   explanation: string;
 };

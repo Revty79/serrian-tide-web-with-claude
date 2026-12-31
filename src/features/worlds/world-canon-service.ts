@@ -7,8 +7,7 @@ import { db } from "@/db";
 import { user } from "@/db/auth-schema";
 import { world, worldEra, worldEntry, worldEntryEra } from "@/db/world-schema";
 import { worldAccessAudit as audit, worldEditorLease as leases } from "@/db/world-collaboration-schema";
-import { worldCanonCopy, worldCanonCopyIdentity } from "@/db/world-canon-copy-schema";
-import { acceptCanonGeography, canonCopyAvailable, canonIdentityMap, prepareCanonGeography, registerCanonIdentities, type PersonalCanonResult } from "./world-canon-geography-copy";
+import { copyCanonPlaces } from "./world-canon-places-copy";
 import { activeWorldSession, authorizeWorldRead, collaborationAvailable, databaseClock, editorTokenHash, worldActor, type WorldTransaction } from "./world-access-service";
 import { capturePrimaryVersion, effectiveHistory, selectedTimeline } from "./history-version-service";
 import { worldRequestAuthority } from "./world-authorization-context";
@@ -75,9 +74,8 @@ export async function canonWorldPage(userId: string, input: unknown = {}) {
   return { worlds, hasMore: rows.length > 50 };
 }
 
-/** Preparation is durable and private. The final transaction creates the World,
- * independent native heads/history and the exact receipt together. */
-export async function createPersonalCanonWorld(userId: string, worldId: string, input: unknown, options:{editableGeography?:boolean}={editableGeography:true}):Promise<PersonalCanonResult> {
+/** Creates the World, its history and places, and the receipt together. A repeated request returns the World it already made. */
+export async function createPersonalCanonWorld(userId: string, worldId: string, input: unknown): Promise<{ id: string }> {
   const command = personalCanonWorldSchema.parse(input);
   await worldActor(userId);
   return db.transaction(async tx => {
@@ -89,24 +87,11 @@ export async function createPersonalCanonWorld(userId: string, worldId: string, 
     const source = await authorizeWorldRead(userId, worldId, false, "overview", tx, true);
     await assertWorldSourceUse(tx,worldId,["display","modify","customer-access","editable-data"],true);
     if (!source.permission.canon || source.permission.canonRevision !== command.revision) throw new WorldError("This canon source changed or is no longer available. Reload it before creating a personal World.", 409);
-    if(!options.editableGeography)throw new WorldError("Refresh Worlds before creating inherited geography. Your original request is retained.",409);
-    if(!await canonCopyAvailable(tx))throw new WorldError("Migration 0160 is required to prepare an editable personal geography. Your original request is retained.",503);
-    let [job]=await tx.select().from(worldCanonCopy).where(eq(worldCanonCopy.requestId,command.requestId)).for("update");
-    const inputHash=editorTokenHash(JSON.stringify(command)),sourceTimeline=await selectedTimeline(tx,worldId);
-    if(job&&(job.actorId!==userId||job.sourceWorldId!==worldId||job.inputHash!==inputHash))throw new WorldError("This request identity has different original details.",409);
-    if(!job){
-      [job]=await tx.insert(worldCanonCopy).values({requestId:command.requestId,sourceWorldId:worldId,actorId:userId,inputHash,targetWorldId:randomUUID(),targetTimelineId:randomUUID()}).returning();
-      await tx.insert(worldCanonCopyIdentity).values([{requestId:job.requestId,sourceId:worldId,targetId:job.targetWorldId},{requestId:job.requestId,sourceId:sourceTimeline.id,targetId:job.targetTimelineId}]);
-      const history=await effectiveHistory(tx,worldId,sourceTimeline,true);
-      await registerCanonIdentities(tx,job.requestId,[...history.eras,...history.entries].filter(record=>!record.archived).map(record=>record.id));
-    }
-    const pending=await prepareCanonGeography(tx,job,source.permission);
-    if(pending){await worldActor(userId,tx);await currentSession(tx,userId);return pending;}
-    const id = job.targetWorldId, now = await databaseClock(tx);
+    const sourceTimeline = await selectedTimeline(tx, worldId), id = randomUUID(), now = await databaseClock(tx);
     await tx.insert(world).values({ id, ownerId: userId, name: command.name, description: source.description, introduction: source.introduction, historicalOverview: source.historicalOverview, tone: source.tone });
     const targetTimeline = await selectedTimeline(tx, id);
     const history = await effectiveHistory(tx, worldId, sourceTimeline, true), eraIds = new Map<string,string>();
-    const historyIds=await canonIdentityMap(tx,job.requestId,[...history.eras,...history.entries].map(record=>record.id));
+    const historyIds=new Map([...history.eras,...history.entries].filter(record=>!record.archived).map(record=>[record.id,randomUUID()]));
     for (const era of history.eras.filter(era=>!era.archived)) {
       const eraId = historyIds.get(era.id)!; eraIds.set(era.id,eraId);
       const copied = { ...era, id: eraId, worldId: id, revision: 1, datingSystemId: null, sourceDating: undefined, datingSystemRevision: undefined, historyContext: undefined };
@@ -119,12 +104,12 @@ export async function createPersonalCanonWorld(userId: string, worldId: string, 
       if(copied.eraIds.length)await tx.insert(worldEntryEra).values(copied.eraIds.map(eraId=>({worldId:id,entryId,eraId})));
       await capturePrimaryVersion(tx,targetTimeline.id,copied);
     }
-    const geographyFeatures=await acceptCanonGeography(tx,job,targetTimeline.id);
+    const places=await copyCanonPlaces(tx,source.permission,{sourceWorldId:worldId,targetWorldId:id,actorId:userId,ids:historyIds});
     for(const use of (await worldRightsSources(tx,worldId)).usages)await recordSourceUse(tx,id,use.sourceId,"inherited-world",worldId,use.version,`Inherited source use: ${use.note}`);
-    const reference: CanonSource = { worldId, name: source.name, canonRevision: command.revision, worldRevision: source.revision, geography:"independent-native-v1" };
+    const reference: CanonSource = { worldId, name: source.name, canonRevision: command.revision, worldRevision: source.revision };
     await tx.insert(audit).values([
       { id: randomUUID(), worldId, actorId: userId, action: "canon-personal-world", requestId: command.requestId, inputHash: editorTokenHash(JSON.stringify(command)), outcome: "accepted", before: null, after: { personalWorldId: id, ...reference }, result: { id }, createdAt: now },
-      { id: randomUUID(), worldId: id, actorId: userId, action: "canon-source", requestId: command.requestId, inputHash: editorTokenHash(JSON.stringify(command)), outcome: "accepted", before: null, after: { ...reference, geographyFeatures, primaryTimelineId: sourceTimeline.id, historySources: [...history.eras,...history.entries].filter(record=>!record.archived).map(record=>({id:record.id,versionId:record.historyContext?.versionId??null})) }, result: { id }, createdAt: now },
+      { id: randomUUID(), worldId: id, actorId: userId, action: "canon-source", requestId: command.requestId, inputHash: editorTokenHash(JSON.stringify(command)), outcome: "accepted", before: null, after: { ...reference, places, primaryTimelineId: sourceTimeline.id, historySources: [...history.eras,...history.entries].filter(record=>!record.archived).map(record=>({id:record.id,versionId:record.historyContext?.versionId??null})) }, result: { id }, createdAt: now },
     ]);
     await worldActor(userId, tx);
     await currentSession(tx, userId);
@@ -138,5 +123,5 @@ export async function personalWorldCanonSource(userId: string, worldId: string):
   const [record] = await db.select({ source: audit.after }).from(audit).where(and(eq(audit.worldId, worldId), eq(audit.action, "canon-source"))).limit(1);
   if(!record)return null;
   const source=record.source as CanonSource;
-  return {worldId:source.worldId,name:source.name,canonRevision:source.canonRevision,worldRevision:source.worldRevision,...source.geography?{geography:source.geography}:{}};
+  return {worldId:source.worldId,name:source.name,canonRevision:source.canonRevision,worldRevision:source.worldRevision};
 }

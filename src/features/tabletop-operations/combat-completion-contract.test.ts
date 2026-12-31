@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COMBAT_COMPLETION_FIXTURE as fixture } from "../../../scripts/fixtures/combat-completion-fixture";
+import { COMBAT_COMPLETION_FIXTURE as fixture } from "../../../tests/fixtures/combat-completion-fixture";
 import { resolvePercentileCheck, compareAttackAndDefense, calculatePerSuccessQuantity } from "./percentile-resolution";
 
 test("the supplied fixed Rolls retain independent confirmed outcomes", () => {

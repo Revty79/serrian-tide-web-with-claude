@@ -5,14 +5,14 @@ import {isCelestialFamily} from "@/features/map-rendering/map-family";
 import {mapTransitionsAvailable,validateMapTransitionExtent} from "./pixel-map-transitions";
 import {relocatePixelStructure,validateMobilePositions} from "./pixel-map-relocation";
 import {pixelMapLevelsAvailable,projectMapParent,validateMapConnections,validateMapLevel} from "./pixel-map-connections";
-import {ordinaryMapGeography,ordinaryMapObject,ordinaryExportObject,hiddenMapPlaces,mapHasBase,withoutFloorPlanNotes} from "./pixel-map-geography";
+import {ordinaryMapGeography,ordinaryMapObject,ordinaryExportObject,mapHasBase,withoutFloorPlanNotes} from "./pixel-map-geography";
 import type { MapChunkOverview } from "@/features/map-rendering/map-overview";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { worldPixelMap } from "@/db/world-pixel-map-schema";
-import { worldGeography } from "@/db/world-atlas-schema";
+import { worldGeography } from "@/db/world-geography-schema";
 import { worldCreationOperation } from "@/db/world-town-commerce-schema";
 import {pixelMapCommand} from "@/features/map-rendering/map-commands";
 import { MAP_LIMITS, mapDocument, mapChunk, validTile, expandChunk, type MapDocument, type MapChunk } from "@/features/map-rendering/map-document";
@@ -47,12 +47,11 @@ export async function listPixelMaps(userId: string, worldId: string, archived = 
   if (!await pixelMapAvailable()) return { ready: false, records: [], hasMore: false };
   const appearances = await pixelMapAppearancesAvailable();
   const records = (await db.execute<{ id: string; name: string; description: string; revision: number; family: string; width: number; height: number; geographyId: string | null; protected: boolean }>(sql`select id,name,description,revision,document->>'family' family,(document->>'width')::int width,(document->>'height')::int height,geography_id "geographyId",protected from world_pixel_map m where world_id=${worldId} and (archived_at is not null)=${archived} and position(lower(${search}) in lower(name))>0 ${appearances ? sql`and ${stablePixelMap()}` : sql``} ${worldOrdinaryContent(worldId,forceOrdinary) ? sql`and not protected` : sql``} order by name,id limit 51 offset ${offset}`)).rows;
-  const hidden=worldOrdinaryContent(worldId,forceOrdinary)?await hiddenMapPlaces(db,worldId):new Set<string>();
   const celestial=await celestialMapsAvailable();
   const bundledArtwork = celestial ? (await db.execute<{ id: string; version: number }>(
     sql`select asset_id id, version from atlas_pixel_bundled_artwork order by asset_id, version`,
   )).rows.map(({ id, version }) => `${id}:${version}`) : [];
-  return { ready: true, appearances, largeMaps:await pixelMapWindowsAvailable(),construction:await pixelMapConstructionAvailable(),structures:await pixelMapStructuresAvailable(),floorPlans:await pixelMapFloorPlansAvailable(),levels:await pixelMapLevelsAvailable(),entrances:await mapTransitionsAvailable(),celestial,bundled:celestial,bundledArtwork,connections:!!(await db.execute(sql`select 1 from pg_class where oid=to_regclass('public.world_pixel_parent_use')`)).rows.length, records: records.slice(0, 50).map(r=>({...r,geographyId:r.geographyId&&hidden.has(r.geographyId)?null:r.geographyId})), hasMore: records.length > 50 };
+  return { ready: true, appearances, largeMaps:await pixelMapWindowsAvailable(),construction:await pixelMapConstructionAvailable(),structures:await pixelMapStructuresAvailable(),floorPlans:await pixelMapFloorPlansAvailable(),levels:await pixelMapLevelsAvailable(),entrances:await mapTransitionsAvailable(),celestial,bundled:celestial,bundledArtwork,connections:!!(await db.execute(sql`select 1 from pg_class where oid=to_regclass('public.world_pixel_parent_use')`)).rows.length, records: records.slice(0, 50), hasMore: records.length > 50 };
 }
 export async function readBodies(tx: Pick<WorldTransaction, "execute">, chunks: MapDocument["chunks"]) {
   const hashes = [...new Set(Object.values(chunks))];
@@ -118,7 +117,7 @@ async function mapOverviews(chunks:MapDocument["chunks"]){
 }
 export async function getPixelMap(userId: string, worldId: string, mapId: string, revision?: number, forceOrdinary = false, manifestOnly = false, forExport = false) {
  const {row,current,appearance,ordinary,canReadFloorNotes}=await readMapRevision(userId,worldId,mapId,revision,forceOrdinary);
- let document=mapDocument.parse(row.document);const hidden=ordinary?await hiddenMapPlaces(db,worldId):new Set<string>();if(ordinary)document=ordinaryMapGeography(document,hidden,forExport);else if(!canReadFloorNotes)document=withoutFloorPlanNotes(document);document=await projectMapParent(db,worldId,document,ordinary);const overviews:Record<string,MapChunkOverview>={};
+ let document=mapDocument.parse(row.document);if(ordinary)document=ordinaryMapGeography(document);else if(!canReadFloorNotes)document=withoutFloorPlanNotes(document);document=await projectMapParent(db,worldId,document,ordinary);const overviews:Record<string,MapChunkOverview>={};
   const windowed=manifestOnly&&await pixelMapWindowsAvailable();
  let bodies:Record<string,MapChunk>={};
  const references=ordinary?visibleChunks(document,document.chunks):document.chunks;
@@ -132,7 +131,7 @@ export async function getPixelMap(userId: string, worldId: string, mapId: string
   }
   if(ordinary){
    const layers=document.layers.filter(l=>l.visible),ids=new Set(layers.map(l=>l.id));
-   const objects=document.objects.filter(o=>ids.has(o.layer)&&(!forExport||ordinaryExportObject(o,hidden))).map(o=>ordinaryMapObject(o,hidden));
+   const objects=document.objects.filter(o=>ids.has(o.layer)&&(!forExport||ordinaryExportObject(o))).map(o=>ordinaryMapObject(o));
    const used=new Set([...Object.values(overviews).flatMap(o=>o.artwork??[]),...layers.flatMap(l=>l.background?[l.background.artwork]:[]),...objects.map(o=>o.tile.artwork),...(document.geography??[]).flatMap(f=>"tile"in f?[f.tile.artwork]:[])]);
    document={...document,...projectImages(document,used),layers:layers.length?layers.map(l=>({...l,locked:true})):[{id:current.document.layers[0].id,name:"Visible map",visible:true,locked:true,opacity:1}],chunks:safeChunks,objects,artwork:document.artwork.filter(a=>used.has(a.id)||a.id==="starter")};
   }
@@ -141,12 +140,12 @@ export async function getPixelMap(userId: string, worldId: string, mapId: string
   if(ordinary){
    const layers=document.layers.filter(l=>l.visible),ids=new Set(layers.map(l=>l.id));
    const safe=ordinaryChunkBodies(references,bodies,document);
-   const objects=document.objects.filter(o=>ids.has(o.layer)&&(!forExport||ordinaryExportObject(o,hidden))).map(o=>ordinaryMapObject(o,hidden));
+   const objects=document.objects.filter(o=>ids.has(o.layer)&&(!forExport||ordinaryExportObject(o))).map(o=>ordinaryMapObject(o));
    const used=new Set([...Object.values(safe.bodies).flatMap(b=>b.runs.map(r=>r[2].artwork)),...layers.flatMap(l=>l.background?[l.background.artwork]:[]),...objects.map(o=>o.tile.artwork),...(document.geography??[]).flatMap(f=>"tile"in f?[f.tile.artwork]:[])]);
    document={...document,...projectImages(document,used),layers:layers.length?layers.map(l=>({...l,locked:true})):[{id:current.document.layers[0].id,name:"Visible map",visible:true,locked:true,opacity:1}],chunks:safe.chunks,objects,artwork:document.artwork.filter(a=>used.has(a.id)||a.id==="starter")};bodies=safe.bodies;
   }
  }
- return {id:row.id,worldId,name:row.name,description:row.description,geographyId:row.geographyId&&hidden.has(row.geographyId)?null:row.geographyId,revision:row.revision,archived:!!current.archivedAt,protected:current.protected,creatorId:current.creatorId,authorId:current.authorId,document,bodies,...(appearance?{locationId:appearance.locationId,appearanceReadOnly:appearance.locationArchived||appearance.timelineArchived}:{}),...(windowed?{windowed:true,overviews}:{})};
+ return {id:row.id,worldId,name:row.name,description:row.description,geographyId:row.geographyId,revision:row.revision,archived:!!current.archivedAt,protected:current.protected,creatorId:current.creatorId,authorId:current.authorId,document,bodies,...(appearance?{locationId:appearance.locationId,appearanceReadOnly:appearance.locationArchived||appearance.timelineArchived}:{}),...(windowed?{windowed:true,overviews}:{})};
 }
 /** Artwork delivery must not hydrate every map body for each texture/metadata
  * request. Ordinary readers still need one checksum-verified visible use. */

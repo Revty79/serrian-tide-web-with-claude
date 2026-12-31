@@ -10,7 +10,7 @@ import type {Source} from "./source";
 import {coordinates,index,type Point} from "./model";
 
 export function visual(source:Source,known:Set<number>,current:Set<number>,scope:string,query:URLSearchParams,concealed=new Set<number>(),memory?:Memory,direct=current){
-  const doc=ordinaryMapGeography(source.document,source.hidden,true);
+  const doc=ordinaryMapGeography(source.document);
   const {width,height}=doc;
   const layers=doc.layers.filter(l=>l.visible&&l.opacity>0);
   // Resolve bases, connected terrain, exact sparse overrides and floor plans
@@ -42,7 +42,7 @@ export function visual(source:Source,known:Set<number>,current:Set<number>,scope
   });
   const objects:MapRenderObject[]=[];
   for(const o of doc.objects){
-    if(!layers.some(l=>l.id===o.layer)||!ordinaryExportObject(o,source.hidden))continue;
+    if(!layers.some(l=>l.id===o.layer)||!ordinaryExportObject(o))continue;
     const b=structureBounds(o);
     let authorized=true;
     for(let y=Math.floor(b.y0);authorized&&y<Math.ceil(b.y1);y++)for(let x=Math.floor(b.x0);x<Math.ceil(b.x1);x++){

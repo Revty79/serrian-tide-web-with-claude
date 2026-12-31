@@ -1,6 +1,5 @@
 import { projectWorldContent } from "@/features/worlds/world-content-projection";
-import { notFound, redirect } from "next/navigation";
-import { normalizeWorldsQuery } from "@/features/worlds/atlas-availability";
+import { notFound } from "next/navigation";
 import { requireWorldsAccessContext } from "@/lib/server-access";
 import { getWorld, listWorlds, scopedWorldReferences, WorldError } from "@/features/worlds/world-service";
 import { getCalendars } from "@/features/worlds/calendar-service";
@@ -11,13 +10,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "World Workshop | Serrian Tide" };
 export default async function WorldPage({ params, searchParams }: { params: Promise<{ worldId: string }>; searchParams: Promise<Record<string,string|string[]|undefined>> }) {
   const access = await requireWorldsAccessContext();
-  const rawQuery=await searchParams, original=new URLSearchParams();
-  for(const [key,value] of Object.entries(rawQuery))for(const item of Array.isArray(value)?value:value===undefined?[]:[value])original.append(key,item);
-  const normalized=normalizeWorldsQuery(original);
+  const search=await searchParams,first=(key:string)=>{const value=search[key];return (Array.isArray(value)?value[0]:value)??null;};
   const worldId = (await params).worldId;
-  if(normalized.toString()!==original.toString())redirect(`/worlds/${worldId}${normalized.size?`?${normalized}`:""}`);
-  // Match URLSearchParams.get in the client, including repeated context keys.
-  const query={review:normalized.get("review"),timeline:normalized.get("timeline"),knowledge:normalized.get("knowledge"),ordinary:normalized.get("ordinary"),tab:normalized.get("tab")};
+  const query={review:first("review"),timeline:first("timeline"),knowledge:first("knowledge"),ordinary:first("ordinary"),tab:first("tab")};
   const review = access.roles.includes("admin") && query.review === "1";
   const ordinary=query.knowledge==="ordinary"||query.ordinary==="1";
   if(query.review==="1"&&!access.roles.includes("admin"))notFound();

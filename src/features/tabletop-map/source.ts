@@ -8,13 +8,12 @@ import {authorizeWorldRead} from "@/features/worlds/world-access-service";
 import {continuityAccessState} from "@/features/worlds/world-continuity-state";
 import {readBodies} from "@/features/worlds/pixel-map-service";
 import {assertSourceUse,assetRightsId,assertWorldSourceUse} from "@/features/worlds/source-rights-store";
-import {hiddenMapPlaces} from "@/features/worlds/pixel-map-geography";
 import type {AtlasReadModel} from "@/features/worlds/atlas-read-model";
 import {ensure,one,rows,type Tx} from "@/features/tabletop-session/authority";
 import type {Edge,Settings,Publication} from "./model";
 import {ownerOf} from "./records";
 
-export type Source={document:MapDocument;bodies:Record<string,MapChunk>;hidden:Set<string>;model:AtlasReadModel;image?:Buffer};
+export type Source={document:MapDocument;bodies:Record<string,MapChunk>;model:AtlasReadModel;image?:Buffer};
 export async function entrances(tx:Tx,world:string,map:string){
   const list=await rows<Edge>(tx,sql`select id,revision,name as label,
     json_build_object('x',case when source_map_id=${map} then source_x else target_x end,
@@ -67,8 +66,7 @@ export async function approvedSource(tx:Tx,campaign:number,pin:Pick<Settings,"wo
   }
   const bodies=await readBodies(tx,document.chunks);
   const model:AtlasReadModel={format:"serrian-atlas-read",version:1,audience:"referee",worldId:world,mapId:map,revision,document,bodies};
-  const hidden=await hiddenMapPlaces(tx,world);
-  const source:Source={document,bodies,model,hidden,image};
+  const source:Source={document,bodies,model,image};
   return {source,owner,context};
 }
 export async function readPublished(tx:Tx,campaign:number,pin:Publication,resource?:string){

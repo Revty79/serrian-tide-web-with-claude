@@ -4,7 +4,7 @@ import test from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { buildTabletopPdfPages, createCharacterTabletopPdf } from "./character-tabletop-pdf";
 import { TABLETOP_PDF_SHEETS, tabletopPdfFilename } from "./character-tabletop-pdf-options";
-import { tabletopPdfFixture, tabletopWeaponPdfFixture } from "./character-tabletop-pdf.fixture";
+import { tabletopPdfFixture, tabletopWeaponPdfFixture } from "../../../tests/fixtures/character-tabletop-pdf";
 import { DEFAULT_PRINT_SELECTION, printPresetSelection } from "./character-print-options";
 
 const fonts = {

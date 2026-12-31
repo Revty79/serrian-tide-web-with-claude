@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accessFixture as access, accessRequirement as req } from "../../../scripts/form-access-fixture";
-import { creatureDraftFixture, creatureFormFixture } from "../../../scripts/creature-form-fixture";
+import { accessFixture as access, accessRequirement as req } from "../../../tests/fixtures/form-access-fixture";
+import { creatureDraftFixture, creatureFormFixture } from "../../../tests/fixtures/creature-form-fixture";
 import { evaluateFormAccess as evaluate, normalizeFormAccess, type FormAccessContext } from "./form-access";
 import { creatureFormAccessContext } from "./form-access-context";
 import { projectCreatureFormDefinition } from "@/features/creatures/creature-forms";

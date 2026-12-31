@@ -9,7 +9,7 @@ import { pixelMapPortable, PIXEL_PORTABLE_BYTES } from "@/features/map-rendering
 import { readArtworkZip, writeArtworkZip } from "./artwork-zip";
 import { pixelArtworkEntitled, pixelArtworkSourceExportEntitled } from "./artwork-library-service";
 import { changePixelMap, getPixelMap } from "./pixel-map-service";
-import { hiddenMapPlaces, ordinaryExportObject, ordinaryMapGeography } from "./pixel-map-geography";
+import { ordinaryExportObject, ordinaryMapGeography } from "./pixel-map-geography";
 import { assetRightsId, assertSourceUse } from "./source-rights-store";
 import { worldReadAccess } from "./world-service";
 import { worldContentHash } from "./world-continuity-codec";
@@ -39,15 +39,14 @@ export async function exportPixelMapPackage(userId: string, worldId: string, map
   const manifest = await getPixelMap(userId,worldId,mapId,revision,false,true);
   if (Object.keys(manifest.document.chunks).length>128) throw new WorldError("A portable map holds at most 128 painted chunks. Export a smaller map or download its image.",413);
   const map = await getPixelMap(userId,worldId,mapId,revision);
-  const protectedPlaces = await hiddenMapPlaces(db,worldId);
   const visible = new Set(map.document.layers.filter(layer=>layer.visible).map(layer=>layer.id));
   if (!visible.size) throw new WorldError("Show a layer before exporting its editable map.",409);
-  const document = ordinaryMapGeography(structuredClone(map.document),protectedPlaces,true);
+  const document = ordinaryMapGeography(structuredClone(map.document));
   if(document.images)Object.assign(document,setImages(document,projectImages(document,new Set()).images??[]));
   delete document.parent;
   delete document.level;
   document.layers = document.layers.filter(layer=>visible.has(layer.id)).map(layer=>({...layer,locked:false}));
-  document.objects = document.objects.filter(object=>visible.has(object.layer)&&ordinaryExportObject(object,protectedPlaces)).map(object=>({
+  document.objects = document.objects.filter(object=>visible.has(object.layer)&&ordinaryExportObject(object)).map(object=>({
     ...object,mechanics:{},
     ...(object.structure?{structure:{...object.structure,townId:null,placeId:null,shopId:null,geographyId:null}}:{}),
   }));

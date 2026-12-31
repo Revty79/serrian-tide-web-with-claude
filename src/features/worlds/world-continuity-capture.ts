@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import type { WorldTransaction } from "./world-access-service";
 import { WorldError } from "./world-errors";
 import { ordinaryWorldSources } from "./ordinary-source-graph";
-import { geographicPrivatePlaces } from "./geographic-privacy";
 import { projectWorldContent } from "./world-content-projection";
 import { worldScopes } from "./world-permissions";
 import { continuityTables, snapshotRowKey } from "./world-continuity-tables";
@@ -64,8 +63,6 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
   const [timeline] = (await tx.execute<{ is_primary: boolean }>(sql`select is_primary from world_timeline where world_id=${worldId} and id=${timelineId}`)).rows;
   if (!timeline) throw new WorldError("This source timeline is unavailable.", 404);
   if (!protectedContent) {
-    const hidden = new Set((await tx.execute<{ id: string }>(geographicPrivatePlaces(worldId))).rows.map(r => r.id));
-    tables.set("world_geography", get("world_geography").filter(r => !hidden.has(String(r.id))));
     const maps=new Set(get("world_pixel_map").map(row=>row.id));
     tables.set("world_pixel_transition",get("world_pixel_transition").filter(row=>maps.has(row.source_map_id)&&maps.has(row.target_map_id)));
   }
@@ -90,7 +87,7 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
   const loreHeads = get("world_lore_head").filter(r => r.timeline_id === timelineId && validModes.has(String(r.mode)));
   let allowedLore: Set<unknown>, allowedHistory: Set<unknown>;
   if (!protectedContent) {
-    const pins=get("world_link_version").filter(r=>r.map_id===null).map(r=>String(r.lore_version_id));
+    const pins=get("world_link_version").map(r=>String(r.lore_version_id));
     const safe = (await tx.execute<{ kind: string; version_id: string }>(ordinaryWorldSources(worldId, timelineId,pins.length?sql`any(${sql.param(pins)}::text[])`:undefined))).rows;
     allowedLore = new Set(safe.filter(r => r.kind === "lore").map(r => r.version_id));
     allowedHistory = new Set(safe.filter(r => r.kind === "history").map(r => r.version_id));
@@ -101,7 +98,7 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
       if (![v.start_version_id, v.end_version_id].some(id => id && !get("world_calendar_version").some(r => r.id === id))) allowedHistory.add(h.version_id);
     }
   } else {
-    allowedLore = new Set([...loreHeads.map(h => h.version_id),...get("world_link_version").filter(r=>r.map_id===null).map(r=>r.lore_version_id)]); allowedHistory = new Set(historyHeads.map(h => h.version_id));
+    allowedLore = new Set([...loreHeads.map(h => h.version_id),...get("world_link_version").map(r=>r.lore_version_id)]); allowedHistory = new Set(historyHeads.map(h => h.version_id));
     // Historical pins are real dependencies, not a fallback to mutable current content.
     for (let changed = true; changed;) {
       changed = false;
@@ -174,8 +171,8 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
   for (const [name, rows] of tables) {
     if (name === "world_lore_version" || name === "world_history_version") continue;
     if (name === "world_link_head") tables.set(name, rows.filter(r => r.timeline_id === timelineId && validModes.has(String(r.mode))));
-    else if (name === "world_link_version") tables.set(name, rows.filter(r => get("world_link_head").some(h=>h.timeline_id===timelineId&&validModes.has(String(h.mode))&&h.version_id===r.id)&&r.map_id === null && (!protectedContent ? (r.draft as Row)?.visibility === "ordinary" : true)));
-    else if (name === "world_link_identity") tables.set(name, rows.filter(r => r.kind !== "realm-map"&&get("world_link_head").some(h=>h.timeline_id===timelineId&&validModes.has(String(h.mode))&&h.link_id===r.id)));
+    else if (name === "world_link_version") tables.set(name, rows.filter(r => get("world_link_head").some(h=>h.timeline_id===timelineId&&validModes.has(String(h.mode))&&h.version_id===r.id)&& (!protectedContent ? (r.draft as Row)?.visibility === "ordinary" : true)));
+    else if (name === "world_link_identity") tables.set(name, rows.filter(r => get("world_link_head").some(h=>h.timeline_id===timelineId&&validModes.has(String(h.mode))&&h.link_id===r.id)));
     else if (rows.some(r => "version_id" in r) && continuityTables.get(name)?.foreignKeys.some(f => f.table === "world_lore_version")) tables.set(name, rows.filter(r => allowedLore.has(r.version_id)));
     else if (name === "world_history_version_era" || name === "world_history_version_entity") tables.set(name, rows.filter(r => allowedHistory.has(r.version_id)));
   }
@@ -230,7 +227,7 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
       return { family: v?.era_id || tableName === "world_history_head" && get("world_historical_era").some(e => e.id === row.entity_id) ? "eras" : "history", unitKey: `history:${row.entity_id ?? row.entry_id ?? v?.entity_id}` };
     }
     if (tableName === "world_geography") return { family: "geography", unitKey: `geography:${row.id}` };
-    if (["world_settlement_profile", "world_settlement_entity", "world_settlement_membership", "world_settlement_history", "world_town_place", "world_shop", "world_place_person"].includes(tableName)) return { family: "geography", unitKey: `geography:${row.geography_id}` };
+    if (["world_settlement_profile", "world_settlement_history", "world_town_place", "world_shop", "world_place_person"].includes(tableName)) return { family: "geography", unitKey: `geography:${row.geography_id}` };
     if (tableName === "world_shop_location" || tableName === "world_shop_offering") return { family: "shops", unitKey: `geography:${row.shop_id}` };
     if (tableName === "world_town_resident") return { family: "residents", unitKey: `resident:${row.id}` };
     if (tableName === "world_link_identity" || tableName === "world_link_version" || tableName === "world_link_head") return { family: "relationships", unitKey: `link:${row.link_id ?? row.id}` };
@@ -264,7 +261,7 @@ export async function captureWorldDefinitionRows(tx: WorldTransaction, worldId: 
   const timelineHeaders=(await tx.execute<{payload:Row}>(sql`with recursive ancestry as (select * from world_timeline where world_id=${worldId} and id in (${sql.join([...timelinePins].map(id=>sql`${id}`),sql`,`)}) union select p.* from world_timeline p join ancestry c on c.parent_id=p.id where p.world_id=${worldId}) select to_jsonb(ancestry) payload from ancestry limit 257`)).rows;
   if(timelineHeaders.length>256)throw new WorldError("The source timeline ancestry exceeds the existing 256-timeline allowance.",409);
   for(const {payload}of timelineHeaders)result.push({key:`@source-timeline:${payload.id}`,tableName:"@source-timeline",unitKey:`timeline:${payload.id}`,family:"timelines",sourceKey:{id:payload.id},payload,hash:worldContentHash(payload),dependencies:[],referenceOnly:true});
-  result.push(...await captureWorldReferenceRows(tx,worldId,timelineId,get("world_geography").map(r=>String(r.id)),protectedContent,{items:get("world_shop_offering").map(r=>Number(r.item_id)),tags:get("world_tag").map(r=>Number(r.tag_id)),loreIds:get("world_lore_identity").map(r=>String(r.id))},Math.max(0,WORLD_SNAPSHOT_BYTES-bytes)));
+  result.push(...await captureWorldReferenceRows(tx,worldId,{items:get("world_shop_offering").map(r=>Number(r.item_id)),tags:get("world_tag").map(r=>Number(r.tag_id))},Math.max(0,WORLD_SNAPSHOT_BYTES-bytes)));
   result.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   if (result.length > WORLD_SNAPSHOT_ROWS || Buffer.byteLength(stableWorldJson(result)) > WORLD_SNAPSHOT_BYTES) throw new WorldError("The closed baseline exceeds the bounded snapshot allowance. No partial release was created.", 413);
   return result;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { emptyRaceFormTransformation, FORM_DURATION_MODES, FORM_ENTRY_METHODS, FORM_EXIT_METHODS, normalizeRaceFormTransformation as normalize } from "./race-form-transformation";
-import { transformationFixture } from "../../../scripts/race-form-transformation-fixture";
+import { transformationFixture } from "../../../tests/fixtures/race-form-transformation-fixture";
 
 test("legacy and empty transformations remain neutral without inferred rules", () => {
   assert.equal(normalize(null), null); assert.equal(normalize(undefined), null);

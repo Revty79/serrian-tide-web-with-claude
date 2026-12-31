@@ -9,7 +9,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { worldGeography } from "@/db/world-atlas-schema";
+import { worldGeography } from "@/db/world-geography-schema";
 import { world } from "@/db/world-schema";
 import { worldHistoryHead, worldHistoryVersion } from "@/db/world-timeline-schema";
 import { worldStoryVersion as story, worldSkyCycleVersion as skyCycle, worldSkyObservationVersion as skyObservation, worldSkyCalendarLinkVersion as skyCalendarLink, worldCosmicFrameworkVersion as cosmicFramework, worldRealmVersion as realm, worldCelestialVersion as celestial, worldCosmicPrincipleVersion as cosmicPrinciple, worldCosmicConnectionVersion as cosmicConnection, worldOrganizationVersion as organization, worldOrganizationRoleVersion as organizationRole, worldMembershipVersion as membership, worldAssignmentVersion as assignment, worldNetworkVersion as network, worldLoreDisplay as display, worldLorePeriod as period, worldPolityVersion as polity, worldGovernmentVersion as government, worldInstitutionVersion as institution, worldOfficeVersion as office, worldAppointmentVersion as appointment, worldClaimVersion as claim, worldAgreementVersion as agreement, worldConflictVersion as conflictContent, worldLoreIdentity as identity, worldLoreVersion as version, worldLoreHead as head, worldSpeciesVersion as species, worldPeopleVersion as people, worldOriginVersion as origin, worldRelationshipVersion as relationship, worldCultureVersion as culture, worldCivilizationVersion as civilization, worldLanguageVersion as language, worldPopulationVersion as population, worldBeliefVersion as belief, worldTraditionVersion as tradition, worldIndividualVersion as individual, worldIndividualName as individualName, worldRelationshipPeriod as relationshipPeriod, worldLoreGeography as geography, worldLoreParticipant as participant, worldLoreSection as section, worldLoreHistory as history, worldLoreChange as change, worldHistoryVersionEntity as eventLink } from "@/db/world-peoples-schema";
@@ -63,7 +63,7 @@ export async function peoplesReferencesInTransaction(tx:HistoryTx,worldId:string
     const ids=available.map(row=>row.versionId);
     const descriptions=ids.length?(await tx.execute<{version_id:string;description:string}>(sql.join(tables.map(table=>sql`select ${table.versionId} as version_id, case when ${ordinary} and ${display.protectedFields} ? 'description' then '' else left(${table.description},160) end as description from ${table} join ${display} on ${display.versionId}=${table.versionId} where ${inArray(table.versionId,ids)}`),sql` union all `))).rows:[];
     const byVersion=new Map(descriptions.map(row=>[row.version_id,row.description]));
-    return {places:await lorePlaces(tx,worldId,ordinary),entities:available.map(({id,name,family,archived,versionId,revision})=>({id,name,family,archived,...family==="story"?{versionId,revision}:{},...byVersion.get(versionId)?{description:byVersion.get(versionId)}:{}})),history:historyRows,parent:!ordinary&&timeline.parentId?(await summaries(tx,worldId,timeline.parentId,ordinary)).filter(p=>!rows.some(r=>r.id===p.id)).map(clientSummary):[]};
+    return {places:await lorePlaces(tx,worldId),entities:available.map(({id,name,family,archived,versionId,revision})=>({id,name,family,archived,...family==="story"?{versionId,revision}:{},...byVersion.get(versionId)?{description:byVersion.get(versionId)}:{}})),history:historyRows,parent:!ordinary&&timeline.parentId?(await summaries(tx,worldId,timeline.parentId,ordinary)).filter(p=>!rows.some(r=>r.id===p.id)).map(clientSummary):[]};
 
 }
 function calendarDraft(source:CalendarSource|null) { if(!source)return undefined;const start={versionId:source.start.versionId,revision:source.start.revision,date:source.start.date};return source.kind==="window"||source.kind==="duration"?{kind:source.kind,start,end:{versionId:source.end!.versionId,revision:source.end!.revision,date:source.end!.date}}:{kind:source.kind,start}; }
@@ -141,7 +141,7 @@ async function appendVersion(tx:HistoryTx,userId:string,worldId:string,timelineI
   }
   const placeIds=[...new Set(draft.geographies.flatMap(g=>[g.geographyId,...g.destinationId?[g.destinationId]:[]]))];
   const retainedPlaces=new Set(previous?.draft.geographies.flatMap(g=>[g.geographyId,...g.destinationId?[g.destinationId]:[]])??[]);
-  const availablePlaces=await lorePlaces(tx,worldId,false,placeIds);
+  const availablePlaces=await lorePlaces(tx,worldId,placeIds);
   if(placeIds.some(id=>!availablePlaces.some(p=>p.id===id&&(!p.archived||retainedPlaces.has(id)))))throw new WorldError("Choose places from this World. Existing archived references may be retained.",400);
   const years=draft.time.kind==="undated"?[]:"year"in draft.time?[draft.time.year]:[draft.time.startYear,draft.time.endYear];
   const source=await sourceDatingFor(tx,worldId,draft.datingSystemId,draft.datingSystemRevision,years,previous?{datingSystemId:previous.draft.datingSystemId??null,sourceDating:previous.sourceDating}:undefined);
@@ -207,7 +207,7 @@ async function validateCollaboratorLoreDraft(tx:HistoryTx,userId:string,worldId:
   const retained=previous?.draft;
   // Validate the bounded actual selection, not the first page of a directory.
   // A later alphabetical place remains valid under the same scope/privacy guard.
-  const selectedPlaceIds=[...new Set(draft.geographies.flatMap(g=>[g.geographyId,...g.destinationId?[g.destinationId]:[]]))],selectedPlaces=await lorePlaces(tx,worldId,worldOrdinaryContent(worldId),selectedPlaceIds);
+  const selectedPlaceIds=[...new Set(draft.geographies.flatMap(g=>[g.geographyId,...g.destinationId?[g.destinationId]:[]]))],selectedPlaces=await lorePlaces(tx,worldId,selectedPlaceIds);
   if(draft.participants.some(p=>p.targetId&&!refs.entities.some(e=>e.id===p.targetId))||draft.historyRefs.some(h=>!refs.history.some(e=>e.entityId===h.entityId&&e.versionId===h.versionId))||draft.geographies.some(g=>!selectedPlaces.some(p=>p.id===g.geographyId)||g.destinationId&&!selectedPlaces.some(p=>p.id===g.destinationId)))throw new WorldError("A linked record is outside your current World permission. The original source and draft are retained.",403);
   if(!worldScopeAllowed(worldId,"history")){
     if(draft.milestones.length||draft.historyRefs.length)throw new WorldError("Changing historical links requires History access.",403);
@@ -293,14 +293,5 @@ export async function pinnedHistoricalSource(userId:string,worldId:string,timeli
 export async function peoplesAtPlace(userId:string,worldId:string,timelineId:string,placeId:string,review=false,ordinary=false,offset=0,query="",family?:LoreFamily,category="",lifecycle="",group=""){
   const owner=await worldReadAccess(userId,worldId,review,"shell");
   ordinary=worldOrdinaryContent(worldId,ordinary);
-  return db.transaction(async tx=>{const timeline=await selectedTimeline(tx,worldId,timelineId);if(!(await lorePlaces(tx,worldId,ordinary,[placeId])).length)throw unavailable();const ids=await entitiesAtPlace(tx,worldId,timelineId,placeId,ordinary);const rows=(await summaries(tx,worldId,timelineId,ordinary)).filter(r=>ids.has(r.id)&&(!group||(group==="politics"?isPoliticalFamily(r.family):group==="organizations"?isOrganizationFamily(r.family):group==="cosmology"?(isCosmologyFamily(r.family)||isAstronomyFamily(r.family)):group==="stories"?r.family==="story":true))&&(!family||r.family===family)&&`${r.name} ${r.family} ${r.searchNames??""}`.toLowerCase().includes(query.toLowerCase())&&(!category||(r.classification??"").toLowerCase().includes(category.toLowerCase()))&&(!lifecycle||r.archived===(lifecycle==="archived")));return {canEdit:!review&&worldContentEditor(owner,userId)&&!owner.archivedAt&&!timeline.archivedAt,timelineName:timeline.name,records:rows.slice(offset,offset+100).map(clientSummary),hasMore:rows.length>offset+100};},{isolationLevel:"repeatable read",accessMode:"read only"});
-}
-
-// Caller must first resolve this pin from an authorized historical territory source.
-export async function territoryPoliticalReading(userId:string,worldId:string,timelineId:string,mapId:string,stateId:string,appearanceVersionId:string,territoryId:string,relationshipId:string,review=false,ordinary=false) {
-  const {getMapStates}=await import("./map-state-service");
-  const state=await getMapStates(userId,worldId,mapId,timelineId,{stateId,versionId:appearanceVersionId,review,ordinary});
-  const relation=state.bundle.maps.find(m=>m.id===mapId)?.territories?.find(t=>t.id===territoryId)?.relationships.find(r=>r.id===relationshipId);
-  if(!relation)throw unavailable();
-  return db.transaction(tx=>detail(tx,worldId,timelineId,relation.entityId,ordinary,{versionId:relation.versionId,revision:relation.revision}),{isolationLevel:"repeatable read",accessMode:"read only"});
+  return db.transaction(async tx=>{const timeline=await selectedTimeline(tx,worldId,timelineId);if(!(await lorePlaces(tx,worldId,[placeId])).length)throw unavailable();const ids=await entitiesAtPlace(tx,worldId,timelineId,placeId,ordinary);const rows=(await summaries(tx,worldId,timelineId,ordinary)).filter(r=>ids.has(r.id)&&(!group||(group==="politics"?isPoliticalFamily(r.family):group==="organizations"?isOrganizationFamily(r.family):group==="cosmology"?(isCosmologyFamily(r.family)||isAstronomyFamily(r.family)):group==="stories"?r.family==="story":true))&&(!family||r.family===family)&&`${r.name} ${r.family} ${r.searchNames??""}`.toLowerCase().includes(query.toLowerCase())&&(!category||(r.classification??"").toLowerCase().includes(category.toLowerCase()))&&(!lifecycle||r.archived===(lifecycle==="archived")));return {canEdit:!review&&worldContentEditor(owner,userId)&&!owner.archivedAt&&!timeline.archivedAt,timelineName:timeline.name,records:rows.slice(offset,offset+100).map(clientSummary),hasMore:rows.length>offset+100};},{isolationLevel:"repeatable read",accessMode:"read only"});
 }

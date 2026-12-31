@@ -38,7 +38,7 @@ export function terrain(source:Source,settings:Pick<Settings,"floor"|"sight">,do
         check(body.mechanics[(y%32)*32+x%32]);
       }
       const f=planes.featureAtCell(layer.id,x,y);
-      if(f?.protected||f?.geographyId&&source.hidden.has(f.geographyId)){solid=true;blocked=true;opaque=true;}
+      if(f?.protected){solid=true;blocked=true;opaque=true;}
       check(f?.mechanics,f?.floorPlan?.role);
     }
     for(const {o,b} of boxes)if(y+1>b.y0&&y<b.y1&&[x,...doc.wrapEastWest?[x-width,x+width]:[]].some(n=>n+1>b.x0&&n<b.x1)){

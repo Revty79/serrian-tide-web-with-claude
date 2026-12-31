@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { world, worldTimeline, worldEra, worldEntry } from "./world-schema";
 import { user } from "./auth-schema";
-import { worldGeography } from "./world-atlas-schema";
+import { worldGeography } from "./world-geography-schema";
 import { atlasAssetVersion } from "./world-asset-schema";
 import {worldSettlementProfile} from "./world-town-schema";
 import {worldTownPlace,worldShop,worldShopLocation} from "./world-town-commerce-schema";

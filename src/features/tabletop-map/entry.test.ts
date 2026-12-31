@@ -14,7 +14,7 @@ function source(width:number,height:number,mechanics:unknown={}):Source{
   const bodies={[hash]:mapChunk.parse({version:1,runs:[],mechanics})};
   const model={format:"serrian-atlas-read",version:1,audience:"referee",worldId:randomUUID(),
     mapId:randomUUID(),revision:1,document,bodies} as const;
-  return {document,bodies,hidden:new Set(),model};
+  return {document,bodies,model};
 }
 test("A marked entrance wins over blank ground even on a large sparse World",()=>{
   const map=source(32768,16384,{"75":{passability:"open"}});

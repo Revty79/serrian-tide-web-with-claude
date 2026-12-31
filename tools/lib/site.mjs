@@ -35,8 +35,7 @@ const next = path.join(root, "node_modules/next/dist/bin/next");
 export function build() {
   const folder = slots.find(slot => slot !== currentBuild());
   rmSync(path.join(root, folder), { recursive: true, force: true });
-  // Compile, then check types in a second program, as the original's own release build does.
-  // One program for both needs more memory than Node allows by default.
+  // Compile, then check types in a second program: one program for both needs more memory than Node allows by default.
   const environment = { ...process.env, SERRIAN_NEXT_DIR: folder, SERRIAN_BUILD_SEQUENTIAL_CHECKS: "1", NEXT_TELEMETRY_DISABLED: "1" };
   const phase = (title, program, ...options) => {
     console.log("\n" + title);
@@ -44,13 +43,14 @@ export function build() {
     catch { rmSync(path.join(root, folder, "BUILD_ID"), { force: true }); throw new Error(`The build stopped while ${title.toLowerCase()}. The version in use hasn't changed.`); }
   };
   // Next.js edits these files while it builds. Put them back afterwards so updates stay clean.
-  const settings = ["tsconfig.json", "tsconfig.website.json", "next-env.d.ts"].map(name => path.join(root, name)).filter(file => existsSync(file)).map(file => [file, readFileSync(file)]);
-  const website = path.join(root, "tsconfig.website.json");
+  const settings = ["tsconfig.json", "next-env.d.ts"].map(name => path.join(root, name)).filter(file => existsSync(file)).map(file => [file, readFileSync(file)]);
+  const types = path.join(root, ".local/tsconfig.build.json");
   try {
     phase("Compiling", next, "build");
     phase("Describing the pages", next, "typegen");
-    writeFileSync(website, settings.find(([file]) => file === website)[1].toString("utf8").replace(".next/types/", folder + "/types/"));
-    phase("Checking types", path.join(root, "ops/typecheck-website.mjs"), "--project", "tsconfig.website.json", "--noEmit", "--incremental", "false");
+    writeFileSync(types, JSON.stringify({ extends: "../tsconfig.json", compilerOptions: { incremental: false },
+      include: ["../next-env.d.ts", "../next.config.ts", "../src/**/*.ts", "../src/**/*.tsx", `../${folder}/types/**/*.ts`], exclude: ["../node_modules", "../src/**/*.test.ts", "../src/**/*.test.tsx"] }));
+    phase("Checking types", path.join(root, "node_modules/typescript/bin/tsc"), "--project", types, "--noEmit");
   } finally { for (const [file, before] of settings) writeFileSync(file, before); }
   switchBuild(folder);
   return folder;

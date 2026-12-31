@@ -38,7 +38,7 @@ export function drawing({artwork,frame,turn,mirrorX,mirrorY}:MapTile):MapTile{
   return {artwork,frame,turn,mirrorX,mirrorY};
 }
 export function capture(source:Source){
-  const doc=ordinaryMapGeography(source.document,source.hidden,true);
+  const doc=ordinaryMapGeography(source.document);
   const reader=mapReader(doc,source.bodies,String(source.model.revision),()=>"/");
   const layers=doc.layers.filter(l=>l.visible&&l.opacity>0);
   const versions=new Map(doc.artwork.map(a=>[a.id,a.version]));

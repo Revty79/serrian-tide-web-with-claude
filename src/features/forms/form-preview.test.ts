@@ -3,8 +3,8 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FormAuthoredDetails } from "@/components/forms/form-preview";
-import { wolfFormMechanics } from "../../../scripts/race-form-mechanics-fixture";
-import { creatureFormFixture } from "../../../scripts/creature-form-fixture";
+import { wolfFormMechanics } from "../../../tests/fixtures/race-form-mechanics-fixture";
+import { creatureFormFixture } from "../../../tests/fixtures/creature-form-fixture";
 
 test("shared Form detail display retains nested on-hit effects and native costs without exposing storage keys", () => {
   const value = [wolfFormMechanics(1, 2).attacks[0].authoring, creatureFormFixture().mechanics.abilities.rows[0].authoring];

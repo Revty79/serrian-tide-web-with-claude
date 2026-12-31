@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { currentMigrationSnapshotName } from "../../../scripts/current-migration-snapshot";
+import { currentMigrationSnapshotName } from "../../../tests/fixtures/current-migration-snapshot";
 
 import {
   CAMPAIGN_GRAPH_DELETE_STEPS,

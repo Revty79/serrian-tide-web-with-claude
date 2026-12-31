@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { characterFormFixture } from "../../../scripts/character-form-preview-fixture";
+import { characterFormFixture } from "../../../tests/fixtures/character-form-preview-fixture";
 import type { CharacterAggregate } from "./models";
 import { buildCharacterFormReferences, selectedCharacterFormReferences } from "./character-form-print";
 import { resolveCharacterFormPreview } from "./character-form-preview";

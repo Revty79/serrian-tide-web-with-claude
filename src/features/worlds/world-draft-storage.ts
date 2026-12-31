@@ -1,12 +1,4 @@
 import { currentWorldDraftActor, ownsLegacyWorldDraftKey,ownsWorldDraft } from "./world-editor-credentials";
-import {nativeOriginalScopePrefix,nativeOriginalScopeSchema} from "./native-map-history-transport";
-
-/** Original request keys contain only a request UUID. Recover their unmodified
- * scope receipt only after both its map and timeline were verified as owned. */
-export function ownsLegacyWorldDraftReceipt(key:string,raw:string|null,owns:(id:string)=>boolean){
- if(!key.startsWith(nativeOriginalScopePrefix)||!raw||raw.length>12000)return false;
- try{const receipt=nativeOriginalScopeSchema.parse(JSON.parse(raw));return key===nativeOriginalScopePrefix+receipt.requestId&&owns(receipt.scope.target.id)&&owns(receipt.scope.timelineId);}catch{return false;}
-}
 
 /** Logical keys and packet bytes stay unchanged; the storage boundary owns the account namespace. */
 export function bindWorldAccountStorage(store:Storage,actorId:string|undefined,legacyAllowed:(key:string)=>boolean=()=>false):Storage{
@@ -37,7 +29,7 @@ const emptyStorage:Storage={length:0,key:()=>null,getItem:()=>null,setItem:()=>{
 export function accountWorldStorage(actorOverride?:string){
   if(typeof window==="undefined")return emptyStorage;
   const actor=actorOverride??currentWorldDraftActor();if(!actor)return window.localStorage;
-  let bound=storageByActor.get(actor);if(!bound){bound=bindWorldAccountStorage(window.localStorage,actor,key=>ownsLegacyWorldDraftKey(key,actor)||ownsLegacyWorldDraftReceipt(key,window.localStorage.getItem(key),id=>ownsLegacyWorldDraftKey(id,actor)));storageByActor.set(actor,bound);}return bound;
+  let bound=storageByActor.get(actor);if(!bound){bound=bindWorldAccountStorage(window.localStorage,actor,key=>ownsLegacyWorldDraftKey(key,actor));storageByActor.set(actor,bound);}return bound;
 }
 export function accountWorldDatabaseName(name:string){const actor=currentWorldDraftActor();return actor?`${name}:account:${encodeURIComponent(actor)}`:name;}
 async function openRecoveryDatabase(name:string,version:number,create:(database:IDBDatabase)=>void){return new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open(name,version);request.onupgradeneeded=()=>create(request.result);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);request.onblocked=()=>reject(Error("Another tab is blocking recovery storage. Keep this draft open and retry."));});}

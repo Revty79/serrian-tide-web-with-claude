@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseSpecialAbilityMechanics as parse, readSpecialAbilityMechanics as read } from "./codec";
 import { parseDefinitionAmount, parseDefinitionDuration, parseIntrinsicEffect } from "./v2-codec";
-import { syntheticToolbox } from "./v2-fixtures";
+import { syntheticToolbox } from "../../../tests/fixtures/special-abilities";
 import { newV2Rule, upgradeMechanicsDocument } from "./v2-authoring";
 import { mechanicsDraftState, moveMechanicsChild, newMechanicsRule } from "./authoring";
 import { collectMechanicsReferences } from "./references";

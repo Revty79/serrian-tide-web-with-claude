@@ -1,4 +1,3 @@
-import { geographicPrivatePlaces } from "./geographic-privacy";
 import "server-only";
 import { sql, type SQL } from "drizzle-orm";
 import { ordinaryWorldSources } from "./ordinary-source-graph";
@@ -23,14 +22,9 @@ export function ordinaryLorePinnedSource(worldId: string, timelineId: string, ve
   return sql`${versionId} in (select p.version_id from (${ordinaryLoreSources(worldId,timelineId,versionId)}) p)
     and exists(select 1 from world_lore_version pinned join world_lore_head h on h.entity_id=pinned.entity_id and h.world_id=pinned.world_id and h.timeline_id=${timelineId}
       where pinned.id=${versionId} and ${ordinaryLoreSource(worldId,timelineId,sql`h.version_id`)})
-    and not exists(
-      with recursive hidden(id) as (
-        select coalesce(d.geography_id,d.id) from world_dungeon_entity d where d.world_id=${worldId} and d.visibility<>'ordinary'
-    union select id from (${geographicPrivatePlaces(worldId)}) geo_private(id)
-        union select g.id from world_geography g join hidden h on g.parent_id=h.id where g.world_id=${worldId}
-      ) select 1 from world_lore_geography g
+    and not exists(select 1 from world_lore_geography g
       where (g.version_id=${versionId} or g.version_id in (select h.version_id from world_lore_head h join world_lore_version p on p.entity_id=h.entity_id and p.world_id=h.world_id where p.id=${versionId} and h.timeline_id=${timelineId}))
-        and (g.protected or g.geography_id in (select id from hidden) or g.destination_id in (select id from hidden)))`;
+        and g.protected)`;
 }
 
 // Withhold the complete historical narrative if any saved link is sensitive.

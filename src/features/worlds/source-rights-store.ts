@@ -2,7 +2,6 @@ import "server-only";
 import {and,desc,eq,inArray,sql} from "drizzle-orm";
 import {db} from "@/db";
 import {atlasSource,atlasSourceParent,atlasSourceReview,atlasSourceUse} from "@/db/world-source-rights-schema";
-import {atlasAssetUsage} from "@/db/world-asset-schema";
 import {WorldError} from "./world-errors";
 import {sourceUseProblem,type RightsSource,type SourceUse} from "./source-rights";
 import type {WorldConnection} from "./world-access-service";
@@ -40,10 +39,8 @@ export async function worldRightsSources(tx:WorldConnection,worldId:string){
  const sources=await rightsSources(tx,[...new Set(active.map(u=>u.sourceId))]);
  return {sources,usages:active,retainedUsages:usages,withdrawals};
 }
-/** Runs inside the original content transaction, covering templates and native copies too. */
+/** Runs inside the transaction that saved the map, so every accepted revision stays linked to its artwork rights. */
 export async function retainArtworkSourceUses(tx:WorldConnection,worldId:string){
- const pending=await tx.select({assetId:atlasAssetUsage.assetId,assetVersion:atlasAssetUsage.assetVersion,kind:atlasAssetUsage.kind,mapId:atlasAssetUsage.mapId,revision:atlasAssetUsage.revision}).from(atlasAssetUsage).where(and(eq(atlasAssetUsage.worldId,worldId),sql`not exists(select 1 from atlas_source_use u join atlas_source_rights s on s.id=u.source_id where u.world_id=${worldId} and s.subject_kind='asset' and s.subject_id=${atlasAssetUsage.assetId} and s.subject_version=${atlasAssetUsage.assetVersion}::text and u.kind=${atlasAssetUsage.kind} and u.target_id=${atlasAssetUsage.mapId} and u.version=${atlasAssetUsage.revision}::text)`));
- for(const p of pending){const id=await assetRightsId(tx,p.assetId,p.assetVersion);await assertSourceUse(tx,id,["display","modify"]);await recordSourceUse(tx,worldId,id,p.kind,p.mapId,String(p.revision),"Retained artwork composition; all accepted revisions remain linked.");}
  if((await tx.execute<{ok:boolean}>(sql`select to_regclass('public.world_pixel_asset_use') is not null ok`)).rows[0]?.ok){const uses=(await tx.execute<{asset_id:string;asset_version:number;map_id:string;revision:number}>(sql`select u.* from world_pixel_asset_use u join world_pixel_map m on m.id=u.map_id where m.world_id=${worldId} and not exists(select 1 from atlas_source_use x join atlas_source_rights s on s.id=x.source_id where x.world_id=${worldId} and s.subject_kind='asset' and s.subject_id=u.asset_id and s.subject_version=u.asset_version::text and x.kind='pixel-map' and x.target_id=u.map_id and x.version=u.revision::text)`)).rows;for(const u of uses){const id=await assetRightsId(tx,u.asset_id,u.asset_version);await assertSourceUse(tx,id,["display","modify"]);await recordSourceUse(tx,worldId,id,"pixel-map",u.map_id,String(u.revision),"Retained version-pinned pixel artwork; historical references remain linked.");}}
 }
 export async function assertWorldSourceUse(tx:WorldConnection,worldId:string,uses:readonly SourceUse[],output=false){

@@ -1,9 +1,8 @@
 import "server-only";
 import {createHash,randomUUID} from "node:crypto";
-import {mkdir,open,readFile,realpath,lstat,unlink} from "node:fs/promises";
+import {link,mkdir,open,readFile,realpath,lstat,unlink} from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import {publishRasterFile} from "./raster-storage";
 import {ASSET_LIMITS,type AssetObject} from "./atlas-assets";
 import {WorldError} from "./world-service";
 import {bundledArtworkById,bundledArtworkImage,matchesBundledArtwork} from "@/features/map-rendering/bundled-artwork";
@@ -49,10 +48,16 @@ export async function decodeAsset(bytes:Buffer,mime:string,filename:string){
   const rotated=(meta.orientation??1)>=5;return {format,width:rotated?meta.height:meta.width,height:rotated?meta.width:meta.height,bytes:bytes.length,objects};
  }catch(error){if(error instanceof WorldError)throw error;throw new WorldError("This image could not be safely opened. Use a still PNG, JPEG or WebP, at most 8,192 pixels per side and 16 million pixels in total.",400);}finally{decoding=false;}
 }
+/** Files are named by their own checksum and never replaced: an existing one must already match. */
+async function publishAssetFile(temporary:string,target:string,sha256:string){
+ try{await link(temporary,target);}catch(error){if((error as NodeJS.ErrnoException).code!=="EEXIST")throw error;}
+ const s=await lstat(target);
+ if(!s.isFile()||s.isSymbolicLink()||assetDigest(await readFile(target))!==sha256)throw Error("A stored artwork file no longer matches its checksum. Restore it from a backup before importing again.");
+}
 export async function stageAssetObjects(objects:{type:AssetObject["type"];data:Buffer}[]){
  const root=assetStorageRoot();await mkdir(root,{recursive:true,mode:0o700});const anchor=await privateAnchor(root),result:AssetObject[]=[];
  for(const {type,data}of objects){const sha256=assetDigest(data),target=assetObjectPath(root,sha256),directory=path.dirname(target);await mkdir(directory,{recursive:true,mode:0o700});if(!(await realpath(directory)).startsWith(anchor+path.sep))throw Error("Private artwork storage cannot traverse a link.");
-  const temporary=path.join(directory,`${randomUUID()}.partial`);const file=await open(temporary,"wx",0o600);try{await file.writeFile(data);await file.sync();}finally{await file.close();}try{await publishRasterFile(temporary,target,sha256,data.length);}finally{await unlink(temporary);}result.push({type,sha256,bytes:data.length});
+  const temporary=path.join(directory,`${randomUUID()}.partial`);const file=await open(temporary,"wx",0o600);try{await file.writeFile(data);await file.sync();}finally{await file.close();}try{await publishAssetFile(temporary,target,sha256);}finally{await unlink(temporary);}result.push({type,sha256,bytes:data.length});
  }return result;
 }
 export async function readAssetObject(object:AssetObject){

@@ -3,7 +3,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CharacterSpecialAbilityReference } from "./character-reference";
 import { resolveSpecialAbilityMechanics } from "./resolution";
-import { syntheticToolbox } from "./v2-fixtures";
+import { syntheticToolbox } from "../../../tests/fixtures/special-abilities";
 import type { CharacterSpecialAbility, CharacterSpecialAbilityView } from "./character-models";
 import { emptySpecialAbilityMechanics, type StoredMechanics } from "./models";
 import { newMechanicsRule } from "./authoring";

@@ -34,14 +34,13 @@ export function WorldAtlasDiscoveryPanel({ context, subject }: { context: WorldA
     worldApi<WorldAtlasDiscovery>(`/api/worlds/${context.worldId}/atlas-discovery?${query}`, "GET", undefined, controller.signal).then(result => { if (generation === request.current && !controller.signal.aborted) setResult({key:binding,bundle:result}); }).catch(failure => { if (!controller.signal.aborted && generation === request.current) setResult({key:binding,error:failure.message}); });
     return () => controller.abort();
   }, [context.worldId, context.timelineId, context.year, context.review, context.ordinary, key, epoch,binding]);
-  return <section aria-label={subject.kind === "map" ? "Related Worlds Records" : "Find in Atlas"}>
-    <h3>{subject.kind === "map" ? "Related Worlds Records" : "Find in Atlas"}</h3>
+  return <section aria-label="Find in Atlas">
+    <h3>Find in Atlas</h3>
     {error ? <p role="alert">{error} <button className="st-button is-secondary" onClick={() => setEpoch(value => value + 1)}>Retry saved relationships</button></p> : !bundle ? <p role="status">Loading authorized saved relationships…</p> : <>
       <p>{bundle.explanation}</p>
       {pixelMaps.map(map => <article key={map.id}><h4>{map.name}</h4><p>{map.relationship}</p><a className="st-button is-secondary" href={withReturn(map.href, returnTo)} target="_blank" rel="noopener">Open {map.name} in Atlas</a></article>)}
-      {bundle.maps.map(map => <article key={map.id}><h4>{map.name}</h4>{map.locationName&&<p>Location: {map.locationName}</p>}<p>{map.relationship}</p><p>{coverageLabel[map.coverage]} · Earlier Atlas reference</p></article>)}
       {bundle.records.map(record => <article key={`${record.kind}:${record.id}:${record.associationId ?? ""}:${record.versionId ?? ""}`}><h4>{record.name}</h4><p>{record.relationship}</p><p>{coverageLabel[record.coverage]}{record.versionId ? " · Exact saved source" : " · Shared World identity"}</p><a className="st-button is-secondary" href={withReturn(record.href, returnTo)} target="_blank" rel="noopener">Open original World record</a></article>)}
-      {subject.kind !== "map" && !context.ordinary && !context.review && !pixelMaps.length && <a className="st-button is-secondary" href={worldContextUrl(context, { tab: "atlas" }, returnTo)} target="_blank" rel="noopener">Open Atlas</a>}
+      {!context.ordinary && !context.review && !pixelMaps.length && <a className="st-button is-secondary" href={worldContextUrl(context, { tab: "atlas" }, returnTo)} target="_blank" rel="noopener">Open Atlas</a>}
       <p>Links open in a separate tab. Your map or record draft stays here.</p>
     </>}
   </section>;

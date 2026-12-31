@@ -5,7 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import { PAPER_SHEET_STYLES, paperSheetMastheadPath } from "./character-paper-theme";
 import { PRINT_THEMES } from "./character-print-options";
 import { createCharacterTabletopPdf } from "./character-tabletop-pdf";
-import { tabletopPdfFixture, tabletopWeaponPdfFixture } from "./character-tabletop-pdf.fixture";
+import { tabletopPdfFixture, tabletopWeaponPdfFixture } from "../../../tests/fixtures/character-tabletop-pdf";
 import { TABLETOP_PDF_SHEETS } from "./character-tabletop-pdf-options";
 
 const fonts = { regular: readFileSync("public/print/serrian-tide/tabletop/NotoSans-Regular.ttf"), bold: readFileSync("public/print/serrian-tide/tabletop/NotoSans-Bold.ttf"), title: readFileSync("public/print/serrian-tide/spreadsheet/Lobster-Regular.ttf"), serif: readFileSync("public/print/serrian-tide/tabletop/NotoSerif-Bold.ttf") };

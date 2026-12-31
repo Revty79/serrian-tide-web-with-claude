@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { availableCharacterForms, resolveCharacterFormPreview as resolve } from "./character-form-preview";
-import { transformationFixture } from "../../../scripts/race-form-transformation-fixture";
+import { transformationFixture } from "../../../tests/fixtures/race-form-transformation-fixture";
 import { getAttributePointsUsed, getSkillPointsUsed, getCharacterHp, getCharacterMovementBaseValue, getMovementInitiative } from "./character-rules";
 
-import { characterFormFixture as fixture } from "../../../scripts/character-form-preview-fixture";
+import { characterFormFixture as fixture } from "../../../tests/fixtures/character-form-preview-fixture";
 
 test("Normal, missing forms, stale Race and foreign form IDs produce no preview", () => {
   const { draft, race, catalog } = fixture();

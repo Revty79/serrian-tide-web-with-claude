@@ -7,13 +7,13 @@ import type {Source} from "./source";
 // Reference only the selected version's own associations. Current labels
 // are scoped to its World. Campaign towns and shops have unrelated identities.
 export async function worldDirectory(tx:Tx,world:string,source:Source,geography:string|null,context:string|null){
-  const doc=ordinaryMapGeography(source.document,source.hidden,true);
+  const doc=ordinaryMapGeography(source.document);
   const layers=new Set(doc.layers.filter(l=>l.visible&&l.opacity>0).map(l=>l.id));
-  const structures=doc.objects.filter(o=>o.structure&&layers.has(o.layer)&&ordinaryExportObject(o,source.hidden));
+  const structures=doc.objects.filter(o=>o.structure&&layers.has(o.layer)&&ordinaryExportObject(o));
   const features=(doc.geography??[]).filter(f=>layers.has(f.layer));
   const links=new Map<string,string>();
   function link(id:string|null,kind:string){
-    if(id&&!source.hidden.has(id))links.set(id,kind);
+    if(id)links.set(id,kind);
   }
   link(geography,"Map location");
   for(const f of features)link(f.geographyId,"Place");
@@ -21,7 +21,7 @@ export async function worldDirectory(tx:Tx,world:string,source:Source,geography:
     const s=o.structure!;
     link(s.geographyId,"Location");link(s.townId,"Town");link(s.placeId,"Place");link(s.shopId,"Shop");
   }
-  const entries=await linkedLocations(tx,world,context,[...links.keys()],source.hidden);
+  const entries=await linkedLocations(tx,world,context,[...links.keys()]);
   return {layers:layers.size,features:features.length,artwork:doc.artwork.length,images:doc.images?.length??0,
     ...entries,
     structures:structures.map(o=>({name:o.structure!.name,kind:o.structure!.classification,x:o.x,y:o.y})),
@@ -34,15 +34,14 @@ type Contact={id:string;name:string;role:string;place:string};
 // Follow explicit World relationships one level down. A shop on another map
 // with the same name is unrelated. Never open a visit or copy funds, inventory,
 // residents or secrets to the party as a side effect of choosing a map.
-async function linkedLocations(tx:Tx,world:string,context:string|null,ids:string[],hidden:Set<string>){
+async function linkedLocations(tx:Tx,world:string,context:string|null,ids:string[]){
   const matches=ids.length?await rows<Place>(tx,sql`
     with roots as (select id from world_geography where world_id=${world} and archived_at is null
       and id=any(${sql.param(ids)}::text[])),
     relevant as (select id from roots
       union select p.geography_id from world_town_place p join roots r on r.id=p.town_id where p.world_id=${world}
       union select l.shop_id from world_shop_location l where l.world_id=${world} and l.removed_at is null
-        and (l.town_id in (select id from roots) or l.place_id in (select id from roots))
-        and (l.place_id is null or not (l.place_id=any(${sql.param([...hidden])}::text[]))))
+        and (l.town_id in (select id from roots) or l.place_id in (select id from roots)))
     select g.id,g.name,case when t.geography_id is not null then 'Town' when s.geography_id is not null then 'Shop'
       when p.geography_id is not null then 'Place' else 'Location' end kind,
       m.town_id town,m.shop_id shop
@@ -52,7 +51,7 @@ async function linkedLocations(tx:Tx,world:string,context:string|null,ids:string
     left join world_town_place p on p.geography_id=g.id and p.world_id=g.world_id
     left join world_gameplay_mapping m on m.world_id=g.world_id and m.context_id=${context} and m.definition_id=g.id
       and m.family=case when t.geography_id is not null then 'town' when s.geography_id is not null then 'shop' else 'place' end
-    where g.world_id=${world} and g.archived_at is null and not(g.id=any(${sql.param([...hidden])}::text[]))
+    where g.world_id=${world} and g.archived_at is null
     order by g.id in (select id from roots) desc,g.name,g.id limit 301`):[];
   const places=matches.slice(0,300);
   const contacts=places.length?await rows<Contact>(tx,sql`

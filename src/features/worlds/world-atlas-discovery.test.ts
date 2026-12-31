@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { associationAtYear, associationPeriodAtYear } from "./world-atlas-discovery";
 import { sameWorldReturn, worldAtlasYear, worldContextUrl } from "./world-atlas-context";
-import {atlasRecordViewBinding,readAtlasRecordView} from "./atlas-record-view";
 const worldId = "10101010-1010-4010-8010-101010101010", timelineId = "20202020-2020-4020-8020-202020202020";
 const known = (year: number) => ({ version: 1 as const, scale: "world-year" as const, kind: "known" as const, year });
 test("a World viewing year preserves zero and negative canonical years without guessing malformed or absent dates", () => {
@@ -34,11 +33,4 @@ test("record and map links preserve selected context and only accept a return in
   assert.equal(url.searchParams.get("atlasYear"), "0"); assert.equal(url.searchParams.get("review"), "1"); assert.equal(url.searchParams.get("knowledge"), "ordinary");
   assert.equal(sameWorldReturn(worldId, url.searchParams.get("worldReturn")), returnTo);
   for (const invalid of ["https://evil.invalid/worlds/" + worldId, "//evil.invalid/worlds/" + worldId, "/worlds/" + timelineId, "/login", "javascript:alert(1)"]) assert.equal(sameWorldReturn(worldId, invalid), undefined);
-});
-test("a map return restores its camera only for the same map, year, timeline and exact source",()=>{
-  const url=new URL(worldContextUrl({worldId,timelineId,year:100,review:false,ordinary:false},{tab:"atlas",townMap:worldId,atlasState:timelineId}),"https://world.invalid");
-  url.searchParams.set("atlasView",JSON.stringify({binding:atlasRecordViewBinding(url),kind:"local",x:123,y:234,scale:3}));
-  assert.equal(readAtlasRecordView(url,"local")?.x,123);
-  assert.equal(readAtlasRecordView(url,"terrain"),undefined);
-  for(const [key,value] of [["townMap",timelineId],["atlasYear","500"],["timeline",worldId],["atlasVersion",worldId]]){const other=new URL(url);other.searchParams.set(key,value);assert.equal(readAtlasRecordView(other,"local"),undefined);}
 });

@@ -38,7 +38,6 @@ export async function usageOf(userId: string, connection: Connection = db): Prom
     (select count(*)::int from campaign where created_by_user_id=${userId} and archived_at is null) as campaigns,
     (select count(*)::int from world w where w.owner_id=${userId} and w.archived_at is null and not exists (select 1 from world_campaign_continuity c where c.world_id=w.id)) as worlds,
     (coalesce((select sum(v.bytes) from atlas_asset_version v join atlas_asset a on a.id=v.asset_id where a.owner_id=${userId}),0)
-      + coalesce((select sum(t.bytes) from (select distinct on (t.sha256) t.sha256, t.bytes from world_terrain_tile t join world w on w.id=t.world_id where w.owner_id=${userId}) t),0)
       + coalesce((select sum(r.bytes) from world_raster_asset r join world w on w.id=r.world_id where w.owner_id=${userId}),0)
       + coalesce((select sum(f.bytes) from platform.product_file f where f.owner_id=${userId}),0))::text as storage`);
   return { campaigns: row.campaigns, worlds: row.worlds, storage: Number(row.storage) };

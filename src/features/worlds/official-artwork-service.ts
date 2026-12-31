@@ -145,7 +145,6 @@ async function gallery(tx:WorldConnection,filters:Filters,identity?:ArtworkIdent
             or kind='asset'
               and not exists(select 1 from sprite_appearance_pin u where u.asset_id=id)
               and not exists(select 1 from world_pixel_asset_use u where u.asset_id=id)
-              and not exists(select 1 from atlas_asset_usage u where u.asset_id=id)
               and not exists(select 1 from atlas_source_rights s join atlas_source_use u on u.source_id=s.id where s.subject_kind='asset' and s.subject_id=classified.id)
               and not exists(select 1 from artwork_collection_version v where v.collection_id=classified.collection_id and v.manifest->'constructions' @> jsonb_build_array(jsonb_build_object('document',jsonb_build_object('artwork',jsonb_build_array(jsonb_build_object('id',classified.id))))))))
       ${identity ? sql`and id=${identity.id} and kind=${identity.kind}` : sql``}
@@ -211,11 +210,6 @@ export async function officialArtworkUsage(tx:WorldConnection,item:ArtworkIdenti
         concat_ws(':',k.map_id,k.revision,k.instance_id,k.definition_version)
       from world_pixel_construction_use k join world_pixel_map m on m.id=k.map_id
       where ${item.kind==="kit"} and k.collection_id=${item.collectionId} and k.definition_id=${item.id}
-      union all
-      select 'Saved Atlas compositions',coalesce(h.revision=p.revision,false),true,
-        concat_ws(':',p.world_id,p.kind,p.map_id,p.revision,p.asset_version)
-      from atlas_asset_usage p left join atlas_composition h on h.world_id=p.world_id and h.kind=p.kind and h.map_id=p.map_id
-      where ${item.kind==="asset"} and p.asset_id=${item.id}
       union all
       select 'Construction definitions', c.head_version=v.version, true,
         concat_ws(':',v.collection_id,v.version,k->>'id',k->>'version')

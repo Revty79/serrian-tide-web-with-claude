@@ -9,7 +9,7 @@ import {continuityTables,snapshotRowKey} from "./world-continuity-tables";
 import {WorldError} from "./world-errors";
 
 export type Lineage=typeof worldContinuityRecord.$inferSelect&{baseline:Record<string,unknown>;source:Record<string,unknown>;current:Record<string,unknown>|null};
-export const removableRelationships=new Set(["world_entry_era","world_settlement_history","world_settlement_membership","world_tag"]);
+export const removableRelationships=new Set(["world_entry_era","world_settlement_history","world_tag"]);
 /** Wall clocks and author attribution are provenance, not narrative conflicts.
  * Revisions, structured references, archived state and every content field count. */
 export function comparableWorldRecord(payload:Record<string,unknown>|null):unknown{

@@ -10,7 +10,7 @@ import {worldRequestAuthority} from "./world-authorization-context";
 import {WorldError} from "./world-errors";
 import {sourceRightsCommandSchema,type RightsSummary} from "./source-rights";
 import {mandatorySourceCredits,recordSourceUse,requireSourceRights,rightsProblems,rightsSources,sourceRightsAvailable,worldRightsSources} from "./source-rights-store";
-import {publicExportCredit} from "./atlas-export";
+import {publicExportCredit} from "./public-credit";
 import {referenceWithdrawals,unusedReferenceReceipt} from "./source-reference-withdrawal";
 
 export async function readSourceRights(userId:string,worldId:string,review=false):Promise<RightsSummary>{

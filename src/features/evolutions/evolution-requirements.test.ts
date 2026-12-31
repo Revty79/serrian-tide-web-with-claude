@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { emptyEvolutionRequirement as empty, evaluateEvolutionGroups, normalizeEvolutionRequirements, type EvolutionFactContext, type EvolutionRequirement } from "./evolution-requirements";
 import { evaluateEvolutionRequirements } from "../creatures/evolution-requirements";
-import { creatureDraftFixture, creatureFormFixture } from "../../../scripts/creature-form-fixture";
+import { creatureDraftFixture, creatureFormFixture } from "../../../tests/fixtures/creature-form-fixture";
 
 const facts = (): EvolutionFactContext => ({ owner: "race", age: 19, currentExperience: 7, totalExperience: 42,
   context: { owner: "race", attributes: {}, skillPoints: new Map([[10, 5]]), possessedSkillIds: new Set([10,11]), possessedDerivedAbilityIds: new Set([20]) },
