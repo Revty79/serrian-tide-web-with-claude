@@ -53,7 +53,7 @@ export async function fire(tx:Tx,c:Context,h:Hazard,people:Audience[],cause:stri
 
 export async function enterHazards(tx:Tx,c:Context,data:Scene,who:Audience,map:string,to:Point,from?:Point,encounter?:number,footprint={width:1,height:1}){
   let changed=false,stop=false;
-  // A hazard set by an earlier G.O.D. waits until this one takes it over.
+  // A hazard set by an earlier G.O.D. does nothing. This one can remove it and place it again.
   const owner=await ownerOf(tx,c.campaign);
   for(const h of data.hazards??[]){
     if(h.field?.map!==map||h.trigger!=="entry"||h.state!=="Armed"||h.by!==owner)continue;

@@ -13,7 +13,7 @@ export function tabletopPdfFixture(crowded = false): PaperCharacterData {
     },
     totals: [{ name: "Fate", value: 4 }, { name: "Fame", value: 0 }, { name: "XP", value: 50 }, { name: "Total XP", value: 0 }, { name: "Quintessence", value: 0 }, { name: "Total Quintessence", value: 0 }],
     attributes: ["STR", "DEX", "CON", "INT", "WIS", "CHR"].map((key, index) => ({ key, score: [10, 35, 35, 55, 25, 15][index], modifier: [-3, 2, 2, 6, 0, -2][index], target: [90, 65, 65, 45, 75, 85][index] })),
-    currency: [{ name: "Credits", quantity: 500 }], initiative: 8, movement: [{ name: "Land", base: 2, value: 16, notes: "" }],
+    currency: [{ name: "Credits", amount: "500" }], initiative: 8, movement: [{ name: "Land", base: 2, value: 16, notes: "" }],
     health: { total: { remainingHp: 72, maximumHp: 72 }, tracks: ["Head", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Torso"].map((name, i) => ({ name, remainingHp: [8, 11, 11, 11, 11, 22][i], maximumHp: [8, 11, 11, 11, 11, 22][i] })), anatomy: { kind: "humanoid", hitLocations: ["Head", "Right Arm", "Left Arm", "Right Lower Leg", "Right Upper Leg", "Left Lower Leg", "Left Upper Leg", "Groin", "Stomach", "Chest"].map((name, result) => ({ result, name })) } },
     mana: [{ system: "Spellcraft", maximumMana: 39, currentMana: 39 }], effects: [], protection: [], interactions: [],
     quickRolls: [skill(1, "Channeling"), skill(2, "Spellcraft → Time & Space → Blink Step", "Spellcraft"), skill(3, "Spellcraft → Divination → Echo of the Hunt", "Spellcraft"), skill(4, "Spellcraft → Life → Soothing Pulse", "Spellcraft")],

@@ -1,5 +1,6 @@
 import { characterCampaignSkillAccess, characterSkillChoiceAccess } from "./character-campaign-skill-access";
 import type { CampaignSystem } from "@/db/campaign-schema";
+import { roundCredits } from "./currency-rules";
 
 import {
   CHARACTER_ATTRIBUTE_KEYS,
@@ -415,10 +416,10 @@ function generateItems(
   );
   for (const item of additional) {
     if (chosen.length >= 3) break;
-    if (spent + item.credits! > budget) continue;
+    if (roundCredits(spent + item.credits!) > budget) continue;
     if (random() < 0.48) {
       chosen.push(item);
-      spent += item.credits!;
+      spent = roundCredits(spent + item.credits!);
     }
   }
   let nextItemInstanceDraftId = -2_000_000;

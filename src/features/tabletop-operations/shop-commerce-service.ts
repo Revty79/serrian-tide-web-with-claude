@@ -57,6 +57,7 @@ import { campaignCharacterFirearmState } from "@/db/tabletop-operations-schema";
 import type { SerrianRole } from "@/db/authorization-schema";
 import {
   getCampaignMoneyBreakdown,
+  roundCredits,
   type CampaignMoneyFormatCurrency,
 } from "@/features/characters/currency-rules";
 import {
@@ -249,7 +250,7 @@ function moneyAmount(value: number, label: string, allowZero = true): number {
   if (!Number.isFinite(value) || value < 0 || (!allowZero && value <= 0)) {
     throw new Error(`${label} must be ${allowZero ? "zero or greater" : "greater than zero"}.`);
   }
-  return Math.round(value * 1_000_000) / 1_000_000;
+  return roundCredits(value);
 }
 
 function note(value: string | undefined, label: string, required = false): string {
@@ -372,7 +373,7 @@ async function writeCharacterMoneyEvent(
     .for("update");
   if (!profile) throw new Error("Character purse not found.");
   if (!Number.isFinite(input.amountCredits)) throw new Error("Money event amount must be finite.");
-  const amount = Math.round(input.amountCredits * 1_000_000) / 1_000_000;
+  const amount = roundCredits(input.amountCredits);
   if (input.kind !== "character-balance-correction" && amount < 0) {
     throw new Error("Money event amount must be zero or greater.");
   }
@@ -385,9 +386,8 @@ async function writeCharacterMoneyEvent(
     input.currency.currencySystem,
     input.currency.derivedCurrencies,
   );
-  if (input.currency.currencySystem === "Derived Currency" && !breakdown.fullyRepresented) {
-    throw new Error("This amount cannot be represented by the Campaign's configured denominations. Adjust the amount or Currency setup before continuing.");
-  }
+  // Part of a coin stays in the purse as credits. Only a Campaign without any coins can't hold money.
+  if (!breakdown.balanced) throw new Error("Set up this Campaign's Currency before money changes hands.");
   await tx.update(campaignCharacterProfile).set({
     creditsRemaining: normalizedAfter,
     commerceVersion: profile.commerceVersion + 1,
@@ -451,7 +451,7 @@ async function writeShopMoneyEvent(
   if (!shopRow) throw new Error("Shop not found in this Campaign.");
   if (shopRow.archivedAt) throw new Error("Archived Shops cannot complete transactions.");
   if (!Number.isFinite(input.amountCredits)) throw new Error("Money event amount must be finite.");
-  const amount = Math.round(input.amountCredits * 1_000_000) / 1_000_000;
+  const amount = roundCredits(input.amountCredits);
   if (input.kind !== "shop-balance-correction" && amount < 0) {
     throw new Error("Money event amount must be zero or greater.");
   }

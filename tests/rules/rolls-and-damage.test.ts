@@ -145,6 +145,15 @@ test("escaping a hold needs more successes, and the holder wins ties", () => {
   assert.equal(grappleResult(roll(39), roll(20)), "held", "a failed attempt never escapes");
 });
 
+test("every kind of tie in a hold: the holder wins, and two exceptional rolls go to the G.O.D.", () => {
+  assert.equal(grappleResult(roll(65, 40), roll(75, 50)), "held", "three successes each");
+  assert.equal(grappleResult(roll(70, 40), roll(70, 50)), "held", "the same dice, even with one success more");
+  assert.equal(grappleResult(roll(20), roll(20)), "held", "both miss");
+  assert.equal(grappleResult(roll(90, 50), roll(100, 60)), "held", "the holder rolls double zero");
+  assert.equal(grappleResult(roll(100, 90), roll(95, 40)), "held", "double zero with fewer successes is no tie");
+  for (const [escaper, holder] of [[100, 100], [1, 1], [100, 1], [1, 100]]) assert.equal(grappleResult(roll(escaper), roll(holder)), "ruling");
+});
+
 // ----------------------------------------------------------------- Damage
 
 test("ordinary damage is the weapon plus extra successes plus the damage modifier, less armor and Soak", () => {

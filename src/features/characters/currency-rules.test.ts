@@ -4,10 +4,12 @@ import test from "node:test";
 import {
   convertCreditsToDerivedUnits,
   formatCampaignMoney,
+  formatCampaignPurse,
   getCanonicalCreditsFromHoldings,
   getPurseAfterCoinEdit,
   getCampaignMoneyBreakdown,
   getStoredCampaignMoneyBreakdown,
+  roundCredits,
 } from "./currency-rules";
 import type { CharacterCampaignRules } from "./models";
 
@@ -22,7 +24,7 @@ const currencies: CharacterCampaignRules["derivedCurrencies"] = [
 
 test("canonical balances distribute into whole configured denominations", () => {
   const result = getCampaignMoneyBreakdown(12.41, "Derived Currency", currencies);
-  assert.equal(result.fullyRepresented, true);
+  assert.equal(result.leftover, null);
   assert.equal(
     result.formatted,
     "2 Five Dollar Bill, 2 Dollar, 1 Quarter, 1 Dime, 1 Nickel, 1 Penny",
@@ -52,15 +54,48 @@ test("public price formatting needs only denomination identity, name, rate, and 
   ]), "2 Crowns, 8 Bits");
 });
 
-test("a denomination gap is reported instead of inventing fractional coins", () => {
-  const result = getCampaignMoneyBreakdown(
-    0.03,
-    "Derived Currency",
-    currencies.slice(1),
-  );
-  assert.equal(result.fullyRepresented, false);
-  assert.match(result.formatted, /denomination gap/);
-  assert.doesNotMatch(result.formatted, /Credits/);
+const mark = [{ ...currencies[0], id: 9, name: "Mark", creditsPerUnit: 1 }];
+const gold = [{ ...currencies[0], id: 1, name: "Gold", creditsPerUnit: 100 }, { ...currencies[0], id: 2, name: "Silver", creditsPerUnit: 10 }];
+
+test("change too small for a coin is kept and shown", () => {
+  const purse = getCampaignMoneyBreakdown(99.85, "Derived Currency", mark);
+  assert.deepEqual(purse.entries.map(({ quantity }) => quantity), [99]);
+  assert.deepEqual(purse.leftover, { credits: 0.85, label: "0.85 Mark" });
+  assert.equal(purse.formatted, "99 Mark · 0.85 Mark left over");
+  assert.equal(formatCampaignPurse(122, "Derived Currency", gold), "1 Gold, 2 Silver · 0.2 Silver left over");
+  assert.equal(formatCampaignPurse(120, "Derived Currency", gold), "1 Gold, 2 Silver");
+  assert.equal(formatCampaignPurse(12.125, "Credits", []), "12.125 Credits");
+  assert.equal(formatCampaignPurse(5, "Derived Currency", []), "Currency not configured");
+});
+
+test("a price smaller than a coin is written with that coin", () => {
+  assert.equal(formatCampaignMoney(0.15, "Derived Currency", mark), "0.15 Mark");
+  assert.equal(formatCampaignMoney(122, "Derived Currency", gold), "1 Gold, 2.2 Silver");
+  assert.equal(formatCampaignMoney(100.5, "Derived Currency", gold), "1 Gold, 0.05 Silver");
+  assert.equal(formatCampaignMoney(100, "Derived Currency", gold), "1 Gold");
+});
+
+test("an amount that isn't an exact part of a coin says so", () => {
+  const thirds = [{ ...mark[0], name: "Tress", creditsPerUnit: 3 }];
+  assert.equal(formatCampaignPurse(10, "Derived Currency", thirds), "3 Tress · about 0.33 Tress left over");
+  assert.equal(formatCampaignMoney(10, "Derived Currency", thirds), "about 3.33 Tress");
+  assert.equal(getCampaignMoneyBreakdown(10, "Derived Currency", thirds).leftover?.credits, 1);
+  assert.equal(formatCampaignPurse(6.01, "Derived Currency", thirds), "2 Tress · less than 0.01 Tress left over");
+});
+
+test("a saved purse shows what its coins can't, and says when the coins are worth too much", () => {
+  const purse = (credits: number, quantity: number) => getStoredCampaignMoneyBreakdown(credits, "Derived Currency", mark, [{ currencyId: 9, quantity }]);
+  assert.equal(purse(99.85, 99).formatted, "99 Mark · 0.85 Mark left over");
+  assert.equal(purse(99.85, 99).balanced, true);
+  assert.deepEqual([purse(98, 99).balanced, purse(98, 99).leftover], [false, null]);
+  assert.equal(getStoredCampaignMoneyBreakdown(5, "Derived Currency", mark, [{ currencyId: 4, quantity: 5 }]).formatted, "Currency holdings need attention");
+});
+
+test("buying cheap things a thousand times loses nothing", () => {
+  let purse = 200;
+  for (let i = 0; i < 1000; i++) purse = roundCredits(purse - 0.15);
+  assert.equal(purse, 50);
+  assert.equal(roundCredits(0.1 + 0.2), 0.3);
 });
 
 test("a G.O.D. can save a sheet whose purse the coins can't fully show, without losing the rest", () => {

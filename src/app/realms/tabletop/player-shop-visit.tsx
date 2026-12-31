@@ -5,7 +5,7 @@ import { ItemIllustrationImage, useItemIllustrations } from "@/features/appearan
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { formatCampaignMoney } from "@/features/characters/currency-rules";
+import { formatCampaignMoney, formatCampaignPurse, roundCredits } from "@/features/characters/currency-rules";
 import type { PurchaseLineInput, SaleLineInput, ShopCommerceView } from "@/features/tabletop-operations/shop-commerce-service";
 import type { ShopVisitCurrencyView, ShopVisitView } from "@/features/tabletop-operations/shop-visit-service";
 
@@ -84,10 +84,10 @@ export function PlayerShopVisit({ characterId, visit, commerce }: {
       ...(offering.resaleCreatureId ? { resaleCreatureId: offering.resaleCreatureId } : {}),
     }] : [];
   });
-  const selectedPurchaseTotal = selectedPurchaseLines.reduce(
+  const selectedPurchaseTotal = roundCredits(selectedPurchaseLines.reduce(
     (total, line) => total + line.quantity * line.quotedUnitPriceCredits,
     0,
-  );
+  ));
 
   useEffect(() => {
     if (reviewingPurchaseRequestId === null) return;
@@ -210,7 +210,7 @@ export function PlayerShopVisit({ characterId, visit, commerce }: {
     {notice ? <p className={styles.boundaryNotice} role="status">{notice}</p> : null}
     {visit.shop.description ? <p className={styles.shopVisitDescription}>{visit.shop.description}</p> : null}
     <div className={styles.shopVisitBalance}>
-      <div><span>Your purse</span><strong>{money(commerce.characterBalanceCredits, visit.currency)}</strong></div>
+      <div><span>Your purse</span><strong>{formatCampaignPurse(commerce.characterBalanceCredits, visit.currency.currencySystem, visit.currency.derivedCurrencies)}</strong></div>
       <div><span>Purchase policy</span><strong>{commerce.characterPurchaseMode === "immediate" ? "Immediate checkout" : "G.O.D. approval required"}</strong></div>
       <div><button type="button" className="st-button is-primary" disabled={busy || visit.shop.storefrontState !== "open" || reviewingPurchaseRequestId !== null} onClick={() => { setError(null); purchaseDialog.current?.showModal(); }}>{reviewingPurchaseRequestId === null ? "Buy" : "Review Request Below"}</button><button type="button" className="st-button is-secondary" disabled={busy || visit.shop.storefrontState !== "open"} onClick={() => { setError(null); saleDialog.current?.showModal(); }}>Sell</button></div>
     </div>

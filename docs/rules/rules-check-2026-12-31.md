@@ -4,7 +4,8 @@ Every game rule that the site works out by itself was compared with the owner's 
 
 - **The arithmetic was right.** Rolls, successes, damage, protection, Initiative, movement, Skills, Health, mana, money, weight and Experience all give the right numbers.
 - **Fourteen things around the numbers were wrong.** They are fixed here. The original site has the same mistakes.
-- **Some rules need the owner's word.** They are numbered below. The game keeps working as it did until each one is answered.
+- **Some rules need the owner's word.** They are numbered below, with the status of each. The game keeps working as it did until each one is answered. No answer is not a yes: a rule that is pending has not been approved.
+- **For the main site:** [for-the-main-site-2026-12-31.md](for-the-main-site-2026-12-31.md) lists the fourteen corrections and what the live fight still lacks, with places in the code and proof.
 
 The proof is in `tests/rules/` (the numbers) and `tests/platform/fights.test.mts` (whole fights on a real database).
 
@@ -23,9 +24,9 @@ The proof is in `tests/rules/` (the numbers) and `tests/platform/fights.test.mts
 | 9 | Saved Creatures rolled every Attribute as 25 | A Creature with Strength 50 needed 75 instead of 50 | Their own Attributes, multiplied by Size |
 | 10 | Spells, psionic Skills and reverberations made on the site could never be learned | Any new Spell | The level comes from how it was built |
 | 11 | Skills given by a Race didn't count until the sheet was saved again | After an Evolution to a new Race | They count at once |
-| 12 | A purse that didn't divide into coins stopped the G.O.D. from saving the sheet | 122 credits with coins of 100 and 10 | It saves. See question 8 for the leftover 2 |
+| 12 | A purse that didn't divide into coins stopped the G.O.D. from saving the sheet | 122 credits with coins of 100 and 10 | It saves. The leftover 2 stay in the purse (question 8) |
 | 13 | An archived Character could still spend Quintessence | | They can't |
-| 14 | After a Campaign changed hands, a trap set by the old G.O.D. made moves fail | Stepping on it gave an error | It waits until the new G.O.D. takes it over |
+| 14 | After a Campaign changed hands, a trap set by the old G.O.D. made moves fail | Stepping on it gave an error | Moves work, and the old trap does nothing. The new G.O.D. removes it and places it again |
 
 Some wording was wrong too: the aiming label, the Static Assignment note for Spells, and two help texts.
 
@@ -40,6 +41,7 @@ They follow the rulings, but no ruling says them in so many words. Say so if one
 ## Answered on December 31
 
 - **A body that is all one part.** A Character like that is incapacitated at 0 and dead at −1, as a Creature is.
+- **Prices below the smallest coin (question 8).** Keep the exact amount, and show clearly what is left over. The purse shows whole coins and then the rest (`9 Mark · 0.85 Mark left over`). A price is written with the smallest coin (`0.15 Mark`). A live Shop used to refuse such a purchase. Now it goes through, and what is left over becomes coins again as soon as there is enough of it. `src/features/characters/currency-rules.ts`, `src/features/tabletop-operations/shop-commerce-service.ts`; proof in `tests/platform/money.test.mts` and `tests/rules/characters-and-world.test.ts`.
 - **Attacks without a damage number.** Give them one that fits. The game has none: all 430 Creature attacks have a number. Only the old starter list had gaps.
 
 ## Questions for the owner
@@ -47,6 +49,8 @@ They follow the rulings, but no ruling says them in so many words. Say so if one
 Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills and 1,089 Items. An earlier version of this page counted the old starter list by mistake, so its numbers no longer count.
 
 ### These need a decision
+
+Questions 1 and 2 are approved for a preview only: the owner has a comparison of every Spell, and no Spell has been changed. Question 8 is answered above. The others are pending owner review.
 
 | # | About | Question | What the game does now | Suggestion |
 |---|---|---|---|---|
@@ -57,10 +61,12 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
 | 5 | Rattlesnake Venom | What does the poison do? Your text says "exact poison resolution remains to be defined". It is the only one of 138 Creature abilities without an effect. | The G.O.D. decides each time. |  |
 | 6 | Combat Casting | At what level can someone defend while casting? Your text says it depends on mastery, but gives no levels. | Never. |  |
 | 7 | Special Abilities | Do they need a roll? A Changeling starts with Glamour Shift 5, which would need 95 or more. | The number is worked out, but the printed sheet leaves it out. |  |
-| 8 | Prices below the smallest coin | What happens to the change? 85 items cost part of a credit, such as a .22 LR cartridge at 0.15. In one of your Campaigns the smallest coin is 1 Mark. | The change is kept, but the sheet only says "denomination gap". | Keep it, and show how much is left over. |
+| 8 | Prices below the smallest coin | What happens to the change? 85 items cost part of a credit, such as a .22 LR cartridge at 0.15. In one of your Campaigns the smallest coin is 1 Mark. | **Answered:** the change is kept and shown as left over. | |
 | 9 | Rolled Fate Points | Which die is rolled? Two of your five Campaigns use "Rolled". | Any whole number is accepted. |  |
 
-### These stay as they are, unless the owner says otherwise
+### Pending owner review
+
+The game keeps doing what the middle column says for now. None of it has been approved.
 
 | # | About | What the game does now | Suggestion |
 |---|---|---|---|
@@ -81,9 +87,9 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
 | 24 | A trap the G.O.D. sets off | It hits only the Players' Characters, not NPCs. |  |
 | 25 | Carrying and wearing | The most someone can carry is shown but never enforced. Three suits of armor can be worn at once. |  |
 
-### Please confirm
+### Pending owner review: numbers without a ruling
 
-26. **These numbers are only in the original's code. No ruling mentions them:**
+26. **These numbers are only in the original's code. No ruling mentions them, and the owner has not confirmed them:**
     - Range: 10 easier at short, no change at medium, 10 harder at long.
     - Casting in a fight takes half the mana as Initiative, rounded up.
     - Better practitioners pay less mana.
@@ -94,17 +100,35 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
     - Dexterity or Movement that comes back while someone is in debt counts at once, not from the next Round.
     - Protection comes off in this order: armor, resistance, natural Soak, temporary Soak. It rounds up once at the end.
 
+### Ties when someone breaks out of a hold (question 18)
+
+Checked against the December 29 ruling, "defender priority on matching results". The holder is the defender.
+
+| Case | Now | Follows the ruling? |
+|---|---|---|
+| Both have the same number of successes | The holder wins | Yes |
+| Both roll the same number, even if the escaper has more successes | The holder wins | Yes |
+| Both miss | The holder wins | Yes |
+| The holder rolls double zero and it is a tie | The holder wins | Yes |
+| The escaper rolls double zero but has fewer successes | The holder wins | Yes, it is no tie |
+| **The escaper rolls double zero and it is a tie** | **The escaper gets free** | **No** |
+| Both roll double zero, both roll 01, or one of each | The G.O.D. decides | No ruling covers it |
+
+The one exception comes from an older rule in `initiative-runtime-contract.md`: an attacker's double zero wins a tie. It is in `compareAttackAndDefense` (`percentile-resolution.ts`), which ordinary attacks use as well, and `grappleResult` (`round-continuity.ts`) takes it over. Following the ruling only needs a change in `grappleResult`; attacks would keep their exception. Nothing was changed, because question 18 is pending. Proof: "every kind of tie in a hold" in `tests/rules/rolls-and-damage.test.ts`.
+
+Starting a hold is never settled by dice. The G.O.D. decides it.
+
 ## In the rulings, but not in the live fight yet
 
-The game doesn't pretend these work. The G.O.D. handles them by hand. The main site doesn't have them either.
+The game doesn't pretend these work. The G.O.D. handles them by hand. The main site's live fight doesn't have them either. Its older combat screen has some of them.
 
 - Called shots.
 - Moving as part of a Dodge, and changing between walking and flying in the middle of a fight.
 - Starting your own action later after a Hold. A Hold can only answer someone else's.
-- Dragging someone who is held.
+- Dragging someone who is held. The rulings mention it without saying how it works.
 - Bringing someone back from the dead with the right Spell during a fight.
 - An NPC giving up, with its award.
-- A message to the G.O.D. and the Player when someone is knocked out, killed or loses a limb. It is in the combat log.
+- A message to the G.O.D. and the Player when someone is knocked out, killed or loses a limb. What a trap, poison or gas does is in the combat log. After an attack it is only in the record of that attack and in the person's state.
 - Going back to an unfinished fight in another Scene.
 - Checking a Spell's range against the map.
 - Counting the uses of a Creature's abilities, and anything a Special Ability does besides its number.

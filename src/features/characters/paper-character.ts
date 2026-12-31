@@ -12,7 +12,7 @@ import type { ProtectionLayers } from "@/features/protection/protection-layers";
 import { formatMechanicalEffectSummary, type MechanicalEffect } from "@/features/mechanical-effects";
 import { getDerivedAbilityRequirementSummary } from "@/features/derived-abilities/derived-ability-rules";
 import { buildPaperSpells } from "./paper-spells";
-import { getStoredCampaignMoneyBreakdown } from "./currency-rules";
+import { getStoredCampaignMoneyBreakdown, moneyNumber } from "./currency-rules";
 import { buildCharacterFormReferences } from "./character-form-print";
 import { getCharacterWeaponDamage, getCharacterWeaponDamageSummary } from "./character-sheet-rules";
 
@@ -89,7 +89,9 @@ export function buildPaperCharacter(aggregate: CharacterAggregate, runtime: Pape
         ])].filter((text): text is string => !!text?.trim()) };
   });
   const purse = getStoredCampaignMoneyBreakdown(aggregate.profile.creditsRemaining, aggregate.campaign.currencySystem, aggregate.campaign.derivedCurrencies, aggregate.currencyHoldings);
-  const currency = purse.entries.map(({name, quantity}) => ({name, quantity}));
+  // Part of a coin is added to the smallest one, so the paper has the whole purse.
+  const currency = purse.entries.map(({ name, quantity, creditsPerUnit }, i) => ({
+    name, amount: moneyNumber(quantity + (purse.leftover && i === purse.entries.length - 1 ? purse.leftover.credits / creditsPerUnit : 0)) }));
   const protection = [
     ...runtime.protection.worn.map((entry) => ({ name: entry.itemName, state: `Worn ×${entry.activeQuantity}`, soak: paperNumber(entry.baseSoak), rules: entry.rulesText,
       coverage: entry.coveredLocationKeys.map((key) => armorLocationLabel(key, runtime.protection.locations.map(({ key, name }) => ({ key, label: name })))).join(", ") || entry.coverage || "Not recorded",
@@ -155,7 +157,7 @@ export function buildPaperCharacter(aggregate: CharacterAggregate, runtime: Pape
       effects: ability.effects.map(paperEffect) })),
     story: [{ name: "Appearance & identifying marks", text: [profile.skinColor, profile.eyeColor, profile.hairColor, profile.definingMarks].filter(Boolean).join(" · ") },
       ...([['Personality', 'personality'], ['Goals', 'goals'], ['Motivations', 'motivations'], ['Secrets', 'secrets'], ['Backstory', 'backstory']] as const).map(([name, key]) => ({ name, text: profile[key] }))].filter(({ text }) => text.trim()),
-    gaps: [...runtime.gaps, ...runtime.protection.issues, ...(!purse.fullyRepresented ? [purse.formatted] : []), ...invalidSpells.map((name) => `The saved spell “${name}” could not be decoded. Its rules are unavailable; review its saved definition.`)],
+    gaps: [...runtime.gaps, ...runtime.protection.issues, ...(!purse.balanced ? [purse.formatted] : []), ...invalidSpells.map((name) => `The saved spell “${name}” could not be decoded. Its rules are unavailable; review its saved definition.`)],
   };
 }
 export type PaperCharacterData = ReturnType<typeof buildPaperCharacter> & { spritePng?: string };

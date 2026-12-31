@@ -323,6 +323,7 @@ async function watch(page, id) {
   await page.evaluate(selector => {
     const actor = document.querySelector(selector), canvas = document.querySelector(".tt-actors"), ink = canvas.getContext("2d");
     const seen = { frames: 0, letters: 0, blank: 0, moving: 0, poses: new Set() };
+    window.moved = () => seen.moving > 0;
     window.walked = () => { seen.done = true; return { ...seen, poses: seen.poses.size }; };
     requestAnimationFrame(function check() {
       if (seen.done) return;
@@ -351,6 +352,8 @@ step("a Character walks smoothly on every screen, and the G.O.D. can focus on th
     await field.press(press);
     await wren.waitForFunction(text => document.querySelector(".tt-map footer").innerText.includes(text), at.join(", ") + " ·");
   }
+  // The others get each step a moment later, on a busy computer more than a moment.
+  for (const page of [tam, god]) await page.waitForFunction(() => window.moved(), null, { timeout: 10000 }).catch(() => {});
   await wren.waitForTimeout(700);
   for (const [who, page] of [["wren", wren], ["tam", tam], ["god", god]]) {
     const seen = await page.evaluate(() => window.walked());

@@ -6,8 +6,8 @@ Run on December 31, 2026, on Windows 11 with Node.js 24 and PostgreSQL 18. All d
 |---|---|---|
 | Types | `npm run typecheck` | No errors |
 | Code style | `npm run lint` | No warnings |
-| Game rules and screens | `npm run test:unit` | 2,286 of 2,286. Four more are marked "to do": three wait for the owner, one is a kind of coin no Campaign uses |
-| Services on a real database | `npm run test:platform` | 111 of 111 |
+| Game rules and screens | `npm run test:unit` | 2,293 of 2,293. Two more are marked "to do" and wait for the owner |
+| Services on a real database | `npm run test:platform` | 115 of 115 |
 | Browser journeys, on the built site | `npm run test:journeys` | 8 of 8 |
 | Production build | `npm run build` | Succeeds |
 | Replacing the old site on a server | GitHub, **Server** | Passes |

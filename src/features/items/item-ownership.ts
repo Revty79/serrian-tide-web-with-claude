@@ -1,3 +1,4 @@
+import { roundCredits } from "@/features/characters/currency-rules";
 import {
   validateItemRuntimeProfile,
   type ItemRuntimeProfile,
@@ -143,10 +144,10 @@ export function getOwnedItemPurchaseCost(input: {
   stacks: readonly (OwnedItemStackLike & { unitCostCredits: number })[];
   instances: readonly (OwnedItemInstanceLike & { unitCostCredits: number })[];
 }): number {
-  return input.stacks.reduce(
+  return roundCredits(input.stacks.reduce(
     (total, entry) => total + entry.quantity * entry.unitCostCredits,
     input.instances.reduce((total, entry) => total + entry.unitCostCredits, 0),
-  );
+  ));
 }
 
 /** Preserve existing acquisition cost; only newly purchased copies use today's price. */

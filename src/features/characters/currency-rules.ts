@@ -1,4 +1,4 @@
-import { decimalAdd, decimalSubtract } from "@/lib/decimal";
+import { decimalAdd, decimalMultiply, decimalSubtract } from "@/lib/decimal";
 import type { CharacterCampaignRules } from "./models";
 
 type CurrencyDefinition = CharacterCampaignRules["derivedCurrencies"][number];
@@ -14,7 +14,10 @@ export type CampaignMoneyEntry = CurrencyDefinition & {
 
 export type CampaignMoneyBreakdown = {
   entries: CampaignMoneyEntry[];
-  fullyRepresented: boolean;
+  /** What the coins can't show. It stays in the purse and can be spent. */
+  leftover: { credits: number; label: string } | null;
+  /** False when the coins are worth more than the purse, or can't be read. */
+  balanced: boolean;
   formatted: string;
 };
 
@@ -24,6 +27,11 @@ export type CampaignCurrencyHolding = {
 };
 
 const MAX_DECIMAL_PLACES = 6;
+
+/** Money is kept to six decimals, without a floating-point remainder. */
+export function roundCredits(credits: number): number {
+  return Math.round(credits * 1_000_000) / 1_000_000;
+}
 
 function decimalPlaces(value: number): number {
   const text = value.toString().toLowerCase();
@@ -36,7 +44,7 @@ function decimalPlaces(value: number): number {
   return Math.min(MAX_DECIMAL_PLACES, text.split(".")[1]?.length ?? 0);
 }
 
-function numberLabel(value: number): string {
+export function moneyNumber(value: number): string {
   return Number.isInteger(value)
     ? String(value)
     : value.toFixed(MAX_DECIMAL_PLACES).replace(/0+$/, "").replace(/\.$/, "");
@@ -46,11 +54,28 @@ function formatEntries(entries: readonly CampaignMoneyEntry[]): string {
   const used = entries.filter((entry) => entry.quantity > 0);
   if (used.length > 0) {
     return used
-      .map((entry) => `${numberLabel(entry.quantity)} ${entry.name}`)
+      .map((entry) => `${moneyNumber(entry.quantity)} ${entry.name}`)
       .join(", ");
   }
   const smallest = entries[entries.length - 1];
   return smallest ? `0 ${smallest.name}` : "Currency not configured";
+}
+
+/** An amount as a number of one coin, with "about" when it isn't exact. */
+function coinAmount(credits: number, coin: CurrencyDefinition): string {
+  const quantity = roundCredits(credits / coin.creditsPerUnit);
+  if (decimalMultiply(quantity, coin.creditsPerUnit) === credits) return `${moneyNumber(quantity)} ${coin.name}`;
+  return `${quantity < 0.01 ? "less than 0.01" : `about ${Number(quantity.toFixed(2))}`} ${coin.name}`;
+}
+
+function withLeftover(entries: CampaignMoneyEntry[], credits: number): CampaignMoneyBreakdown {
+  const leftover = credits > 0 ? { credits, label: coinAmount(credits, entries[entries.length - 1]) } : null;
+  return {
+    entries,
+    leftover,
+    balanced: true,
+    formatted: leftover ? `${formatEntries(entries)} · ${leftover.label} left over` : formatEntries(entries),
+  };
 }
 
 export function convertCreditsToDerivedUnits(
@@ -68,7 +93,7 @@ export function getCampaignMoneyBreakdown(
   currencies: readonly CurrencyDefinition[],
 ): CampaignMoneyBreakdown {
   if (!Number.isFinite(canonicalCredits) || canonicalCredits < 0) {
-    return { entries: [], fullyRepresented: false, formatted: "Invalid amount" };
+    return { entries: [], leftover: null, balanced: false, formatted: "Invalid amount" };
   }
   if (currencySystem === "Credits") {
     const entries = [
@@ -82,7 +107,7 @@ export function getCampaignMoneyBreakdown(
         quantity: canonicalCredits,
       },
     ];
-    return { entries, fullyRepresented: true, formatted: formatEntries(entries) };
+    return withLeftover(entries, 0);
   }
 
   const validCurrencies = currencies
@@ -99,7 +124,8 @@ export function getCampaignMoneyBreakdown(
   if (validCurrencies.length === 0) {
     return {
       entries: [],
-      fullyRepresented: false,
+      leftover: null,
+      balanced: false,
       formatted: "Currency not configured",
     };
   }
@@ -116,14 +142,7 @@ export function getCampaignMoneyBreakdown(
     remaining -= quantity * unitValue;
     return { ...currency, quantity };
   });
-  const fullyRepresented = remaining === 0;
-  return {
-    entries,
-    fullyRepresented,
-    formatted: fullyRepresented
-      ? formatEntries(entries)
-      : `${formatEntries(entries)} · denomination gap`,
-  };
+  return withLeftover(entries, roundCredits(remaining / scale));
 }
 
 export function getCanonicalCreditsFromHoldings(
@@ -139,7 +158,7 @@ export function getCanonicalCreditsFromHoldings(
       ? sum
       : sum + holding.quantity * unitValue;
   }, 0);
-  return Math.round(total * 1_000_000) / 1_000_000;
+  return roundCredits(total);
 }
 
 export function getStoredCampaignMoneyBreakdown(
@@ -187,20 +206,11 @@ export function getStoredCampaignMoneyBreakdown(
     ...currency,
     quantity: quantities.get(currency.id) ?? 0,
   }));
-  const heldCreditValue = getCanonicalCreditsFromHoldings(
-    validCurrencies,
-    holdings,
-  );
-  const matchesCanonicalBalance =
-    Math.abs(heldCreditValue - canonicalCredits) <= 0.000001;
-  return {
-    entries,
-    fullyRepresented: valid && entries.length > 0 && matchesCanonicalBalance,
-    formatted:
-      valid && entries.length > 0
-        ? formatEntries(entries)
-        : "Currency holdings need attention",
-  };
+  if (!valid || !entries.length) {
+    return { entries, leftover: null, balanced: false, formatted: "Currency holdings need attention" };
+  }
+  const unshown = roundCredits(canonicalCredits - getCanonicalCreditsFromHoldings(validCurrencies, holdings));
+  return { ...withLeftover(entries, unshown), balanced: unshown >= 0 };
 }
 
 /** A purse can hold a little more than the Campaign's coins can show. A G.O.D.
@@ -220,11 +230,11 @@ export function getPurseAfterCoinEdit(
   return decimalAdd(after, unshown);
 }
 
-export function formatCampaignMoney(
+function publicBreakdown(
   canonicalCredits: number,
   currencySystem: CharacterCampaignRules["currencySystem"],
   currencies: readonly CampaignMoneyFormatCurrency[],
-): string {
+): CampaignMoneyBreakdown {
   return getCampaignMoneyBreakdown(
     canonicalCredits,
     currencySystem,
@@ -233,5 +243,24 @@ export function formatCampaignMoney(
       campaignId: 0,
       description: "",
     })),
-  ).formatted;
+  );
+}
+
+/** A price or an amount. Part of the smallest coin is written with that coin: "1 Gold, 2.2 Silver". */
+export function formatCampaignMoney(
+  canonicalCredits: number,
+  currencySystem: CharacterCampaignRules["currencySystem"],
+  currencies: readonly CampaignMoneyFormatCurrency[],
+): string {
+  const { entries, leftover, formatted } = publicBreakdown(canonicalCredits, currencySystem, currencies);
+  if (!leftover) return formatted;
+  const smallest = entries[entries.length - 1];
+  const larger = entries.slice(0, -1).filter((entry) => entry.quantity > 0);
+  const rest = decimalAdd(decimalMultiply(smallest.quantity, smallest.creditsPerUnit), leftover.credits);
+  return [...larger.map((entry) => `${moneyNumber(entry.quantity)} ${entry.name}`), coinAmount(rest, smallest)].join(", ");
+}
+
+/** What a purse holds: whole coins, then what is left over. */
+export function formatCampaignPurse(...money: Parameters<typeof formatCampaignMoney>): string {
+  return publicBreakdown(...money).formatted;
 }

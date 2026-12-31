@@ -141,6 +141,20 @@ test("damage to the whole body counts in every part, whatever caused it", async 
   assert.ok((await health(worn)).view.totalDamage < (await health(worn)).anatomy.totalMaximumHp!);
 });
 
+test("what an earlier G.O.D. left behind does nothing, and doesn't stop the fight", async () => {
+  const calm = await character("Calm", "bob");
+  await open(calm);
+  await start(calm);
+  await hazard({ op: "add", kind: "Gas", name: "Old air", publicName: "Gas", detail: "It burns", reason: "Test", trigger: "round", once: false,
+    hidden: false, stop: false, blocked: false, reveal: true, damage: 1, automatic: [] });
+  const round = async () => { await order({ op: "choose", actor: calm, pick: { source: "pass" } }, { id: calm, user: "bob" }); await order({ op: "round" }); return (await health(calm)).view.totalDamage; };
+  const hurt = await round();
+  assert.ok(hurt > 0, "the gas works while its own G.O.D. runs the Campaign");
+  // The Campaign changes hands: the gas still says who placed it.
+  await rows("update tabletop_map_state set details=jsonb_set(details, '{hazards,-1,by}', '\"ann\"') where session_id=$1 and details ? 'hazards'", [session]);
+  assert.equal(await round(), hurt);
+});
+
 test("someone who left cannot be hit until the G.O.D. says so", async () => {
   for (const lands of [false, true]) {
     const target = await character("Target", "bob");
