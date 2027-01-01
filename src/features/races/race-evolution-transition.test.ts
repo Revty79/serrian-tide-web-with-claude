@@ -3,49 +3,39 @@ import test from "node:test";
 import { removeRaceEvolutionAdjustments, appliedRaceEvolutionAdjustments, applyRaceEvolutionTransition, emptyRaceEvolutionTransition, normalizeRaceEvolutionTransition, RACE_EVOLUTION_STEP_FIELDS } from "./race-evolution-transition";
 import { getCharacterHp } from "@/features/characters/character-rules";
 const before = { attributes: [{ attributeKey: "STR", value: 30 }, { attributeKey: "CON", value: 30 }], hpMultiplierSteps: 2, baseMovementSteps: 1, baseMagicSteps: 3 };
-test("authored add/set adjustments permanently project saved mechanics without creation caps or damage changes", () => {
-  const after = applyRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR", operation: "add", value: 10 }, { key: "CON", operation: "add", value: 15 }], hpMultiplierSteps: { operation: "add", value: 2 }, baseMovementSteps: { operation: "set", value: 0 } }, before);
-  assert.deepEqual(after.attributes, [{ attributeKey: "STR", value: 40 }, { attributeKey: "CON", value: 45 }]);
+test("authored add/set adjustments permanently change the saved steps", () => {
+  const after = applyRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), hpMultiplierSteps: { operation: "add", value: 2 }, baseMovementSteps: { operation: "set", value: 0 } }, before);
   assert.equal(after.hpMultiplierSteps, 4); assert.equal(after.baseMagicSteps, 3); assert.equal(after.baseMovementSteps, 0);
-  assert.ok(getCharacterHp(45, 4) > getCharacterHp(30, 2)); assert.equal(before.attributes[0].value, 30);
+  assert.ok(getCharacterHp(30, 4) > getCharacterHp(30, 2)); assert.equal(before.hpMultiplierSteps, 2);
   assert.deepEqual(applyRaceEvolutionTransition(null, before), before);
 });
-test("Evolution stops at the new Race's Attribute limit and never lowers what is already there", () => {
-  const add = (value: number) => ({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR" as const, operation: "add" as const, value }] });
-  const strength = (value: number, limit: number | null) => applyRaceEvolutionTransition(add(value), before, () => limit).attributes[0].value;
-  assert.equal(strength(10, 35), 35);
-  assert.equal(strength(10, 40), 40);
-  assert.equal(strength(10, null), 40);
-  assert.equal(strength(10, 20), 30, "already past the limit");
-  assert.equal(strength(-5, 20), 25, "a decrease still counts");
-  assert.equal(applyRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR", operation: "set", value: 90 }] }, before, () => 50).attributes[0].value, 50);
-  assert.equal(applyRaceEvolutionTransition(add(10), before, (key) => key === "CON" ? 1 : null).attributes[1].value, 30);
+test("a Race Evolution never changes an actual Attribute, even on an older path that lists one", () => {
+  for (const [operation, value] of [["add", 10], ["add", -5], ["set", 90]] as const) {
+    const older = { ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR" as const, operation, value }, { key: "DEX" as const, operation, value }], baseMagicSteps: { operation: "add" as const, value: 1 } };
+    assert.deepEqual(applyRaceEvolutionTransition(older, before), { ...before, baseMagicSteps: 4 });
+    assert.equal(normalizeRaceEvolutionTransition(older).attributes.length, 2, "what the path says is kept");
+  }
 });
 test("history snapshots actual deltas, including signed decreases, unchanged values and Set differences", () => {
   const original = { ...before, attributes: [...before.attributes, { attributeKey: "CHR", value: 30 }] };
-  const transition = { ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR" as const, operation: "set" as const, value: 40 }, { key: "CHR" as const, operation: "add" as const, value: -5 }], hpMultiplierSteps: { operation: "set" as const, value: 0 }, baseMagicSteps: { operation: "add" as const, value: 1 } };
-  const after = applyRaceEvolutionTransition(transition, original);
+  // An event from before an Evolution stopped changing Attributes.
+  const after = { ...original, attributes: [{ attributeKey: "STR", value: 40 }, { attributeKey: "CON", value: 30 }, { attributeKey: "CHR", value: 25 }], hpMultiplierSteps: 0, baseMagicSteps: 4 };
   const applied = appliedRaceEvolutionAdjustments(original, after);
   assert.deepEqual(applied, { attributeAdjustments: { STR: 10, CON: 0, CHR: -5 }, hpMultiplierStepsAdjustment: -2, baseMovementStepsAdjustment: 0, baseMagicStepsAdjustment: 1 });
-  transition.attributes[0].value = 100;
-  assert.equal(applied.attributeAdjustments.STR, 10, "recorded adjustment is independent of later authoring");
-  assert.deepEqual(appliedRaceEvolutionAdjustments(original, after), applied, "older before/after evidence resolves without the path");
 });
 test("explicit zero adjustments preserve saved mechanics and every negative step result rejects without mutating the input", () => {
   const zero = { operation: "add" as const, value: 0 };
-  const profile = { ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR" as const, ...zero }], hpMultiplierSteps: zero, baseMovementSteps: zero, baseMagicSteps: zero };
+  const profile = { ...emptyRaceEvolutionTransition(), hpMultiplierSteps: zero, baseMovementSteps: zero, baseMagicSteps: zero };
   assert.deepEqual(applyRaceEvolutionTransition(profile, before), before);
   const original = structuredClone(before);
   for (const key of RACE_EVOLUTION_STEP_FIELDS) {
-    assert.throws(() => applyRaceEvolutionTransition({ ...profile, attributes: [{ key: "STR", operation: "add", value: 10 }], [key]: { operation: "add", value: -before[key] - 1 } }, before), /Nothing will be clamped/);
+    assert.throws(() => applyRaceEvolutionTransition({ ...profile, [key]: { operation: "add", value: -before[key] - 1 } }, before), /Nothing will be clamped/);
     assert.deepEqual(before, original);
   }
 });
 test("invalid keys, duplicates, unknown fields, nonfinite values, negative outcomes and fractional steps fail closed", () => {
   for (const value of [Infinity, NaN, -Infinity]) assert.throws(() => normalizeRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR", operation: "add", value }] }));
   assert.throws(() => normalizeRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), hpMultiplierSteps: { operation: "add", value: .5 } }));
-  assert.throws(() => applyRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "CON", operation: "add", value: -31 }] }, before), /Nothing will be clamped/);
-  assert.throws(() => applyRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "DEX", operation: "set", value: 20 }] }, before), /Record DEX/);
   assert.throws(() => normalizeRaceEvolutionTransition({ ...emptyRaceEvolutionTransition(), attributes: [{ key: "STR", operation: "add", value: 1 }, { key: "STR", operation: "set", value: 2 }] }), /at most once/);
 });
 

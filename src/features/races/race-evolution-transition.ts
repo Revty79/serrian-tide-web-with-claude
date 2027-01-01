@@ -3,6 +3,7 @@ import { CHARACTER_ATTRIBUTE_KEYS, type CharacterAttributeKey } from "@/features
 export type PermanentEvolutionAdjustment = { operation: "add" | "set"; value: number };
 export type RaceEvolutionTransition = {
   schemaVersion: 1;
+  /** Only older paths have these. They stay readable but are never applied: a Race Evolution raises the maximum, not the Attribute. */
   attributes: Array<PermanentEvolutionAdjustment & { key: CharacterAttributeKey }>;
   hpMultiplierSteps: PermanentEvolutionAdjustment | null;
   baseMovementSteps: PermanentEvolutionAdjustment | null;
@@ -92,22 +93,14 @@ export function normalizeRaceEvolutionTransition(input: RaceEvolutionTransition 
     baseMovementSteps: input.baseMovementSteps == null ? null : adjustment(input.baseMovementSteps, true),
     baseMagicSteps: input.baseMagicSteps == null ? null : adjustment(input.baseMagicSteps, true) };
 }
-/** Growth stops at the destination Race's Attribute limit. An Attribute already past it is left alone, never lowered. */
-export function applyRaceEvolutionTransition(input: RaceEvolutionTransition | null, before: RaceEvolutionIndividualMechanics,
-  limitOf: (key: CharacterAttributeKey) => number | null = () => null): RaceEvolutionIndividualMechanics {
+/** Changes the permanent steps only. Actual Attributes stay as they are; their maximums come from the evolved Race itself. */
+export function applyRaceEvolutionTransition(input: RaceEvolutionTransition | null, before: RaceEvolutionIndividualMechanics): RaceEvolutionIndividualMechanics {
   const transition = normalizeRaceEvolutionTransition(input), after = structuredClone(before);
   function apply(current: number, rule: PermanentEvolutionAdjustment, label: string) {
     if (!Number.isFinite(current) || current < 0) throw new Error(`Correct the saved ${label} before Evolution.`);
     const result = rule.operation === "add" ? current + rule.value : rule.value;
     if (!Number.isFinite(result) || result < 0) throw new Error(`The authored Evolution would produce an invalid ${label} (${result}). Nothing will be clamped.`);
     return result;
-  }
-  for (const row of transition.attributes) {
-    const target = after.attributes.find(attribute => attribute.attributeKey === row.key);
-    if (!target) throw new Error(`Record ${row.key} before applying its Evolution adjustment.`);
-    const limit = limitOf(row.key);
-    const grown = apply(target.value, row, row.key);
-    target.value = limit === null ? grown : Math.min(grown, Math.max(limit, target.value));
   }
   for (const key of RACE_EVOLUTION_STEP_FIELDS) if (transition[key]) {
     after[key] = apply(before[key], transition[key], key);

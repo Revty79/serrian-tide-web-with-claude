@@ -12,7 +12,10 @@ export type EvolutionReturnInput = {
   idempotencyKey: string; reviewToken: string;
   confirmHealthConsequences: boolean; confirmReplaceOverrides: boolean;
 };
-export type EvolutionDefinitionSummary = { attributes?: string[]; abilities?: string[]; hpMultiplierSteps?: number; baseMovementSteps?: number; baseMagicSteps?: number; size: string; baseMagic: number | null; movement: string[]; attacks: string[]; protections: string[]; skills: string[]; forms: string[]; interactionRules: string[] };
+export type EvolutionDefinitionSummary = { attributes?: string[];
+  /** The highest each Attribute may advance to for a Race. Null means no limit; older events don't have them. */
+  maximums?: Record<string, number | null>;
+  abilities?: string[]; hpMultiplierSteps?: number; baseMovementSteps?: number; baseMagicSteps?: number; size: string; baseMagic: number | null; movement: string[]; attacks: string[]; protections: string[]; skills: string[]; forms: string[]; interactionRules: string[] };
 export type EvolutionEncounterContext = {
   encounterId: number; encounterName: string; encounterType: string; encounterStatus: 'active' | 'planned';
   sessionId: number; sessionName: string; sceneId: number; sceneName: string; participantId: number; characterId: number;

@@ -236,12 +236,11 @@ test("a waterskin never gives more than it holds or takes more than it fits",()=
 /* Races, evolutions and Forms */
 
 const individual=(STR:number,hpMultiplierSteps=0)=>({attributes:keys.map(attributeKey=>({attributeKey,value:attributeKey==="STR"?STR:25})),hpMultiplierSteps,baseMovementSteps:1,baseMagicSteps:0});
-test("an Evolution adds or sets exactly what was written, may pass a Race cap, and is refused below zero",()=>{
-  const path=(operation:"add"|"set",value:number)=>({...emptyRaceEvolutionTransition(),attributes:[{key:"STR" as const,operation,value}],hpMultiplierSteps:{operation:"add" as const,value:2}});
-  const after=applyRaceEvolutionTransition(path("add",60),individual(30));
-  assert.equal(after.attributes[0].value,90);assert.equal(after.hpMultiplierSteps,2);assert.equal(after.baseMovementSteps,1);assert.equal(after.attributes[1].value,25);
-  assert.equal(applyRaceEvolutionTransition(path("set",0),individual(30)).attributes[0].value,0);
-  assert.throws(()=>applyRaceEvolutionTransition(path("add",-31),individual(30)));
+test("a Race Evolution leaves actual Attributes alone, changes the steps as written, and is refused below zero",()=>{
+  const path=(value:number)=>({...emptyRaceEvolutionTransition(),attributes:[{key:"STR" as const,operation:"add" as const,value:10}],hpMultiplierSteps:{operation:"add" as const,value}});
+  const after=applyRaceEvolutionTransition(path(2),individual(45,1));
+  assert.deepEqual(after.attributes,individual(45).attributes);assert.equal(after.hpMultiplierSteps,3);assert.equal(after.baseMovementSteps,1);
+  assert.throws(()=>applyRaceEvolutionTransition(path(-2),individual(45,1)));
 });
 test("a Return takes back only what the Evolution gave, so later advancement stays",()=>{
   const gain=appliedRaceEvolutionAdjustments(individual(30,2),individual(40,0)); // +10 Strength, −2 steps

@@ -2,10 +2,10 @@ import { assertCampaignCreature, campaignCreatureWhere, unavailable } from "@/fe
 import { readRaceFormsInTransaction } from "@/features/races/race-form-service";
 import { readRaceNaturalAttacksInTransaction } from "@/features/races/race-natural-attack-service";
 import { readRaceNaturalProtectionInTransaction } from "@/features/races/race-natural-protection-service";
-import { appliedRaceEvolutionAdjustments, applyRaceEvolutionTransition, normalizeRaceEvolutionTransition, removeRaceEvolutionAdjustments, type RaceEvolutionIndividualMechanics } from "@/features/races/race-evolution-transition";
+import { appliedRaceEvolutionAdjustments, applyRaceEvolutionTransition, normalizeRaceEvolutionTransition, removeRaceEvolutionAdjustments } from "@/features/races/race-evolution-transition";
 import "server-only";
 import { getRaceAttributeCap } from "@/features/characters/character-rules";
-import { CHARACTER_ATTRIBUTE_LABELS, type CharacterAttributeKey } from "@/features/characters/models";
+import { CHARACTER_ATTRIBUTE_KEYS, CHARACTER_ATTRIBUTE_LABELS } from "@/features/characters/models";
 import { permanentTransitionFormBlockers } from "@/features/forms/form-runtime-service";
 import { assertCampaignRaceGrantsInTransaction, assertCampaignSkillGrantsInTransaction } from "@/features/campaigns/campaign-skill-access-service";
 import { createHash } from "node:crypto";
@@ -85,16 +85,15 @@ async function raceDefinitionEvidence(tx: Tx, root: typeof race.$inferSelect) {
   const protections = await readRaceNaturalProtectionInTransaction(tx, root.id);
   return { root, movement, skills, caps, forms, attacks, protections };
 }
+const attributeMaximums = (attributeCaps: Array<typeof raceAttributeCap.$inferSelect>) =>
+  Object.fromEntries(CHARACTER_ATTRIBUTE_KEYS.map(key => [key, getRaceAttributeCap({ attributeCaps }, key)]));
 function raceDefinitionSummary(definition: Awaited<ReturnType<typeof raceDefinitionEvidence>>) {
-  return { size: definition.root.size, baseMagic: definition.root.baseMagic,
+  return { size: definition.root.size, baseMagic: definition.root.baseMagic, maximums: attributeMaximums(definition.caps),
     movement: definition.movement.map(row => `${row.movementMode}: ${row.baseValue}`),
     attacks: definition.attacks.map(row => row.attackName), protections: definition.protections.map(row => `${row.name}: ${row.naturalSoak} Soak`),
     skills: definition.skills.map(row => `Skill #${row.skillId}: ${row.linkType} ${row.value ?? ""}`),
     forms: definition.forms.map(row => row.name), interactionRules: definition.root.interactionRules?.rules.map(row => row.name) ?? [] };
 }
-
-const valueOf = (mechanics: RaceEvolutionIndividualMechanics, key: CharacterAttributeKey) =>
-  mechanics.attributes.find(row => row.attributeKey === key)!.value;
 
 async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number, pathId: number, actor: SharedLibraryActor) {
   const authorized = await authorize(tx, characterId, actor);
@@ -114,7 +113,7 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
   let definitionChanges: EvolutionExecutionPreview["definitionChanges"];
   let definitionEvidence: unknown;
   let raceTransition: EvolutionExecutionPreview["raceTransition"];
-  let held: string[] = [];
+  const notes: string[] = [];
   if (kind === "race") {
     // Match the Character sheet's Campaign Race authority, including the stricter PC list.
     const allowed = character.isNpc ? campaignRace : campaignAllowedRace;
@@ -133,11 +132,13 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
     const [authoredPath] = await tx.select({ transition: raceEvolutionPath.transition }).from(raceEvolutionPath).where(eq(raceEvolutionPath.id, pathId));
     const authored = normalizeRaceEvolutionTransition(authoredPath.transition);
     const beforeMechanics = { attributes, hpMultiplierSteps: profile.hpMultiplierSteps, baseMovementSteps: profile.baseMovementSteps, baseMagicSteps: profile.baseMagicSteps };
-    const limitOf = (key: CharacterAttributeKey) => getRaceAttributeCap({ attributeCaps: destinationDefinition.caps }, key);
-    const after = applyRaceEvolutionTransition(authored, beforeMechanics, limitOf);
-    const unlimited = applyRaceEvolutionTransition(authored, beforeMechanics);
-    held = authored.attributes.filter(({ key }) => valueOf(after, key) < valueOf(unlimited, key))
-      .map(({ key }) => `${CHARACTER_ATTRIBUTE_LABELS[key]} stops at ${valueOf(after, key)}. ${destination.name} allows ${limitOf(key)} at most.`);
+    const after = applyRaceEvolutionTransition(authored, beforeMechanics);
+    const maximums = attributeMaximums(destinationDefinition.caps);
+    for (const key of CHARACTER_ATTRIBUTE_KEYS) {
+      const value = attributes.find(row => row.attributeKey === key)?.value ?? 0, maximum = maximums[key];
+      if (maximum !== null && value > maximum) notes.push(`${CHARACTER_ATTRIBUTE_LABELS[key]} stays ${value}. It can't advance, because ${destination.name} allows ${maximum} at most.`);
+    }
+    if (authored.attributes.length) notes.push("This older path also lists Attribute changes. They aren't applied, because a Race Evolution raises only an Attribute's maximum.");
     raceTransition = { authored, before: beforeMechanics, after, appliedAdjustments: appliedRaceEvolutionAdjustments(beforeMechanics, after) };
     afterHealth = resolveActiveHealthView(resolveRaceHealthAnatomy(after.attributes.find(row => row.attributeKey === "CON")!.value, after.hpMultiplierSteps, destination.anatomy), before.state);
   } else {
@@ -165,7 +166,7 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
   const boundary = await readEvolutionEncounterBoundary(tx, characterId, character.campaignId);
   boundary.blockers.push(...await permanentTransitionFormBlockers(tx, characterId));
   const { blockers } = boundary;
-  const warnings = [...evolutionHealthWarnings(before.view, afterHealth), ...held];
+  const warnings = [...evolutionHealthWarnings(before.view, afterHealth), ...notes];
   warnings.push("Equipment and custody remain unchanged. Review worn and wielded gear against the destination anatomy; Evolution does not reconcile equipment fit.");
   if (hasIndividualOverrides) warnings.push("This Creature has individual mechanical edits. Evolution replaces those mechanics with the destination definition. The prior snapshots remain in Evolution history.");
   const preview: EvolutionExecutionPreview = { kind, characterId, campaignId: character.campaignId, individualName: character.name,
@@ -255,10 +256,6 @@ export async function executePersistentEvolution(input: EvolutionExecutionInput,
         for (const key of ["hpMultiplierSteps", "baseMovementSteps", "baseMagicSteps"] as const)
           if (transition.authored[key]) profileChanges[key] = transition.after[key];
         await tx.update(campaignCharacterProfile).set(profileChanges).where(eq(campaignCharacterProfile.characterId, input.characterId));
-        for (const adjustment of transition.authored.attributes) {
-          const value = transition.after.attributes.find(row => row.attributeKey === adjustment.key)!.value;
-          await tx.update(campaignCharacterAttribute).set({ value }).where(and(eq(campaignCharacterAttribute.characterId, input.characterId), eq(campaignCharacterAttribute.attributeKey, adjustment.key)));
-        }
         const [event] = await tx.insert(raceEvolutionEvent).values({ ...common, sourceRaceId: preview.sourceId, destinationRaceId: preview.destinationId }).returning();
         await publishPermanentTransition(tx, preview);
         return { event: historyEntry("race", event), replayed: false };

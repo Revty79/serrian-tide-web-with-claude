@@ -6,6 +6,7 @@ import { confirmEvolutionEvaluation, EVOLUTION_STATUS_LABELS, type EvolutionOwne
 import type { EvolutionExecutionInput, EvolutionExecutionPreview, EvolutionHistoryEntry, EvolutionReturnInput, PendingIndividualEvolution } from "@/features/evolutions/evolution-execution";
 import { individualEvolutionStorageKey } from "@/features/evolutions/evolution-execution";
 import { appliedRaceEvolutionAdjustments } from "@/features/races/race-evolution-transition";
+import { CHARACTER_ATTRIBUTE_KEYS, CHARACTER_ATTRIBUTE_LABELS, type CharacterAttributeKey } from "@/features/characters/models";
 import type { ActiveHealthView } from "@/features/active-state/models";
 import type { CreatureDraft } from "@/features/creatures/models";
 import { findEvolutionPreviewIndividuals as findCreatures } from "./creatures/evolution-actions";
@@ -112,7 +113,7 @@ export function EvolutionExecutionDialog({ kind, sourceId, pathId, pathName, onC
       <h4>{preview.individualName} (#{preview.characterId}): {preview.sourceName} → {preview.destinationName}</h4>
       <EvolutionEncounterSummary contexts={preview.encounterContexts ?? []} />
       <p>{preview.pathName} — path #{preview.pathId}, revision {preview.pathVersion}. Source #{preview.sourceId}; destination #{preview.destinationId}.</p>
-      {preview.returning ? <><p>Return from Evolution event #{preview.returning.eventId}, recorded {new Date(preview.returning.executedAt).toLocaleString()}.</p>{preview.returning.raceAdjustments ? <RaceReturnAdjustments values={preview.returning.raceAdjustments} /> : <p>The recorded prior Creature mechanics will be restored using the current HP Adjustment.</p>}</> : null}
+      {preview.returning ? <><p>Return from Evolution event #{preview.returning.eventId}, recorded {new Date(preview.returning.executedAt).toLocaleString()}.</p>{preview.returning.raceAdjustments ? <RaceReturnAdjustments preview={preview} values={preview.returning.raceAdjustments} /> : <p>The recorded prior Creature mechanics will be restored using the current HP Adjustment.</p>}</> : null}
       <h4>{EVOLUTION_STATUS_LABELS[preview.evaluation.status]}</h4><p>{preview.evaluation.explanation}</p>
       {preview.evaluation.groups.map(group => <section className={styles.card} key={group.groupNumber}>
         <h4>Group {group.groupNumber + 1}: {EVOLUTION_STATUS_LABELS[group.status]}</h4>
@@ -125,7 +126,8 @@ export function EvolutionExecutionDialog({ kind, sourceId, pathId, pathName, onC
         {(["attributes", "movement", "attacks", "abilities", "protections", "skills", "forms", "interactionRules"] as const).filter(key => preview.definitionChanges!.before[key] || preview.definitionChanges!.after[key]).map(key => <p key={key}>{definitionLabels[key]}: {preview.definitionChanges!.before[key]?.join(", ") || "None"} to {preview.definitionChanges!.after[key]?.join(", ") || "None"}</p>)}
       </section> : null}
       {preview.raceTransition ? <section className={styles.card}><h4>Permanent saved mechanics</h4>
-        {preview.raceTransition.before.attributes.map(row => <p key={row.attributeKey}>{row.attributeKey}: {row.value} → {preview.raceTransition!.after.attributes.find(after => after.attributeKey === row.attributeKey)?.value}</p>)}
+        <p>Attributes stay as they are. Only the highest each one may advance to changes.</p>
+        {preview.raceTransition.before.attributes.map(row => <p key={row.attributeKey}>{attributeLabel(row.attributeKey)}: stays {row.value}. {maximumChange(preview, row.attributeKey)}</p>)}
         <p>HP multiplier steps: {preview.raceTransition.before.hpMultiplierSteps} → {preview.raceTransition.after.hpMultiplierSteps}</p>
         <p>Movement steps: {preview.raceTransition.before.baseMovementSteps} → {preview.raceTransition.after.baseMovementSteps}</p>
         <p>Magic steps: {preview.raceTransition.before.baseMagicSteps} → {preview.raceTransition.after.baseMagicSteps}</p>
@@ -174,10 +176,10 @@ export function EvolutionHistory({ entries }: { entries: EvolutionHistoryEntry[]
     <p>{event.evidence.pathName}, path #{event.evidence.pathId}, revision {event.evidence.pathVersion}. Individual #{event.characterId}.</p>
     <EvolutionEncounterSummary contexts={event.evidence.encounterContexts ?? []} historical operation={event.operation} />
     {event.operation === "return" ? <p>Returned from Evolution Event #{event.reversesEventId}.</p> : null}
-    {event.evidence.returning?.raceAdjustments ? <RaceReturnAdjustments values={event.evidence.returning.raceAdjustments} /> : null}
+    {event.evidence.returning?.raceAdjustments ? <RaceReturnAdjustments preview={event.evidence} values={event.evidence.returning.raceAdjustments} /> : null}
     <p>Confirmed requirement keys: {event.evidence.confirmedRequirementKeys.join(", ") || "None required"}.</p>
     {event.evidence.confirmedEvaluation.groups.flatMap(group => group.requirements.map(row => <p key={row.key}>{row.explanation}</p>))}
-    {event.evidence.raceTransition ? <RaceAdjustmentHistory transition={event.evidence.raceTransition} /> : null}
+    {event.evidence.raceTransition ? <RaceAdjustmentHistory evidence={event.evidence} transition={event.evidence.raceTransition} /> : null}
     <HealthSummary title="Recorded result" view={event.evidence.afterHealth} />
     {event.snapshots ? <details><summary>Inspect recorded Creature mechanics</summary><p>Preserved HP Adjustment: {event.snapshots.hpAdjustment}</p>
       <SnapshotSummary title="Source baseline" value={event.snapshots.sourceBaseline} /><SnapshotSummary title="Source individual" value={event.snapshots.sourceCurrent} />
@@ -185,12 +187,15 @@ export function EvolutionHistory({ entries }: { entries: EvolutionHistoryEntry[]
     </details> : null}
   </details>)}</section>;
 }
-function RaceAdjustmentHistory({ transition }: { transition: NonNullable<EvolutionHistoryEntry["evidence"]["raceTransition"]> }) {
+function RaceAdjustmentHistory({ evidence, transition }: { evidence: EvolutionHistoryEntry["evidence"]; transition: NonNullable<EvolutionHistoryEntry["evidence"]["raceTransition"]> }) {
   // Older immutable events already contain both saved states. Do not consult the current path.
   const applied = transition.appliedAdjustments ?? appliedRaceEvolutionAdjustments(transition.before, transition.after);
   const signed = (value: number) => value > 0 ? `+${value}` : `${value}`;
+  const { before, after } = evidence.definitionChanges ?? {};
+  const raised = CHARACTER_ATTRIBUTE_KEYS.filter(key => before?.maximums && after?.maximums && before.maximums[key] !== after.maximums[key]);
   return <section aria-label="Applied permanent Character changes">
-    <p>Applied Attribute adjustments: {Object.entries(applied.attributeAdjustments).map(([key, value]) => `${key} ${signed(value)}`).join(", ") || "None"}.</p>
+    {raised.length ? <p>Attribute maximums: {raised.map(key => `${CHARACTER_ATTRIBUTE_LABELS[key]} ${before!.maximums![key] ?? "none"} → ${after!.maximums![key] ?? "none"}`).join(", ")}.</p> : null}
+    <p>Applied Attribute adjustments: {Object.entries(applied.attributeAdjustments).filter(([, value]) => value).map(([key, value]) => `${key} ${signed(value)}`).join(", ") || "None"}.</p>
     <p>Applied step adjustments: HP multiplier {signed(applied.hpMultiplierStepsAdjustment)}, base movement {signed(applied.baseMovementStepsAdjustment)}, base magic {signed(applied.baseMagicStepsAdjustment)}.</p>
     <p>Recorded HP / movement / magic steps: {transition.before.hpMultiplierSteps} / {transition.before.baseMovementSteps} / {transition.before.baseMagicSteps} → {transition.after.hpMultiplierSteps} / {transition.after.baseMovementSteps} / {transition.after.baseMagicSteps}.</p>
   </section>;
@@ -212,9 +217,18 @@ function SnapshotSummary({ title, value }: { title: string; value: string }) {
   </details>;
 }
 
-function RaceReturnAdjustments({ values }: { values: NonNullable<NonNullable<EvolutionExecutionPreview["returning"]>["raceAdjustments"]> }) {
+const attributeLabel = (key: string) => CHARACTER_ATTRIBUTE_LABELS[key as CharacterAttributeKey] ?? key;
+function maximumChange({ definitionChanges }: Pick<EvolutionExecutionPreview, "definitionChanges">, key: string) {
+  const from = definitionChanges?.before.maximums?.[key], to = definitionChanges?.after.maximums?.[key];
+  if (from === undefined || to === undefined) return null;
+  return from === to ? `Maximum: ${to ?? "none"}.` : `Maximum: ${from ?? "none"} → ${to ?? "none"}.`;
+}
+function RaceReturnAdjustments({ preview, values }: { preview: Pick<EvolutionExecutionPreview, "definitionChanges">; values: NonNullable<NonNullable<EvolutionExecutionPreview["returning"]>["raceAdjustments"]> }) {
   return <section className={styles.card} aria-label="Race Return adjustments"><h4>Remove the recorded Evolution contribution</h4>
-    {values.before.attributes.map(row => <p key={row.attributeKey}>{row.attributeKey}: {row.value} to {values.after.attributes.find(next => next.attributeKey === row.attributeKey)?.value}. Remove {values.removed.attributeAdjustments[row.attributeKey as keyof typeof values.removed.attributeAdjustments] ?? 0}.</p>)}
+    {values.before.attributes.map(row => {
+      const removed = values.removed.attributeAdjustments[row.attributeKey as keyof typeof values.removed.attributeAdjustments] ?? 0;
+      return <p key={row.attributeKey}>{attributeLabel(row.attributeKey)}: {removed ? `${row.value} to ${values.after.attributes.find(next => next.attributeKey === row.attributeKey)?.value}. Remove ${removed}.` : `stays ${row.value}.`} {maximumChange(preview, row.attributeKey)}</p>;
+    })}
     {(["hpMultiplierSteps", "baseMovementSteps", "baseMagicSteps"] as const).map(key => <p key={key}>{{hpMultiplierSteps: "HP multiplier steps", baseMovementSteps: "Movement steps", baseMagicSteps: "Magic steps"}[key]}: {values.before[key]} to {values.after[key]}. Remove {values.removed[`${key}Adjustment`]}.</p>)}
     <p>Later advancement is retained. These contributions come from the original event, not today&apos;s path.</p>
   </section>;
