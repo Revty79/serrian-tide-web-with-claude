@@ -34,6 +34,7 @@ export function LiveControls({scope}:{scope:AtTable}){
       <p>{paused?"Play is paused. Existing choices are preserved.":"Play is open."} Pausing stops new rolls, responses, visits, trades and live uses. Everyone can still talk and read, and you can still correct and decide.</p>
       <div className="ct-actions">{hold(paused?"Resume play":"Pause play",!paused,{})}
         {scope.scene&&hold(scenePaused?"Resume this Scene":"Pause this Scene",!scenePaused,{target:"scene"})}</div>
+      {host.pauses.aside&&<p>This Scene waits, because its fight is set aside. It goes on when you come back to the fight.</p>}
       <p>Each pause ends by itself. Resuming play leaves a paused Scene or Character paused.</p>
     </section>
     <section><h3>At the table</h3>

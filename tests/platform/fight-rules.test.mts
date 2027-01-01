@@ -845,3 +845,69 @@ test("Venom: the Rattlesnake's venom does 2 damage in the bitten part at each of
   const plated = await bitten("Plated", 50);
   assert.deepEqual([await hurt(plated.id), await poisons(plated.id)], [[], []]);
 });
+
+test("M8: a fight that is set aside waits exactly as it is while another Scene is played", async () => {
+  const { current } = await import("@/features/tabletop-battle/records"), { checkCloseout, held } = await import("@/features/tabletop-multiplayer/holds"), { readActivePoisons } = await import("@/features/poison/poison-service"), { randomUUID } = await import("node:crypto");
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  const pell = await character("Pell", "ann", { CON: 60 }), scout = await character("Scout", "bob", { CON: 60 }), guard = await character("Guard", "god", {}, true);
+  await open(pell, scout); const road = table.scene;
+  const crypt = await insert("campaign_session_scene", { campaign_id: campaign, session_id: table.session, title: "The crypt", sequence_number: 2, status: "active", started_at: new Date() });
+  await start({ character: pell, side: "ally" }, { character: guard, side: "enemy" }, { creature: horse, side: "enemy" });
+  const beast = who(await battle(), "Horse").id;
+  await order({ op: "poison", actor: pell, name: "Venom", amount: 2, every: "combat-rounds", times: 3, first: "next-interval", location: 3, checked: true, reason: "Bitten" });
+  await order({ op: "balance", actor: beast, value: 60, reason: "First" });
+  await attack(beast, pell);
+  const give = (action: object, as: { user?: string; player?: number } = {}) => executeCommand(as.user ?? "god", { ...table.at(), ...as.player && { player: as.player }, request: randomUUID(), action });
+  const fight = (scene: number) => db.transaction(tx => current(tx, { ...table.at(), scene, user: "god" }, false, true));
+  const say = async (op: "setAside" | "takeUp" | "step", scene: number, as?: { user: string; player: number }) => { table.scene = scene; return give({ kind: "battle", token: (await fight(scene))?.data.token, order: { op } }, as); };
+  const moment = async () => { const { token, ...rest } = (await fight(road))!.data; return { ...rest, hurt: await hurt(pell), health: token && await rows("select character_id, local_state_json from campaign_session_encounter_participant where encounter_id=$1 order by character_id", [rest.encounter]),
+    poisons: await db.transaction(tx => readActivePoisons(tx, rest.encounter, pell)) }; };
+  const move = (character: number, from: number, destination: number) => { table.scene = from; return give({ kind: "transfer", character, destination, confirmed: "yes" }); };
+  const { viewBattle } = await import("@/features/tabletop-battle/read");
+  /** What one of them sees of fights from one Scene. */
+  const look = (user: string, scene: number, player?: number) => db.transaction(async tx => {
+    const view = await viewBattle(tx, await authorize(tx, { ...table.at(), scene, user, player }, player ? "player" : "owner"), player);
+    return view && [view.kind, view.kind === "battle" && [view.aside, view.paused, view.participants.some(p => p.acts), !!view.setup], view.elsewhere.map(f => [f.where, f.title, f.round, f.aside])];
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+
+  const before = await moment();
+  await assert.rejects(move(scout, road, crypt), /on hold/);
+  await assert.rejects(say("takeUp", road), /changed/);
+  await assert.rejects(say("setAside", road, { user: "ann", player: pell }));
+  await say("setAside", road);
+  assert.deepEqual(await moment(), before);
+  await assert.rejects(say("setAside", road), /changed/);
+  await assert.rejects(say("step", road), /set aside/);
+  // Its own people wait and may look at it. The G.O.D. finds it from the other Scene, and nobody else hears of it.
+  assert.equal(await db.transaction(tx => held(tx, table.session, pell)), true);
+  const waits = [true, true, false, false];
+  assert.deepEqual([await look("god", road), await look("ann", road, pell), await look("god", crypt), await look("bob", road, scout)],
+    [["battle", waits, []], ["battle", waits, []], ["setup", false, [["The yard", before.title, 1, true]]], ["waiting", false, []]]);
+  await assert.rejects(move(pell, road, crypt), /set aside in this Scene/);
+  await assert.rejects(db.transaction(tx => checkCloseout(tx, table.session)), /set aside/);
+
+  // Whoever has no part in it goes on, in a fight of their own if it comes to that.
+  await move(scout, road, crypt);
+  table.scene = crypt;
+  await assert.rejects(start({ character: scout, side: "ally" }, { character: guard, side: "enemy" }), /Guard is in a fight that is set aside/);
+  await start({ character: scout, side: "ally" }, { creature: horse, side: "enemy" });
+  for (let i = 0; i < 3; i++) await nextRound();
+  assert.deepEqual(await moment(), before);
+  await assert.rejects(say("takeUp", road), /Another fight goes on in The crypt/);
+  // Either of the two can wait for the other.
+  await say("setAside", crypt); await say("takeUp", road);
+  assert.deepEqual(await moment(), before);
+  assert.deepEqual([await look("god", crypt), await look("bob", crypt, scout)], [["battle", waits, [["The yard", before.title, 1, false]]], ["battle", waits, []]]);
+  await say("setAside", road); await say("takeUp", crypt);
+  await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
+  await say("takeUp", road);
+  assert.deepEqual(await moment(), before);
+
+  // From here it goes on: the kick that was on its way lands, and the venom does its next 2.
+  await land(beast, pell);
+  const kicked = (await health(pell)).state.totalDamage;
+  await nextRound();
+  assert.equal((await health(pell)).state.totalDamage, kicked + 2);
+  await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
+  await db.transaction(tx => checkCloseout(tx, table.session));
+});

@@ -7,17 +7,18 @@ import {latest} from "./state";
 
 export const onHold="Play is on hold. You can still talk and read your sheet.";
 
-/** What the G.O.D. has paused: the whole table, single Scenes or single Characters. */
+/** What the G.O.D. has paused: the whole table, single Scenes or single Characters. `aside` are the Scenes that wait with a fight that is set aside. */
 export async function pauses(tx:Tx,session:number){
   const entry=await latest(tx,session,"pause","table");
   const {paused=false,scenes=[],characters=[]}=entry?.details??{};
-  return {table:paused,scenes,characters,revision:entry?.revision??0};
+  const aside=(await rows<{scene:number}>(tx,sql`select (details->>'scene')::int as scene from tabletop_map_state where session_id=${session} and subject like 'scene:battle-aside:%'`)).map(({scene})=>scene);
+  return {table:paused,scenes,characters,aside,revision:entry?.revision??0};
 }
 
 /** Whether a Character has to wait, for a pause or until the G.O.D. decides something they set off.
  * Reads where they are now, because a sheet or an inventory names no Scene. */
-export async function held(tx:Tx,session:number,character:number,events=true){
-  const {table,scenes,characters}=await pauses(tx,session);
+export async function held(tx:Tx,session:number,character:number,events=true,fights=true){
+  const {table,characters,aside,...paused}=await pauses(tx,session),scenes=[...paused.scenes,...fights?aside:[]];
   if(table||characters.includes(character))return true;
   if(!scenes.length&&!events)return false;
   const found=await rows(tx,sql`select 1 from campaign_session_scene_member m
@@ -74,7 +75,8 @@ export async function guardCharacter(tx:Tx,character:number){
 
 export async function checkCloseout(tx:Tx,session:number,scene?:number){
   await one(tx,sql`select id from campaign_session where id=${session} for update`);
-  const {table,scenes,characters}=await pauses(tx,session);
+  const {table,scenes,characters,aside}=await pauses(tx,session);
+  ensure(!(scene?aside.includes(scene):aside.length),"A fight is set aside. Come back to it and finish it before closing its Scene or the Session.");
   ensure(!table&&!characters.length&&!(scene?scenes.includes(scene):scenes.length),"Resume play before closing a Scene or Session.");
   const open=await rows(tx,sql`select 1 from tabletop_map_state where session_id=${session}
     and subject like ${scene?"scene:"+scene+":interactions":"scene:%:interactions"}

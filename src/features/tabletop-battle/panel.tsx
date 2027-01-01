@@ -1,5 +1,6 @@
 "use client";
 import {useState} from "react";
+import Link from "next/link";
 import {CardPanel} from "@/components/cards";
 import {GiveLife} from "@/app/characters/give-life";
 import {useLive} from "@/features/tabletop-multiplayer/connection";
@@ -191,6 +192,11 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   </div>;
 }
 
+/** Unfinished fights in other Scenes. Only the G.O.D. is told. */
+function Elsewhere({scope,fights}:{scope:AtTable;fights:Active["elsewhere"]}){
+  return fights.map(f=><p key={f.scene}>{f.aside?"Set aside in":"A fight goes on in"} <Link href={"/convergence/god/run-active?campaign="+scope.campaign+"&session="+scope.session+"&scene="+f.scene}>{f.where}</Link> · {f.title} · Round {f.round}</p>);
+}
+
 function LifeForMana({ctx,p}:{ctx:Controls;p:Person}){
   const live=useLive();
   return <GiveLife characterId={p.id} onGiven={ctx.refresh} give={async ({system,kind,amount})=>{
@@ -295,7 +301,8 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
     if(scope.player||preview)return <small>Exploration is on hold. Your place is saved.</small>;
     const id=b.resume;
     return id?<button type="button" className="st-button" onClick={()=>follow(id)}>Return to combat</button>:
-      <small>Combat is elsewhere. Check the active Scenes and map focus.</small>;
+      b.elsewhere.length?<div><Elsewhere scope={scope} fights={b.elsewhere}/><small>This Scene waits until that fight is finished. To play here first, open it and set it aside.</small></div>:
+      <small>Combat is elsewhere. Check the map focus.</small>;
   }
   const ctx={scope,token:b.token,refresh};
   const p=b.kind==="battle"?(b.participants.find(a=>a.id===focus)??b.participants.find(a=>a.own)??b.participants.find(a=>a.current)??b.participants[0]):undefined;
@@ -306,14 +313,20 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
     {expanded&&<CardPanel className="tb-panel" data-aiming={plan.aiming||undefined} aria-label="Combat controls" onKeyDown={e=>{if(e.key==="Escape")open(false);}}>
       <div className="tb-line"><strong>{b.kind==="setup"?"New encounter":b.title}</strong>
         <button className="st-button" onClick={()=>open(false)}>Minimize</button></div>
+      <Elsewhere scope={scope} fights={b.elsewhere}/>
       {b.kind==="setup"?<Roster data={data} ctx={ctx} setup={b.setup}/>:<>
-        <div className="tb-line"><strong>Round {b.round} · Initiative {b.point}</strong>{b.paused&&<b>Paused</b>}
+        <div className="tb-line"><strong>Round {b.round} · Initiative {b.point}</strong>{b.paused&&<b>{b.aside?"Set aside":"Paused"}</b>}
           {b.setup&&<Action ctx={ctx} order={{op:"pause",paused:!b.paused}} label={b.paused?"Resume fight":"Pause fight"}/>}</div>
+        {b.aside&&<p>This fight is set aside. Nothing in it moves on, and it will go on from exactly here.</p>}
+        {b.aside&&!scope.player&&!preview&&<div className="tb-line"><Action ctx={ctx} order={{op:"takeUp"}} label="Come back to this fight" disabled={b.elsewhere.some(f=>!f.aside)}/></div>}
+        {b.setup&&<details><summary>Set this fight aside</summary>
+          <p>To play another Scene first. Initiative, unfinished actions, wounds and poisons all wait, and so does everyone in this Scene. Another Scene can have its own fight meanwhile.</p>
+          <div className="tb-line"><Action ctx={ctx} order={{op:"setAside"}} label="Set it aside"/></div></details>}
         <Falls falls={falls} own={b.participants.find(a=>a.own)?.id} preview={preview} show={id=>{plan.cancel();inspect(id);}}/>
         {!preview&&!b.paused&&<SecondRolls scope={scope} refresh={refresh}/>}
         <div className="tb-list">{b.participants.map(a=><button className="st-button" key={a.id} onClick={()=>{plan.cancel();inspect(a.id);}} aria-pressed={p?.id===a.id}>
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>
-        {!preview&&!b.ended&&<Automation table={b} refresh={refresh} scope={scope}/>}
+        {!preview&&!b.ended&&!b.aside&&<Automation table={b} refresh={refresh} scope={scope}/>}
         {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh}/>}

@@ -37,7 +37,7 @@ import {advance} from "./flow";
 import {withBattleRules} from "./authority";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {persistClock} from "./clock";
-import {current,persist,recordEvents,saveGrants} from "./records";
+import {current,elsewhere,persist,recordEvents,saveGrants,shelve} from "./records";
 
 // Orders that bring someone into the fight, move the clock or land a blow.
 const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect","revive","unaffect","giveLife"]);
@@ -51,7 +51,8 @@ const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","
  * The others can still make their own choices while one of them is paused. */
 export async function guardFight(tx:Tx,c:Context,b?:Battle,o?:Order){
   ensure(c.session&&c.scene);
-  const {scenes,characters}=await pauses(tx,c.session);
+  const {scenes,characters,aside}=await pauses(tx,c.session);
+  ensure(!aside.includes(c.scene),c.player?onHold:"The fight in this Scene is set aside. Come back to it first.");
   const fighting=b?b.actors.filter(a=>!a.absent):await roster(tx,c,c.scene);
   const waiting=fighting.filter(a=>characters.includes(a.id));
   const own=o&&personal.has(o.op)&&"actor" in o&&!waiting.some(a=>a.id===o.actor);
@@ -71,7 +72,7 @@ async function close(tx:Tx,c:Context,b:Battle){
   b.reconciled=true;
 }
 
-async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"}>):Promise<Entry[]>{
+async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"|"setAside"|"takeUp"}>):Promise<Entry[]>{
   if(o.op==="policy"||o.op==="standing"||o.op==="assign"||o.op==="take")return configure(b,c,o);
   if(c.player){
     ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="respond")&&o.actor===c.player);
@@ -195,14 +196,32 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   }
 }
 
+/** The G.O.D. sets a fight aside to play another Scene first, or comes back to it. It stops and goes on at the same
+ * moment: no Initiative, no unfinished action, no wound and no poison moves meanwhile. */
+async function shelf(tx:Tx,c:Context,command:Command,aside:boolean){
+  await guardRuling(tx,c);
+  const saved=await current(tx,c,true,true);
+  ensure(saved&&!saved.data.reconciled&&saved.data.scene===c.scene&&saved.aside!==aside&&saved.data.token===command.token,"The encounter changed. Review the table before acting.");
+  const going=(await elsewhere(tx,c)).find(f=>!f.aside);
+  ensure(aside||!going,going&&"Another fight goes on in "+going.where+". Finish it, or set it aside first.");
+  const b=saved.data;
+  b.token=randomUUID();
+  await shelve(tx,c,saved.revision,b,aside);
+  await recordEvents(tx,c,saved.revision,b,[{summary:aside?"Set aside. Nothing in this fight moves on.":"Taken up again, exactly where it stopped.",actors:[],private:true}]);
+  await notify(tx,c);
+  return {message:aside?"The fight is set aside. Open another Scene to play it, and come back here when you want to go on.":"The fight goes on from exactly where it stopped."};
+}
+
 export async function runBattle(tx:Tx,c:Context,command:Command){
   ensure(c.session&&c.scene&&c.sceneStatus==="active"&&c.status==="active","Choose an active Scene.");
+  const {op}=command.order;
+  if(op==="setAside"||op==="takeUp")return shelf(tx,c,command,op==="setAside");
   const correction=!c.player&&corrections.has(command.order.op);
   if(correction)await guardRuling(tx,c);
   else await guardPlay(tx,c.session,{session:c.session,revision:c.playRevision??0});
   const saved=await current(tx,c,true);
   if(!correction)await guardFight(tx,c,saved?.data.reconciled?undefined:saved?.data,command.order);
-  let o=command.order;
+  let o=command.order as Exclude<Order,{op:"setAside"|"takeUp"}>;
   ensure(saved?.data.token===command.token,"The encounter changed. Review the table before acting.");
   let before=saved&&o.op!=="start"?structuredClone(saved.data.engine):undefined;
   const previous=before;

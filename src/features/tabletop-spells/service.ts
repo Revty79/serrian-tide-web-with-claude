@@ -20,6 +20,7 @@ import { validateSpell } from "@/features/spell-construction/engine/validateSpel
 import { SPELL_CASTING_SYSTEMS, type SpellCastingSystem, type SpellDocument } from "@/features/spell-construction/models/spell";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import { publishCharacterStateInvalidationInTransaction } from "@/features/tabletop-operations/tabletop-live-events";
+import { anyFight } from "@/features/tabletop-battle/records";
 import { rows } from "@/features/tabletop-session/authority";
 import { circumstanceOf, traditionOf, type KnownSpell, type MagicOfCharacter, type NewTableSpell, type ReadySpell, type SpellTable } from "./model";
 
@@ -37,7 +38,7 @@ type Caster = Awaited<ReturnType<typeof caster>>;
 
 /** A choice in a fight that waits for the others is checked again when everyone has chosen. Its Spell has to be there still. */
 async function notWaiting(tx: Tx, { entity: { campaignId, characterId } }: Caster) {
-  const waiting = await rows(tx, sql`select 1 from tabletop_map_state where campaign_id=${campaignId} and subject='scene:battle:'||session_id and details->>'reconciled'='false'
+  const waiting = await rows(tx, sql`select 1 from tabletop_map_state where campaign_id=${campaignId} and ${anyFight} and details->>'reconciled'='false'
     and exists (select 1 from jsonb_array_elements(details->'sealed') choice where (choice->>'actor')::int=${characterId} and choice ? 'review') limit 1`);
   if (waiting.length) throw new Error("This Character's choice waits for the others in the fight. Change the Spell when everyone has chosen.");
 }

@@ -43,8 +43,8 @@ export async function readLive(tx:Tx,c:Context) {
   const owners=[...new Map(people.map(m=>[m.owner,m])).values()];
   const personal=[];
   for(const p of owners)personal.push({character:p.id,name:p.account,...await policy(tx,session,p.owner)});
-  const {scenes,characters}=await pauses(tx,session);
-  const host={base:await policy(tx,session),personal,pauses:{scene:!!scene&&scenes.includes(scene),characters},
+  const {scenes,characters,aside}=await pauses(tx,session);
+  const host={base:await policy(tx,session),personal,pauses:{scene:!!scene&&scenes.includes(scene),aside:!!scene&&aside.includes(scene),characters},
     scenes:await rows<{id:number;title:string}>(tx,sql`select id,title from campaign_session_scene
       where session_id=${session} and status='active' and id<>${scene??0} order by sequence_number`),
     present:scene && c.sceneStatus==="active"?(await roster(tx,c,scene)).filter(m=>!m.npc).map(({id,name})=>({id,name})):[],

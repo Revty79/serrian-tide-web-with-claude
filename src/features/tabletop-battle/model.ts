@@ -124,6 +124,9 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("grant"),reward,reason}),
   z.strictObject({op:z.literal("finish"),reason}),
   z.strictObject({op:z.literal("reconcile"),reason}),
+  // Another Scene is played first, and this fight waits exactly as it is.
+  z.strictObject({op:z.literal("setAside")}),
+  z.strictObject({op:z.literal("takeUp")}),
 ]);
 export type Order=z.infer<typeof order>;
 export const battle=z.strictObject({kind:z.literal("battle"),token:z.uuid().optional(),order});

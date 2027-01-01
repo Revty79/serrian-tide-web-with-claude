@@ -8,16 +8,16 @@ import { assertNoncombatEncounterType, assertNoncombatRollRequest } from "./reti
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Scope = { campaignId: number; sessionId?: number };
 
-/** The fights this Character is in, or that go on in their Scene. */
-function fightsOf(tx: Pick<Transaction, "select">, id: number) {
+/** The fights this Character is in, or that go on in their Scene. With `only`, just those they are in themselves. */
+function fightsOf(tx: Pick<Transaction, "select">, id: number, only = false) {
   const participants = tx.select({ id: campaignSessionEncounterParticipant.encounterId }).from(campaignSessionEncounterParticipant).where(eq(campaignSessionEncounterParticipant.characterId, id));
   const scenes = tx.select({ id: campaignSessionSceneMember.sceneId }).from(campaignSessionSceneMember).where(eq(campaignSessionSceneMember.characterId, id));
   return tx.select({ id: campaignSessionEncounter.id }).from(campaignSessionEncounter).where(and(
     eq(campaignSessionEncounter.status, "active"), eq(campaignSessionEncounter.encounterType, "combat"),
-    or(inArray(campaignSessionEncounter.id, participants), inArray(campaignSessionEncounter.sceneId, scenes)),
+    or(inArray(campaignSessionEncounter.id, participants), only ? undefined : inArray(campaignSessionEncounter.sceneId, scenes)),
   )).orderBy(asc(campaignSessionEncounter.id));
 }
-export const isFighting = async (tx: Pick<Transaction, "select">, characterId: number) => (await fightsOf(tx, characterId)).length > 0;
+export const isFighting = async (tx: Pick<Transaction, "select">, characterId: number, only = false) => (await fightsOf(tx, characterId, only)).length > 0;
 
 /** Shared sheet/source-use boundary, including G.O.D. and multi-role callers. */
 export async function assertNoActiveCombatCharacters(tx: Transaction, characterIds: readonly number[],

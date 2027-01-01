@@ -7,12 +7,17 @@ import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/
 import type {Battle,Entry} from "./state";
 
 const head=(session:number)=>"scene:battle:"+session;
+const waiting="scene:battle-aside:";
+/** The fight that goes on in a Session, and those the G.O.D. has set aside. */
+export const anyFight=sql`(subject='scene:battle:'||session_id or subject like ${waiting+"%"})`;
 const log=(encounter:number)=>"scene:combat-log:"+encounter+":";
 export type Log={round:number;point:number;events:Entry[];at:string;by:string};
-export async function current(tx:Tx,c:Context,lock=false){
+/** The fight that goes on in this Session, in whichever Scene. One set aside in the Scene of `c` only when it's asked for. */
+export async function current(tx:Tx,c:Context,lock=false,aside=false){
   if(!c.session)return;
-  const [item]=await rows<{revision:number;data:Omit<Battle,"engine">}>(tx,sql`select revision,details as data from tabletop_map_state
-    where campaign_id=${c.campaign} and session_id=${c.session} and subject=${head(c.session)}`);
+  const [item]=await rows<{revision:number;data:Omit<Battle,"engine">;aside:boolean}>(tx,sql`select revision,details as data,subject<>${head(c.session)} as aside from tabletop_map_state
+    where campaign_id=${c.campaign} and session_id=${c.session} and (subject=${head(c.session)}
+      or ${aside} and subject like ${waiting+"%"} and details->>'scene'=${String(c.scene)}) order by aside desc limit 1`);
   if(!item)return;
   const engine=await loadInitiativeEngineInTransaction(tx,item.data.encounter,item.data.reconciled,lock);
   const data={...item.data,engine};
@@ -32,7 +37,32 @@ export async function current(tx:Tx,c:Context,lock=false){
       }
     }
   }
-  return {revision:item.revision,data};
+  return {revision:item.revision,data,aside:item.aside};
+}
+
+/** Every unfinished fight of this Session outside the Scene of `c`. Only for the G.O.D.: no Player learns of another Scene. */
+export async function elsewhere(tx:Tx,c:Context){
+  return rows<{scene:number;where:string;title:string;round:number;aside:boolean}>(tx,sql`select s.id as scene,s.title as where,m.details->>'title' as title,i.round_number as round,m.subject like ${waiting+"%"} as aside
+    from tabletop_map_state m join campaign_session_scene s on s.id=(m.details->>'scene')::int and s.session_id=m.session_id
+    join campaign_session_encounter_initiative i on i.encounter_id=(m.details->>'encounter')::int
+    where m.campaign_id=${c.campaign} and m.session_id=${c.session} and (m.subject=${head(c.session!)} or m.subject like ${waiting+"%"}) and m.details->>'reconciled'='false' and s.id<>${c.scene??0} order by aside,s.sequence_number`);
+}
+
+/** Puts the fight that goes on aside, or takes one up again. Nothing in it changes, so it goes on from the same moment. */
+export async function shelve(tx:Tx,c:Context,revision:number,b:Battle,aside:boolean){
+  ensure(c.session&&c.scene===b.scene);
+  const places=[head(c.session),waiting+b.encounter],[from,to]=aside?places:places.reverse();
+  // What is left of a fight that is over makes room, as when the next one begins.
+  if(!aside)await tx.execute(sql`delete from tabletop_map_state where campaign_id=${c.campaign} and session_id=${c.session} and subject=${to} and details->>'reconciled'='true'`);
+  const moved=await rows(tx,sql`update tabletop_map_state set subject=${to},revision=revision+1,actor=${c.user},details=jsonb_set(details,'{token}',${JSON.stringify(b.token)}::jsonb)
+    where campaign_id=${c.campaign} and session_id=${c.session} and subject=${from} and revision=${revision} returning id`);
+  ensure(moved.length===1,"The encounter changed. Review the current decision.");
+}
+
+/** In a Scene whose fight is set aside, everything waits with it. */
+export async function requireScene(tx:Tx,session:number,scene:number){
+  ensure(!(await rows(tx,sql`select 1 from tabletop_map_state where session_id=${session} and subject like ${waiting+"%"} and details->>'scene'=${String(scene)} limit 1`)).length,
+    "The fight in this Scene is set aside. Come back to it first.");
 }
 
 export async function requireExploration(tx:Tx,session:number){

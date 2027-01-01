@@ -11,6 +11,7 @@ import {shareSheet} from "./sheets";
 import { setAudience } from "./audience";
 import { setRollReach } from "./privacy";
 import { withdraw } from "./departure";
+import { isFighting } from "@/features/convergence/noncombat-service";
 
 // The table, a Scene and a Character are paused apart. Resuming one leaves the others as they are.
 async function pause(tx:Tx,c:Context&{session:number},a:Extract<Operation,{kind:"pause"}>){
@@ -57,7 +58,9 @@ export async function control(tx:Tx,c:Context,a:Extract<Operation,{kind:"sheetAc
       and details->>'player'=${String(a.character)} and details->>'scene'=${String(scene)}
       and not exists(select 1 from tabletop_live_decision r where r.session_id=d.session_id and r.kind='review' and r.subject=d.subject)`);
   ensure(!waiting.length,"Resolve open Scene checks and confirmations before transferring this Character.");
-  ensure(!await held(tx,session,a.character),onHold);
+  // Somebody who has no part in a fight that is set aside can go and play elsewhere.
+  ensure(!await held(tx,session,a.character,true,false),onHold);
+  ensure(!await isFighting(tx,a.character,true),"They are in the fight that is set aside in this Scene. They go on when you come back to it.");
   await withdraw(tx,{campaignId:campaign,sessionId:session},scene,a.character);
   await recordParticipation(tx,campaign,session,c.user,a.character,"Removed from Scene",scene);
   await admit(tx,{...c,scene:a.destination},[a.character]);

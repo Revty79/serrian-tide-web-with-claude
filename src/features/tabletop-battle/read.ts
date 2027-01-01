@@ -5,7 +5,7 @@ import {listCreatureCatalogInTransaction} from "@/features/tabletop-operations/c
 import {readTimingLimbsInTransaction} from "@/features/tabletop-operations/combat-injury-timing-service";
 import {index} from "@/features/tabletop-map/model";
 import {entries} from "./timeline";
-import {current,history} from "./records";
+import {current,elsewhere,history} from "./records";
 import {grappleCost} from "@/features/tabletop-operations/round-continuity";
 import {recognized,actor,mayAct,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle} from "./state";
 import {decisions,going} from "./resolve";
@@ -83,23 +83,26 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
     feet:b.field?.feet};
 }
 export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fighting?:Set<number>){
-  const saved=await current(tx,c);
-  const b=saved?.data;
-  if(!b||b.reconciled)return viewer?undefined:{kind:"setup" as const,token:b?.token,setup:await setup(tx,c)};
+  const saved=await current(tx,c,false,true);
+  const b=saved?.data,aside=!!saved?.aside,others=viewer?[]:await elsewhere(tx,c);
+  if(!b||b.reconciled)return viewer?undefined:{kind:"setup" as const,token:b?.token,setup:await setup(tx,c),elsewhere:others};
   if(c.scene===b.scene)for(const a of b.actors)if(!a.player)fighting?.add(a.id);
   if(c.scene!==b.scene||b.field?.map!==sight?.map||viewer&&!b.actors.some(a=>a.id===viewer&&a.player===c.user)){
     // The facilitator may have reopened at the entrance or be following a
     // different group. Never send an anchor to Players or Player previews.
     if(!viewer&&c.scene===b.scene&&b.field){
       const anchor=b.actors.find(a=>a.player&&!a.absent&&a.at);
-      if(anchor)return {kind:"waiting" as const,resume:anchor.id};
+      if(anchor)return {kind:"waiting" as const,resume:anchor.id,elsewhere:others};
     }
-    return {kind:"waiting" as const};
+    return {kind:"waiting" as const,elsewhere:others};
   }
   const active=project(b,viewer,sight);
-  const pending=await windows(tx,b,c);
-  const outcomes=!viewer&&!pending.length&&!b.conflict&&!b.rulings?.length?await decisions(tx,b):[];
-  if(unresolved(b).length&&!viewer)active.next="Resolve";
+  // A fight that is set aside can only be looked at, until the G.O.D. comes back to it.
+  if(aside)Object.assign(active,{paused:true,next:undefined,conflict:undefined,rulings:undefined,locked:false});
+  const pending=aside?[]:await windows(tx,b,c);
+  const outcomes=!aside&&!viewer&&!pending.length&&!b.conflict&&!b.rulings?.length?await decisions(tx,b):[];
+  if(aside)for(const person of active.participants)Object.assign(person,{options:[],acts:false});
+  if(!aside&&unresolved(b).length&&!viewer)active.next="Resolve";
   if(pending.length){
     active.next=viewer?undefined:"Respond";
     for(const person of active.participants)Object.assign(person,{options:[],acts:false});
@@ -154,8 +157,8 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   const control=b.control??blank();
   const mine=viewer?control.standing[viewer]:undefined;
   const standing=mine?.owner===c.user?{ordinary:mine.ordinary,reaction:mine.reaction}:undefined;
-  const automation=viewer?undefined:{revision:saved!.revision,settings:control.settings,actors:control.actors,
+  const automation=viewer||aside?undefined:{revision:saved!.revision,settings:control.settings,actors:control.actors,
     permissions:Object.entries(control.standing).map(([id,s])=>({id:Number(id),ordinary:s.ordinary,reaction:s.reaction}))};
-  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),standing,automation,costs,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),setup:viewer?undefined:await setup(tx,c),events,...active};
+  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),standing,automation,costs,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),setup:viewer||aside?undefined:await setup(tx,c),events,aside,elsewhere:others,...active};
 }
 export type BattleView=Awaited<ReturnType<typeof viewBattle>>;

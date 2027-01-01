@@ -6,7 +6,7 @@ import {detect} from "@/features/tabletop-environment/detection";
 import {illumination} from "@/features/tabletop-environment/light";
 import {observe} from "@/features/tabletop-environment/memory";
 import {conditions,sight} from "@/features/tabletop-environment/sight";
-import {sql} from "drizzle-orm";
+import {sql,type SQL} from "drizzle-orm";
 import {notify,ensure,roster,rows,type Tx,type Context,type Member} from "@/features/tabletop-session/authority";
 import {guardPlay,held,onHold} from "@/features/tabletop-multiplayer/holds";
 import {type Room,type Spot,type Pin,type Point,type Selection,type MapOperation,same,index} from "./model";
@@ -22,10 +22,12 @@ import {canSee,handling,includes,type Scene} from "@/features/tabletop-interacti
 import {changePublication} from "./publication";
 
 export async function combatLocked(tx:Tx,session:number){
-  const active=await rows(tx,sql`select 1 from campaign_session_encounter
-    where session_id=${session} and status='active' and encounter_type='combat'
-    union all select 1 from campaign_session_encounter_initiative
-    where session_id=${session} and status='active' limit 1`);
+  // A fight that is set aside holds only its own Scene.
+  const goesOn=(encounter:SQL)=>sql`not exists(select 1 from tabletop_map_state where session_id=${session} and subject='scene:battle-aside:'||${encounter})`;
+  const active=await rows(tx,sql`select 1 from campaign_session_encounter e
+    where session_id=${session} and status='active' and encounter_type='combat' and ${goesOn(sql`e.id`)}
+    union all select 1 from campaign_session_encounter_initiative i
+    where session_id=${session} and status='active' and ${goesOn(sql`i.encounter_id`)} limit 1`);
   return active.length>0;
 }
 export async function playable(tx:Tx,c:Context){

@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { authorize, ensure, one, rows, type Tx } from "@/features/tabletop-session/authority";
-import { requireExploration } from "@/features/tabletop-battle/records";
+import { requireExploration, requireScene } from "@/features/tabletop-battle/records";
 import { guardPlay, held, onHold } from "./holds";
 import type { LiveIntent,LiveStamp } from "./model";
 
@@ -45,6 +45,8 @@ export async function liveAction<T>(tx:Tx,intent:LiveIntent,user:string,role:"go
   }
   await guardPlay(tx,bound.session,intent,player);
   if(!("session" in target))await requireExploration(tx,bound.session);
+  const scene="scene" in bound?bound.scene:intent.scene;
+  if(!("session" in target)&&scene)await requireScene(tx,bound.session,scene);
   const value=await work();
   await tx.execute(sql`insert into tabletop_receipt(campaign_id,actor,request,fingerprint,result)
     values(${c.campaign},${user},${intent.key}::uuid,${fingerprint},${JSON.stringify({value})}::jsonb)`);

@@ -7,6 +7,7 @@ import {assertCampaignCreature} from "@/features/campaigns/campaign-creature-ser
 import {admit} from "@/features/tabletop-session/launch";
 import {aligned,combatLocked,selected} from "@/features/tabletop-map/binding";
 import {room} from "@/features/tabletop-map/records";
+import {isFighting} from "@/features/convergence/noncombat-service";
 import {interactions} from "@/features/tabletop-interaction/records";
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
 import {calculateNormalTotalInitiative} from "@/features/tabletop-operations/initiative-runtime";
@@ -88,6 +89,7 @@ async function enroll(tx:Tx,c:Context,encounter:number,entry:Entrant,order:numbe
     const record=await one<{name:string;owner:string;npc:boolean;kind:string}>(tx,sql`select name,player_user_id as owner,is_npc as npc,npc_kind as kind
       from campaign_character where campaign_id=${c.campaign} and id=${id} and archived_at is null for update`);
     name=record.name;
+    ensure(!await isFighting(tx,id,true),name+" is in a fight that is set aside. They go on when you come back to it.");
     const present=(await roster(tx,c,c.scene)).find(m=>m.id===id);
     if(record.npc){
       if(record.kind==="creature"){

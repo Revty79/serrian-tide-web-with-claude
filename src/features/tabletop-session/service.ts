@@ -4,7 +4,7 @@ import {interact} from "@/features/tabletop-interaction/commands";
 import {changeBoard} from "@/features/tabletop-map/binding";
 import { runBattle } from "@/features/tabletop-battle/commands";
 import {manageHazards} from "@/features/tabletop-environment/hazards";
-import { requireExploration } from "@/features/tabletop-battle/records";
+import { requireExploration, requireScene } from "@/features/tabletop-battle/records";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -78,6 +78,7 @@ export async function executeCommand(user:string,raw:unknown,file?:File){
       await guardPlay(tx,context.session,{session:context.session,revision:scope.playRevision??0});
     }
     if(context.session&&context.status==="active"&&action.kind==="transfer")await requireExploration(tx,context.session);
+    if(context.session&&context.scene&&["atlas","hazard","environment","interact"].includes(action.kind))await requireScene(tx,context.session,context.scene);
     if(context.player&&context.session&&!talk.has(action.kind))ensure(!await held(tx,context.session,context.player),onHold);
     const result=await perform(tx,context,action,art);
     await tx.execute(sql`insert into tabletop_receipt(campaign_id,actor,request,fingerprint,result)

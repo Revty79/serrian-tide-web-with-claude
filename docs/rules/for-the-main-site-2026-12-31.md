@@ -224,9 +224,9 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 | M5 | Raising the dead by Spell | The recovery services | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M6 | An NPC giving up | The operation and the award | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M7 | A message when someone falls | The alerts | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
-| M8 | An unfinished fight in another Scene | Part of the message | Whether a fight may be set aside |
+| M8 | An unfinished fight in another Scene | Part of the message | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M9 | Spell range on the map | The distance and the range check | How far Touch and Melee Reach go |
-| M10 | Uses of Creature abilities, Special Abilities | The stored limits | Answered: ruling 28 |
+| M10 | Uses of Creature abilities, Special Abilities | The stored limits | Answered: ruling 28. The uses are [built here](fight-rules-2027-01-01.md) |
 | M11 | Delayed release, backlash, components, surroundings | The options and their cost | **Yes, except delayed release in part** |
 
 ### M1. Called shots
@@ -282,7 +282,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Ruling:** `tabletop-directions-2026-12-29.md` §3 and `tabletop-continuation.md`, "Scene time and competing completions". The G.O.D. finishes one fight, then resumes the other group, and may change the order when needed.
 - **Now:** a Session has one fight at a time. Until it is finished, exploration waits (`tabletop-map/binding.ts` `combatLocked`) and no other fight can start (`admission.ts` `initiate`). In another Scene the G.O.D. reads "Combat is elsewhere" and has to find the Scene. "Return to combat" appears only in the fight's own Scene.
 - **Where:** `read.ts` `viewBattle` can name the Scene for the G.O.D. only, and `panel.tsx` can open it. Players must not learn about another Scene.
-- **Missing:** whether the G.O.D. may set a fight aside and play another Scene first. That also touches `combatLocked` and `records.ts`, which keeps one fight for each Session.
+- **Answered since, and built here:** [setting a fight aside](fight-rules-2027-01-01.md#setting-a-fight-aside).
 
 ### M9. Spell range on the map
 

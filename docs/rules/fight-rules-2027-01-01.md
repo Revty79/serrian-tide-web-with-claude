@@ -135,3 +135,16 @@ Code: `src/features/spell-construction/each-round.ts`, `action-effect-plan-servi
 - The starter library also has a Komodo Dragon, a Cobra and a Scorpion whose venom has no numbers. They still ask the G.O.D.
 
 Data: `data/creatures/venom.json`. Code: `src/platform/system/venoms.ts` and `src/features/incoming-effects/effect-proposal-service.ts`. The test is named "Venom".
+
+## Setting a fight aside
+
+Play another Scene first, and then come back to the fight: "probably won't be used often, but we do need the capability".
+
+- **Set this fight aside** is in the combat window, for the G.O.D. It works at any moment, even while someone still has to answer an attack. Everything waits exactly as it is: Initiative, unfinished actions, answers, wounds, poisons and Spells.
+- **Everyone in that Scene waits too.** They can talk, read their sheets and look at the fight. Somebody in the Scene who has no part in the fight can be moved to another Scene and play there.
+- **Another Scene is played as always,** and can have a fight of its own. One fight goes on at a time. Several can be set aside.
+- **Come back to this fight** is in the same window, in the fight's own Scene. It goes on from the same moment.
+- **Only the G.O.D. is told where a fight waits.** Their combat window names the Scene, with a link to it. Players never hear of another Scene.
+- An NPC who waits in one fight can't be brought into another. A Scene or Session with a waiting fight can't be closed.
+
+Code: `src/features/tabletop-battle/records.ts` (`shelve`) and `commands.ts` (`shelf`). The test is named "M8".
