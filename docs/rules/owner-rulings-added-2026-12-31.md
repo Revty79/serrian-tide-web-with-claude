@@ -1,6 +1,6 @@
-# Three rulings added to the 50, December 31, 2026
+# Rulings added to the 50, December 31, 2026
 
-The owner settled two points that the [50 rulings](owner-rulings-2026-12-31.md) left open, 32 and 35, and said which Skills count for Dodge. These win over anything older.
+The owner settled points that the [50 rulings](owner-rulings-2026-12-31.md) left open: [32, Evolution](#32-evolution), [35, carrying too much](#35-carrying-too-much) and [36, armor layers](#36-armor-that-can-be-layered). New are [Dodge](#dodge), [Spells that grow](#spells-that-grow) and [who some Spells reach](#who-some-spells-reach). These win over anything older.
 
 ## 32. Evolution
 
@@ -64,6 +64,16 @@ The site already did this. Each full 10% over the limit takes 20% of normal move
 
 Code: `src/features/characters/carrying.ts`. Proof: `tests/rules/carrying.test.ts` and `tests/platform/rulings.test.mts` 14.
 
+## 36. Armor that can be layered
+
+The owner confirmed the three layers **Padding**, **Mail** and **Plate**, and asked for a way to say that a piece can be layered.
+
+- An armor Item has the choice **Can be layered**: not set, or yes as padding, mail or plate.
+- Admin → System → **Armor layers** has all armor of the site in one list. Where a name already says it, such as Padded Vest or Chain Shirt, a layer is suggested. Nothing counts until an administrator saves.
+- Rulings 36 and 37 stay as they are: different layers add up, and two pieces on one layer can't be worn over the same part. For a piece that isn't set, the G.O.D. decides.
+
+Code: `src/features/items/armor-layers.ts`, `src/platform/system/armor-layers.ts`. Proof: `armor-layers.test.ts`, `tests/platform/libraries.test.mts` and `rulings.test.mts` 36.
+
 ## Dodge
 
 In the owner's words:
@@ -88,3 +98,40 @@ This replaces what the older [Initiative contract](initiative-runtime-contract.m
 Two details the site settled, until the owner says otherwise: the parent of a chosen Skill counts only for someone who has nothing further down, as Agile Movement does for Evasion. Only standard Skills can dodge, not Spells or Special Abilities.
 
 Code: `src/features/tabletop-operations/dodge-skills.ts` and `defense-intervention.ts` `resolveDodgeGovernance`, `src/platform/system/dodge-skills.ts`. Proof: `tests/platform/dodge.test.mts`, `src/features/tabletop-operations/defense-intervention.test.ts`, and the admin journey.
+
+## Spells that grow
+
+The owner: if the description says that a Spell gets stronger with its caster, it must. The cost doesn't go up. There is a whole system for it already.
+
+- **33 Spells** now have what their text says for each level, as steps of that system (Progressive Spell). `data/spells/growth.json` has them. Admin → System → **Spells that grow** shows each level beside the owner's text, and sets them with one button after a backup. It comes after **Spell amounts** and **Allies and enemies**.
+- Each costs the same at every level.
+- A level whose text says nothing keeps what the nearest described level does. Where the text offers a choice, the first one is used.
+- Some parts were wrong before they could grow, and are put right with it: bonuses stored as 5 steps of 5% where the text says 5%, a missing Initiative or resistance bonus, the kind of damage, and a number of people. Mana follows the parts. 15 Spells get cheaper. Three get dearer: Aria of Sacred Union (43 to 53, as on the sheet), Ballad of Shared Triumph (16 to 18) and Revelation Aria (25 to 26).
+- **Concordance of One Heart** is marked as growing, but no level has a text. It stays the same at every level.
+
+These numbers are not in the texts. The site chose them from the Spells next to them, until the owner says otherwise:
+
+| Spell | Level | Chosen |
+|---|---|---|
+| Healing Chorus | High Master | 6 Health within 30 ft |
+| Carnival of Courage | High Master | A cone of 50 ft |
+| Aria of Sacred Union | Apprentice, Master, High Master | 1, 2 and 3 Soak and Initiative in a cone of 30, 60 and 90 ft |
+| Tempest Crown | Apprentice | 5% defense for the caster |
+| Tempest Crown | Grand Master | 3 lightning damage to an enemy who hits an ally in the aura |
+| Arcane Imbuement | Master | Up to 2 Items |
+
+Code: `src/features/spell-construction/spell-growth.ts`. Proof: `spell-growth.test.ts`, `tests/platform/spell-amounts.test.mts`.
+
+## Who some Spells reach
+
+Ten Spells were left alone at first. The owner: **Maelstrom Vortex** affects everyone in it. **Terror Pulse** does what it says and affects all. **Chrono-Stasis Field** does what it says. The others follow their own text as well.
+
+| Spell | What the site does |
+|---|---|
+| Maelstrom Vortex | Everyone, allies too. Its text now says "everyone" instead of "enemies" |
+| Terror Pulse, Chrono-Stasis Field | Everyone, as they already did. The G.O.D. takes up to 3 allies out of the Field |
+| Eclipse Shroud, Eternal Dreamfall, Genesis Metamorphosis | Each part has its side |
+| False Idol | Hesitation reaches enemies only. One part holds both the allies' +10% and the enemies' −10%, so it can't have a side |
+| World's Whisper, Eternal Citadel, Reality Bastion | Nothing could be set. What they give allies or take from enemies stands only in their text, without a part of its own. Adding parts raises their mana, so that waits for the owner |
+
+Code: `data/spells/sides.json`, `src/features/spell-construction/spell-sides.ts`.

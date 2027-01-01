@@ -2,7 +2,7 @@
 
 The [rulings](owner-rulings-2026-12-31.md) are the owner's decisions. This page says how far the site follows them. Three things are kept apart:
 
-- **Decided:** all 50, by the owner, on December 31, 2026. Two of them, 32 and 35, were [settled further](owner-rulings-added-2026-12-31.md) the same day. What a ruling leaves open is under [Gaps](#gaps-the-rulings-leave-open), and nobody has decided it.
+- **Decided:** all 50, by the owner, on December 31, 2026. Three of them, 32, 35 and 36, were [settled further](owner-rulings-added-2026-12-31.md) the same day. What a ruling leaves open is under [Gaps](#gaps-the-rulings-leave-open), and nobody has decided it.
 - **Built:** all 50. 13 were already right, the rest needed work.
 - **Played:** by tests and by walking the screens in a browser. No real group has played with them yet.
 
@@ -66,7 +66,7 @@ Parts are found by their own ID, never by counting hit results, so nothing had t
 | 31 | | **Flagged.** The description of Poison Resistance (`DA-CON-40-POISON-RESISTANCE`) is empty in the owner's library. The G.O.D. is told, and no number is made up | `poison/poison.ts` | `poison.test.ts` |
 | 32 | A Race Evolution changed the Attribute itself | A Race Evolution raises only the maximum. A Creature takes the evolved Creature's own numbers, but a companion keeps its own and gets new maximums. [In full](owner-rulings-added-2026-12-31.md#32-evolution). Spells may go past a maximum | `races/race-evolution-transition.ts`, `evolutions/evolution-execution-service.ts` | `tests/platform/evolutions.test.mts`, `race-evolution-transition.test.ts` |
 | 33 | A trap set off by the G.O.D. reached Players' Characters only. Someone walking in was hit alone | Everyone standing in it, once each: Characters, NPCs and Creatures, in a fight and outside one, whether someone walked in or the G.O.D. set it off | `tabletop-environment/danger.ts`, `hazards.ts` | `exploration`, `rulings` 33 |
-| 36, 37 | Any number of suits could be worn | An Item has an **Armor Layer**. Two pieces on one layer over the same part can't be worn together. Two copies of one piece on a named layer are refused too. Different layers add up: 2 and 6 give 8. Has nothing to do with what a picture shows | `items/armor-layers.ts` | `armor-layers.test.ts`, `rulings` 36 |
+| 36, 37 | Any number of suits could be worn | An armor Item says whether it **Can be layered**, and as what. [In full](owner-rulings-added-2026-12-31.md#36-armor-that-can-be-layered). Two pieces on one layer over the same part can't be worn together. Two copies of one piece on a named layer are refused too. Different layers add up: 2 and 6 give 8. Has nothing to do with what a picture shows | `items/armor-layers.ts` | `armor-layers.test.ts`, `rulings` 36 |
 | 38 | Corrected earlier | Spending 0.15 of 1 leaves 0.85 | `characters/currency-rules.ts` | `tests/platform/money.test.mts` |
 | 39 | Any whole number was accepted | The Campaign says given or rolled, full or half, up or down. The player presses **Roll 1d10** once | `characters/fate-points.ts`, `fate-point-service.ts` | `fate-points.test.ts`, `rulings` 39 |
 | 40 | The G.O.D. ticked everyone | The map finds everyone in the area. A part of a Spell can be for everyone, allies or enemies, so one Spell can hurt enemies and help friends | `tabletop-battle/area.ts`, `landing.ts`, `spell-construction/spell-sides.ts` | `areas`, `rulings` 40 |
@@ -97,7 +97,7 @@ The rulings say that everyone in the area is reached. These details were needed 
 - Walls and hills don't stop an area.
 - The Spell rules give no width for a cone and no size for a sphere, cube or zone. The G.O.D. enters it once for each fight.
 
-68 Spells have parts marked for allies or enemies, taken from their text. Admin → System → **Allies and enemies** shows the list and sets it with one button. Ten Spells don't say clearly who they reach and were left alone: Maelstrom Vortex, Chrono-Stasis Field, Terror Pulse, False Idol, Eclipse Shroud, Eternal Dreamfall, Genesis Metamorphosis, World's Whisper, Eternal Citadel and Reality Bastion.
+73 Spells have parts marked for allies or enemies, taken from their text. Admin → System → **Allies and enemies** shows the list and sets it with one button. The owner settled [the ten that weren't clear](owner-rulings-added-2026-12-31.md#who-some-spells-reach). Three of them still have nothing that could be marked.
 
 ## Still done by hand
 
@@ -135,7 +135,7 @@ Nothing was made up for these. The game does what the middle column says until t
 
 One new update, `drizzle/0004_owner-rulings.sql`. It only adds: how a Campaign rolls Fate Points, the roll a Character made, the layer of an armor Item, and the name of a poison. No record is changed, moved or removed. Old Campaigns keep their setting until someone edits it.
 
-Nothing was changed in bulk. The buttons under Admin → System (**Spell amounts**, **Allies and enemies**) show what they would do and wait for an administrator. No starter record was brought in. The separate review of [mana and levels](rules-check-2026-12-31.md#these-need-a-decision) stays open.
+Nothing was changed in bulk. The buttons under Admin → System (**Spell amounts**, **Allies and enemies**, **Spells that grow**, **Armor layers**) show what they would do and wait for an administrator. No starter record was brought in. The separate review of [mana and levels](rules-check-2026-12-31.md#these-need-a-decision) stays open.
 
 ## When more work is brought over
 

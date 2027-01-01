@@ -17,7 +17,7 @@ Work:
 2. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow. An adventure already has fixed versions to sell from. See the [Shop directions](rules/shop-directions-2026-12-30.md).
 3. **Review the [handoff through 11B](HANDOFF-11B.md)**, then walk through a whole Session with real players. 11C has not been started.
 4. Connect the chosen payment company and repeat the Shop tests in its test mode.
-5. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here. Once its data is in, go to Admin → System and use **Spell amounts** and then **Allies and enemies**.
+5. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here. Once its data is in, go to Admin → System and use **Spell amounts**, **Allies and enemies** and **Spells that grow**, in this order, and **Armor layers**.
 
 ## How work moves here
 

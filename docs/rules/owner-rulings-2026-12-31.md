@@ -47,13 +47,13 @@ Copied from the owner's message. They are the newest word: where an older docume
 29. Build a shared poison and venom system for creatures including the Rattlesnake. The specific Rattlesnake effect remains undefined. Keep G.O.D. adjudication until defined.
 30. CON 40 automatically grants fixed, passive Poison Resistance. It does not grow or grant Poison Immunity. Poison Immunity is a separate Special Ability with its own progression. Keep the records independent.
 31. Use the existing derived ability description for Poison Resistance. Locate and cite it before implementing the effect. If missing, flag it. Do not substitute the Poison Immunity description.
-32. *Settled further in [two added rulings](owner-rulings-added-2026-12-31.md).* Enforce racial Attribute limits for normal advancement. Magic may exceed them. Evolution is separate and cannot bypass them. Defer double-cost Quintessence purchases above the cap to a future update.
+32. *Settled further in [the added rulings](owner-rulings-added-2026-12-31.md).* Enforce racial Attribute limits for normal advancement. Magic may exceed them. Evolution is separate and cannot bypass them. Defer double-cost Quintessence purchases above the cap to a future update.
 
 ## Environment, equipment and campaign settings
 
 33. Traps affect everyone in their effective area, including player characters, NPCs and creatures.
 34. Allow exceeding carrying capacity with a movement penalty.
-35. *Settled further in [two added rulings](owner-rulings-added-2026-12-31.md).* Each 10% over capacity reduces movement by 20% of normal. At 10%, 20%, 30%, 40% and 50% over, movement remaining is 80%, 60%, 40%, 20% and 0% respectively. Avoid negative movement.
+35. *Settled further in [the added rulings](owner-rulings-added-2026-12-31.md).* Each 10% over capacity reduces movement by 20% of normal. At 10%, 20%, 30%, 40% and 50% over, movement remaining is 80%, 60%, 40%, 20% and 0% respectively. Avoid negative movement.
 36. Multiple armor pieces may cover the same part only on different armor layers. Keep mechanical layers distinct from cosmetic wardrobe layers.
 37. Valid layers provide full combined protection. Padding 2 plus plate 6 gives 8 on the covered part.
 38. Preserve fractional currency exactly and show the remainder. Spending 0.15 from 1 leaves 0.85.
