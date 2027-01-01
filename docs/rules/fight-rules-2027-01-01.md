@@ -122,3 +122,16 @@ Code: `src/features/creatures/ability-limits.ts` and `src/features/tabletop-oper
 - **Not yet:** outside a fight nobody counts Rounds, so it acts once and the G.O.D. says what follows.
 
 Code: `src/features/spell-construction/each-round.ts`, `action-effect-plan-service.ts` and `src/features/tabletop-battle/state.ts` (`renew`). The tests are named "A Spell that".
+
+## Venom of the Rattlesnake
+
+"We need to make that venom work as an actual poison and cause continuing damage." It does 2 damage a Round for 3 Rounds.
+
+- **A bite that lands does its own damage, and puts the venom in the bitten part.** As each of the next 3 Rounds begins, it does 2 Poison damage there: 6 in all, besides the bite. There is no fourth time.
+- **A cure ends it early.** So does the end of the fight.
+- **Armor that stops the whole bite keeps the venom out.** Once the bite is through, armor no longer helps against the venom. This holds for every poison that a hit brings along and that goes on hurting. The owner gave the numbers and hasn't said this part.
+- Someone who already has a poison in them, or has something against poison, still goes to the G.O.D. first (rulings 29 to 31).
+- A new site has it from the start. On a site where the Rattlesnake was imported with only the word "Venom", **Admin → System → Venom** writes it down, after a backup. A Rattlesnake that someone gave their own venom stays as it is.
+- The starter library also has a Komodo Dragon, a Cobra and a Scorpion whose venom has no numbers. They still ask the G.O.D.
+
+Data: `data/creatures/venom.json`. Code: `src/platform/system/venoms.ts` and `src/features/incoming-effects/effect-proposal-service.ts`. The test is named "Venom".

@@ -63,7 +63,7 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
 | 1 | Spell damage and healing | The first import couldn't read many amounts and used 1 | Correct them from the text |
 | 3 | Body parts that can be lost at 0 | Arms, legs, wings and tentacles only | 2, 4 |
 | 4 | Creatures without a head | They never died by themselves | 3, 5 |
-| 5 | Rattlesnake Venom | The G.O.D. decided each time | 29. Its effect is still not written down |
+| 5 | Rattlesnake Venom | The G.O.D. decided each time | 29, and [its numbers](fight-rules-2027-01-01.md#venom-of-the-rattlesnake) |
 | 6 | Defending while casting | Never | 23 to 27 |
 | 7 | Rolls for Special Abilities | Always | 28 |
 | 8 | Prices below the smallest coin | A live Shop refused them | 38 |

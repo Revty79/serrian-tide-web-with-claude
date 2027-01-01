@@ -297,7 +297,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Ruling:** `combat-completion-contract.md`, "Rules to services", row "Item / ability" (supported costs, charges and consumption). `initiative-runtime-contract.md` §31 covers Combat Casting.
 - **Now:** a Creature's `useLimits` are stored (`creatures/creature-authoring.ts`) and ignored by `resolveCreatureSource` in `action-source-resolver-service.ts`. Limits on Derived Abilities are enforced. For a Special Ability only the number is used.
 - **Where:** `resolveCreatureSource` for the check, and the place where Mana is paid for the count. `combat-derived-ability-service.ts` is the example to follow. Special Ability effects are described in `special-abilities/v2-models.ts`, which nothing in the live fight reads.
-- **Answered since:** Combat Casting (rulings 23 to 27) and Rolls for Special Abilities (28). What Rattlesnake Venom does is still not written down.
+- **Answered since:** Combat Casting (rulings 23 to 27) and Rolls for Special Abilities (28). What Rattlesnake Venom does was [settled on January 1](fight-rules-2027-01-01.md#venom-of-the-rattlesnake).
 
 ### M11. Delayed release, backlash, components and surroundings
 

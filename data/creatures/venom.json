@@ -1,0 +1,40 @@
+[
+  {
+    "creature": "Rattlesnake",
+    "attack": {
+      "canonicalId": "ATK-RATTLESNAKE-VENOMOUS-BITE",
+      "was": "Venom",
+      "authoring": {
+        "schemaVersion": 1,
+        "initiativeCost": 2,
+        "mode": "melee",
+        "range": { "unit": "ft", "reach": 5, "short": null, "medium": null, "long": null },
+        "magical": false,
+        "onHitEffects": [
+          {
+            "effectKey": "venom",
+            "schemaVersion": 1,
+            "sortOrder": 0,
+            "effect": {
+              "kind": "health.damage",
+              "amount": 2,
+              "application": "localized",
+              "damageType": "Poison",
+              "timing": { "mode": "over-time", "frequency": "combat-rounds", "applications": 3, "firstApplication": "next-interval" }
+            }
+          }
+        ],
+        "magic": null
+      }
+    },
+    "ability": {
+      "canonicalId": "ABL-RATTLESNAKE-VENOM",
+      "was": "A successful venom-delivering bite exposes the target to a venom effect; exact poison resolution remains to be defined.",
+      "now": "A bite that lands puts venom in the bitten part: 2 Poison damage there at the start of each of the next 3 Rounds, 6 in all, besides the bite itself. A cure ends it. The Venomous Bite does this by itself.",
+      "authoring": {
+        "schemaVersion": 1, "activationType": "passive", "initiativeCost": null, "resolutionMode": "automatic", "fixedRollTarget": null, "targeting": "",
+        "costs": [], "useConditions": [], "useLimits": [], "magical": false, "magic": null
+      }
+    }
+  }
+]

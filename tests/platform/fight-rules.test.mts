@@ -786,3 +786,62 @@ test("A Spell that lingers, or lasts until something happens, asks the G.O.D. ea
   const missed = await begin([{ quantity: 2, description: "Each Round: everyone in the area" }], "3 Combat Rounds", 0, true);
   assert.deepEqual([(await going())[0], await lost(missed.held)], [[], [0]]);
 });
+
+test("Venom: the Rattlesnake's venom does 2 damage in the bitten part at each of the next 3 Rounds, and a cure ends it", async () => {
+  const { ordinary } = await import("@/features/tabletop-battle/state"), { readActivePoisons } = await import("@/features/poison/poison-service"), { windows } = await import("@/features/tabletop-battle/response");
+  const [{ id: snake }] = await rows<{ id: number }>("update creatures set is_system_canon=true, canon_marked_by_user_id='god', canon_marked_at=now() where canonical_name='Rattlesnake' returning id");
+  await insert("campaign_creature", { campaign_id: campaign, creature_id: snake });
+  const poisons = async (id: number) => (await seen((tx, c, b) => readActivePoisons(tx, b.encounter, id))).map(({ name, amount, left }) => [name, amount, left]);
+  const { setStackEquipmentStateInTransaction } = await import("@/features/items/equipment-state-service"), { dice } = await import("../fixtures/table.mjs");
+  const [{ id: vest }] = await rows<{ id: number }>("select i.id from items i join armor_profiles a on a.item_id=i.id where a.coverage='Torso' order by i.id limit 1");
+  await rows("delete from item_armor_damage_modifiers where item_id=$1", [vest]);
+  const bitten = async (name: string, soak = 0) => {
+    const id = await character(name, "ann", { CON: 30 });
+    if (soak) {
+      await rows("update armor_profiles set base_soak=$2 where item_id=$1", [vest, soak]);
+      await insert("campaign_character_item", { character_id: id, item_id: vest, quantity: 1, unit_cost_credits: 1 });
+      await db.transaction(tx => setStackEquipmentStateInTransaction(tx, { characterId: id, itemId: vest, state: "worn", quantity: 1 }));
+    }
+    dice.length = 0; dice.push(90 + (await health(id)).anatomy.hitLocations.find(({ name }) => name === "Chest")!.result);
+    await open(id); await start({ character: id, side: "ally" }, { creature: snake, side: "enemy" });
+    const beast = who(await battle(), "Rattlesnake").id;
+    await order({ op: "balance", actor: beast, value: 60, reason: "First" });
+    // Its numbers are written down, so nobody has to say how close it is or what the venom does.
+    const options = (await seen((tx, c, b) => list(tx, c, b, beast))).options.filter(o => o.kind.startsWith("creature-"));
+    assert.deepEqual(options.map(o => [o.name, !!o.position, o.reach]), [["Venomous Bite", false, 5]]);
+    const { review: shown } = await attack(beast, id, "Venomous Bite");
+    assert.equal(shown.cost, 2);
+    while (!(await battle()).work.find(w => w.actor === beast)?.settled) {
+      const b = await battle(), window = (await seen((tx, c, now) => windows(tx, now, c)))[0];
+      if (b.engine.pendingActions.find(a => a.actorCharacterId === beast)?.status === "completed") await order({ op: "resolve" });
+      else if (window) await order({ op: "respond", actor: id, opportunity: window.id, choice: "decline" }, { id, user: "ann" });
+      else if (ordinary(b)[0]) await order({ op: "choose", actor: ordinary(b)[0], pick: { source: "hold" } }, ordinary(b)[0] === id ? { id, user: "ann" } : undefined);
+      else await order({ op: "step" });
+    }
+    const [[part, bite] = ["", 0], ...rest] = await hurt(id) as [string, number][];
+    assert.deepEqual(rest, []); assert.equal(bite, Math.max(0, 2 + extra(shown.targetNumber!) - soak));
+    return { id, part, bite };
+  };
+  const { id, part, bite } = await bitten("Pell");
+  assert.deepEqual(await poisons(id), [["Venomous Bite", 2, 3]]);
+  for (const [venom, left] of [[2, 2], [4, 1], [6, 0], [6, 0]]) {
+    await nextRound();
+    assert.deepEqual([await hurt(id), await poisons(id)], [[[part, bite + venom]], left ? [["Venomous Bite", 2, left]] : []], "after " + venom);
+  }
+  assert.ok((await log()).some(line => /Venomous Bite/.test(line)));
+
+  const cured = await bitten("Wren");
+  await nextRound();
+  const [{ id: poison }] = await seen((tx, c, b) => readActivePoisons(tx, b.encounter, cured.id));
+  await order({ op: "cure", actor: cured.id, poison, reason: "Antidote" });
+  await nextRound(); await nextRound();
+  assert.deepEqual([await hurt(cured.id), await poisons(cured.id)], [[[cured.part, cured.bite + 2]], []]);
+
+  // Armor takes its Soak off the bite, not off the venom that is already in. What stops the whole bite keeps the venom out.
+  const vested = await bitten("Vested", 1);
+  assert.ok(vested.bite > 0 && vested.bite < bite);
+  await nextRound(); await nextRound(); await nextRound();
+  assert.deepEqual(await hurt(vested.id), [[vested.part, vested.bite + 6]]);
+  const plated = await bitten("Plated", 50);
+  assert.deepEqual([await hurt(plated.id), await poisons(plated.id)], [[], []]);
+});

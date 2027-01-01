@@ -62,3 +62,11 @@ export function backUpNow() {
   }).finally(() => { running = null; });
   return running;
 }
+/** Before the site's own records change. `what` is what stays as it was when there is no backup. */
+export async function backUpBefore(what: string, backUp: () => Promise<string> = backUpNow) {
+  try { return await backUp(); } catch (error) {
+    if (error instanceof Refused) throw error;
+    console.error(error);
+    throw new Refused(`The backup didn’t work, so no ${what} was changed. Try Back up now, further down this page, and see what it says.`);
+  }
+}

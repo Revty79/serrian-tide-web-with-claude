@@ -19,7 +19,7 @@ import { parseSpellDocument } from "@/features/spell-construction/spellDocumentC
 import { type Member, Refused } from "../authority/core";
 import { recordEvent } from "../authority/history";
 import { siteSkills } from "./libraries";
-import { backUpNow } from "./service";
+import { backUpBefore } from "./service";
 
 const words: Record<string, string> = { damage: "damage", healing: "healed", "transfer-life-force": "Health moved" }, steps: Record<string, (quantity: number) => string> = { buff: n => `${n * 5}% bonus`, debuff: n => `${n * 5}% penalty`, "accelerate-hasten": n => `+${n} Initiative`, "decelerate-slow": n => `−${n} Initiative` };
 /** What a part does by itself in a fight. What the site can't count is shown to the G.O.D. as a condition. */
@@ -149,16 +149,11 @@ export const setSpellGrowth = (member: Member, backUp?: () => Promise<string>) =
   return entry && growthState(spell, entry) === "waiting" ? giveGrowth(spell, entry) : null;
 }, "system.spells-grown", backUp);
 
-async function revise(member: Member, find: () => Promise<{ skillId: number; name: string }[]>, change: (spell: SpellDocument) => SpellDocument | null, action: string, backUp: () => Promise<string> = backUpNow) {
+async function revise(member: Member, find: () => Promise<{ skillId: number; name: string }[]>, change: (spell: SpellDocument) => SpellDocument | null, action: string, backUp?: () => Promise<string>) {
   if (!member.roles.includes("admin")) throw new Refused("Only an administrator can correct the site’s Spells.");
   const waiting = await find();
   if (!waiting.length) throw new Refused("There is nothing left to correct.");
-  let backup: string;
-  try { backup = await backUp(); } catch (error) {
-    if (error instanceof Refused) throw error;
-    console.error(error);
-    throw new Refused("The backup didn’t work, so no Spell was changed. Try Back up now, further down this page, and see what it says.");
-  }
+  const backup = await backUpBefore("Spell", backUp);
   return db.transaction(async tx => {
     await lockMechanicsReferenceGraph(tx);
     for (const { skillId, name } of waiting) {

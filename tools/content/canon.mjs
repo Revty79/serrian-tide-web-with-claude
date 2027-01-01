@@ -4,6 +4,7 @@ import process from "node:process";
 
 import dotenv from "dotenv";
 import pg from "pg";
+import venoms from "../../data/creatures/venom.json" with { type: "json" };
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
@@ -719,12 +720,13 @@ async function importCreatures(client, seed, skillMap, crXpRows) {
       );
     }
     for (const row of record.attacks ?? []) {
+      const venom = venoms.find(({ attack }) => attack.canonicalId === row.canonicalId)?.attack;
       await client.query(
         `INSERT INTO creature_attacks (
            canonical_id, creature_id, variant_id, attack_name, attack_percentage, damage,
            damage_type, range_reach, required_anatomy, requirements, uses_recharge,
-           special_effect, notes, sort_order
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+           special_effect, notes, sort_order, authoring_json
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
         [
           row.canonicalId,
           creatureId,
@@ -737,9 +739,10 @@ async function importCreatures(client, seed, skillMap, crXpRows) {
           row.requiredAnatomy ?? "",
           row.requirements ?? "",
           row.usesRecharge ?? "",
-          row.specialEffect ?? "",
+          venom ? "" : row.specialEffect ?? "",
           row.notes ?? "",
           row.sortOrder ?? 0,
+          venom?.authoring ?? null,
         ],
       );
     }
@@ -751,11 +754,12 @@ async function importCreatures(client, seed, skillMap, crXpRows) {
       );
     }
     for (const row of record.abilities ?? []) {
+      const venom = venoms.find(({ ability }) => ability.canonicalId === row.canonicalId)?.ability;
       await client.query(
         `INSERT INTO creature_abilities (
            canonical_id, creature_id, variant_id, ability_name, ability_type, activation,
-           requirements, uses_recharge, description, mechanical_effect, notes, sort_order
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+           requirements, uses_recharge, description, mechanical_effect, notes, sort_order, authoring_json
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [
           row.canonicalId,
           creatureId,
@@ -766,9 +770,10 @@ async function importCreatures(client, seed, skillMap, crXpRows) {
           row.requirements ?? "",
           row.usesRecharge ?? "",
           row.description ?? "",
-          row.mechanicalEffect ?? "",
+          venom?.now ?? row.mechanicalEffect ?? "",
           row.notes ?? "",
           row.sortOrder ?? 0,
+          venom?.authoring ?? null,
         ],
       );
     }

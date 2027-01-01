@@ -61,7 +61,7 @@ Parts are found by their own ID, never by counting hit results, so nothing had t
 
 | # | Before | Now | Where | Proof |
 |---|---|---|---|---|
-| 29 | None | One system for Creatures, Items, Spells and Abilities. An effect is a poison when its Damage Type says Poison. The G.O.D. can add a poison by hand and cure it. Rattlesnake Venom has nothing written down, so it always asks the G.O.D. | `poison/`, `tabletop-battle/poison.ts` | `poison.test.ts`, `rulings` 29 to 31 |
+| 29 | None | One system for Creatures, Items, Spells and Abilities. An effect is a poison when its Damage Type says Poison. The G.O.D. can add a poison by hand and cure it. [What the Rattlesnake's venom does](fight-rules-2027-01-01.md#venom-of-the-rattlesnake) came later | `poison/`, `tabletop-battle/poison.ts` | `poison.test.ts`, `rulings` 29 to 31 |
 | 30 | Right | CON 40 gives Poison Resistance as a fixed Derived Ability. Poison Immunity stays a Special Ability of its own | `poison/poison.ts` | `poison.test.ts`, `rulings` |
 | 31 | | **Flagged.** The description of Poison Resistance (`DA-CON-40-POISON-RESISTANCE`) is empty in the owner's library. The G.O.D. is told, and no number is made up | `poison/poison.ts` | `poison.test.ts` |
 | 32 | A Race Evolution changed the Attribute itself | A Race Evolution raises only the maximum. A Creature takes the evolved Creature's own numbers, but a companion keeps its own and gets new maximums. [In full](owner-rulings-added-2026-12-31.md#32-evolution). Spells may go past a maximum | `races/race-evolution-transition.ts`, `evolutions/evolution-execution-service.ts` | `tests/platform/evolutions.test.mts`, `race-evolution-transition.test.ts` |
@@ -124,7 +124,7 @@ Nothing was made up for these. The game does what the middle column says until t
 | 22: what a Spell rolls against when it isn't one of the caster's Skills | Settled [January 1, 2027](owner-rulings-2027-01-01.md#spells-made-or-changed-at-the-table): its Sphere, Discipline or Resonance, or the Skill at the top of their magic. The G.O.D. gives the number for someone with none of them |
 | 24: may a caster also Block or Parry | Yes. An older contract names Dodge only. The ruling says "a normal defense" |
 | 29: two poisons at once, and what a poison does after the fight | The G.O.D. decides about a second one. A poison ends with the fight |
-| 29: the Rattlesnake's effect, and how strong a poison is | The G.O.D. decides |
+| 29: how strong a poison is when nobody wrote it down | The G.O.D. decides |
 | 31: what Poison Resistance does. Other Derived Abilities have no description either | The G.O.D. counts it in |
 | 32: how far the Attributes of a companion may advance before it evolves, and whether Size still multiplies them when it grows | No limit is shown. Size multiplies as for every Creature. Decided since: it shouldn't. That is built with the rest of Evolution, after launch |
 | 35: does being overloaded also lower Initiative | No. Movement only |

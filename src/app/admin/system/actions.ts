@@ -9,6 +9,7 @@ import { setArmorLayers } from "@/platform/system/armor-layers";
 import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
 import { backUpNow } from "@/platform/system/service";
 import { correctSpellAmounts, correctSpellBonuses, setSpellGrowth, setSpellSides } from "@/platform/system/spell-amounts";
+import { setVenoms } from "@/platform/system/venoms";
 
 export async function startBackup() {
   return act(async () => {
@@ -46,6 +47,10 @@ export async function growSpells() {
     const set = await setSpellGrowth(await requireMember("admin.enter"));
     return `${set} ${set === 1 ? "Spell now gets" : "Spells now get"} stronger with the caster.`;
   }, "/admin/system");
+}
+
+export async function letVenomsWork() {
+  return act(async () => `The venom of these Creatures now works by itself: ${(await setVenoms(await requireMember("admin.enter"))).join(", ")}.`, "/admin/system");
 }
 
 export async function saveArmorLayers(_: ActionResult | null, form: FormData) {
