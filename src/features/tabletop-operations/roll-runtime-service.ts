@@ -9,6 +9,7 @@ import { randomInt } from "node:crypto";
 import { and, asc, desc, eq, exists, inArray, lt, notExists, or, type SQL } from "drizzle-orm";
 
 import type { db } from "@/db";
+import { readTemporaryAttributesInTransaction, spendNextRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
 import { user } from "@/db/auth-schema";
 import {
   campaignCharacter,
@@ -282,7 +283,8 @@ async function resolveGoverningSourceSnapshot(
       )).limit(1);
     if (!row) throw new Error("That governing Attribute does not belong to the authorized Campaign Character.");
     const attributeDisplayName = CHARACTER_ATTRIBUTE_LABELS[source.attributeKey];
-    const attributeValue = await effectiveAttributeInTransaction(tx, source.characterId, source.attributeKey, row.value);
+    const ordinary = await effectiveAttributeInTransaction(tx, source.characterId, source.attributeKey, row.value);
+    const attributeValue = (await readTemporaryAttributesInTransaction(tx, source.characterId, { [source.attributeKey]: ordinary ?? undefined }))[source.attributeKey] ?? null;
     if (attributeValue === null) throw new Error(`This Creature has no ${attributeDisplayName} value to roll against.`);
     return {
       kind: "attribute",
@@ -652,6 +654,7 @@ async function recordRollInternal(
       outcome.resultTotal === 1 || outcome.resultTotal === 100,
     );
   }
+  if (request.rollerCharacterId !== null) await spendNextRollModifiersInTransaction(tx, request.rollerCharacterId, request.purposeKind, request.mechanical?.modifiers ?? []);
   const page = await readRollLedgerInternal(tx, actor, session.id, { beforeId: created.id + 1, limit: 1 }, created.id);
   const entry = page.rolls.find(({ id }) => id === created.id);
   if (!entry) throw new Error("The persisted Roll could not be reloaded.");

@@ -1,4 +1,5 @@
 import { readCreatureAttributesInTransaction, readEffectiveFormInTransaction } from '@/features/forms/effective-form-service';
+import { readTemporaryAttributesInTransaction } from "@/features/active-state/roll-modifiers-service";
 import { withRaceSkillsInTransaction } from "@/features/characters/race-skill-service";
 import { skillOriginLabel } from "@/features/tabletop-operations/roll-mechanical-snapshot";
 import { resolveFormSkillInputs } from '@/features/forms/effective-form-mechanics';
@@ -328,7 +329,7 @@ export async function loadCharacterSkillLineageInputInTransaction(
       npcKind: character.npcKind === "creature" ? "creature" : "race",
     },
     ...(active ? { currentForm: active.identity } : {}),
-    attributes: active?.kind === 'race' ? active.effective.attributes : attributes,
+    attributes: await readTemporaryAttributesInTransaction(tx, normalizedCharacterId, active?.kind === 'race' ? active.effective.attributes : attributes),
     allocations: effectiveAllocations,
     skillCatalog,
     skillRelationships: relationshipRows,

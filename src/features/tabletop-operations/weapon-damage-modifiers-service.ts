@@ -5,6 +5,7 @@ import type { db } from "@/db";
 import { campaignCharacterAttribute } from "@/db/realm-schema";
 import { getAttributeModifier } from "@/features/characters/character-rules";
 import { readActiveEffectsInTransaction } from "@/features/active-state/active-effects-service";
+import { readTemporaryAttributesInTransaction } from "@/features/active-state/roll-modifiers-service";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -20,7 +21,8 @@ export async function readWeaponDamageModifiers(tx: Transaction, characterId: nu
     return entry.endedAt === null && entry.channel === "damage" && entry.targetKey === "self"
       && !(entry.source.kind === "item" && effectId && explicitPassiveEffectIds.includes(Number(effectId)));
   });
-  const attributeValue = row && attribute ? await effectiveAttributeInTransaction(tx, characterId, attribute, row.value) : null;
+  const ordinary = row && attribute ? await effectiveAttributeInTransaction(tx, characterId, attribute, row.value) : null;
+  const attributeValue = attribute ? (await readTemporaryAttributesInTransaction(tx, characterId, { [attribute]: ordinary ?? undefined }))[attribute] ?? null : null;
   const attributeModifier = attributeValue === null ? 0 : getAttributeModifier(attributeValue);
   const activeModifier = active.reduce((sum, entry) => sum + entry.amount, 0);
   return { attribute, attributeValue, attributeModifier, activeModifier,

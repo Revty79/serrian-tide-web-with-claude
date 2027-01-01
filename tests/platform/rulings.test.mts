@@ -643,6 +643,23 @@ test("36, 37: one piece for each armor layer, and layers that go together protec
   assert.deepEqual([none - alone, none - both], [6, 8]);
 });
 
+test("a bonus or penalty to damage and Soak counts when someone is hit", async () => {
+  const id = await character("Bare", "ann"), { anatomy } = await table.health(id), chest = anatomy.hitLocations.find(l => l.name === "Chest")!.result;
+  await writeBite("9", "Piercing");
+  const hurt = async (...changes: ["beast" | "id", "damage" | "soak", number][]) => {
+    await open(id); await start(id, { creature: snake });
+    const before = await lost(id), beast = who(await battle(), "Rattlesnake").id;
+    for (const [whose, what, amount] of changes) await order({ op: "affect", actor: whose === "id" ? id : beast, name: what, what, amount, lasts: "scene", reason: "Test" });
+    assert.equal(await bitten(beast, id, 90 + chest), undefined);
+    await order({ op: "finish", reason: "Enough" }); await order({ op: "reconcile", reason: "Enough" });
+    return await lost(id) - before;
+  };
+  const plain = await hurt();
+  assert.equal(await hurt(["beast", "damage", 4]), plain + 4);
+  assert.equal(await hurt(["beast", "damage", -2]), plain - 2);
+  assert.equal(await hurt(["beast", "damage", 4], ["id", "soak", 3]), plain + 1);
+});
+
 test("39: Fate Points are given, or rolled once and worked out the way the G.O.D. chose", async () => {
   const { rollFatePointsInTransaction } = await import("@/features/characters/fate-point-service"), roll = (id: number) => db.transaction(tx => rollFatePointsInTransaction(tx, id));
   const setup = (method: string, share: string | null, rounding: string | null) => rows("update campaign set fate_point_method=$2, fate_point_share=$3, fate_point_rounding=$4 where id=$1", [table.campaign, method, share, rounding]);

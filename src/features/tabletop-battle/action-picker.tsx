@@ -8,6 +8,7 @@ import type {Selection} from "./model";
 import type {Planner} from "./planner";
 import {directed,reached,type Grid,type Spot} from "./area";
 import {reviewAction} from "./actions";
+import {LastingFields,lastingFrom} from "./lasting-form";
 
 type Table=Extract<BattleView,{kind:"battle"}>;
 type Result=Awaited<ReturnType<typeof reviewAction>>;
@@ -311,7 +312,7 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
           <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label><Reason/>
       </Task>)}
       {o.plan&&<details open><summary>{o.label} · review effects</summary>
-        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.manual?.name??(e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind)} · {table.participants.find(a=>a.id===e.target)?.name} · {e.manual&&e.waiting?"Apply by hand":e.waiting?"Needs a ruling":e.status==="manual-resolved"?"done by hand":e.status}</summary>
+        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.manual?.name??e.change??(e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind)} · {table.participants.find(a=>a.id===e.target)?.name} · {e.manual&&e.waiting?"Apply by hand":e.waiting?"Needs a ruling":e.status==="manual-resolved"?"done by hand":e.status}</summary>
           {e.manual?.notes.map((note,i)=><p key={i}>{note}</p>)}
           {e.final&&["health.damage","health.heal"].includes(e.kind)&&<p>
             {e.location!==null&&e.locations?.some(l=>l.number===e.location)?e.locations.find(l=>l.number===e.location)?.name+" · ":""}
@@ -344,6 +345,10 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
             {e.original==="health.damage"&&<label className="st-field">Amount for damage or healing<input className="st-control" type="number" name="amount" step="any" min={0}/></label>}
             <small>Review first, then confirm the remaining effects.</small><Reason/>
           </Task>}
+          {e.manual&&e.waiting&&<details><summary>Give them a bonus, penalty or condition</summary>
+            <Task scope={scope} after={reviewed(e.id)} submit="Give it" action={f=>({kind:"battle",token:table.token,
+              order:{op:"affect",actor:e.target,reason:o.label,...lastingFrom(f)}})}>
+              <LastingFields name={o.label.split(" · ").slice(1).join(" · ")} note={e.manual.notes.join(" ")}/></Task></details>}
           {!e.supported&&e.waiting&&<Task scope={scope} after={refresh} submit="Record manual effect"
             action={f=>({kind:"battle",token:table.token,order:{op:"ruleEffect",work:o.work,effect:e.id,decision:"record",outcome:f.get("outcome"),reason:f.get("reason")}})}>
             <label className="st-field">Table outcome<input name="outcome" required maxLength={600} className="st-control"/></label><Reason/>

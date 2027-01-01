@@ -11,6 +11,7 @@ import {Gear,CostDecisions} from "./gear";
 import {Corrections} from "./correct-panel";
 import {SourceRules} from "./source-rules";
 import {ActionPicker,Response,Outcomes,Distances} from "./action-picker";
+import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
 import type {Planner} from "./planner";
 import type {BattleView} from "./read";
 import type {Entrant,Order} from "./model";
@@ -144,6 +145,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
     {p.detail&&<p>{p.detail.movement} · {Number(p.detail.speed.toFixed(3))} ft per point · +{p.detail.allocation} per Round</p>}
     {p.detail?.load&&(p.detail.load.percent<100||p.detail.load.note)&&<p>{p.detail.load.unknown?"Cannot move yet. ":p.detail.load.percent<100?"Movement "+p.detail.load.percent+"% · ":""}{p.detail.load.note}{p.detail.load.unknown?" The G.O.D. sets it under Manage participant.":""}</p>}
     {p.detail?.poisons.map(poison=><p key={poison.id}>Poisoned · {poison.name}{poison.about&&" · "+poison.about}</p>)}
+    {p.detail?.lasting.map(e=><p key={e.key}>{lastingLine(e)}</p>)}
     {p.detail?.pending&&<p>{p.detail.pending.label} · {p.detail.pending.spent} spent · {p.detail.pending.left} left</p>}
     {p.detail?.pending&&p.controls&&p.state==="Committed"&&!b.paused&&!b.responses.length&&<details><summary>Give up this action</summary>
       <p>This costs the {p.detail.pending.spent} Initiative already spent and nothing more. Mana and ammunition that are used up don&apos;t come back.{p.detail.pending.moving&&" You stay on the last square you reached."}</p>
@@ -202,13 +204,15 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
       {p.id>0&&p.state!=="Away"&&<option value="correct">Correct damage, Mana or conditions</option>}
       {p.state!=="Away"&&!paused&&<option value="poison">Poison</option>}
       {!!p.detail?.poisons.length&&<option value="cure">Cure a poison</option>}
+      {p.state!=="Away"&&<option value="affect">Give a bonus, penalty or condition</option>}
+      {!!p.detail?.lasting.length&&<option value="unaffect">Take off a bonus, penalty or condition</option>}
       <option value="balance">Correct Initiative</option><option value="freeze">Paralyze</option>
       <option value="recover">Recover from paralysis</option>
       {!paused&&<><option value="leave">Confirm departure</option><option value="return">Return to combat</option></>}</select></label>
     {option==="side"?<div className="tb-line">{(["ally","enemy","neutral"] as const).filter(side=>side!==p.side).map(side=>
       <Action key={side} ctx={{...ctx,refresh:saved}} label={side==="ally"?"Make an ally":side==="enemy"?"Make an enemy":"Belongs to neither side"} order={{op:"side",actor:p.id,side}}/>)}</div>:option==="correct"?<Corrections key={ctx.token} {...ctx} actor={p.id} refresh={saved}/>:option==="sourceRule"?<SourceRules key={ctx.token} {...ctx} actor={p.id}/>:option&&<Task key={option} scope={ctx.scope} after={saved} submit="Record change" action={f=>({kind:"battle",token:ctx.token,order:{actor:p.id,op:option,reason:value(f,"reason"),
       ...option==="condition"?{status:value(f,"condition"),treatment:value(f,"condition")==="incapacitated"?value(f,"treatment"):undefined}:option==="hands"?{hands:value(f,"hands")}:option==="load"?{movement:value(f,"movement")===""?null:number(f,"movement")}:option==="freeze"?{aware:f.has("aware")}:option==="recover"?{mayStop:f.has("stop")}:
-        option==="balance"||option==="grappling"?{value:number(f,"value")}:option==="offer"?{label:value(f,"label"),cost:number(f,"cost")}:option==="cure"?{poison:number(f,"poison")}:
+        option==="balance"||option==="grappling"?{value:number(f,"value")}:option==="offer"?{label:value(f,"label"),cost:number(f,"cost")}:option==="cure"?{poison:number(f,"poison")}:option==="unaffect"?{effect:value(f,"effect")}:option==="affect"?lastingFrom(f):
         option==="poison"?{name:value(f,"name"),amount:number(f,"amount"),every:value(f,"every"),times:number(f,"times"),first:value(f,"first"),location:value(f,"location")===""?undefined:number(f,"location"),checked:f.has("checked")}:{}}})}>
       {option==="offer"&&<><Prompt label="What can they do?" name="label" required/><label className="st-field">Initiative cost<input className="st-control" type="number" min="0" step="any" name="cost" required/></label></>}
       {option==="condition"&&<>
@@ -223,6 +227,9 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
       </>}
       {option==="cure"&&<label className="st-field">Which poison ends<select name="poison" className="st-control" required>
         {p.detail?.poisons.map(poison=><option key={poison.id} value={poison.id}>{poison.name} · {poison.about}</option>)}</select></label>}
+      {option==="affect"&&<LastingFields/>}
+      {option==="unaffect"&&<label className="st-field">What ends<select name="effect" className="st-control" required>
+        {p.detail?.lasting.map(e=><option key={e.key} value={e.key}>{lastingLine(e)}</option>)}</select></label>}
       {option==="poison"&&<>
         <Prompt label="Name of the poison" name="name" limit={120} required/>
         <div className="tb-line">

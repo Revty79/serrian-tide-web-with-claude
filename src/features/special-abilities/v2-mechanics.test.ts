@@ -15,7 +15,7 @@ import { AmountEditor } from "./v2-fields";
 import { MechanicsPreview } from "./mechanics-preview";
 import type { SkillDraft } from "@/app/heavens/skills/actions";
 import { normalizeInteractionRuleProfile, INTERACTION_RULE_TYPES } from "@/features/interaction-rules/interaction-rules";
-import { MODIFIER_ATTRIBUTE_KEYS, TEMPORARY_MODIFIER_CHANNELS } from "@/features/mechanical-effects/models";
+import { MODIFIER_ATTRIBUTE_KEYS, TEMPORARY_MODIFIER_CHANNELS, firstModifierTarget } from "@/features/mechanical-effects/models";
 import { DERIVED_ABILITY_COST_TYPES, DERIVED_ABILITY_REFRESH_SCOPES } from "@/features/derived-abilities/models";
 
 const draft = (data = syntheticToolbox()): SkillDraft => ({ core: { name: "Synthetic", classification: "special ability", tier: null, primaryAttribute: null, secondaryAttribute: null, definition: "Synthetic", sourceSystem: null, sourceExternalId: null }, relationships: [], extensions: [{ extensionType: "special-ability-mechanics", schemaVersion: data.schemaVersion, data }] });
@@ -54,7 +54,7 @@ test("Resource maxima, contributions and refill are bounded definitions without 
 });
 test("Modifier uses all shared channels and exact targets, rejects formulas and Form body fields", () => {
   const rule = get("modifier");
-  for (const channel of TEMPORARY_MODIFIER_CHANNELS) single({ ...rule, effect: { ...rule.effect, channel, targetKey: channel === "attribute" ? "STR" : channel === "skill" ? "skill:101" : channel === "movement" ? "movement:walk" : "self" } });
+  for (const channel of TEMPORARY_MODIFIER_CHANNELS) single({ ...rule, effect: { ...rule.effect, channel, targetKey: channel === "attribute" ? "STR" : channel === "skill" ? "skill:101" : channel === "movement" ? "movement:walk" : firstModifierTarget(channel) } });
   for (const targetKey of MODIFIER_ATTRIBUTE_KEYS) single({ ...rule, effect: { ...rule.effect, channel: "attribute", targetKey } });
   for (const patch of [{ channel: "size" }, { amount: 0 }, { amount: 1.5 }, { amount: "1+2" }, { targetKey: "skill:2147483648" }, { targetKey: "skill:01" }, { targetKey: " skill:101" }, { anatomy: [] }, { naturalProtection: 4 }, { movementReplacement: 20 }]) assert.throws(() => single({ ...rule, effect: { ...rule.effect, ...patch } }));
 });

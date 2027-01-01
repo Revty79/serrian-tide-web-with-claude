@@ -48,6 +48,7 @@ import {
 } from "@/db/tabletop-operations-schema";
 import { getActiveModifierTotal } from "@/features/active-state/active-effects";
 import { readActiveEffectsInTransaction } from "@/features/active-state/active-effects-service";
+import { readRollModifiersInTransaction, readTemporaryAttributesInTransaction } from "@/features/active-state/roll-modifiers-service";
 import { readActiveHealthInTransaction } from "@/features/active-state/active-health-service";
 import type { ActiveHealthAnatomy } from "@/features/active-state/models";
 import { getAttributeModifier } from "@/features/characters/character-rules";
@@ -91,7 +92,7 @@ import {
 import { resolvePercentileCheck, type PercentileTargetModifier } from "./percentile-resolution";
 import { getHitLocationFromPercentile, type RollMethod, type RollVisibility } from "./roll-runtime";
 import { readEffectiveRollSnapshotInTransaction, type AuthorizedRollActor } from "./roll-runtime-service";
-import type { RollGoverningSourceRequest, RollGoverningSourceSnapshot, RollMechanicalSnapshot } from "./roll-mechanical-snapshot";
+import { governingSkillIds, type RollGoverningSourceRequest, type RollGoverningSourceSnapshot, type RollMechanicalSnapshot } from "./roll-mechanical-snapshot";
 import { loadInitiativeEngineInTransaction, type OwnedEncounterRuntimeContext } from "./runtime-integration-service";
 import { initiativeAffordabilityIssue } from "./initiative-affordability";
 import { isSupportedAmmunitionWeaponType, isFirearmWeaponType, projectileWeaponFamily } from "@/features/items/firearm-classification";
@@ -615,7 +616,6 @@ async function loadFoundation(
       throw new Error("The Called Shot must exactly match its approved persistent G.O.D. ruling.");
     }
   }
-  const modifiers = firearmDeclarationModifiers({ aimInitiative, calledShot: { declared: calledShot.declared, penalty: calledShot.penalty, reason: calledShot.reason }, other: [{ label: `Range: ${range.label}`, value: range.adjustment }, ...(command.otherModifiers ?? [])] });
   const oneActionOverride: CharacterWeaponOneActionOverride | null = command.manualGovernance ? {
     kind: "manual",
     label: boundedText(command.manualGovernance.label, "Manual governing label", true, 200),
@@ -634,6 +634,8 @@ async function loadFoundation(
     && governance.status !== "resolved-one-action-override") {
     throw new Error(`${governance.explanation} Supply an explicit one-action G.O.D. governing ruling before declaration.`);
   }
+  const active = await readRollModifiersInTransaction(tx, actorParticipantId, { kind: "attack", skillIds: governingSkillIds(governance.rollGoverningSourceSnapshot) });
+  const modifiers = [...firearmDeclarationModifiers({ aimInitiative, calledShot: { declared: calledShot.declared, penalty: calledShot.penalty, reason: calledShot.reason }, other: [{ label: `Range: ${range.label}`, value: range.adjustment }, ...(command.otherModifiers ?? [])] }), ...active];
   const targetHealthAnatomy = await targetAnatomy(tx, targetParticipant);
   const validCalledLocation = calledShot.locationNumber === null
     || targetHealthAnatomy?.hitLocations.some(({ result }) => result === calledShot.locationNumber) === true;
@@ -659,7 +661,8 @@ async function loadFoundation(
     eq(campaignCharacterAttribute.characterId, actorParticipantId),
     eq(campaignCharacterAttribute.attributeKey, "DEX"),
   )).limit(1);
-  const dexterityValue = dexterity ? await effectiveAttributeInTransaction(tx, actorParticipantId, "DEX", dexterity.value) : null;
+  const dexterityValue = dexterity ? (await readTemporaryAttributesInTransaction(tx, actorParticipantId,
+    { DEX: await effectiveAttributeInTransaction(tx, actorParticipantId, "DEX", dexterity.value) ?? undefined })).DEX ?? null : null;
   const originalTarget = governance.originalTarget;
   const finalTarget = resolvePercentileCheck({ resultTotal: 50, originalTarget, modifiers }).finalTarget;
   return {

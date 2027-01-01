@@ -5,7 +5,7 @@ import type { RuntimeIntegrationTransaction } from "./runtime-integration-servic
 import type { InitiativeDurationTransition } from "./duration-lifecycle";
 import { assertCombatWritableInTransaction } from "./combat-freeze-service";
 import { captureCombatModifierTimingInTransaction, reconcileCombatModifierTimingInTransaction } from "./combat-modifier-timing-service";
-type LocalEffect = Record<string, unknown> & { duration?: { kind: string; value?: number | null }; remainingValue?: number; expiredAt?: string;
+type LocalEffect = Record<string, unknown> & { duration?: { kind: string; value?: number | null; linger?: number }; remainingValue?: number; expiredAt?: string;
   channel?: string; targetKey?: string; amount?: number };
 
 export async function advanceCreatureDurationsInTransaction(
@@ -35,7 +35,11 @@ export async function advanceCreatureDurationsInTransaction(
         const remaining = effect.remainingValue ?? effect.duration.value;
         if (!closed && (!Number.isInteger(remaining) || Number(remaining) <= 0)) throw new Error("The exact Creature effect has an invalid remaining combat duration; reconcile its authored duration.");
         effect.remainingValue = closed ? 0 : Math.max(0, Number(remaining) - steps);
-        if (effect.remainingValue === 0) {
+        if (effect.remainingValue === 0 && !closed && effect.duration.linger) {
+          // A Spell that lingers goes on for its Combat Steps, counted from here.
+          effect.duration = { kind: "combat-steps", value: effect.duration.linger };
+          effect.remainingValue = effect.duration.value!;
+        } else if (effect.remainingValue === 0) {
           effect.expiredAt = new Date().toISOString();
           effect.expirationReason = closed ? "The bound combat or Scene ended." : "The bound combat duration elapsed.";
           if (field === "modifiers" && effect.channel && effect.targetKey) endedModifiers.push({ channel: effect.channel, targetKey: effect.targetKey });

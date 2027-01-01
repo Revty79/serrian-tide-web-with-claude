@@ -38,8 +38,9 @@ import type {
 } from "@/features/spell-construction/models/spell";
 import { loadCharacterSkillLineageInputInTransaction } from "@/features/items/character-weapon-governance-service";
 import { resolveCharacterSkillLineageSelection } from "@/features/items/character-weapon-governance";
-import type { RollGoverningSourceRequest } from "@/features/tabletop-operations/roll-mechanical-snapshot";
-import { type PercentileResolution, resolvePercentileCheck } from "@/features/tabletop-operations/percentile-resolution";
+import { governingSkillIds, type RollGoverningSourceRequest } from "@/features/tabletop-operations/roll-mechanical-snapshot";
+import { readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
+import { calculateFinalPercentileTarget, type PercentileResolution, type PercentileTargetModifier, resolvePercentileCheck } from "@/features/tabletop-operations/percentile-resolution";
 import { requireSession } from "@/lib/server-access";
 
 import { getCastingSystemForAllocation } from "./character-spell-casting";
@@ -94,7 +95,7 @@ type LoadedRuntimePlan = {
   after: (roll: PercentileResolution) => Promise<SpellCastPlan>;
   check: CastingCheck;
 };
-type CastingCheck = SpellCastCheck & { source: RollGoverningSourceRequest | null };
+type CastingCheck = SpellCastCheck & { source: RollGoverningSourceRequest | null; original: number | null; modifiers: PercentileTargetModifier[] };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -432,11 +433,14 @@ function resolveCastingSystem(
 
 /** A Spell that is a Skill rolls its own percentage. For any other Spell the G.O.D. says what to roll. */
 async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastRequest, spell: SpellDocument): Promise<CastingCheck> {
-  if (request.source.kind !== "catalog") return { label: spell.name, target: request.target ?? null, fromGod: true, source: null };
+  const cast = (original: number | null, source: RollGoverningSourceRequest | null, modifiers: PercentileTargetModifier[]): CastingCheck =>
+    ({ label: spell.name, target: original === null ? null : calculateFinalPercentileTarget(original, modifiers), fromGod: !source, source, original, modifiers });
+  if (request.source.kind !== "catalog") return cast(request.target ?? null, null, []);
   const skill = resolveCharacterSkillLineageSelection(await loadCharacterSkillLineageInputInTransaction(tx, request.casterCharacterId),
     { kind: "skill", allocationId: request.source.allocationId });
   if (!skill) throw new Error("This Spell has no usable percentage. Check its Skill on the character sheet.");
-  return { label: spell.name, target: skill.source.originalTarget, fromGod: false, source: skill.rollGoverningSource };
+  return cast(skill.source.originalTarget, skill.rollGoverningSource, await readRollModifiersInTransaction(tx, request.casterCharacterId,
+    { kind: "other", skillIds: governingSkillIds(skill.rollGoverningSourceSnapshot) }));
 }
 
 async function loadSelectedTargets(
@@ -678,7 +682,7 @@ export async function executeCharacterSpellCastInCallerTransaction(
       }),
       roll: async (plan) => {
         const { after, check } = loaded!;
-        const resolution = resolvePercentileCheck({ originalTarget: check.target!, resultTotal: await castingRoll(tx, request, subject, plan, check) });
+        const resolution = resolvePercentileCheck({ originalTarget: check.original!, modifiers: check.modifiers, resultTotal: await castingRoll(tx, request, subject, plan, check) });
         if (!resolution.succeeded) return { resolution, plan: null };
         const outcome = await after(resolution);
         if (!outcome.ready) throw new Error(outcome.issues[0] ?? "The Spell reached a part of the body that this Character has no Health for. Ask your G.O.D.");
@@ -720,7 +724,7 @@ async function castingRoll(tx: ActiveHealthTransaction, request: SpellCastReques
   const { id, resultTotal } = await recordRollInTransaction(tx, { campaignId: plan.caster.campaignId, userId: subject.userId, readAs: god ? "god-owner" : "player",
     canRecordGodOnly: god, characterId: god ? null : plan.caster.characterId },
     { sessionId: at.session, sceneId: at.scene, rollerCharacterId: plan.caster.characterId, method: "random", purposeKind: "skill", visibility: await rollVisibility(tx, at.session, roller),
-      label: `Casting ${plan.spell.name}`, ...(check.source ? { mechanical: { governingSource: check.source, modifiers: [] } } : { targetNumber: check.target }) });
+      label: `Casting ${plan.spell.name}`, ...(check.source ? { mechanical: { governingSource: check.source, modifiers: check.modifiers } } : { targetNumber: check.target }) });
   await shareNewRolls(tx, { campaign: plan.caster.campaignId, session: at.session }, [{ id, roller }]);
   return resultTotal;
 }

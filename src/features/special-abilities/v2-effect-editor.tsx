@@ -1,5 +1,5 @@
 "use client";
-import { MODIFIER_ATTRIBUTE_KEYS, TEMPORARY_MODIFIER_CHANNELS, type MechanicalEffect, type ModifierApplyEffect } from "@/features/mechanical-effects/models";
+import { firstModifierTarget, MODIFIER_ATTRIBUTE_KEYS, MODIFIER_ROLL_TARGETS, TEMPORARY_MODIFIER_CHANNELS, type MechanicalEffect, type ModifierApplyEffect } from "@/features/mechanical-effects/models";
 import type { MechanicsEditorReferences } from "./authoring";
 import { DurationEditor, humanOptions, NumberField, SelectField, TextField } from "./v2-fields";
 import { MechanicsReferencePicker } from "./mechanics-reference-picker";
@@ -8,8 +8,9 @@ export function ModifierDefinitionEditor({ value, onChange, references }: { valu
   return <div className="mechanics-rule-fields">
     <TextField label="Modifier label" short value={value.label} onChange={label => onChange({ ...value, label })} help="Name the intrinsic contribution. A Form's body changes remain on the Form." />
     <SelectField label="Modifier channel" value={value.channel} options={humanOptions(TEMPORARY_MODIFIER_CHANNELS)} help="Shared modifier channels only. This defines an additive contribution; it does not replace Form movement, anatomy, Size or protection."
-      onChange={channel => onChange({ ...value, channel, targetKey: channel === "skill" ? "skill:0" : channel === "movement" ? "movement:" : channel === "attribute" ? "" : "self" })} />
+      onChange={channel => onChange({ ...value, channel, targetKey: channel === "skill" ? "skill:0" : channel === "movement" ? "movement:" : channel === "attribute" ? "" : firstModifierTarget(channel) })} />
     {value.channel === "attribute" && <SelectField label="Target Attribute" value={value.targetKey} options={[{ value: "", label: "Choose Attribute" }, ...humanOptions(MODIFIER_ATTRIBUTE_KEYS)]} onChange={targetKey => onChange({ ...value, targetKey })} help="Select the exact shared Attribute key. This is an intrinsic contribution, not a Form Attribute replacement." />}
+    {value.channel === "roll" && <SelectField label="Which rolls" value={value.targetKey} options={Object.entries(MODIFIER_ROLL_TARGETS).map(([value, label]) => ({ value, label }))} onChange={targetKey => onChange({ ...value, targetKey })} help="Counts in percentage points. A bonus to the next roll is used up by it." />}
     {value.channel === "skill" && <MechanicsReferencePicker kind="skill" value={{ kind: "skill", skillId: Number(value.targetKey.slice(6)) || 0 }} references={references} onChange={ref => { if (ref.kind === "skill") onChange({ ...value, targetKey: `skill:${ref.skillId}` }); }} />}
     {value.channel === "movement" && <TextField label="Movement mode" short value={value.targetKey.startsWith("movement:") ? value.targetKey.slice(9) : ""} onChange={mode => onChange({ ...value, targetKey: `movement:${mode}` })} help="Name the movement mode matched by the shared modifier vocabulary. This neither creates a mode nor replaces a Form's movement configuration." />}
     <NumberField label="Modifier amount" value={value.amount} onChange={amount => onChange({ ...value, amount })} whole help="Enter a nonzero signed whole-number contribution. Stacking and rounding remain with the target subsystem; nothing is applied here." />

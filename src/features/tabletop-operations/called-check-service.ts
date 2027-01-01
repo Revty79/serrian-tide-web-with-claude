@@ -21,6 +21,7 @@ import {
   campaignSessionRoll,
   campaignSessionScene,
 } from "@/db/tabletop-operations-schema";
+import { readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
 import { loadCharacterSkillLineageInputInTransaction } from "@/features/items/character-weapon-governance-service";
 
 import {
@@ -418,7 +419,9 @@ export async function issueCalledCheckInTransaction(
   if (!batch) throw new Error("The Called Check batch could not be created.");
   for (const recipient of recipients) {
     const lineage = await loadCharacterSkillLineageInputInTransaction(tx, recipient.characterId);
-    const resolved = resolveCalledCheckSource(lineage, source, modifiers);
+    const active = await readRollModifiersInTransaction(tx, recipient.characterId, { kind: "other",
+      skillIds: source.kind === "skill" ? [source.endpointSkillId, ...source.rootToEndpointSkillIds] : [] });
+    const resolved = resolveCalledCheckSource(lineage, source, [...modifiers, ...active]);
     const status: CalledCheckStatus = resolved.status === "resolved" ? "pending" : "requires-god-ruling";
     const [request] = await tx.insert(campaignSessionCalledCheckRequest).values({
       batchId: batch.id,
@@ -432,7 +435,7 @@ export async function issueCalledCheckInTransaction(
       governingSourceJson: resolved.status === "resolved" ? resolved.governingSource : null,
       governingSnapshotJson: resolved.status === "resolved" ? resolved.governingSnapshot : null,
       originalTarget: resolved.status === "resolved" ? resolved.originalTarget : null,
-      modifiersJson: resolved.status === "resolved" ? [...resolved.modifiers] : [...modifiers],
+      modifiersJson: resolved.status === "resolved" ? [...resolved.modifiers] : [...modifiers, ...active],
       finalTarget: resolved.status === "resolved" ? resolved.finalTarget : null,
       rulingText: resolved.status === "requires-god-ruling" ? resolved.explanation : "",
     }).returning({ id: campaignSessionCalledCheckRequest.id });

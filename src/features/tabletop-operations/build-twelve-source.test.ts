@@ -49,7 +49,8 @@ test("Pass 8 application reuses Active State and has an occurrence-local Creatur
   assert.match(service, /bindPersistedEffectDurationInTransaction/);
   assert.match(service, /applyDirectCreatureEffect/);
   assert.match(service, /targetParticipantId < 0/);
-  assert.match(service, /campaignSessionEncounterParticipant\)\.set\(\{ localStateJson/);
+  assert.match(service, /addCreatureEffectInTransaction/);
+  assert.match(read("src/features/tabletop-operations/creature-effects-service.ts"), /participantKind[\s\S]*\.set\(\{ localStateJson/);
   const directBranch = service.slice(service.indexOf("async function applyDirectCreatureEffect"), service.indexOf("async function applySupportedEffects"));
   assert.doesNotMatch(directBranch, /lockActiveHealthInTransaction|spendActiveManaInTransaction|persistPlannedMechanicalEffectInTransaction/);
 });

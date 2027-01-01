@@ -1,6 +1,6 @@
 import { formatMechanicalEffectSummary } from "@/features/mechanical-effects/summaries";
 import type { MechanicsReference, MechanicsRule } from "./models";
-import type { MechanicalEffect, RuntimeDuration } from "@/features/mechanical-effects/models";
+import { MODIFIER_ROLL_TARGETS, type MechanicalEffect, type ModifierRollTarget, type RuntimeDuration } from "@/features/mechanical-effects/models";
 import type { DefinitionAmount } from "./v2-models";
 import { CHARACTER_ATTRIBUTE_LABELS, type CharacterAttributeKey } from "@/features/characters/models";
 export function definitionAmountSummary(amount: DefinitionAmount | { kind: "full" }): string {
@@ -16,7 +16,8 @@ function effectSummary(effect: MechanicalEffect, label: ReferenceLabel): string 
   if (effect.kind === "modifier.apply") {
     const target = effect.channel === "skill" ? label({ kind: "skill", skillId: Number(effect.targetKey.slice(6)) })
       : effect.channel === "attribute" ? `${CHARACTER_ATTRIBUTE_LABELS[effect.targetKey as CharacterAttributeKey]} (${effect.targetKey})`
-      : effect.channel === "movement" ? effect.targetKey.slice(9) : "Self";
+      : effect.channel === "movement" ? effect.targetKey.slice(9)
+      : effect.channel === "roll" ? MODIFIER_ROLL_TARGETS[effect.targetKey as ModifierRollTarget] : "Self";
     return `${summary}; ${effect.channel} target: ${target}; duration: ${durationSummary(effect.duration)}`;
   }
   return `${summary}${effect.timing?.mode === "over-time" ? `; first application: ${effect.timing.firstApplication?.replaceAll("-", " ")}` : "; immediate"}`;

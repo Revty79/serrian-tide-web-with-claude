@@ -81,6 +81,8 @@ import {
   assertNoOpenDeclarationCheckpoint,
 } from "./declaration-checkpoint-service";
 import type { RollMethod, RollVisibility } from "./roll-runtime";
+import { governingSkillIds } from "./roll-mechanical-snapshot";
+import { readDamageModifiersInTransaction, readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
 
 export type DeclarationRollInput = {
   method: RollMethod; enteredTotal?: number | null; visibility?: RollVisibility;
@@ -334,6 +336,8 @@ async function recordEvent(
     metadata,
   });
 }
+
+const BODY_ATTACKS: readonly string[] = ["race-natural-attack", "creature-attack"];
 
 function snapshotDraft(snapshot: LockedActionDeclarationSnapshot): ActionDeclarationDraft {
   return {
@@ -595,6 +599,15 @@ async function buildAuthoritativeSnapshot(
     && !["firearm-trigger", "firearm-sustained"].includes(draft.windowKind)) {
     const range = authoritativeRange as { label?: unknown; adjustment: number };
     draft = { ...draft, explicitModifiers: [...draft.explicitModifiers, { label: `Range: ${typeof range.label === "string" ? range.label : "resolved band"}`, value: range.adjustment }] };
+  }
+  if (governing && !firearmPreparation && !["firearm-trigger", "firearm-sustained"].includes(draft.windowKind)) {
+    // Spells and other effects on this person count now. What changes later doesn't reach a choice that is already locked.
+    const active = await readRollModifiersInTransaction(tx, draft.actorCharacterId, {
+      kind: ["weapon", ...BODY_ATTACKS].includes(draft.sourceKind) ? "attack" : "other", skillIds: governingSkillIds(resolvedSource.snapshot.governingSnapshot) });
+    draft = { ...draft, explicitModifiers: [...draft.explicitModifiers, ...active.map(({ label, kind, magnitude }) => ({ label, value: kind === "bonus" ? magnitude : -magnitude }))] };
+    // A weapon reads its own damage bonuses. A claw or a fist only has what is on the person.
+    const activeDamage = BODY_ATTACKS.includes(draft.sourceKind) ? await readDamageModifiersInTransaction(tx, draft.actorCharacterId) : [];
+    if (activeDamage.length) resolvedSource = { ...resolvedSource, snapshot: { ...resolvedSource.snapshot, authoredData: { ...resolvedSource.snapshot.authoredData, activeDamage } } };
   }
   if (draft.sourcePayload?.combatScreen === true && ["item", "derived-ability", "creature-ability"].includes(draft.sourceKind)
     && resolvedSource.authoritativeInitiativeCost === null) {

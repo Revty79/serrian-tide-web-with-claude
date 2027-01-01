@@ -5,7 +5,8 @@ import {loadCharacterSkillLineageInputInTransaction} from "@/features/items/char
 import {resolveCharacterSkillLineageSelection} from "@/features/items/character-weapon-governance";
 import {readTimingLimbsInTransaction} from "@/features/tabletop-operations/combat-injury-timing-service";
 import {grappleCost,grappleResult} from "@/features/tabletop-operations/round-continuity";
-import {resolvePercentileCheck} from "@/features/tabletop-operations/percentile-resolution";
+import {readRollModifiersInTransaction,readTemporaryAttributesInTransaction} from "@/features/active-state/roll-modifiers-service";
+import {calculateFinalPercentileTarget,resolvePercentileCheck} from "@/features/tabletop-operations/percentile-resolution";
 import {ensure,one,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {index,same} from "@/features/tabletop-map/model";
 import {recognized,actor,ready,type Actor,type Battle,type Contest,type Entry,type Locked,type Work} from "./state";
@@ -14,12 +15,18 @@ import {FREE_ESCAPE} from "./flow";
 import {roll} from "./rolls";
 import {interrupt} from "./travel";
 
+/** What they roll against in a hold, with the bonuses and penalties on them right now. */
+async function contestTarget(tx:Tx,b:Battle,a:Actor,method:Contest["kind"]){
+  const target=await gripTarget(tx,b,a,method);
+  return target===undefined?undefined:calculateFinalPercentileTarget(target,await readRollModifiersInTransaction(tx,a.id,{kind:"other"}));
+}
+
 export async function gripTarget(tx:Tx,b:Battle,a:Actor,method:Contest["kind"]){
   if(a.id<0){
     if(method!=="Strength")return a.grappling?.value;
     const {snapshot}=await one<{snapshot:CreatureStatisticsSource}>(tx,sql`select creature_snapshot_json snapshot
       from campaign_session_encounter_participant where encounter_id=${b.encounter} and character_id=${a.id}`);
-    const strength=resolveEffectiveCreatureStatistics(snapshot).attributeValues.Strength;
+    const {STR:strength}=await readTemporaryAttributesInTransaction(tx,a.id,{STR:resolveEffectiveCreatureStatistics(snapshot).attributeValues.Strength??undefined});
     if(strength==null)return;
     return resolveCharacterSkillLineageSelection({context:{characterId:a.id},attributes:{STR:strength},allocations:[],
       skillCatalog:[],skillRelationships:[]},{kind:"attribute",attributeKey:"STR"})?.source.originalTarget;
@@ -53,8 +60,8 @@ export async function prepareContests(tx:Tx,c:Context,b:Battle,group:Locked[]){
     const cost=free?FREE_ESCAPE:grappleCost(a.hands??"",await readTimingLimbsInTransaction(tx,b.encounter,a.id));
     const contest:Contest={kind:method,target,cost,cell:other.at,...free?{free}:{}};
     if(!initiating&&!free){
-      contest.attempt=await gripTarget(tx,b,a,method);
-      contest.resistance=await gripTarget(tx,b,other,method);
+      contest.attempt=await contestTarget(tx,b,a,method);
+      contest.resistance=await contestTarget(tx,b,other,method);
       ensure(contest.attempt!==undefined&&contest.resistance!==undefined,"A matching check is missing. Ask the G.O.D. to review both participants. Nothing was spent.");
     }
     ensure(!d.contest||d.contest.cost===cost,"The cost changed. Reopen the simultaneous choices.");

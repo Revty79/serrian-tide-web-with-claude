@@ -6,6 +6,7 @@ import type {
 } from "./models";
 import {
   MODIFIER_ATTRIBUTE_KEYS,
+  MODIFIER_ROLL_TARGETS,
   RUNTIME_DURATION_KINDS,
   TEMPORARY_MODIFIER_CHANNELS,
   type RuntimeDuration,
@@ -41,12 +42,17 @@ export function normalizeRuntimeDuration(input: unknown): RuntimeDuration {
   }
   const kind = input.kind as RuntimeDuration["kind"];
   const label = typeof input.label === "string" && input.label.trim() ? input.label.trim() : undefined;
+  const linger = input.linger || undefined;
   if (kind === "combat-steps" || kind === "combat-rounds") {
     if (!Number.isInteger(input.value) || (input.value as number) <= 0) {
       throw new Error("Counted durations require a positive whole-number value.");
     }
-    return { kind, value: input.value as number, ...(label ? { label } : {}) };
+    if (linger !== undefined && (!Number.isInteger(linger) || (linger as number) <= 0)) {
+      throw new Error("The Combat Steps an effect lingers must be a positive whole number.");
+    }
+    return { kind, value: input.value as number, ...(linger ? { linger: linger as number } : {}), ...(label ? { label } : {}) };
   }
+  if (linger !== undefined) throw new Error("Only a counted duration can linger.");
   if (input.value !== undefined && input.value !== null) {
     throw new Error("Scene and Until Removed durations do not accept a numeric value.");
   }
@@ -64,6 +70,9 @@ function validateModifierTarget(channel: TemporaryModifierChannel, targetKey: un
   }
   if (channel === "movement" && !/^movement:.+/.test(key)) {
     return "Movement modifier target must use stable identity movement:<mode>.";
+  }
+  if (channel === "roll" && !Object.hasOwn(MODIFIER_ROLL_TARGETS, key)) {
+    return "Roll modifier target must be every roll, attack rolls, defense rolls, or the next one of these.";
   }
   if (["initiative", "soak", "damage"].includes(channel) && key !== "self") {
     return `${channel} modifier target must be self.`;

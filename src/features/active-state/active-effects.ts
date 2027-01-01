@@ -7,6 +7,7 @@ import type {
 export type ActiveEffectDuration = {
   kind: RuntimeDuration["kind"];
   value: number | null;
+  linger?: number;
   label: string;
 };
 
@@ -64,8 +65,8 @@ export function formatRuntimeDuration(duration: RuntimeDuration): ActiveEffectDu
     ? "Until Removed"
     : duration.kind === "scene"
       ? "Scene"
-      : `${value} ${unit}${value === 1 ? "" : "s"}`;
-  return { kind: duration.kind, value, label: duration.label?.trim() || fallback };
+      : `${value} ${unit}${value === 1 ? "" : "s"}${duration.linger ? `, then ${duration.linger} Combat Step${duration.linger === 1 ? "" : "s"}` : ""}`;
+  return { kind: duration.kind, value, ...(duration.linger ? { linger: duration.linger } : {}), label: duration.label?.trim() || fallback };
 }
 
 export function getActiveModifierTotal(

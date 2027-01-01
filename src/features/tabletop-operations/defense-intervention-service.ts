@@ -78,7 +78,8 @@ import {
 } from "./defense-intervention";
 import { addDeferredInitiativeCost, applyDirectInitiativeDelta, canParticipantReactToAction, canHoldingParticipantIntervene, isCasting, refundInitiative, tooBusyToRespond } from "./initiative-runtime";
 import type { PercentileTargetModifier } from "./percentile-resolution";
-import { parseRollGoverningSourceSnapshot } from "./roll-mechanical-snapshot";
+import { readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
+import { governingSkillIds, parseRollGoverningSourceSnapshot } from "./roll-mechanical-snapshot";
 import type { RollGoverningSourceRequest } from "./roll-mechanical-snapshot";
 import type { RollMethod, RollVisibility } from "./roll-runtime";
 import {
@@ -855,7 +856,8 @@ export async function declareDefenseInterventionInTransaction(
     source: prepared.source,
     rollRequired: prepared.rollRequired,
     initiativeCost: prepared.initiativeCost,
-    explicitModifiers: input.explicitModifiers ?? [],
+    explicitModifiers: [...input.explicitModifiers ?? [], ...prepared.rollRequired ? await readRollModifiersInTransaction(tx, loaded.opportunity.responderCharacterId, {
+      kind: ["dodge", "block", "parry"].includes(input.reactionType) ? "defense" : "other", skillIds: governingSkillIds(prepared.source.governingSnapshot) }) : []],
     intendedMechanicalPurpose,
     godApprovalReason: prepared.godReason,
     declaredByUserId: actor.userId,

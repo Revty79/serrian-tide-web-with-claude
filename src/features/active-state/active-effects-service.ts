@@ -91,7 +91,7 @@ function conditionRow(row: typeof campaignCharacterActiveCondition.$inferSelect)
     name: row.name,
     description: row.description,
     source: { kind: row.sourceKind as ActiveCondition["source"]["kind"], id: row.sourceId, name: row.sourceName, effectKey: row.sourceEffectKey },
-    duration: { kind: row.durationKind as ActiveCondition["duration"]["kind"], value: row.durationValue, label: row.durationLabel },
+    duration: { kind: row.durationKind as ActiveCondition["duration"]["kind"], value: row.durationValue, ...(row.lingerSteps ? { linger: row.lingerSteps } : {}), label: row.durationLabel },
     createdAt: row.createdAt.toISOString(),
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
     resolutionNote: row.resolutionNote,
@@ -107,7 +107,7 @@ function modifierRow(row: typeof campaignCharacterActiveModifier.$inferSelect): 
     targetKey: row.targetKey,
     amount: row.amount,
     source: { kind: row.sourceKind as ActiveModifier["source"]["kind"], id: row.sourceId, name: row.sourceName, effectKey: row.sourceEffectKey },
-    duration: { kind: row.durationKind as ActiveModifier["duration"]["kind"], value: row.durationValue, label: row.durationLabel },
+    duration: { kind: row.durationKind as ActiveModifier["duration"]["kind"], value: row.durationValue, ...(row.lingerSteps ? { linger: row.lingerSteps } : {}), label: row.durationLabel },
     createdAt: row.createdAt.toISOString(),
     endedAt: row.endedAt?.toISOString() ?? null,
     endNote: row.endNote,
@@ -189,6 +189,7 @@ export async function applyConditionInTransaction(
     ...snapshot(input.source, input.sourceEffectKey),
     durationKind: duration.kind,
     durationValue: duration.value,
+    lingerSteps: duration.linger ?? 0,
     durationLabel: duration.label,
   }).returning();
   if (!created) throw new Error("Active Condition was not persisted.");
@@ -221,6 +222,7 @@ export async function applyModifierInTransaction(
     ...snapshot(input.source, input.sourceEffectKey),
     durationKind: duration.kind,
     durationValue: duration.value,
+    lingerSteps: duration.linger ?? 0,
     durationLabel: duration.label,
   }).returning();
   if (!created) throw new Error("Active Modifier was not persisted.");

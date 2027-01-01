@@ -18,7 +18,7 @@
 | Choose a path | `src/app/access` | authorization | Verified | Visual's illustrated cards |
 | Build and complete a Character | `src/app/realms`, `src/features/characters` | realm | Verified | Same calculations and limits. New: **Roll 1d10** for Fate Points, once |
 | Random and guided Characters | `.../random/guided` | realm | Working | |
-| Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | Casting outside a fight rolls and is verified. Spells can have parts for allies and parts for enemies |
+| Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | Casting outside a fight rolls and is verified. Spells can have parts for allies and parts for enemies, and a part can give several bonuses at once |
 | Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | New: armor layers, verified in a fight, and one list for all armor |
 | Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | Evolutions are verified. A Race's raises only the maximum of an Attribute, and so does a companion's. [Ruling](rules/owner-rulings-added-2026-12-31.md#32-evolution) |
 | Appearances and sprites | `src/features/appearances` | sprite-appearance, wardrobe | Working | The wardrobe's layers, colours and shared builds work. New bodies, clothes and the new screen come next |
@@ -41,6 +41,7 @@
 | Traps, chests and doors: Automatic, Assisted or Manual | `src/features/tabletop-environment`, `tabletop-interaction` | tabletop | Verified | The original's 11B. Assisted is the normal setting |
 | Pausing the table, a Scene or one Character | `src/features/tabletop-multiplayer/holds.ts` | tabletop | Verified | |
 | Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | Whole fights, groups of Creatures, close. All [50 rulings](rules/owner-rulings-status-2026-12-31.md) of December 31: areas aimed on the map, poison, casting while defending, dragging, who sees a roll. [What isn't built yet](rules/rules-check-2026-12-31.md) |
+| Bonuses, penalties and conditions in a fight: from Spells, or given by the G.O.D. | `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-battle/lasting.ts` | realm, tabletop-operations | Verified | New. The original wrote them down and counted only Initiative, Soak and weapon damage. [Ruling](rules/owner-rulings-added-2026-12-31.md#bonuses-and-penalties-in-a-fight) |
 | Session shop visits, awards, history | `src/features/tabletop-operations` | tabletop-shop-visit, tabletop-closeout-award | Working | |
 
 ## Worlds
@@ -74,7 +75,7 @@
 | Levels: Player, G.O.D., Creator, Ascendant | `src/platform/membership` | membership | Verified | From Visual's accounts document. [Rules](COMMERCIAL-SYSTEMS.md#levels) |
 | Website Owner and staff roles | `src/app/admin/staff`, `src/platform/authority` | administration | Verified | New |
 | Shop, Creator Workshop, orders, refunds | `src/app/shop`, `src/platform/store` | store | Verified | New. Test payments only |
-| Correct imported Spells from the owner's text, and let them grow with the caster | `src/platform/system/spell-amounts.ts`, `src/app/admin/system` | spell-amounts | Working | New. Shows every Spell before and after; one button, after a backup |
+| Correct imported Spells from the owner's text, let them grow with the caster, and make their bonuses count | `src/platform/system/spell-amounts.ts`, `src/app/admin/system` | spell-amounts | Working | New. Shows every Spell before and after; one button, after a backup |
 | Which Spell parts reach allies or enemies, which Skills count for Dodge besides Evasion | `src/platform/system`, `src/app/admin/system` | skill, tabletop-operations | Verified | New. Each shows the list first; one button |
 | Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
 | Pictures of Items, Creatures and Race forms that come with the site, and Creatures as figures on the battle map | `public/art`, `src/features/appearances/site-art.ts` | artwork, site-art, play journey | Verified | New. [How it works](VISUAL-DESIGN.md#artwork-that-comes-with-the-site) |

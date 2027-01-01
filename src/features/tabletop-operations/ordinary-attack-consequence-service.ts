@@ -136,10 +136,12 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
     }, 0);
     const damageModifiers = object(source.authoredData.damageModifiers);
     const completeCreatureDamage = sharedIncoming && source.kind === "creature-attack";
-    const modifierTotal = !completeCreatureDamage && typeof damageModifiers.total === "number" ? damageModifiers.total : 0;
+    const activeDamage = records(source.authoredData.activeDamage);
+    const modifierTotal = (!completeCreatureDamage && typeof damageModifiers.total === "number" ? damageModifiers.total : 0)
+      + activeDamage.reduce((sum, { amount }) => sum + (typeof amount === "number" ? amount : 0), 0);
     const calculated = base !== null && armor !== null && armor >= 0 && soak !== null && soak >= 0
       ? { ...calculateOrdinaryAttackDamage(base, roll.resolution.additionalSuccesses, armor, soak, weaponHitDamage + modifierTotal),
-          authoredBase: base, weaponHitDamage, damageModifiers } : null;
+          authoredBase: base, weaponHitDamage, damageModifiers, ...(activeDamage.length ? { activeDamage } : {}) } : null;
     const netDamage = adjudicated?.finalDamage ?? calculated?.netDamage ?? null;
     // Location selection alone cannot override unsupported damage mechanics.
     const supported = poolKey !== null && netDamage !== null && (issues.length === 0 || adjudicated?.finalDamage !== undefined);

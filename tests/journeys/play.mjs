@@ -264,6 +264,16 @@ step("a fight starts, both players act in turn, and the G.O.D. closes it", async
   await panel(god).getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
   await live(wren, plays("wren", "rolls")); await live(tam, plays("tam", "rolls"));
   await shot(wren, "play-fight-player"); await shot(god, "play-fight-god");
+  // The G.O.D. gives someone a penalty, sees it on them and takes it off again.
+  const manage = panel(god).locator("details").filter({ has: god.locator("summary", { hasText: "Manage participant" }) }).first(), change = manage.getByRole("combobox", { name: "Change", exact: true });
+  const weak = panel(god).getByText("Dust in the eyes · −10% · attack rolls · 2 more Rounds", { exact: true }).first();
+  const record = async reason => { await manage.locator("[name=reason]").fill(reason); await button(manage, "Record change").click(); };
+  await manage.locator("summary").first().click();
+  await change.selectOption("affect");
+  await manage.locator("[name=name]").fill("Dust in the eyes"); await manage.locator("[name=way]").selectOption("less"); await manage.locator("[name=amount]").fill("10"); await manage.locator("[name=times]").fill("2");
+  await manage.locator("[name=name]").scrollIntoViewIfNeeded(); await shot(god, "play-fight-penalty");
+  await record("The wind turns."); await weak.waitFor();
+  await change.selectOption("unaffect"); await shot(god, "play-fight-penalty-on"); await record("Blinked away."); await weak.waitFor({ state: "detached" });
   // Whoever holds the highest Initiative acts. Nobody else is offered a choice.
   const next = button(panel(god), "Next Round"), advance = button(panel(god), "Advance Initiative"), passed = [];
   for (let turn = 0; turn < 60 && !await next.isEnabled(); turn++) {

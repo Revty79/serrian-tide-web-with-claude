@@ -50,7 +50,7 @@ import {
 } from "@/features/characters/character-spell-runtime-service";
 import { resolveSpellCastTargetSelection, type SpellCastSourceRequest } from "@/features/characters/character-spell-runtime";
 import { CHARACTER_ATTRIBUTE_KEYS, type CharacterAttributeKey } from "@/features/characters/models";
-import { adaptSpellToMechanicalEffects, spellEffectSourceMetadata, spellConstructionScaling } from "@/features/spell-construction/mechanical-effects-adapter";
+import { adaptSpellToMechanicalEffects, spellEffectSourceMetadata } from "@/features/spell-construction/mechanical-effects-adapter";
 import { resolveProgressiveSpellForLevel } from "@/features/spell-construction/engine/progressiveSpell";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import { resolveItemPowerConstruction } from "@/features/items/item-powers";
@@ -790,7 +790,6 @@ async function resolveSpell(
     .flatMap(({ id }) => selectedTargetGroups[id] ?? []);
   assertSameTargets(ordinarySpellTargets, draft.targetCharacterIds, "Spell target selection");
   const targets = allTargets(draft);
-  const perSuccess = spellConstructionScaling(effectSpell) === 'per-success';
   const areaEffectTemplates: FrozenActionAuthoredEffect[] = [];
   const effects = adapted.valid
     ? adapted.effects.flatMap((entry) => {
@@ -803,7 +802,7 @@ async function resolveSpell(
             targetGroupId: aoeGroupId, targetGroupKind: "aoe",
             ...(spellSkill && entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}),
             applicationByTarget: Object.fromEntries((selectedTargetGroups[aoeGroupId] ?? []).map((id) => [id, spellSelections[`${entry.spellEffectId}:${id}`] ?? {}])),
-          }), scaling: perSuccess ? "per-success" : "fixed" });
+          }), scaling: entry.scaling ?? "fixed" });
           return (selectedTargetGroups[aoeGroupId] ?? []).map((targetId: number) => ({ ...structuredEffect(
             `spell-effect:${entry.spellEffectId}:target:${targetId}`,
             entry.definition.effect,
@@ -818,7 +817,7 @@ async function resolveSpell(
                 ? spellSelections[`${entry.spellEffectId}:${targetId}`] as Record<string, unknown>
                 : {},
             },
-          ), scaling: perSuccess ? "per-success" as const : "fixed" as const }));
+          ), scaling: entry.scaling ?? "fixed" as const }));
         }
         const exactTargets = groupId ? selectedTargetGroups[groupId]! : targets;
         return exactTargets.map((targetId) => ({ ...structuredEffect(
@@ -835,7 +834,7 @@ async function resolveSpell(
               ? spellSelections[`${entry.spellEffectId}:${targetId}`] as Record<string, unknown>
               : {},
           },
-        ), scaling: perSuccess ? "per-success" as const : "fixed" as const }));
+        ), scaling: entry.scaling ?? "fixed" as const }));
       })
     : [manualEffect("spell-invalid-effects", loaded.spell.name, { issues: adapted.issues }, targets)];
   const ranges = isRecord(payload.selections) && isRecord(payload.selections.ranges) ? payload.selections.ranges as SpellRangeSelections : {};

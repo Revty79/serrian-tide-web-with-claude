@@ -4,8 +4,10 @@ import { useMemo, useState } from "react";
 
 import {
   MODIFIER_ATTRIBUTE_KEYS,
+  MODIFIER_ROLL_TARGETS,
   RUNTIME_DURATION_KINDS,
   TEMPORARY_MODIFIER_CHANNELS,
+  firstModifierTarget,
   validateMechanicalEffect,
   type MechanicalEffect,
   type RuntimeDuration,
@@ -191,7 +193,7 @@ function targetForChannel(
   if (channel === "attribute") return "STR";
   if (channel === "skill") return skills[0] ? `skill:${skills[0].id}` : "";
   if (channel === "movement") return "movement:Land";
-  return "self";
+  return firstModifierTarget(channel);
 }
 
 export function DerivedAbilityEffectsEditor({
@@ -341,6 +343,13 @@ export function DerivedAbilityEffectsEditor({
                       <Field label="Attribute Target">
                         <select value={effect.targetKey} onChange={(event) => replace(index, { ...effect, targetKey: event.target.value })}>
                           {MODIFIER_ATTRIBUTE_KEYS.map((key) => <option key={key} value={key}>{key}</option>)}
+                        </select>
+                      </Field>
+                    ) : null}
+                    {effect.channel === "roll" ? (
+                      <Field label="Which Rolls">
+                        <select value={effect.targetKey} onChange={(event) => replace(index, { ...effect, targetKey: event.target.value })}>
+                          {Object.entries(MODIFIER_ROLL_TARGETS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
                         </select>
                       </Field>
                     ) : null}

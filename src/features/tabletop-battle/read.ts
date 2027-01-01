@@ -12,6 +12,7 @@ import {decisions} from "./resolve";
 import {windows} from "./response";
 import {readActivePoisons} from "@/features/poison/poison-service";
 import {pace,type Burden} from "./load";
+import {readLasting,type Lasting} from "./lasting";
 import {blank} from "./policy";
 import {choices} from "./flow";
 
@@ -51,7 +52,7 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
       hidden:viewer?undefined:a.hidden,player:!!a.player,initiative:b.responding?.prior[a.id]??row?.currentInitiative,
       current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:controls&&!!a.disposition,
       options:controls&&row?choices(b,a.id):[],
-      detail:!viewer||own?{load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],movement:a.capacity.movementMode,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
+      detail:!viewer||own?{load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
         locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost}:undefined}:undefined};
   });
   const {timelineInitiative:point,roundNumber:round}=b.engine.runtime;
@@ -121,6 +122,7 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
     p?.detail?.poisons.push({id:poison.id,name:poison.name,about:viewer?undefined:poison.amount+" damage "+(poison.application==="full-body"?"to every part":"to one part")+
       (poison.frequency==="combat-rounds"?" each Round":" each step")+", "+poison.left+" more"});
   }
+  for(const {actor:id,...effect} of await readLasting(tx,b.encounter))active.participants.find(p=>p.id===id)?.detail?.lasting.push(effect);
   const records=await history(tx,c,b.encounter);
   const events=entries(records,b.actors,viewer);
   const costs=b.costs?.filter(r=>ordinary(b).includes(r.actor)&&(viewer?r.actor===viewer:r.approved===undefined));

@@ -97,6 +97,10 @@ export type RollGoverningSourceSnapshot = (
   | ManualGoverningSourceSnapshot
 ) & { currentForm?: import('@/features/forms/effective-form-service').EffectiveFormIdentity };
 
+/** The Skills a roll counts as: the one rolled and everything above it in its tree. */
+export const governingSkillIds = (source: RollGoverningSourceSnapshot | null | undefined): number[] =>
+  source?.kind === "skill" ? source.skillPath.map(({ skillId }) => skillId) : [];
+
 export type RollMechanicalSnapshot = Readonly<{
   schemaVersion: typeof ROLL_MECHANICAL_SNAPSHOT_VERSION;
   rawResultSource: RollRawResultSource;

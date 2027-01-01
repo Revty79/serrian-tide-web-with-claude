@@ -1218,11 +1218,6 @@ async function applyDirectCreatureEffect(
     });
     return { kind: "periodic-health-bound", periodicId };
   }
-  const { captureCombatModifierTimingInTransaction, reconcileCombatModifierTimingInTransaction } = await import("./combat-modifier-timing-service");
-  const combatTiming = final.effect.kind === "modifier.apply"
-    ? await captureCombatModifierTimingInTransaction(tx, effectRow.targetParticipantId, [final.effect]) : [];
-  const next = structuredClone(participant.localState);
-  const appliedAt = new Date().toISOString();
   if (final.effect.kind === "health.damage" || final.effect.kind === "health.heal") {
     const application = localApplication(effectRow.finalValueJson);
     return applyDirectCreatureHealthInTransaction(tx, {
@@ -1233,22 +1228,9 @@ async function applyDirectCreatureEffect(
       partAmounts: final.application.partAmounts,
     });
   }
-  if (final.effect.kind === "condition.apply") {
-    const conditions = Array.isArray(next.conditions) ? next.conditions : [];
-    conditions.push({ effectPlanEffectId: effectRow.id, ...final.effect, sourceIdentity: effectRow.sourceIdentity, appliedAt });
-    next.conditions = conditions;
-  } else if (final.effect.kind === "modifier.apply") {
-    const modifiers = Array.isArray(next.modifiers) ? next.modifiers : [];
-    modifiers.push({ effectPlanEffectId: effectRow.id, ...final.effect, sourceIdentity: effectRow.sourceIdentity, appliedAt });
-    next.modifiers = modifiers;
-  } else {
-    throw new Error("Manual Mechanical Effects require a recorded G.O.D. outcome.");
-  }
-  await tx.update(campaignSessionEncounterParticipant).set({ localStateJson: next, updatedAt: new Date() }).where(and(
-    eq(campaignSessionEncounterParticipant.encounterId, context.encounterId),
-    eq(campaignSessionEncounterParticipant.characterId, effectRow.targetParticipantId),
-  ));
-  await reconcileCombatModifierTimingInTransaction(tx, combatTiming);
+  if (final.effect.kind === "manual") throw new Error("Manual Mechanical Effects require a recorded G.O.D. outcome.");
+  const { addCreatureEffectInTransaction } = await import("./creature-effects-service");
+  await addCreatureEffectInTransaction(tx, context.encounterId, effectRow.targetParticipantId, { effectPlanEffectId: effectRow.id, ...final.effect, sourceIdentity: effectRow.sourceIdentity, sourceName });
   return { kind: final.effect.kind, occurrenceLocal: true, effectPlanEffectId: effectRow.id };
 }
 

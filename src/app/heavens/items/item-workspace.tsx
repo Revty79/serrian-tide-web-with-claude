@@ -60,7 +60,9 @@ import { MechanicalEffectEditor } from "./mechanical-effect-editor";
 import {
   formatMechanicalEffectSummary,
   MODIFIER_ATTRIBUTE_KEYS,
+  MODIFIER_ROLL_TARGETS,
   TEMPORARY_MODIFIER_CHANNELS,
+  firstModifierTarget,
   validateMechanicalEffect,
   type MechanicalEffect,
 } from "@/features/mechanical-effects";
@@ -899,9 +901,10 @@ function Effects({ draft, skills, onChange }: { draft: ItemDraft; skills: ItemAu
             <Field label="Label"><input value={effect.label} onChange={(event) => replaceEffect(index, { ...effect, label: event.target.value })} /></Field>
             <Field label="Channel"><select value={effect.channel} onChange={(event) => {
               const channel = event.target.value as typeof effect.channel;
-              const targetKey = channel === "attribute" ? "STR" : channel === "skill" ? `skill:${skills[0]?.id ?? ""}` : channel === "movement" ? "movement:Land" : "self";
+              const targetKey = channel === "attribute" ? "STR" : channel === "skill" ? `skill:${skills[0]?.id ?? ""}` : channel === "movement" ? "movement:Land" : firstModifierTarget(channel);
               replaceEffect(index, { ...effect, channel, targetKey });
             }}>{TEMPORARY_MODIFIER_CHANNELS.map((channel) => <option key={channel} value={channel}>{channel}</option>)}</select></Field>
+            {effect.channel === "roll" ? <Field label="Which Rolls"><select value={effect.targetKey} onChange={(event) => replaceEffect(index, { ...effect, targetKey: event.target.value })}>{Object.entries(MODIFIER_ROLL_TARGETS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field> : null}
             {effect.channel === "attribute" ? <Field label="Attribute"><select value={effect.targetKey} onChange={(event) => replaceEffect(index, { ...effect, targetKey: event.target.value })}>{MODIFIER_ATTRIBUTE_KEYS.map((key) => <option key={key}>{key}</option>)}</select></Field> : null}
             {effect.channel === "skill" ? <Field label="Skill"><select value={effect.targetKey} onChange={(event) => replaceEffect(index, { ...effect, targetKey: event.target.value })}><option value="">Choose Skill</option>{skills.map((entry) => <option key={entry.id} value={`skill:${entry.id}`}>{entry.name} · #{entry.id}</option>)}</select></Field> : null}
             {effect.channel === "movement" ? <Field label="Movement Mode"><input value={effect.targetKey.replace("movement:", "")} onChange={(event) => replaceEffect(index, { ...effect, targetKey: `movement:${event.target.value}` })} /></Field> : null}
@@ -994,9 +997,10 @@ function PassiveEffectsEditor({
             <Field label="Label"><input value={effect.label} onChange={(event) => replace(index, { ...entry, effect: { ...effect, label: event.target.value } })} /></Field>
             <Field label="Channel"><select value={effect.channel} onChange={(event) => {
               const channel = event.target.value as typeof effect.channel;
-              const targetKey = channel === "attribute" ? "STR" : channel === "skill" ? `skill:${skills[0]?.id ?? ""}` : channel === "movement" ? "movement:Land" : "self";
+              const targetKey = channel === "attribute" ? "STR" : channel === "skill" ? `skill:${skills[0]?.id ?? ""}` : channel === "movement" ? "movement:Land" : firstModifierTarget(channel);
               replace(index, { ...entry, effect: { ...effect, channel, targetKey } });
             }}>{TEMPORARY_MODIFIER_CHANNELS.map((channel) => <option key={channel} value={channel}>{channel}</option>)}</select></Field>
+            {effect.channel === "roll" ? <Field label="Which Rolls"><select value={effect.targetKey} onChange={(event) => replace(index, { ...entry, effect: { ...effect, targetKey: event.target.value } })}>{Object.entries(MODIFIER_ROLL_TARGETS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field> : null}
             {effect.channel === "attribute" ? <Field label="Attribute"><select value={effect.targetKey} onChange={(event) => replace(index, { ...entry, effect: { ...effect, targetKey: event.target.value } })}>{MODIFIER_ATTRIBUTE_KEYS.map((key) => <option key={key}>{key}</option>)}</select></Field> : null}
             {effect.channel === "skill" ? <Field label="Skill"><select value={effect.targetKey} onChange={(event) => replace(index, { ...entry, effect: { ...effect, targetKey: event.target.value } })}><option value="">Choose Skill</option>{skills.map((skill) => <option key={skill.id} value={`skill:${skill.id}`}>{skill.name} · #{skill.id}</option>)}</select></Field> : null}
             {effect.channel === "movement" ? <Field label="Movement Mode"><input value={effect.targetKey.replace("movement:", "")} onChange={(event) => replace(index, { ...entry, effect: { ...effect, targetKey: `movement:${event.target.value}` } })} /></Field> : null}

@@ -71,6 +71,7 @@ type LoadedEffect = {
   characterId: number;
   durationKind: "until-removed" | "combat-steps" | "combat-rounds" | "scene";
   durationValue: number | null;
+  lingerSteps: number;
   endedAt: Date | null;
 };
 
@@ -119,6 +120,7 @@ async function insertBinding(
     characterId: number;
     durationKind: TabletopBoundDurationKind;
     durationValue: number | null;
+    lingerSteps: number;
   },
 ): Promise<BindingRow> {
   await requireDurationMembership(tx, context, effect.characterId, effect.durationKind);
@@ -133,6 +135,7 @@ async function insertBinding(
     modifierId: effect.kind === "modifier" ? effect.id : null,
     durationKind: effect.durationKind,
     remainingValue: finite ? requireFiniteDurationValue(effect.durationValue) : null,
+    lingerSteps: finite ? effect.lingerSteps : 0,
   }).returning();
   if (!created) throw new Error("The Tabletop duration lifecycle binding could not be saved.");
   return created;
@@ -151,6 +154,7 @@ export async function bindPersistedEffectDurationInTransaction(
     characterId: effect.characterId,
     durationKind: effect.duration.kind,
     durationValue: effect.duration.value,
+    lingerSteps: effect.duration.linger ?? 0,
   });
 }
 
@@ -167,6 +171,7 @@ async function loadEffectForBinding(
       characterId: campaignCharacterActiveCondition.characterId,
       durationKind: campaignCharacterActiveCondition.durationKind,
       durationValue: campaignCharacterActiveCondition.durationValue,
+      lingerSteps: campaignCharacterActiveCondition.lingerSteps,
       endedAt: campaignCharacterActiveCondition.resolvedAt,
     }).from(campaignCharacterActiveCondition).where(and(
       eq(campaignCharacterActiveCondition.id, positiveId(effectId, "Condition")),
@@ -181,6 +186,7 @@ async function loadEffectForBinding(
     characterId: campaignCharacterActiveModifier.characterId,
     durationKind: campaignCharacterActiveModifier.durationKind,
     durationValue: campaignCharacterActiveModifier.durationValue,
+    lingerSteps: campaignCharacterActiveModifier.lingerSteps,
     endedAt: campaignCharacterActiveModifier.endedAt,
   }).from(campaignCharacterActiveModifier).where(and(
     eq(campaignCharacterActiveModifier.id, positiveId(effectId, "Modifier")),
@@ -438,11 +444,12 @@ export async function applyInitiativeDurationTransitionInTransaction(
     const bindings = await activeBindings(tx, { encounterId: context.encounterId, kinds: [advance.kind] });
     for (const binding of bindings) {
       const next = advanceFiniteDuration(requireFiniteDurationValue(binding.remainingValue), advance.count);
-      if (next.expired) {
+      if (next.expired && !binding.lingerSteps) {
         await expireBoundEffect(tx, binding, advance.label);
       } else {
         await tx.update(campaignSessionEffectDurationBinding).set({
-          remainingValue: next.remainingValue,
+          // A Spell that lingers goes on for its Combat Steps, counted from here.
+          ...(next.expired ? { durationKind: "combat-steps", remainingValue: binding.lingerSteps, lingerSteps: 0 } : { remainingValue: next.remainingValue }),
           updatedAt: new Date(),
         }).where(and(
           eq(campaignSessionEffectDurationBinding.id, binding.id),

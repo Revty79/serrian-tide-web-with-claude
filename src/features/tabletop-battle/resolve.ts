@@ -1,6 +1,8 @@
 import "server-only";
 import {sql} from "drizzle-orm";
 import {manualPart} from "@/features/mechanical-effects/manual";
+import {modifierChange} from "@/features/mechanical-effects/summaries";
+import type {ConditionApplyEffect,ModifierApplyEffect} from "@/features/mechanical-effects/models";
 import {ensure,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
@@ -19,10 +21,11 @@ import {actor,unresolved,type Battle,type Entry,type Work} from "./state";
 import type {Order} from "./model";
 
 async function effects(tx:Tx,b:Battle,plan:number){
-  const result=await rows<{title:string|null;description:string|null;choice:boolean;original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
+  const result=await rows<{lasting:ModifierApplyEffect|ConditionApplyEffect|null;title:string|null;description:string|null;choice:boolean;original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
     authored_value_json#>>'{incomingOriginalEffect,kind}' as original,
     authored_value_json#>>'{incomingOriginalEffect,amount}' as base,
     final_value_json#>>'{effect,amount}' as final,
+    case when effect_type in ('modifier.apply','condition.apply') then coalesce(final_value_json,authored_value_json)->'effect' end as lasting,
     authored_value_json#>>'{effect,title}' as title,authored_value_json#>>'{effect,description}' as description,
     jsonb_exists(coalesce(authored_value_json,'{}'::jsonb),'allocationBoundaryKey') as choice,
     authored_value_json#>'{incomingEffectResolution,issues}' as explanation,
@@ -31,7 +34,9 @@ async function effects(tx:Tx,b:Battle,plan:number){
     authored_value_json#>'{incomingEffectResolution,input,target,applicationLocations}' as locations,
     coalesce(final_value_json,authored_value_json)->'application'->'hitLocationNumber' as location,coalesce(final_value_json,calculated_value_json) amount,applied_result_json result
     from campaign_session_encounter_effect where plan_id=${plan} and encounter_id=${b.encounter} order by id`);
-  return result.map(({locations,explanation,title,description,...e})=>({...e,
+  return result.map(({locations,explanation,title,description,lasting,...e})=>({...e,
+    // What a bonus, a penalty or a condition does, in words.
+    change:lasting?lasting.kind==="modifier.apply"?modifierChange(lasting):lasting.description||lasting.name:undefined,
     waiting:e.status==="requires-god-ruling"||e.status==="approved"&&!e.supported,
     manual:e.kind==="manual"&&!e.original?manualPart(title??"Something to do by hand",description??""):undefined,
     explanation:Array.isArray(explanation)?explanation.flatMap(v=>typeof v==="string"?[v]:typeof v?.message==="string"?[v.message]:[]):[],

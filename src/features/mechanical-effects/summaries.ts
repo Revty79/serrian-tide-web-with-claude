@@ -1,7 +1,21 @@
-import type { MechanicalEffect } from "./models";
+import { MODIFIER_ROLL_TARGETS, type MechanicalEffect, type ModifierApplyEffect, type ModifierRollTarget } from "./models";
 
 function formatAmount(amount: number): string {
   return String(amount);
+}
+
+/** What a bonus or penalty changes, in words for the table: "+10% · attack rolls", "−2 STR", "+3 Initiative". */
+export function modifierChange({ channel, targetKey, amount }: Pick<ModifierApplyEffect, "channel" | "targetKey" | "amount">, skillName?: string): string {
+  const signed = amount > 0 ? `+${amount}` : `−${Math.abs(amount)}`;
+  switch (channel) {
+    case "roll": return `${signed}% · ${MODIFIER_ROLL_TARGETS[targetKey as ModifierRollTarget]?.toLowerCase() ?? targetKey}`;
+    case "skill": return `${signed}% · ${skillName ?? "one Skill"}`;
+    case "attribute": return `${signed} ${targetKey}`;
+    case "movement": return `${signed} ${targetKey.slice("movement:".length)} Movement`;
+    case "initiative": return `${signed} Initiative`;
+    case "soak": return `${signed} Soak`;
+    case "damage": return `${signed} damage`;
+  }
 }
 
 export function formatMechanicalEffectSummary(effect: MechanicalEffect): string {
@@ -13,7 +27,7 @@ export function formatMechanicalEffectSummary(effect: MechanicalEffect): string 
     case "condition.apply":
       return `Apply Condition · ${effect.name.trim()}`;
     case "modifier.apply":
-      return `${effect.label.trim()} · ${effect.amount > 0 ? "+" : ""}${effect.amount}`;
+      return `${effect.label.trim()} · ${modifierChange(effect)}`;
     case "manual":
       return `Manual · ${effect.title.trim()}`;
   }
