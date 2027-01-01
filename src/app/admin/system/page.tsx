@@ -35,9 +35,9 @@ export default async function SystemPage() {
       <OfficialRecords areas={waiting.map(({ id, label, waiting }) => ({ id, label, records: waiting.map(record => ({ key: String(record.id), name: record.name, detail: record.detail })) }))} />
     </div></Panel>
     <SpellAmounts spells={spells} />
-    <SpellBonuses spells={bonuses} />
     <SpellSides spells={sides} ready={!spells.some(({ state }) => state === "waiting")} />
     <SpellGrowth spells={growth} ready={![...spells, ...sides].some(({ state }) => state === "waiting")} />
+    <SpellBonuses spells={bonuses} ready={![...spells, ...sides, ...growth].some(({ state }) => state === "waiting")} />
     <ArmorLayers armor={armor} />
     <DodgeSkills skills={dodge} />
     <Panel title="Stored files"><Table label="Stored files" head={["Folder", { label: "Files", right: true }, { label: "Size", right: true }]}>{report.storage.map(entry => <tr key={entry.label}><td>{entry.label}</td><td data-align="right">{entry.files.toLocaleString("en-US")}</td><td data-align="right">{bytes(entry.bytes)}</td></tr>)}</Table></Panel>

@@ -622,6 +622,20 @@ test("the casting roll picks the part that is hit, and its successes count", () 
   assert.deepEqual(amounts(plan(61, each)), [6, 6]);
 });
 
+test("outside a fight the G.O.D. decides how long a bonus counted in Rounds helps", () => {
+  const part = (id: string, ruleId: string, runtimeApplication: EffectSelection["runtimeApplication"]): EffectSelection => ({ ...effect(id, ruleId), runtimeApplication });
+  const bonus = { kind: "modifier.apply", label: "Steady", channel: "roll", targetKey: "attack", amount: 10 } as const;
+  const spell = spellWith(container("root", [
+    part("short", "buff", { effect: { ...bonus, duration: { kind: "combat-rounds", value: 2, linger: 1 } }, harmful: false, durationSource: "explicit" }),
+    part("long", "buff", { effect: { ...bonus, duration: { kind: "scene" } }, harmful: false, durationSource: "explicit" }),
+  ]));
+  const plan = (check?: { label: string; target: number; fromGod: boolean }) => planSpellCast({ source: source(spell), caster: caster(), targets: [target(2, "Target")], check, selections: selections({ root: [2] }) });
+  const sheet = plan({ label: "Steady", target: 40, fromGod: false });
+  assert.deepEqual(sheet.automaticEffects.map(({ spellEffectId }) => spellEffectId), ["long"]);
+  assert.deepEqual(sheet.manualEffects.map(({ spellEffectId, title, description }) => [spellEffectId, title, description]), [["short", "+10% · attack rolls",
+    "2 Combat Rounds, then 1 Combat Step. Rounds and steps only count in a fight, so the G.O.D. decides how long it helps here."]]);
+});
+
 test("a Spell that is not a Skill waits for the G.O.D.'s number", () => {
   const cast = (number: number | null) => planSpellCast({ source: source(spellWith(container("root", [effect("teleport", "teleportation")]))), caster: caster(),
     check: { label: "Own Spell", target: number, fromGod: true } }).status;

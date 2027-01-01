@@ -19,13 +19,14 @@ export const spellGrowth = z.array(growth).parse(list);
 
 const everyEffect = (containers: readonly SpellContainer[]): SpellContainer["effects"] => containers.flatMap(entry => [...entry.effects, ...everyEffect(entry.children)]);
 // Reading a saved Spell can add keys without a value.
-const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as unknown;
+const plain = (value: unknown, without?: string) => JSON.parse(JSON.stringify(value ?? null, (key, entry: unknown) => key === without ? undefined : entry)) as unknown;
 
 /** The Spell as it is at its lowest level, and at each level after that. Null when a change no longer fits. */
 function steps(spell: SpellDocument, { base = [], tiers }: SpellGrowth): ProgressiveSpellStructure[] | null {
   let structure = progressiveStructureFromSpell(spell);
-  const found: ProgressiveSpellStructure[] = [];
-  for (const [level, step] of [["Apprentice", base] as const, ...tiers.map(tier => [tier.level, tier.changes] as const)]) {
+  const found: ProgressiveSpellStructure[] = [], has = new Set(everyEffect(spell.containers).map(({ id }) => id));
+  const first = base.map(change => change.kind === "add-effect" && has.has(change.effect.id) ? { ...change, kind: "set-effect" as const } : change);
+  for (const [level, step] of [["Apprentice", first] as const, ...tiers.map(tier => [tier.level, tier.changes] as const)]) {
     const applied = applyProgressiveChanges(structure, step, level);
     if (applied.issues.length) return null;
     found.push(cloneProgressiveStructure(structure = applied.structure));
@@ -36,8 +37,12 @@ function steps(spell: SpellDocument, { base = [], tiers }: SpellGrowth): Progres
 /** "waiting" can be given its levels, "done" has them, and "changed" is left alone. */
 export function growthState(spell: SpellDocument, entry: SpellGrowth): "waiting" | "done" | "changed" {
   if (spell.id !== entry.id) return "changed";
-  const { milestones } = spell.progressive, saved = everyEffect(spell.containers);
-  if (milestones.every(({ level, changes: has }) => isDeepStrictEqual(plain(has), plain(entry.tiers.find(tier => tier.level === level)?.changes ?? [])))) return "done";
+  const { milestones } = spell.progressive, saved = everyEffect(spell.containers), does = "runtimeApplication";
+  const grown = (without?: string) => milestones.every(({ level, changes: has }) => isDeepStrictEqual(plain(has, without), plain(entry.tiers.find(tier => tier.level === level)?.changes ?? [], without)));
+  const first = (entry.base ?? []).flatMap(change => "effect" in change ? [change.effect] : []), part = (id: string) => saved.find(effect => effect.id === id);
+  if (grown() && first.every(({ id, runtimeApplication }) => !runtimeApplication || part(id)?.runtimeApplication)) return "done";
+  // An earlier version of the list gave the levels, but not what each bonus does in a fight.
+  if (grown(does) && !JSON.stringify([saved, milestones]).includes(`"${does}"`) && first.every(effect => isDeepStrictEqual(plain(part(effect.id)), plain(effect, does)))) return steps(spell, entry) ? "waiting" : "changed";
   const same = saved.length === entry.was.length && entry.was.every(({ part, ruleId, quantity, affects }) => saved.some(effect => effect.id === part && effect.ruleId === ruleId && effect.quantity === quantity && effect.affects === affects));
   return same && milestones.every(({ changes: has }) => !has.length) && steps(spell, entry) ? "waiting" : "changed";
 }

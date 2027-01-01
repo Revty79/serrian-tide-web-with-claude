@@ -1,3 +1,4 @@
+import { formatRuntimeDuration } from "@/features/active-state/active-effects";
 import type { ActiveManaPool } from "@/features/active-state/active-mana";
 import { resolveActiveHealthView } from "@/features/active-state/health-rules";
 import type {
@@ -8,6 +9,7 @@ import type {
 import {
   formatMechanicalEffectSummary,
   getMechanicalEffectRequirements,
+  modifierChange,
   planMechanicalEffect,
   type MechanicalEffect,
   type MechanicalEffectApplication,
@@ -24,9 +26,9 @@ import {
 import { validateSpell } from "@/features/spell-construction/engine/validateSpell";
 import {
   adaptSpellToMechanicalEffects,
+  type AdaptedSpellMechanicalEffect,
 } from "@/features/spell-construction/mechanical-effects-adapter";
 import { analyzeSpellTargetGroups } from "@/features/spell-construction/spell-target-groups";
-import { spellConstructionScaling } from "@/features/spell-construction/mechanical-effects-adapter";
 import type { PractitionerLevel } from "@/features/spell-construction/models/rules";
 import { calculatePerSuccessQuantity, type PercentileResolution } from "@/features/tabletop-operations/percentile-resolution";
 import type {
@@ -388,18 +390,21 @@ export function planSpellCast(input: {
     });
   }
 
-  const perSuccess = spellConstructionScaling(effectiveSpell) === "per-success";
   // Only damage and healing can be multiplied here. The G.O.D. applies anything else that grows with each success.
-  const byHand = ({ effect }: { effect: MechanicalEffect }) => effect.kind === "manual"
-    || !!input.check && perSuccess && effect.kind !== "health.damage" && effect.kind !== "health.heal";
-  const automaticEffects = adaptation.effects.filter(({ definition }) => !byHand(definition));
+  // Rounds and steps only count in a fight. On the sheet, nothing would ever end a bonus that lasts one Round.
+  const byHand = ({ scaling, definition: { effect } }: AdaptedSpellMechanicalEffect) => effect.kind === "manual"
+    || !!input.check && "duration" in effect && effect.duration.kind.startsWith("combat-")
+    || !!input.check && scaling === "per-success" && effect.kind !== "health.damage" && effect.kind !== "health.heal";
+  const automaticEffects = adaptation.effects.filter((adapted) => !byHand(adapted));
   const manualEffects: PlannedSpellManualEffect[] = adaptation.effects.flatMap((adapted) => {
     const effect = adapted.definition.effect;
-    if (!byHand(adapted.definition)) return [];
+    if (!byHand(adapted)) return [];
     return [{
       spellEffectId: adapted.spellEffectId,
       ruleId: adapted.ruleId,
       ...(effect.kind === "manual" ? { title: effect.title, description: effect.description }
+        : "duration" in effect && adapted.scaling !== "per-success" ? { title: effect.kind === "modifier.apply" ? modifierChange(effect) : effect.description || effect.name,
+          description: `${formatRuntimeDuration(effect.duration).label}. Rounds and steps only count in a fight, so the G.O.D. decides how long it helps here.` }
         : { title: "For each success", description: formatMechanicalEffectSummary(effect) }),
     }];
   });
@@ -485,7 +490,7 @@ export function planSpellCast(input: {
       }
       const currentState = workingStates.get(targetCharacterId) ?? target.state;
       const plan = planMechanicalEffect({
-        effect: input.roll ? withSuccesses(adapted.definition.effect, perSuccess, input.roll) : adapted.definition.effect,
+        effect: input.roll ? withSuccesses(adapted.definition.effect, adapted.scaling === "per-success", input.roll) : adapted.definition.effect,
         source: adapted.definition.source,
         application,
         health: { anatomy: target.anatomy, state: currentState },

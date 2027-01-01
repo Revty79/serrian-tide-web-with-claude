@@ -40,8 +40,12 @@ export interface EffectSelection {
   /** Optional explicit consequence; the construction rule still owns calculation. */
   runtimeApplication?: {
     effect: ConditionApplyEffect | ModifierApplyEffect;
+    /** What the same part does besides, such as −2 Dexterity next to −2 Strength. */
+    also?: (ConditionApplyEffect | ModifierApplyEffect)[];
     harmful?: boolean;
     durationSource?: 'explicit' | 'construction';
+    /** It gives the same however many successes, also in a Spell that counts per success. */
+    scaling?: 'fixed';
   };
 }
 

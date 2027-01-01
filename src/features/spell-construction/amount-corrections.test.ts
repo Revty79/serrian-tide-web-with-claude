@@ -7,6 +7,8 @@ import { calculateSpell } from "./engine/calculateSpell";
 import { resolveProgressiveSpellForLevel } from "./engine/progressiveSpell";
 import { validateSpell } from "./engine/validateSpell";
 import { PRACTITIONER_LEVELS } from "./models/rules";
+import type { EffectSelection } from "./models/spell";
+import { spellGrowth } from "./spell-growth";
 import { adaptSpellToMechanicalEffects } from "./mechanical-effects-adapter";
 import { analyzeSpellTargetGroups } from "./spell-target-groups";
 import { parseSpellDocument } from "./spellDocumentCodec";
@@ -68,16 +70,59 @@ const starting = (id: string) => parseSpellDocument(JSON.stringify(records.find(
 const starter = (name: string) => starting(named(name).id);
 
 test("a bonus or penalty is what the text says: +5% gives 5%, not 25% (owner's ruling)", () => {
-  assert.equal(bonusCorrections.length, 41);
-  for (const { name, parts } of bonusCorrections) for (const { was, now } of parts) {
-    // Half is 50%: of 10 damage from fire, 5 is left.
-    const [, sign, number, percent] = /^([+−])(\d+)(%?)/.exec(now!.description.replace(/^Halves /, "+50% "))!;
+  // The import counted these five times or more.
+  const high = bonusCorrections.map(({ name, parts }) => ({ name, parts: parts.filter(({ was, now }) => was!.quantity > now!.quantity) })).filter(({ parts }) => parts.length);
+  assert.equal(high.length, 40);
+  for (const { name, parts } of high) for (const { was, now } of parts) {
+    const [, sign, number, percent] = /^([+−])(\d+)(%?)/.exec(now!.description)!;
     // The rules count +5% or +1 for each.
     assert.deepEqual([now!.quantity * (percent ? 5 : 1), now!.ruleId, now!.ruleId], [Number(number), sign === "+" ? "buff" : "debuff", was!.ruleId], `${name}: ${now!.description}`);
   }
+  // Half is 50%: of 10 damage from fire, 5 is left.
+  assert.deepEqual(bonusCorrections.find(({ name }) => name === "Tide Wall")!.parts.map(({ was, now }) => [was!.quantity, now!.quantity * 5]), [[3, 50]]);
   const buckler = bonusCorrections.find(({ name }) => name === "Force Buckler")!, before = starting(buckler.id), after = correctAmounts(before, buckler);
   assert.match(before.description, /^Buff: \+10% to defense/);
   assert.deepEqual([before, after].map(spell => [spell.containers[0].effects[0].quantity * 5, calculateSpell(spell).baseSpellManaCost]), [[50, 15], [10, 7]]);
+});
+
+test("what a bonus or penalty does in a fight is what its text says (owner's ruling)", () => {
+  const signed = (amount: number) => `${amount > 0 ? "+" : "−"}${Math.abs(amount)}`;
+  const check = (name: string, { ruleId, description, runtimeApplication: does }: Omit<EffectSelection, "id">) => {
+    const bad = ["debuff", "decelerate-slow"].includes(ruleId), all = does ? [does.effect, ...does.also ?? []] : [];
+    assert.equal(does?.harmful, bad, name);
+    for (const effect of all) {
+      if (effect.kind === "condition.apply") { assert.equal(effect.name, name); assert.ok(effect.description, name); continue; }
+      assert.equal(effect.label, name);
+      // "−10% accuracy" and "+2 damage": the same sign, the same number, and a percent sign only for a roll.
+      assert.match(description!, new RegExp(`\\${signed(effect.amount)}${effect.channel === "roll" ? "%" : "(?![\\d%])"}`), name);
+      assert.equal(effect.amount < 0, bad, `${name}: ${description}`);
+    }
+    return all.length;
+  };
+  let parts = 0;
+  for (const { name, parts: list } of bonusCorrections) for (const { now } of list) parts += check(name, now!);
+  for (const { name, base = [], tiers } of spellGrowth) for (const change of [...base, ...tiers.flatMap(({ changes }) => changes)]) {
+    const effects = change.kind === "set-effect" || change.kind === "add-effect" ? [change.effect] : change.kind === "add-container" ? change.container.effects : [];
+    for (const effect of effects) if (effect.runtimeApplication) parts += check(name, effect);
+  }
+  assert.ok(parts > 250, String(parts));
+  // Every Spell on the list still reads, costs what the rules say and gives each thing to the table.
+  for (const entry of bonusCorrections) {
+    const spell = starting(entry.id), state = amountState(spell, entry);
+    if (state !== "waiting") continue;
+    const after = parseSpellDocument(JSON.stringify(correctAmounts(spell, entry))), adapted = adaptSpellToMechanicalEffects(after);
+    assert.equal(amountState(after, entry), "done", entry.name); assert.ok(adapted.valid, entry.name);
+    for (const { part, now } of entry.parts) for (const { definition: { effect } } of adapted.effects.filter(({ spellEffectId }) => spellEffectId.split("/")[0] === part)) assert.equal(effect.kind === "manual", !now!.runtimeApplication, `${entry.name}: ${now!.description}`);
+  }
+});
+
+test("a bonus that an earlier version of the list already made right only gets what it does", () => {
+  const field = bonusCorrections.find(({ name }) => name === "Biofeedback Field")!, earlier = structuredClone(field);
+  for (const { now } of earlier.parts) delete now!.runtimeApplication;
+  const spell = correctAmounts(starting(field.id), earlier);
+  assert.equal(amountState(spell, field), "waiting"); assert.equal(amountState(correctAmounts(spell, field), field), "done");
+  spell.containers[0].effects[0].runtimeApplication = { effect: { kind: "condition.apply", name: "Own", description: "Someone's own", duration: { kind: "scene" } } };
+  assert.equal(amountState(spell, field), "changed");
 });
 
 test("correcting a bonus keeps who it is for", () => {

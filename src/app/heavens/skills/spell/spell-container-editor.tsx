@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 
 import { serrianTideRules } from "@/features/spell-construction/data/spellRules";
 import { calculateRuleCost } from "@/features/spell-construction/engine/calculateSpell";
@@ -29,6 +29,11 @@ function quantityForAddOn(rule: AddOnRule): number {
   return rule.quantitySemantics === "total-quantity" ? 1 : 0;
 }
 
+type Consequence = NonNullable<SpellContainer["effects"][number]["runtimeApplication"]>["effect"];
+const newConsequence = (kind: Consequence["kind"]): Consequence => kind === "condition.apply"
+  ? { kind, name: "", description: "", duration: { kind: "combat-steps", value: 1 } }
+  : { kind, label: "", channel: "attribute", targetKey: "STR", amount: 1, duration: { kind: "combat-steps", value: 1 } };
+
 function EffectSelectionEditor({
   effect,
   onChange,
@@ -41,6 +46,8 @@ function EffectSelectionEditor({
   const preserveScroll = useInPlaceScrollPreservation();
   const rule = serrianTideRules.effects.find(({ id }) => id === effect.ruleId);
   if (!rule) return null;
+  const also = effect.runtimeApplication?.also ?? [];
+  const setAlso = (next: Consequence[]) => onChange({ ...effect, runtimeApplication: { ...effect.runtimeApplication!, also: next.length ? next : undefined } });
 
   return (
     <article className="spell-builder__selection">
@@ -135,21 +142,27 @@ function EffectSelectionEditor({
         <GuidedField label="Runtime application" help="Choose the exact shared mechanic. Unspecified keeps this effect under Manual G.O.D. resolution; it never guesses from the Spell name.">
           <select value={effect.runtimeApplication?.effect.kind ?? ''} onChange={event => {
             const kind = event.target.value;
-            onChange({ ...effect, runtimeApplication: kind === 'condition.apply'
-              ? { effect: { kind, name: '', description: '', duration: { kind: 'combat-steps', value: 1 } }, durationSource: 'construction' }
-              : kind === 'modifier.apply' ? { effect: { kind, label: '', channel: 'attribute', targetKey: 'STR', amount: 1, duration: { kind: 'combat-steps', value: 1 } }, durationSource: 'construction' } : undefined });
+            onChange({ ...effect, runtimeApplication: kind === 'condition.apply' || kind === 'modifier.apply' ? { effect: newConsequence(kind), durationSource: 'construction' } : undefined });
           }}><option value="">Manual G.O.D. resolution</option><option value="condition.apply">Condition</option><option value="modifier.apply">Modifier</option></select>
         </GuidedField>
         {effect.runtimeApplication ? <>
           <GuidedField label="Harmfulness" help="Declare whether this exact consequence is harmful. Requirements and Immunity use this fact. Unspecified may require a ruling.">
             <select value={effect.runtimeApplication.harmful === undefined ? '' : String(effect.runtimeApplication.harmful)} onChange={event => onChange({ ...effect, runtimeApplication: { ...effect.runtimeApplication!, harmful: event.target.value === '' ? undefined : event.target.value === 'true' } })}><option value="">Unspecified / ruling when needed</option><option value="true">Harmful</option><option value="false">Beneficial or neutral</option></select>
           </GuidedField>
-          <GuidedField label="Runtime duration source" help="Construction uses the nearest container with duration: one Combat Step, one Combat Round, or the exact number of Lingering steps. Missing, Instantaneous or multiple durations require a ruling. Explicit uses the duration you enter below.">
+          <GuidedField label="Runtime duration source" help="Construction uses the duration of the nearest container, or the only one in the Spell: one Combat Step or one Combat Round, and the Lingering steps after that. Instantaneous alone, or several different durations, require a ruling. Explicit uses the duration you enter below.">
             <select value={effect.runtimeApplication.durationSource ?? 'explicit'} onChange={event => onChange({ ...effect, runtimeApplication: { ...effect.runtimeApplication!, durationSource: event.target.value as 'explicit' | 'construction' } })}><option value="construction">Construction duration</option><option value="explicit">Explicit runtime duration</option></select>
           </GuidedField>
           <MechanicalEffectEditor effect={effect.runtimeApplication.effect} skills={[]} hideDuration={effect.runtimeApplication.durationSource === 'construction'} onChange={runtime => {
             if (runtime.kind === 'condition.apply' || runtime.kind === 'modifier.apply') onChange({ ...effect, runtimeApplication: { ...effect.runtimeApplication!, effect: runtime } });
           }} />
+          {also.map((entry, index) => <Fragment key={index}>
+            <MechanicalEffectEditor effect={entry} skills={[]} allowedKinds={['modifier.apply', 'condition.apply']} hideDuration={effect.runtimeApplication!.durationSource === 'construction'}
+              onKindChange={kind => setAlso(also.map((old, i) => i === index && (kind === 'modifier.apply' || kind === 'condition.apply') ? newConsequence(kind) : old))}
+              onChange={runtime => setAlso(also.map((old, i) => i === index && (runtime.kind === 'condition.apply' || runtime.kind === 'modifier.apply') ? runtime : old))} />
+            <button type="button" onClick={() => setAlso(also.filter((_, i) => i !== index))}>Remove this one</button>
+          </Fragment>)}
+          <button type="button" onClick={() => setAlso([...also, newConsequence('modifier.apply')])}>Add another thing this part does</button>
+          <label className="spell-builder__checkbox"><input type="checkbox" checked={effect.runtimeApplication.scaling === 'fixed'} onChange={event => onChange({ ...effect, runtimeApplication: { ...effect.runtimeApplication!, scaling: event.target.checked ? 'fixed' : undefined } })} /> <span>The same for every success, also when the Spell counts each success</span></label>
         </> : null}
       </details> : effect.ruleId !== 'damage' && effect.ruleId !== 'healing' ? <p>Manual G.O.D. resolution required. This family has no supported automatic runtime owner.</p> : null}
 

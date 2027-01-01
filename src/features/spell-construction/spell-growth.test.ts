@@ -52,6 +52,27 @@ test("what the text says for each level is what the Spell does", () => {
   assert.deepEqual(at("Bond of Trust", "buff").map(([[quantity, people]]) => [quantity, people]), [[1, 2], [1, 3], [1, 3], [1, 3], [1, 3]]);
 });
 
+test("a Spell that got its levels from an earlier version of the list only gets what each bonus does", () => {
+  const without = <T>(value: T) => JSON.parse(JSON.stringify(value, (key, entry: unknown) => key === "runtimeApplication" ? undefined : entry)) as T;
+  let changed = 0;
+  for (const entry of spellGrowth) {
+    const earlier = giveGrowth(sided(entry.id), without(entry)), now = giveGrowth(sided(entry.id), entry);
+    if (growthState(earlier, entry) === "done") continue;
+    changed++;
+    assert.equal(growthState(earlier, entry), "waiting", entry.name);
+    const same = (spell: typeof now) => JSON.parse(JSON.stringify([spell.containers, spell.progressive])) as unknown;
+    assert.deepEqual(same(giveGrowth(earlier, entry)), same(now), entry.name);
+    const own = structuredClone(earlier), part = (entry.base ?? []).flatMap(change => "effect" in change ? [change.effect.id] : [])[0];
+    for (const { effects } of own.containers) for (const effect of effects) if (effect.id === part) { effect.quantity += 1; assert.equal(growthState(own, entry), "changed", entry.name); }
+  }
+  assert.ok(changed > 15, String(changed));
+});
+
+test("what a bonus does grows with the caster too", () => {
+  const does = (name: string) => PRACTITIONER_LEVELS.map(level => adaptSpellToMechanicalEffects(resolveProgressiveSpellForLevel(grown(name), level).resolvedSpell).effects.flatMap(({ definition: { effect } }) => effect.kind === "modifier.apply" && effect.channel === "initiative" ? [effect.amount] : []));
+  assert.deepEqual(does("Aria of Sacred Union"), [[1], [1], [2], [3], [3]]);
+});
+
 test("a Spell that someone has changed since is left alone", () => {
   const entry = growing("Flaming Dart"), spell = starter(entry.id);
   const change = (edit: (copy: typeof spell) => unknown) => { const copy = structuredClone(spell); edit(copy); return growthState(copy, entry); };

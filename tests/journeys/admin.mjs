@@ -47,13 +47,13 @@ try {
   await armor.getByRole("button", { name: "Save layers" }).click(); await armor.getByText(/pieces of armor saved/).waitFor();
   await owner.page.reload(); await owner.page.waitForLoadState("networkidle"); await armor.locator("summary").click(); assert.deepEqual([await layer("Leather Armor").inputValue(), await layer("Ballistic Vest").inputValue()], ["Padding", ""]);
 
-  // Who the parts of a Spell reach comes first, then how Spells grow. Each makes a backup.
+  // Who the parts of a Spell reach comes first, then how Spells grow, then their bonuses. Each makes a backup.
   const growth = owner.page.locator("#spell-growth"), sides = owner.page.locator("#spell-sides");
   await growth.getByText("Then this button appears").waitFor(); await growth.locator("summary").click(); await growth.getByRole("row", { name: /damage becomes 2/ }).waitFor(); await growth.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-growth");
   await sides.getByRole("button", { name: "Set allies and enemies" }).click(); await sides.getByRole("button", { name: /^Yes/ }).click(); await sides.waitFor({ state: "detached", timeout: 120_000 });
   await growth.getByRole("button", { name: "Let these Spells grow" }).click(); await growth.getByRole("button", { name: /^Yes/ }).click(); await growth.waitFor({ state: "detached", timeout: 120_000 });
   const bonuses = owner.page.locator("#spell-bonuses");
-  await bonuses.locator("summary").click(); await bonuses.getByRole("row", { name: /^Force Buckler 50% bonus \+10% to defense and blocks 15 7 7$/ }).waitFor(); await bonuses.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-bonuses");
+  await bonuses.locator("summary").click(); await bonuses.getByRole("row", { name: /^Force Buckler 50% bonus \+10% to defense and blocks\. In a fight: \+10% · defense rolls 15 7 7$/ }).waitFor(); await bonuses.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-bonuses");
   await bonuses.getByRole("button", { name: "Correct bonuses and penalties" }).click(); await bonuses.getByRole("button", { name: /^Yes/ }).click(); await bonuses.waitFor({ state: "detached", timeout: 120_000 });
 
   await owner.page.goto("/admin/staff");

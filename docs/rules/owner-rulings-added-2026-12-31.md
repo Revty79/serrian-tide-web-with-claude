@@ -1,6 +1,6 @@
 # Rulings added to the 50, December 31, 2026
 
-The owner settled points that the [50 rulings](owner-rulings-2026-12-31.md) left open: [32, Evolution](#32-evolution), [35, carrying too much](#35-carrying-too-much) and [36, armor layers](#36-armor-that-can-be-layered). New are [Dodge](#dodge), [Spells that grow](#spells-that-grow), [bonuses and penalties of Spells](#bonuses-and-penalties-of-spells) and [who some Spells reach](#who-some-spells-reach). These win over anything older.
+The owner settled points that the [50 rulings](owner-rulings-2026-12-31.md) left open: [32, Evolution](#32-evolution), [35, carrying too much](#35-carrying-too-much) and [36, armor layers](#36-armor-that-can-be-layered). New are [Dodge](#dodge), [Spells that grow](#spells-that-grow), [bonuses and penalties of Spells](#bonuses-and-penalties-of-spells), [bonuses and penalties in a fight](#bonuses-and-penalties-in-a-fight) and [who some Spells reach](#who-some-spells-reach). These win over anything older.
 
 ## 32. Evolution
 
@@ -128,13 +128,34 @@ The owner: "they need to match what the text says so if it gives +5% it needs to
 
 The import kept +5% as 5, and the game counts 5% for each. So Force Buckler gave 50% instead of 10%.
 
-- **41 Spells** are put right, with every bonus and penalty they have. `data/spells/bonuses.json` has them. Admin → System → **Bonuses and penalties** shows each one before and after, and corrects them with one button after a backup. It doesn't matter when it is used: none of these Spells is on the list of Spells that grow.
+- **41 Spells** had this wrong and are put right. `data/spells/bonuses.json` has them. Admin → System → **Bonuses and penalties** shows each one before and after, and corrects them with one button after a backup. It comes last, after the other Spell lists on that page.
 - The number comes from the Spell's text. Three have it in another line of the owner's sheet: Eclipse of Eternity, Gleam and Veil of Shadowstep.
 - In ten of them a penalty or bonus was too small and goes up. Symphony of Alignment takes 20% off its enemies, not 5%.
 - **Half is 50%.** The owner: "half is actually 50% so halves would not be 15 … it would mean if fire damage is 10 you would take 5." Tide Wall counted as 15% and now halves damage from fire. That is the damage itself, not a bonus on a roll. Bubble Veil does the same beside its 15% damage resistance, and now says so. The G.O.D. halves the damage.
-- Mana follows the parts. 40 get cheaper, and Tide Wall costs 43 instead of 36. 13 now cost exactly what the owner's sheet says, Force Buckler 7 among them.
 - Worldstorm has no number anywhere. Its fatigue stays −25%.
-- **Other Spells give too little.** The import used 1, which is 5% or 1 point, for a part it couldn't read, such as the −15% of Cacophony of Nightmares. Those wait for the owner, because their mana would go up.
+- **Spells that gave too little are put right as well.** The import used 1, which is 5% or 1 point, for a part it couldn't read, such as the −15% of Cacophony of Nightmares. The owner: "yes lets make that happen". With these, 85 Spells on the list give more than before in some part.
+- Mana follows the parts. Of the 160 Spells on the list, 74 get dearer, 40 cheaper, and 46 cost the same. 50 now cost exactly what the owner's sheet says, Force Buckler 7 among them. The largest change is Cataclysm of Grief, from 50 to 67. Its sheet says 104.
+- A bonus costs the same as a penalty of the same size. The owner: "if something causes a +5% or -5% it shouldnt change the price for being positive or negative". It was already so, for percentages, points and Initiative.
+
+## Bonuses and penalties in a fight
+
+The owner: "do we have it built so that we can apply a negative effect that would be important to know right now.... if not we need to make sure that we get that fixed".
+
+It was only half built. A Spell named its bonus and the G.O.D. wrote it down. Nothing counted it. Now the site does:
+
+- **181 Spells say what each bonus and penalty does**: the 160 above and 21 that grow. When such a Spell lands, everyone it reaches gets it, allies and enemies each their own. `data/spells/bonuses.json` and `growth.json` have them, and the same two buttons set them.
+- **What it can change:** attack rolls, defense rolls, every roll, the next roll only, damage, Soak, Initiative, movement and the six Attributes. Each shows by itself in the roll, and they add up (ruling 46).
+- **What the site can't count** is shown on the person as a condition, in the Spell's own words, and the G.O.D. applies it: morale, resistance, hiding, magic power and the like.
+- **How long:** what the Spell's own text says. Where it names no time, the duration in the Spell creator counts: one Round or step, then the Lingering steps. Genesis Dominion and Genesis Metamorphosis say Lingering (6) and (4). That could be mana, so they linger one step for now.
+- **The G.O.D. can give anyone a bonus, penalty or condition** in a fight, and take it off: **Manage participant**. So whatever was forgotten or invented at the table counts as well.
+- **Everyone reads their own** on the fight panel, with what is left of it.
+- A Spell part can do several things, and can stay the same for every success. Both are in the Spell creator, under **Runtime Effect**.
+- **Outside a fight** nobody counts Rounds or steps. A bonus that lasts for some is named, and the G.O.D. decides how long it helps.
+- A number without a percent sign on a roll, such as "+2 to attack rolls", is counted as 2%.
+
+Eight Spells stay with the G.O.D., because their text doesn't say what the bonus is: Attune Item, Mental Suggestion, Metabolic Purge, Pale Harvest, Psychic Domination, Resize Trinket, Thread of Fate and Whisper of Tongues. So does Arcane Imbuement, where the caster chooses one. Heart’s Whisper ends a fear instead of giving something.
+
+Code: `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-battle/lasting.ts`, `src/features/spell-construction/mechanical-effects-adapter.ts`. Proof: `tests/platform/lasting.test.mts`, `amount-corrections.test.ts`, `roll-modifiers.test.ts`.
 
 ## Who some Spells reach
 

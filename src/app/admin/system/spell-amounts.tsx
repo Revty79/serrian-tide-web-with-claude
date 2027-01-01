@@ -10,11 +10,11 @@ type Compared = { spells: Awaited<ReturnType<typeof spellAmounts>> };
 /** The Spells the first import got wrong, before and after. Gone from the page once they are all corrected. */
 export const SpellAmounts = ({ spells }: Compared) => <Corrections spells={spells} id="spells" title="Spell amounts" button="Correct these Spells" action={correctSpells}
   note="The first import couldn’t read the damage, healing or draining of these Spells on your sheet. This puts back what your own text says." />;
-export const SpellBonuses = ({ spells }: Compared) => <Corrections spells={spells} id="spell-bonuses" title="Bonuses and penalties" button="Correct bonuses and penalties" action={correctBonuses}
-  note="The first import counted most of these bonuses five times, so +5% became +25%. Some penalties became too small. This makes each one what your own text says." />;
-function Corrections({ spells, id, title, note, button, action }: Compared & { id: string; title: string; note: string; button: string; action: () => Promise<ActionResult> }) {
+export const SpellBonuses = ({ spells, ready }: Compared & { ready: boolean }) => <Corrections spells={spells} ready={ready} id="spell-bonuses" title="Bonuses and penalties" button="Correct bonuses and penalties" action={correctBonuses}
+  note="The first import made +5% into +25% and counted many others only once. This makes each one what your own text says, and the site uses it in a fight by itself." />;
+function Corrections({ spells, ready = true, id, title, note, button, action }: Compared & { ready?: boolean; id: string; title: string; note: string; button: string; action: () => Promise<ActionResult> }) {
   const waiting = spells.filter(({ state }) => state === "waiting"), changed = spells.filter(({ state }) => state === "changed");
-  if (!waiting.length && !changed.length) return null;
+  if (!waiting.length && (!changed.length || !ready)) return null;
   return <Panel id={id} title={title} note={note} actions={<Badge tone={waiting.length ? "warn" : "good"}>{waiting.length ? `${waiting.length} to correct` : "Corrected"}</Badge>}><div className={styles.stack}>
     {waiting.length > 0 && <>
       <p>Mana is worked out from the parts of a Spell, so it changes along with them. Levels stay as they are.</p>
@@ -22,8 +22,9 @@ function Corrections({ spells, id, title, note, button, action }: Compared & { i
         <Table label={title} head={["Spell", "Now", "After", { label: "Mana now", right: true }, { label: "Mana after", right: true }, { label: "Your sheet", right: true }]}>{waiting.map(({ skillId, name, before, after, mana }) => <tr key={skillId}><td>{name}</td><td><Lines lines={before} /></td><td><Lines lines={after} /></td><td data-align="right">{mana.before}</td><td data-align="right">{mana.after}</td><td data-align="right">{mana.sheet ?? "—"}</td></tr>)}</Table>
       </details>
     </>}
-    {changed.length > 0 && <Notice tone="warn">Someone changed these since the import, so they are left alone. Check them in The Heavens → Skills: {changed.map(({ name }) => name).join(", ")}.</Notice>}
-    <ActionForm action={action}>{waiting.length > 0 && <div className={styles.row}><Submit tone="primary" confirm="The site makes a backup first. That can take a minute.">{button}</Submit></div>}</ActionForm>
+    {ready && changed.length > 0 && <Notice tone="warn">Someone changed these since the import, so they are left alone. Check them in The Heavens → Skills: {changed.map(({ name }) => name).join(", ")}.</Notice>}
+    {waiting.length > 0 && !ready && <Notice>Do the Spell lists above first. Then this button appears.</Notice>}
+    <ActionForm action={action}>{ready && waiting.length > 0 && <div className={styles.row}><Submit tone="primary" confirm="The site makes a backup first. That can take a minute.">{button}</Submit></div>}</ActionForm>
   </div></Panel>;
 }
 
@@ -44,7 +45,7 @@ export function SpellSides({ spells, ready }: { spells: Awaited<ReturnType<typeo
   </div></Panel>;
 }
 
-/** What each Spell that grows gives at each level. Last, because it builds on the amounts and the sides. */
+/** What each Spell that grows gives at each level. It builds on the amounts and the sides. */
 export function SpellGrowth({ spells, ready }: { spells: Awaited<ReturnType<typeof spellGrowthReport>>; ready: boolean }) {
   const waiting = spells.filter(({ state }) => state === "waiting"), changed = spells.filter(({ state }) => state === "changed");
   if (!waiting.length) return null;

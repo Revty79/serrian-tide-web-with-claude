@@ -53,8 +53,11 @@ test("a site with the old amounts sees what is wrong, and only an administrator 
   assert.equal(sigil.mana.after - sigil.mana.before, 10); assert.equal(sigil.mana.sheet, 21);
   await assert.rejects(correctSpellAmounts(await member("guide"), backUp), /Only an administrator/);
 });
-test("who each part is for waits until the amounts are right", async () => {
+test("who each part is for waits until the amounts are right, and bonuses wait for everything else", async () => {
   await assert.rejects(setSpellSides(await member("owner"), backUp), /Correct the amounts first/);
+  await assert.rejects(correctSpellBonuses(await member("owner"), backUp), /other Spell lists on this page first/);
+  // The list is complete before its turn.
+  assert.deepEqual((await spellBonuses()).filter(({ state }) => state !== "waiting"), []);
 });
 test("the list of Spells that grow is complete before its turn", async () => {
   const report = await spellGrowthReport();
@@ -95,7 +98,7 @@ test("then one more click tells allies from enemies, and leaves everything else 
   assert.deepEqual((await spellAmounts()).filter(({ state }) => state === "waiting"), []);
   await assert.rejects(setSpellSides(await member("owner"), backUp), /nothing left to correct/);
 });
-test("the last click lets Spells grow, and leaves everything else alone", async () => {
+test("one more click lets Spells grow, and leaves everything else alone", async () => {
   // Someone gave this one a level of their own.
   await pool.query("update skill_extension set data_json=replace(data_json, '\"quantity\":1', '\"quantity\":3') where extension_type='spell-construction' and skill_id in (select id from skill where name='Stone Pebble')");
   const report = await spellGrowthReport(), listed = spellGrowth.map(({ name }) => name), named = (state: string) => report.filter(spell => spell.state === state).map(({ name }) => name);
@@ -123,11 +126,13 @@ test("one click makes every bonus and penalty what the text says, and keeps who 
   const report = await spellBonuses(), listed = bonusCorrections.map(({ name }) => name);
   assert.deepEqual(report.map(({ name, state }) => [name, state]), listed.map(name => [name, name === "Tuning Note" ? "changed" : "waiting"]).sort(([a], [b]) => a.localeCompare(b)));
   const field = report.find(({ name }) => name === "Biofeedback Field")!;
-  assert.deepEqual([field.before, field.after], [["50% bonus", "50% penalty"], ["+10% defense", "−5% attack"]]); assert.ok(field.mana.after < field.mana.before);
+  assert.deepEqual([field.before, field.after], [["50% bonus", "50% penalty"], ["+10% defense. In a fight: +10% · defense rolls", "−5% attack. In a fight: −5% · attack rolls"]]);
+  const hymn = report.find(({ name }) => name === "Battle Hymn of Fury")!, veil = report.find(({ name }) => name === "Chains of Dread")!;
+  assert.match(hymn.after[0], /^\+10% accuracy\. In a fight: \+10% · attack rolls \(2 Combat Rounds\)$/); assert.match(veil.after.join(), /In a fight: /); assert.ok(field.mana.after < field.mana.before);
   await assert.rejects(correctSpellBonuses(await member("guide"), backUp), /Only an administrator/);
   const [{ sum }] = await rows(others, [listed]), note = await saved("Tuning Note");
   assert.equal(await correctSpellBonuses(await member("owner"), backUp), listed.length - 1);
-  assert.deepEqual((await saved("Biofeedback Field")).containers[0].effects.map(({ quantity, affects }) => [quantity, affects]), [[2, "allies"], [1, "enemies"]]);
+  assert.deepEqual((await saved("Biofeedback Field")).containers[0].effects.map(({ quantity, affects, runtimeApplication }) => [quantity, affects, runtimeApplication?.harmful]), [[2, "allies", false], [1, "enemies", true]]);
   assert.equal((await rows(others, [listed]))[0].sum, sum); assert.deepEqual(await saved("Tuning Note"), note);
   // The other lists still count these as right, and nothing is offered twice.
   assert.deepEqual([...await spellAmounts(), ...await spellSidesReport(), ...await spellGrowthReport(), ...await spellBonuses()].filter(({ state }) => state === "waiting"), []);

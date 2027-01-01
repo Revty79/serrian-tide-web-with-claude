@@ -3,6 +3,7 @@ import {
   type MechanicalEffect,
   type MechanicalEffectDefinition,
   type MechanicalEffectSource,
+  type RuntimeDuration,
   validateMechanicalEffect,
 } from "@/features/mechanical-effects";
 
@@ -131,6 +132,35 @@ function manualEffectFor(
   };
 }
 
+/** How long the Spell's own durations make it last. A Round or a step can linger for more steps. */
+function constructionDuration({ containers }: LocatedSpellEffect, spell: SpellDocument): RuntimeDuration | null {
+  // A part outside the container with the duration lasts as long as the rest, when the Spell has only one.
+  const nearest = [...containers].reverse().find(container => container.durations.length)?.durations ?? onlyDurations(spell.containers);
+  const lingering = nearest.filter(({ ruleId, quantity }) => ruleId === 'lingering' && Number.isSafeInteger(quantity) && quantity > 0);
+  const others = nearest.filter(entry => !lingering.includes(entry)), linger = lingering[0]?.quantity ?? 0;
+  if (lingering.length > 1 || others.length > 1) return null;
+  const lasts = others[0]?.ruleId;
+  if (lasts === 'combat-round') return { kind: 'combat-rounds', value: 1, ...(linger ? { linger } : {}) };
+  if (lasts === 'combat-step') return { kind: 'combat-steps', value: 1 + linger };
+  return linger && (!lasts || lasts === 'instantaneous') ? { kind: 'combat-steps', value: linger } : null;
+}
+function onlyDurations(containers: readonly SpellContainer[]): SpellContainer['durations'] {
+  const every = (entries: readonly SpellContainer[]): SpellContainer['durations'][] => entries.flatMap(entry => [...entry.durations.length ? [entry.durations] : [], ...every(entry.children)]);
+  const found = every(containers), key = (durations: SpellContainer['durations']) => durations.map(({ ruleId, quantity }) => `${ruleId}:${quantity}`).sort().join();
+  return new Set(found.map(key)).size === 1 ? found[0]! : [];
+}
+
+/** Everything one part of a Spell does. Most do one thing. */
+function mechanicalEffectsFor(located: LocatedSpellEffect, spell: SpellDocument): MechanicalEffect[] {
+  const { effect } = located;
+  if (effect.ruleId === 'damage' || effect.ruleId === 'healing' || !effect.runtimeApplication) return [mechanicalEffectFor(located)];
+  const runtime = normalizeSpellRuntimeApplication(effect.ruleId, effect.runtimeApplication)!, effects = [runtime.effect, ...runtime.also ?? []];
+  if (runtime.durationSource !== 'construction') return effects;
+  const duration = constructionDuration(located, spell);
+  return duration ? effects.map(entry => ({ ...entry, duration })) : [{ kind: 'manual', title: `${rulesById.effects.get(effect.ruleId)!.name} — Manual G.O.D. Resolution`,
+    description: 'The selected construction duration has no unambiguous Condition/Modifier lifecycle. Instantaneous, absent or multiple durations require an explicit runtime duration or a G.O.D. ruling.' }];
+}
+
 function mechanicalEffectFor(located: LocatedSpellEffect): MechanicalEffect {
   const { effect } = located;
   const rule = rulesById.effects.get(effect.ruleId);
@@ -161,19 +191,6 @@ function mechanicalEffectFor(located: LocatedSpellEffect): MechanicalEffect {
           : null,
       ].filter((line): line is string => Boolean(line)).join("\n"),
     };
-  }
-  if (effect.runtimeApplication) {
-    const runtime = normalizeSpellRuntimeApplication(effect.ruleId, effect.runtimeApplication)!;
-    if (runtime.durationSource !== 'construction') return runtime.effect;
-    const durations = [...located.containers].reverse().find(container => container.durations.length)?.durations ?? [];
-    const duration = durations.length === 1 ? durations[0] : null;
-    if (duration?.ruleId === 'combat-step') return { ...runtime.effect, duration: { kind: 'combat-steps', value: 1 } };
-    if (duration?.ruleId === 'combat-round') return { ...runtime.effect, duration: { kind: 'combat-rounds', value: 1 } };
-    if (duration?.ruleId === 'lingering' && Number.isSafeInteger(duration.quantity) && duration.quantity > 0) {
-      return { ...runtime.effect, duration: { kind: 'combat-steps', value: duration.quantity } };
-    }
-    return { kind: 'manual', title: `${rule.name} — Manual G.O.D. Resolution`,
-      description: 'The selected construction duration has no unambiguous Condition/Modifier lifecycle. Instantaneous, absent or multiple durations require an explicit runtime duration or a G.O.D. ruling.' };
   }
   return manualEffectFor(effect, rule);
 }
@@ -253,8 +270,7 @@ export function adaptSpellToMechanicalEffects(
 
   const effects: AdaptedSpellMechanicalEffect[] = [];
   const scaling = spellConstructionScaling(spell);
-  for (const located of locatedEffects) {
-    const effect = mechanicalEffectFor(located);
+  for (const located of locatedEffects) for (const [index, effect] of mechanicalEffectsFor(located, spell).entries()) {
     const validation = validateMechanicalEffect(effect);
     if (!validation.valid) {
       return {
@@ -269,11 +285,11 @@ export function adaptSpellToMechanicalEffects(
       };
     }
     effects.push({
-      spellEffectId: located.effect.id,
+      spellEffectId: index ? `${located.effect.id}/${index + 1}` : located.effect.id,
       ruleId: located.effect.ruleId,
       containerId: located.containerId,
       containerPath: located.containerPath,
-      scaling,
+      scaling: located.effect.runtimeApplication?.scaling ?? scaling,
       ...(located.effect.affects ? { affects: located.effect.affects } : {}),
       ...(located.effect.runtimeApplication?.harmful === undefined ? {} : { harmful: located.effect.runtimeApplication.harmful }),
       ...(located.effect.ruleId === "damage" && located.effect.damageType !== undefined ? {

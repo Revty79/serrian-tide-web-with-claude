@@ -103,7 +103,7 @@ The rulings say that everyone in the area is reached. These details were needed 
 
 The site names these and leaves them to the G.O.D.
 
-- What a bonus, a summon, an anchor or an illusion of a Spell does at the table. The G.O.D. sees each part by name and can finish them all at once.
+- What a summon, an anchor or an illusion of a Spell does at the table. The G.O.D. sees each part by name and can finish them all at once. [Bonuses and penalties](owner-rulings-added-2026-12-31.md#bonuses-and-penalties-in-a-fight) count by themselves, except what no number on the site stands for, such as morale.
 - An Ability's effect, when it is written as text.
 - Damage that a Spell repeats each Round, or that comes later.
 - The width of a cone and the size of a sphere, cube or zone.

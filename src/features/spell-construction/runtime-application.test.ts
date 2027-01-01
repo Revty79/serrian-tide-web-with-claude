@@ -93,3 +93,39 @@ test('attached owner targets never expand, and namespaces/type/scaling remain ex
   spell.containers[0].rangeRuleId = 'self';
   assert.equal(attachedMagicEffects(input)[0].effect?.kind, 'manual');
 });
+const penalty = (targetKey: string): NonNullable<EffectSelection['runtimeApplication']>['effect'] => ({ kind: 'modifier.apply', label: 'Weak', channel: 'attribute', targetKey, amount: -2, duration: { kind: 'combat-steps', value: 1 } });
+const givenBy = (spell: ReturnType<typeof document>) => adaptSpellToMechanicalEffects(spell).effects.map(({ definition: { effect } }) => 'duration' in effect ? effect.duration : effect.kind);
+test('one part can do several things, each for the same people and the same time', () => {
+  const spell = document('debuff'); spell.containers[0].effects[0].affects = 'enemies';
+  spell.containers[0].effects[0].runtimeApplication = { effect: penalty('STR'), also: [penalty('DEX')], harmful: true, durationSource: 'construction' };
+  const before = calculateSpell(document('debuff')).baseSpellManaCost, saved = parseSpellDocument(JSON.stringify(spell));
+  const { effects, valid } = adaptSpellToMechanicalEffects(saved);
+  assert.ok(valid); assert.equal(calculateSpell(saved).baseSpellManaCost, before);
+  assert.deepEqual(effects.map(({ spellEffectId, affects, harmful, definition: { effect } }) => [spellEffectId, affects, harmful, 'targetKey' in effect && effect.targetKey]), [['effect', 'enemies', true, 'STR'], ['effect/2', 'enemies', true, 'DEX']]);
+  assert.throws(() => parseSpellDocument({ ...saved, containers: [{ ...saved.containers[0], effects: [{ ...saved.containers[0].effects[0], runtimeApplication: { ...saved.containers[0].effects[0].runtimeApplication, also: [{ kind: 'health.damage', amount: 5, application: 'localized' }] } }] }] }), /Condition or Modifier/);
+});
+test('a bonus stays the same for every success when the Spell says so, and damage still counts each one', () => {
+  const spell = document(); spell.modifiers = [createModifierSelection('per-success-assignment')];
+  spell.containers[0].effects[0].runtimeApplication = { ...structuredClone(runtime), scaling: 'fixed' };
+  spell.containers[0].effects.push({ id: 'hurt', ruleId: 'damage', quantity: 1 });
+  assert.deepEqual(adaptSpellToMechanicalEffects(parseSpellDocument(JSON.stringify(spell))).effects.map(({ scaling }) => scaling), ['fixed', 'per-success']);
+});
+test('Lingering comes after the Round, and adds to a Step', () => {
+  const lasts = (...durations: [string, number][]) => {
+    const spell = document(); spell.containers[0].effects[0].runtimeApplication = structuredClone(runtime);
+    spell.containers[0].durations = durations.map(([ruleId, quantity], index) => ({ id: `d${index}`, ruleId, quantity }));
+    return givenBy(spell)[0];
+  };
+  assert.deepEqual(lasts(['combat-round', 0], ['lingering', 2]), { kind: 'combat-rounds', value: 1, linger: 2 });
+  assert.deepEqual(lasts(['combat-step', 0], ['lingering', 2]), { kind: 'combat-steps', value: 3 });
+  assert.deepEqual(lasts(['instantaneous', 0], ['lingering', 2]), { kind: 'combat-steps', value: 2 });
+  assert.equal(lasts(['instantaneous', 0]), 'manual');
+});
+test('a part without a duration lasts as long as the rest of the Spell, when that is clear', () => {
+  const spell = document(); spell.containers[0].effects[0].runtimeApplication = structuredClone(runtime); spell.containers[0].durations = [];
+  const other = { ...createContainer('target'), id: 'other', effects: [], durations: [{ id: 'd', ruleId: 'combat-round', quantity: 0 }] };
+  const two = { ...spell, containers: [spell.containers[0], other] };
+  assert.deepEqual(givenBy(two as typeof spell), [{ kind: 'combat-rounds', value: 1 }]);
+  const three = { ...two, containers: [...two.containers, { ...other, id: 'third', durations: [{ id: 'e', ruleId: 'combat-step', quantity: 0 }] }] };
+  assert.deepEqual(givenBy(three as typeof spell), ['manual']);
+});

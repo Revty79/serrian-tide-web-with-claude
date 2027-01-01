@@ -8,12 +8,14 @@ import type { EffectSelection, ProgressiveChange, SpellContainer, SpellDocument 
 // The first import couldn't read some amounts on the owner's Spell sheet and used 1. These are the amounts, kinds and
 // people the owner's own text gives, agreed on December 31, 2026. Each change names the part it is for and what must
 // still be there, so a Spell that someone has changed since is left alone.
-const amount = z.strictObject({ ruleId: z.enum(["damage", "healing", "transfer-life-force", "buff", "debuff"]), quantity: z.number().int().min(1) });
+const amount = z.strictObject({ ruleId: z.enum(["damage", "healing", "transfer-life-force", "buff", "debuff", "accelerate-hasten", "decelerate-slow"]), quantity: z.number().int().min(1) });
 const correction = z.strictObject({
   id: z.string(), name: z.string(),
   parts: z.array(z.strictObject({
     part: z.string(), was: amount.nullable(), in: z.string().optional(),
-    now: amount.extend({ description: z.string(), damageType: z.string().optional(), damageApplication: z.enum(["weapon-hits", "later"]).optional() }).nullable(),
+    now: amount.extend({ description: z.string(), damageType: z.string().optional(), damageApplication: z.enum(["weapon-hits", "later"]).optional(), affects: z.enum(["allies", "enemies"]).optional(),
+      /** What the part does by itself at the table. */
+      runtimeApplication: z.custom<EffectSelection["runtimeApplication"]>().optional() }).nullable(),
   })).min(1),
   /** The import made up a target to hold the damage. Its range and duration belong to the area. */
   fold: z.strictObject({ from: z.string(), into: z.string() }).optional(),
@@ -26,7 +28,8 @@ const correction = z.strictObject({
 });
 export type AmountCorrection = z.infer<typeof correction>;
 export const amountCorrections = z.array(correction).parse(list);
-/** The same for bonuses and penalties. The import kept +5% as 5, and the game counts 5% for each, so it gave +25%. */
+/** The same for bonuses and penalties, with what each one does at the table. The import kept +5% as 5, and the game counts
+ *  5% for each, so it gave +25%. It gave many others only 1, and it told the table nothing. */
 export const bonusCorrections = z.array(correction).parse(bonuses);
 
 const everyContainer = (containers: readonly SpellContainer[]): SpellContainer[] => containers.flatMap(entry => [entry, ...everyContainer(entry.children)]);
@@ -40,12 +43,17 @@ export function amountState(spell: SpellDocument, { id, parts, tiers = [], text 
   const saved = everyPart(spell);
   const is = (part: string, expected: Partial<EffectSelection> | null) => {
     const found = saved.get(part);
-    return expected && found ? (Object.keys(expected) as (keyof EffectSelection)[]).every(key => found[key] === expected[key]) : !expected && !found;
+    return expected && found ? (Object.keys(expected) as (keyof EffectSelection)[]).every(key => isDeepStrictEqual(plain(found[key]), plain(expected[key]))) : !expected && !found;
   };
   const grows = (expected: (tier: typeof tiers[number]) => ProgressiveChange[]) => tiers.every(tier => isDeepStrictEqual(plain(spell.progressive.milestones.find(({ level }) => level === tier.level)?.changes), plain(expected(tier))));
   if (spell.id !== id) return "changed";
   if (parts.every(({ part, now }) => is(part, now)) && grows(({ changes }) => changes) && (!text || spell.description === text.now)) return "done";
-  return grows(() => []) && (!text || spell.description === text.was) && parts.every(({ part, was }) => is(part, was) && !saved.get(part)?.damageType && !saved.get(part)?.damageApplication) ? "waiting" : "changed";
+  // An earlier version of the list gave the amount of a bonus, but not what it does.
+  const untouched = ({ part, was, now }: AmountCorrection["parts"][number]) => {
+    const found = saved.get(part);
+    return !found?.damageType && !found?.damageApplication && !found?.runtimeApplication && (is(part, was) || Boolean(now?.runtimeApplication) && is(part, { ruleId: now!.ruleId, quantity: now!.quantity }));
+  };
+  return grows(() => []) && (!text || spell.description === text.was) && parts.every(untouched) ? "waiting" : "changed";
 }
 
 export function correctAmounts(spell: SpellDocument, { parts, fold, split, tiers = [], text }: AmountCorrection): SpellDocument {
