@@ -273,6 +273,8 @@ export const campaignCharacterProfile = pgTable(
     baseMagicSteps: integer("base_magic_steps").default(0).notNull(),
     /** Constitution given for Mana. It lowers this Character's own maximum for good. */
     constitutionGiven: integer("constitution_given").default(0).notNull(),
+    /** What the G.O.D. gave past the Campaign's limits while this Character is made. */
+    creationGiven: jsonb("creation_given").$type<import("@/features/characters/models").CreationGiven>(),
   },
   (table) => [
     index("campaign_character_profile_race_idx").on(table.raceId, table.characterId),

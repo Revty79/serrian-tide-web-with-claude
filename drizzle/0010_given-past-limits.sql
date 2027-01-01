@@ -1,0 +1,1 @@
+ALTER TABLE "campaign_character_profile" ADD COLUMN "creation_given" jsonb;
