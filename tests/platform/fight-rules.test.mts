@@ -260,6 +260,18 @@ test("M2: whoever dodges may move one Initiative's distance, and a failed Dodge 
   assert.equal(await dodge("Slow", 2), 1);
 });
 
+test("M2: someone who can't move with what they carry is told so, and can still dodge where they stand", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
+  const id = await character("Laden", "ann"); await open(id); await table.map({ [id]: { x: 10, y: 10 } });
+  const { answering } = await kicked(id), ann = { id, user: "ann" };
+  await order({ op: "load", actor: id, movement: 0, reason: "A whole raft" });
+  const { reach } = await seen(async (tx, c, b) => prepareResponses(tx, c, b, (await windows(tx, b, c))[0]));
+  assert.equal(reach!.stays, "Laden can't move with what they carry.");
+  await assert.rejects(order({ op: "respond", actor: id, opportunity: answering, choice: "dodge", path: [{ x: 11, y: 10 }] }, ann), /can't move with what they carry/);
+  dice.push(99); await order({ op: "respond", actor: id, opportunity: answering, choice: "dodge" }, ann); dice.length = 0;
+  assert.deepEqual(await place(id), [10, 10]);
+});
+
 test("M2: a blow that stopped halfway follows whoever dodged it, and misses whoever simply walked off", async () => {
   const strike = async (name: string, moves: "dodging" | "walking") => {
     const id = await character(name, "ann"), ann = { id, user: "ann" };

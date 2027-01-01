@@ -260,8 +260,8 @@ export function Response({table,scope,refresh,plan,request:r}:Controls&{plan:Pla
   return <div className="tb-inspect">
     <strong>{r.name} · {r.tackle?"Tackle · Choose No defense to cooperate":r.attacker?"Action by "+r.attacker:"Incoming action"}</strong>
     {r.controls&&!r.review?chosen?<>
-      {reach&&square&&(!room?<small>They can move {feet(reach.feet)} while dodging. A square here is {feet(square)}, so they stay where they are.</small>:
-        plan.dodging?.answer!==r.id?<button type="button" className="st-button" onClick={()=>plan.start(r.actor,{...reach,answer:r.id})}>Move while dodging</button>:<>
+      {reach&&square&&(reach.stays?<small>{reach.stays}</small>:!room?<small>They can move {feet(reach.feet)} while dodging. A square here is {feet(square)}, so they stay where they are.</small>:
+        plan.dodging?.answer!==r.id?<button type="button" className="st-button" onClick={()=>plan.start(r.actor,{feet:reach.feet,speed:reach.speed,limbs:reach.limbs,answer:r.id})}>Move while dodging</button>:<>
         <span>Move up to {feet(reach.feet)}: click the map or use the arrows. The move happens even if the Dodge fails, and then the hit still lands.</span>
         <Arrows plan={plan}/>
         {!!path.length&&(plan.preview&&!far?<span role="status">Moves {feet(plan.preview.feet)}</span>:

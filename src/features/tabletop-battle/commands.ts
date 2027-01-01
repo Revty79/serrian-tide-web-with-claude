@@ -98,6 +98,14 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     return [{summary:a.name+(o.side==="ally"?" now stands with the allies.":o.side==="enemy"?" is now an enemy.":" now stands on neither side."),
       actors:[a.id],evidence:o,private:a.hidden}];
   }
+  // Whoever dodges may need it to move out of the way.
+  if(o.op==="load"){
+    const a=actor(b,o.actor);
+    if(o.movement===null)delete a.load;
+    else a.load={movement:o.movement,reason:o.reason};
+    return [{summary:o.movement===null?a.name+"'s load counts again as recorded.":a.name+" moves at "+o.movement+"% with what they carry.",
+      actors:[o.actor],evidence:o,private:a.hidden}];
+  }
   // Cover, a shove or a Spell's own effect counts before the others answer or the results are in.
   if(o.op==="affect")return affect(tx,c,b,o);
   if(o.op==="unaffect")return unaffect(tx,c,b,o);
@@ -155,13 +163,6 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
       const a=actor(b,o.actor);
       a.hands=o.hands;
       return [{summary:"The G.O.D. reviewed grappling anatomy for "+a.name,actors:[o.actor],evidence:o}];
-    }
-    case "load":{
-      const a=actor(b,o.actor);
-      if(o.movement===null)delete a.load;
-      else a.load={movement:o.movement,reason:o.reason};
-      return [{summary:o.movement===null?a.name+"'s load counts again as recorded.":a.name+" moves at "+o.movement+"% with what they carry.",
-        actors:[o.actor],evidence:o,private:a.hidden}];
     }
     case "release":{
       const a=actor(b,o.actor);

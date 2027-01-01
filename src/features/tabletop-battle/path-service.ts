@@ -179,16 +179,17 @@ export async function dodgeReach(tx:Tx,c:Context,b:Battle,id:number){
   const a=actor(b,id);
   if(!b.field||!a.at||a.heldBy)return;
   try{
-    const {load,speed}=await pace(tx,c,b,a);
+    const {capacity,load,speed}=await pace(tx,c,b,a);
     const limbs=await readTimingLimbsInTransaction(tx,b.encounter,a.id);
-    return load.unknown||speed<=0?undefined:{speed,limbs,feet:speed/movementInjuryTiming(1,limbs).initiativeCost};
+    const stays=load.unknown?load.note+" The G.O.D. sets it under Manage participant.":speed>0?undefined:a.name+(capacity.baseMovement>0?" can't move with what they carry.":" can't move.");
+    return {speed,limbs,feet:stays?0:speed/movementInjuryTiming(1,limbs).initiativeCost,stays};
   }catch(error){
     if(!(error instanceof Error)||"query" in error)throw error;
   }
 }
 export async function planDodge(tx:Tx,c:Context,b:Battle,id:number,path:Point[]){
   const a=actor(b,id),reach=await dodgeReach(tx,c,b,id),s=await site(tx,c,b.field);
-  ensure(a.at&&reach&&s,a.name+" can't move while dodging.");
+  ensure(a.at&&reach&&!reach.stays&&s,reach?.stays??a.name+" can't move while dodging.");
   let plan;
   try{plan=measurePath(layout(s,b,a,true),[a.at,...path],reach.speed,reach.limbs);}
   catch{ensure(false,"That path is unavailable. Choose nearby clear squares or ask the G.O.D. to review movement.");}
