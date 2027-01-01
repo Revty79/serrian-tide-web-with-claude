@@ -626,12 +626,17 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await shot(wren, "play-spell-leave-out");
   await button(panel(wren), "Review action").click(); await panel(wren).getByText("Left out · " + who.wren).waitFor();
   const risk = panel(wren).getByRole("button", { name: /^Cast anyway and risk \d+ hit points?$/ }), deadly = Number(/\d+/.exec(await risk.innerText())[0]);
-  assert.equal(await button(panel(wren), "Commit action").isDisabled(), true); await risk.scrollIntoViewIfNeeded(); await shot(wren, "play-spell-short");
+  assert.equal(await button(panel(wren), "Commit action").isDisabled(), true); await panel(wren).getByText("This is raw magic: once it begins, only the G.O.D. can stop it.").waitFor(); await risk.scrollIntoViewIfNeeded(); await shot(wren, "play-spell-short");
   await risk.click(); await risk.waitFor({ state: "detached" }); await shot(wren, "play-spell-review");
   await button(panel(wren), "Commit action").click(); await panel(wren).getByText("Locked. Waiting for the other choices.").waitFor();
   for (const wolf of ["Wolf 1", "Wolf 2", "Wolf 3"]) {
     await pick(wolf).click(); await button(fight, "Hold").click(); await button(fight, "Confirm Hold").click(); await button(fight, "Hold").waitFor({ state: "detached" });
   }
+  // It is under way and takes their life, so stopping it is for the G.O.D. and not for them.
+  const stop = page => panel(page).getByText("Give up this action");
+  await panel(wren).getByText("Only your G.O.D. can stop it now.").scrollIntoViewIfNeeded(); assert.equal(await stop(wren).count(), 0); await shot(wren, "play-raw-player");
+  await pick(who.wren).click(); await fight.getByText("Whether it can still be stopped is your decision.").waitFor(); await stop(god).click();
+  await button(fight, "Give up Ring of Embers (new)").scrollIntoViewIfNeeded(); await shot(god, "play-raw-god");
   await button(fight, "Advance Initiative").click();
   await fight.getByText(`Left out by the caster: ${who.wren}.`).waitFor(); await shot(god, "play-spell-lands");
   await button(fight, "Resolve actions").click(); await fight.getByRole("button", { name: new RegExp("▶ " + who.wren) }).waitFor();
