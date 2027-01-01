@@ -156,3 +156,30 @@ test("a product nobody has can be deleted, with its files; one somebody has can'
   await assert.rejects(catalog.deleteProduct("creator", a), /“A Set” includes this product/); await catalog.deleteProduct("creator", set); await catalog.deleteProduct("creator", a); assert.ok(await one("select 1 from admin_event where action='store.deleted' and subject='First'"));
   const listed = await catalog.sellerProducts({ id: "creator", name: "creator", username: "creator", email: "", ...await authorityOf(db, "creator") }, false); assert.deepEqual(listed.filter(row => row.ordered).map(row => row.product.title).sort(), ["Peoples of the Reef", "The Reef, a setting"]);
 });
+
+test("what a G.O.D. made or bought is used in their Campaigns, and not in a player's own", async () => {
+  const { spellFrameworkSkills, requireCampaignFramework } = await import("@/features/characters/spell-framework-skills"), { campaignCreatureWhere } = await import("@/features/campaigns/campaign-creature-service");
+  const { createEmptySpell } = await import("@/features/spell-construction/utilities/spellFactory");
+  const { creature } = await import("@/db/creature-schema"), { item } = await import("@/db/item-schema"), { derivedAbility } = await import("@/db/derived-ability-schema");
+  const theirs = async (table: string, alone = "") => (await one<{ id: number }>(`update ${table} set is_system_canon=false, canon_marked_by_user_id=null, canon_marked_at=null, created_by_user_id='creator' where id=(select min(id) from ${table} where archived_at is null${alone}) returning id`)).id;
+  await rows("update skill set is_system_canon=true, canon_marked_by_user_id='owner', canon_marked_at=now() where created_by_user_id is null");
+  const spellcraft = (await one<{ id: number }>("select id from skill where name='Spellcraft'")).id, sphere = await newSkill("Coral", "creator", spellcraft);
+  await rows("update skill set tier=(select tier from skill where name='Fire' limit 1) where id=$1", [sphere]);
+  const made = { race: await newRace("Coral Folk", "creator"), skill: sphere, creature: await theirs("creatures"), item: await theirs("items", " and equipment_group='armor'"), derivedAbility: await theirs("derived_ability") }, tables = { race, skill, creature, item, derivedAbility };
+  const product = await make("creator", "Coral Coast", Object.entries(made).map(([kind, id]) => record(kind as RecordKind, id))); await publish("creator", product); await get("friend", product);
+  // The rival plays at both tables, and runs a Campaign of their own.
+  const campaigns = Object.fromEntries((await rows<{ id: number; by: string }>("insert into campaign (name,overview,attribute_points,skill_points,max_starting_skill,points_to_unlock_next_tier,max_points_in_skill,starting_credit_amount,currency_system,fate_point_method,assigned_fate_points,created_by_user_id) select 'Coast of ' || u,'',1,1,1,1,1,1,'Credits','Assigned',1,u from unnest(array['creator','friend','rival']) u returning id, created_by_user_id as by")).map(({ id, by }) => [by, id]));
+  for (const by of ["creator", "friend", "rival"]) await rows("insert into campaign_player (campaign_id, user_id) values ($1,'rival')", [campaigns[by]]);
+  for (const kind of Object.keys(made) as (keyof typeof made)[]) {
+    const table = tables[kind], allowed = async (by: string) => (await db.select({ id: table.id }).from(table).where(sql`${table.id} = ${made[kind]} and (${campaignCatalogWhere(table, campaigns[by])})`)).length;
+    assert.deepEqual(await Promise.all(["creator", "friend", "rival"].map(allowed)), [1, 1, 0], kind);
+  }
+  assert.deepEqual(await Promise.all(["creator", "friend", "rival"].map(async by => (await db.select({ id: creature.id }).from(creature).where(sql`${creature.id} = ${made.creature} and ${await campaignCreatureWhere(db, campaigns[by])}`)).length)), [1, 1, 0]);
+
+  // A Spell that a player makes belongs to one of the Campaign's Spheres.
+  const spell = { ...createEmptySpell(), frameworkSkillId: sphere }, offered = async (by: string) => (await spellFrameworkSkills(db, spell.tradition, campaigns[by])).some(({ id }) => id === sphere);
+  assert.deepEqual(await Promise.all(["creator", "friend", "rival"].map(offered)), [true, true, false]);
+  await requireCampaignFramework(db, spell, campaigns.friend); await requireCampaignFramework(db, spell, campaigns.rival, JSON.stringify(spell));
+  await assert.rejects(requireCampaignFramework(db, spell, campaigns.rival), /This Campaign doesn't have the Sphere of this Spell/);
+  await assert.rejects(requireCampaignFramework(db, spell, campaigns.rival, JSON.stringify(createEmptySpell())), /doesn't have the Sphere/);
+});

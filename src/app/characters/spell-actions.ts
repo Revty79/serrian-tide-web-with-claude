@@ -23,7 +23,7 @@ import {
   withCalculationSnapshot,
 } from "@/features/spell-construction/utilities/spellFactory";
 import { createStableId } from "@/features/spell-construction/utilities/ids";
-import { spellFrameworkSkills } from "@/features/characters/spell-framework-skills";
+import { requireCampaignFramework, spellFrameworkSkills } from "@/features/characters/spell-framework-skills";
 import { getCharacterManaProfiles } from "@/features/characters/character-rules";
 import { lockSpellFrameworkSkillReferenceInTransaction } from "@/features/skills/skill-framework-reference-service";
 
@@ -140,13 +140,14 @@ export async function saveCharacterSpell(
     );
 
     const [existing] = await tx
-      .select({ id: campaignCharacterSpellDocument.id, inSpellbook: campaignCharacterSpellDocument.inSpellbook })
+      .select({ id: campaignCharacterSpellDocument.id, inSpellbook: campaignCharacterSpellDocument.inSpellbook, document: campaignCharacterSpellDocument.documentJson })
       .from(campaignCharacterSpellDocument)
       .where(and(
         eq(campaignCharacterSpellDocument.characterId, characterId),
         eq(campaignCharacterSpellDocument.documentId, document.id),
       ))
       .limit(1);
+    await requireCampaignFramework(tx, document, character.campaign.id, existing?.document);
 
     if (existing) {
       const [saved] = await tx
@@ -259,6 +260,6 @@ export async function listPlayerSpellFrameworkSkills(
   characterId: number,
   tradition: Tradition,
 ): Promise<PlayerSpellFrameworkSkill[]> {
-  await getCharacter(characterId, false);
-  return spellFrameworkSkills(db, tradition);
+  const { campaign } = await getCharacter(characterId, false);
+  return spellFrameworkSkills(db, tradition, campaign.id);
 }

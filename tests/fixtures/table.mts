@@ -43,6 +43,7 @@ export async function openTable(database: string) {
   const campaign = await insert("campaign", { name: "Harbor", created_by_user_id: "god", attribute_points: 150, skill_points: 50, max_starting_skill: 25,
     points_to_unlock_next_tier: 25, max_points_in_skill: 100, starting_credit_amount: 100, currency_system: "Credits", fate_point_method: "Assigned", assigned_fate_points: 1 });
   for (const id of ["god", "ann", "bob"]) await insert("campaign_player", { campaign_id: campaign, user_id: id, is_npc_controller: id === "god" });
+  await rows("update skill set is_system_canon=true, canon_marked_by_user_id='god', canon_marked_at=now() where created_by_user_id is null");
   await rows("update creatures set is_system_canon=true, canon_marked_by_user_id='god', canon_marked_at=now() where id=any($1)", [[horse, slime]]);
   await insert("campaign_creature_selection", { campaign_id: campaign });
   for (const id of [horse, slime]) await insert("campaign_creature", { campaign_id: campaign, creature_id: id });

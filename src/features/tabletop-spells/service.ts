@@ -57,12 +57,12 @@ async function knownSpells(tx: Tx, { entity: { characterId }, tree, pools }: Cas
   return [...learned.flatMap(({ id, document }) => known(`catalog:${id}`, document, id)), ...own.flatMap(({ id, document }) => known(`personal:${id}`, document))];
 }
 
-async function magicOf(tx: Tx, { entity: { characterId }, tree, pools }: Caster): Promise<MagicOfCharacter[]> {
+async function magicOf(tx: Tx, { entity: { characterId, campaignId }, tree, pools }: Caster): Promise<MagicOfCharacter[]> {
   const [limit] = await tx.select({ most: reference.maxSpheres }).from(reference)
     .innerJoin(attribute, and(eq(attribute.attributeKey, reference.attributeKey), sql`${reference.score} = least(100, greatest(1, floor(${attribute.value})))`)).where(and(eq(attribute.characterId, characterId), eq(attribute.attributeKey, "INT")));
   const magic: MagicOfCharacter[] = [];
   for (const { system, level, currentMana: mana, maximumMana: maximum } of pools) {
-    const frameworks = await spellFrameworkSkills(tx, traditionOf(system));
+    const frameworks = await spellFrameworkSkills(tx, traditionOf(system), campaignId);
     magic.push({ system, level, mana, maximum, most: limit?.most ?? null, frameworks: frameworks.map(({ id, name }) => ({ id, name,
       has: [...new Set(tree.skillAllocations.filter(({ skillId, points }) => skillId === id && points > 0).flatMap(entry => getCastingSystemForAllocation(tree, entry.id) ?? []))] })) });
   }
