@@ -7,7 +7,7 @@ import { horse, human, openTable, slime } from "../fixtures/table.mjs";
 const table = await openTable("evolutions"), { campaign, character, db, health, insert, pool, rows } = table;
 const { executePersistentEvolution, executePersistentEvolutionReturn, previewPersistentEvolution, previewPersistentEvolutionReturn, readCompanionMaximums, readEvolutionHistory } = await import("@/features/evolutions/evolution-execution-service");
 const { createCreatureNpcInTransaction, readCreatureNpcTemplateInTransaction } = await import("@/features/creatures/creature-npc-constructor-service");
-const { validateQuintessenceAttributeIncrease } = await import("@/features/characters/quintessence-rules");
+const { getAttributePointsPastMaximum } = await import("@/features/characters/quintessence-rules");
 const { emptyRaceEvolutionTransition } = await import("@/features/races/race-evolution-transition");
 type Transition = import("@/features/races/race-evolution-transition").RaceEvolutionTransition;
 const god = { userId: "god", roles: ["god" as const] };
@@ -51,14 +51,14 @@ async function goBack(kind: "race" | "creature", id: number) {
 for (const [who, npc] of [["a player's Character", false], ["an NPC with a Race", true]] as const)
   test(who + " keeps 45 Strength through an Evolution and can now advance to 55", async () => {
     const id = await tideborn(npc ? "Gatekeeper" : "Wren", npc), before = await attributes(id), healthBefore = await total(id);
-    const increase = (racialMaximum: number | null, quantity: number) => validateQuintessenceAttributeIncrease({ currentAttributeValue: before.STR, quantity, racialMaximum });
+    const double = (maximum: number | null, quantity: number) => getAttributePointsPastMaximum({ currentAttributeValue: before.STR, quantity, maximum });
     const { preview } = await evolve("race", id, await path());
     const { before: from, after: to } = preview.definitionChanges!;
     assert.deepEqual([from.maximums!.STR, to.maximums!.STR, to.maximums!.DEX, to.maximums!.CHR], [45, 55, 50, null]);
     assert.deepEqual(await attributes(id), before);
     assert.deepEqual(await profile(id), { race: races.storm, health: 1, movement: 2, magic: 3 });
     assert.equal(await total(id), healthBefore);
-    assert.throws(() => increase(from.maximums!.STR, 1)); assert.equal(increase(to.maximums!.STR, 10), 55); assert.throws(() => increase(to.maximums!.STR, 11));
+    assert.deepEqual([double(from.maximums!.STR, 10), double(to.maximums!.STR, 10), double(to.maximums!.STR, 11)], [10, 0, 1], "ten points at the normal price, and then double");
 
     // Going back to the first Race takes nothing that was earned since.
     await rows("update campaign_character_attribute set value=50 where character_id=$1 and attribute_key='STR'", [id]);
@@ -79,7 +79,7 @@ test("an older path that lists an Attribute doesn't count it, and a value above 
   const id = await tideborn("Old Salt", false, { DEX: 60 }), before = await attributes(id);
   const { preview, event } = await evolve("race", id, await path({ attributes: [{ key: "STR", operation: "add", value: 10 }] }));
   assert.ok(preview.warnings.some(w => /older path also lists Attribute changes/.test(w)));
-  assert.ok(preview.warnings.some(w => /^Dexterity stays 60\. .*Stormborn allows 50/.test(w)));
+  assert.ok(preview.warnings.some(w => /^Dexterity stays 60\. Stormborn's maximum is 50, so each further point costs double/.test(w)));
   assert.deepEqual(await attributes(id), before);
   assert.deepEqual(event.evidence.raceTransition!.authored.attributes, [{ key: "STR", operation: "add", value: 10 }], "what the path said stays in the history");
   assert.equal((await readEvolutionHistory(id, god)).length, 1);
@@ -131,7 +131,7 @@ test("a companion keeps its Attributes, and the evolved Creature's are the highe
   const { before: from, after: to } = preview.definitionChanges!;
   assert.equal(from.maximums, undefined); assert.equal(to.maximums!.Strength, 55); assert.deepEqual((await readCompanionMaximums(db, companion.id)), to.maximums);
   assert.equal(preview.hasIndividualOverrides, false, "its own Attributes are kept, so nothing is replaced");
-  assert.ok(preview.warnings.some(w => /^Dexterity stays 90\. It can't advance/.test(w))); assert.ok(!preview.warnings.some(w => /^Strength stays/.test(w)));
+  assert.ok(preview.warnings.some(w => /^Dexterity stays 90\. .*costs double/.test(w))); assert.ok(!preview.warnings.some(w => /^Strength stays/.test(w)));
   // Everything else is the evolved Creature's, and Health counts its own Constitution.
   const body = await companion.saved(), grown = (await db.transaction(tx => readCreatureNpcTemplateInTransaction(tx, slime)))!;
   assert.deepEqual([body.id, body.core.size, body.attacks.length], [slime, grown.core.size, grown.attacks.length]);

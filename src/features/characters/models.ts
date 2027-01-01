@@ -69,6 +69,8 @@ export type CharacterProfile = {
   hpMultiplierSteps: number;
   baseMovementSteps: number;
   baseMagicSteps: number;
+  /** Points of Constitution given up for Mana. They are gone from the value and from its maximum. */
+  constitutionGiven: number;
   fatePoints: number | null;
   fateRoll?: number | null;
   creditsRemaining: number;
@@ -333,7 +335,7 @@ export type CharacterDraft = {
   name: string;
   npcRoleLabel?: string;
   expectedCommerceVersion?: number;
-  profile: Omit<CharacterProfile, "characterId" | "commerceVersion" | "creationCompletedAt" | "createdAt" | "updatedAt">;
+  profile: Omit<CharacterProfile, "characterId" | "constitutionGiven" | "commerceVersion" | "creationCompletedAt" | "createdAt" | "updatedAt">;
   attributes: Record<CharacterAttributeKey, number>;
   skillAllocations: CharacterSkillAllocationDraft[];
   items: Array<{ itemId: number; quantity: number; unitCostCredits: number }>;

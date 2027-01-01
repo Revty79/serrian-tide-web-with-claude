@@ -6,10 +6,10 @@ import {
   getBaseMovementStepsAfterPurchase,
   getHpMultiplierStepsAfterPurchase,
   getExperienceFromQuintessence,
+  getAttributePointsPastMaximum,
   getMaximumQuintessenceAttributeIncrease,
   getQuintessenceCost,
   getQuintessenceSpendingLedger,
-  validateQuintessenceAttributeIncrease,
 } from "./quintessence-rules";
 
 test("Quintessence charges 5 Q per Attribute point and 10 Q per Fate Point", () => {
@@ -168,109 +168,41 @@ test("Q to XP increases available XP and Lifetime Q but not Lifetime XP", () => 
   });
 });
 
-test("an Attribute below its racial maximum can be raised to that maximum", () => {
-  assert.equal(validateQuintessenceAttributeIncrease({
-    currentAttributeValue: 16,
-    quantity: 2,
-    racialMaximum: 18,
-  }), 18);
-  assert.equal(validateQuintessenceAttributeIncrease({
-    currentAttributeValue: 18,
-    quantity: 2,
-    racialMaximum: null,
-  }), 20);
-});
-
-test("an Attribute purchase cannot exceed its racial maximum and changes no ledger state", () => {
-  const state = {
-    attributeValue: 17,
-    quintessence: 20,
-    totalQuintessence: 7,
+test("points past the maximum cost 10 Quintessence each, and there is no end to them", () => {
+  // The owner's words: "if your natural max is 50, 10 quin will get you to 51".
+  const buy = (currentAttributeValue: number, quantity: number, maximum: number | null) => {
+    const pastMaximum = getAttributePointsPastMaximum({ currentAttributeValue, quantity, maximum });
+    return getQuintessenceCost("attribute", quantity, pastMaximum);
   };
-  const before = { ...state };
-
-  assert.throws(() => {
-    const attributeValue = validateQuintessenceAttributeIncrease({
-      currentAttributeValue: state.attributeValue,
-      quantity: 2,
-      racialMaximum: 18,
-    });
-    const ledger = getQuintessenceSpendingLedger({
-      purchaseType: "attribute",
-      quantity: 2,
-      quintessence: state.quintessence,
-      totalQuintessence: state.totalQuintessence,
-      experience: 0,
-      totalExperience: 0,
-    });
-    Object.assign(state, {
-      attributeValue,
-      quintessence: ledger.quintessence,
-      totalQuintessence: ledger.totalQuintessence,
-    });
-  }, /racial maximum of 18/);
-  assert.deepEqual(state, before);
+  assert.equal(buy(50, 1, 50), 10);
+  assert.equal(buy(16, 2, 18), 10);
+  assert.equal(buy(17, 2, 18), 15);
+  assert.equal(buy(60, 5, 50), 50);
+  assert.equal(buy(18, 2, null), 10);
+  assert.equal(buy(17.5, 1, 18), 10);
 });
 
-test("an Attribute exactly at its racial maximum cannot be increased", () => {
-  assert.throws(
-    () => validateQuintessenceAttributeIncrease({
-      currentAttributeValue: 18,
-      quantity: 1,
-      racialMaximum: 18,
-    }),
-    /racial maximum of 18/,
-  );
+test("how many points someone can buy counts both prices", () => {
+  const most = (quintessence: number, currentAttributeValue: number, maximum: number | null) =>
+    getMaximumQuintessenceAttributeIncrease({ quintessence, currentAttributeValue, maximum });
+  assert.equal(most(5, 10, 18), 1);
+  assert.equal(most(20, 16, 18), 3);
+  assert.equal(most(25, 17, 18), 3);
+  assert.equal(most(20, 18, 18), 2);
+  assert.equal(most(9, 18, 18), 0);
+  assert.equal(most(20, 18, null), 4);
 });
 
-test("Attribute quantity is constrained by both Quintessence and the racial maximum", () => {
-  assert.equal(getMaximumQuintessenceAttributeIncrease({
-    quintessence: 25,
-    currentAttributeValue: 17,
-    racialMaximum: 18,
-  }), 1);
-  assert.equal(getMaximumQuintessenceAttributeIncrease({
-    quintessence: 5,
-    currentAttributeValue: 10,
-    racialMaximum: 18,
-  }), 1);
-  assert.equal(getMaximumQuintessenceAttributeIncrease({
-    quintessence: 20,
-    currentAttributeValue: 16,
-    racialMaximum: 18,
-  }), 2);
-  assert.equal(getMaximumQuintessenceAttributeIncrease({
-    quintessence: 20,
-    currentAttributeValue: 18,
-    racialMaximum: 18,
-  }), 0);
-  assert.equal(getMaximumQuintessenceAttributeIncrease({
-    quintessence: 20,
-    currentAttributeValue: 18,
-    racialMaximum: null,
-  }), 4);
-});
-
-test("a successful capped Attribute purchase preserves Q lifetime accounting", () => {
-  const attributeValue = validateQuintessenceAttributeIncrease({
-    currentAttributeValue: 16,
-    quantity: 2,
-    racialMaximum: 18,
-  });
-  const ledger = getQuintessenceSpendingLedger({
+test("a purchase past the maximum takes the whole price and nothing when it can't be paid", () => {
+  const spend = (quintessence: number) => getQuintessenceSpendingLedger({
     purchaseType: "attribute",
     quantity: 2,
-    quintessence: 20,
+    pastMaximum: 1,
+    quintessence,
     totalQuintessence: 7,
     experience: 8,
     totalExperience: 50,
   });
-
-  assert.deepEqual({ attributeValue, ...ledger }, {
-    attributeValue: 18,
-    quintessence: 10,
-    totalQuintessence: 17,
-    experience: 8,
-    totalExperience: 50,
-  });
+  assert.deepEqual(spend(20), { quintessence: 5, totalQuintessence: 22, experience: 8, totalExperience: 50 });
+  assert.throws(() => spend(14), /costs 15 Quintessence, but only 14/);
 });

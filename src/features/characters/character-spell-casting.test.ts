@@ -91,6 +91,7 @@ function aggregate(): CharacterAggregate {
       hpMultiplierSteps: 0,
       baseMovementSteps: 0,
       baseMagicSteps: 0,
+      constitutionGiven: 0,
       fatePoints: 0,
       creditsRemaining: 0,
       creationCompletedAt: "completed",

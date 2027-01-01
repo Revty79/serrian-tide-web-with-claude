@@ -380,6 +380,16 @@ export function getRaceAttributeCap(
   );
 }
 
+/** How high someone's own Attribute goes at the normal price: what the Race allows, less the Constitution they gave for Mana. */
+export function getAttributeMaximum(
+  race: Parameters<typeof getRaceAttributeCap>[0],
+  key: CharacterAttributeKey,
+  constitutionGiven: number,
+) {
+  const cap = getRaceAttributeCap(race, key);
+  return cap === null || key !== "CON" ? cap : Math.max(0, cap - constitutionGiven);
+}
+
 export function getRecordedSpellLevel(
   skill: CharacterSkillReference,
 ): CharacterSpellAccessLevel | null {
@@ -1123,20 +1133,4 @@ export function evaluateCharacterReadiness(
     fundsRemaining,
     issues,
   };
-}
-
-/**
- * Compatibility export for older character UI code.
- * Advancement itself imports the dedicated quintessence-rules module.
- */
-export function getQuintessenceCost(
-  purchaseType: "attribute" | "fatePoints" | "experience",
-  quantity: number,
-) {
-  if (!Number.isInteger(quantity) || quantity <= 0) {
-    return Number.POSITIVE_INFINITY;
-  }
-  if (purchaseType === "attribute") return quantity * 5;
-  if (purchaseType === "fatePoints") return quantity * 10;
-  return quantity;
 }

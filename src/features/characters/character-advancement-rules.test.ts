@@ -128,6 +128,7 @@ function aggregate(): CharacterAggregate {
       hpMultiplierSteps: 0,
       baseMovementSteps: 0,
       baseMagicSteps: 0,
+      constitutionGiven: 0,
       fatePoints: 3,
       creditsRemaining: 80,
       creationCompletedAt: "completed",
@@ -555,7 +556,7 @@ test("an unowned Special Ability rejection leaves allocations and XP ledgers unc
   assert.deepEqual({ resources, allocations }, before);
 });
 
-test("the server enforces racial caps, locks Q accounting, and preserves Lifetime XP", () => {
+test("the server works out the price past the maximum, locks Q accounting, and preserves Lifetime XP", () => {
   const source = readFileSync("src/app/characters/actions.ts", "utf8");
   const start = source.indexOf("export async function spendCharacterQuintessence(");
   const end = source.indexOf("function revalidateCharacterAdvancementPaths(", start);
@@ -569,17 +570,18 @@ test("the server enforces racial caps, locks Q accounting, and preserves Lifetim
   );
   assert.match(action, /raceId: campaignCharacterProfile\.raceId/);
   assert.match(action, /\.from\(raceAttributeCap\)/);
-  assert.match(action, /validateQuintessenceAttributeIncrease\(\{/);
+  assert.match(action, /constitutionGiven: campaignCharacterProfile\.constitutionGiven/);
   assert.match(action, /const ledger = getQuintessenceSpendingLedger\(/);
 
-  const racialCapValidation = action.indexOf(
-    "validatedAttributeFinalValue = validateQuintessenceAttributeIncrease({",
+  const pastMaximum = action.indexOf(
+    "pastMaximum = getAttributePointsPastMaximum({",
   );
   const ledgerValidation = action.indexOf(
     "const ledger = getQuintessenceSpendingLedger({",
   );
   const attributeWrite = action.indexOf(".update(campaignCharacterAttribute)");
-  assert.ok(racialCapValidation >= 0 && racialCapValidation < ledgerValidation);
+  assert.ok(pastMaximum >= 0 && pastMaximum < ledgerValidation);
+  assert.match(action.slice(ledgerValidation, attributeWrite), /\n      pastMaximum,\n/);
   assert.ok(ledgerValidation < attributeWrite);
 
   const profileWriteStart = action.indexOf(".update(campaignCharacterProfile)");
@@ -600,14 +602,15 @@ test("an archived Character can't spend Experience or Quintessence", () => {
   }
 });
 
-test("the Quintessence UI applies both the selected Race cap and Q affordability", () => {
+test("the Quintessence UI shows the price past the maximum and what the Character can afford", () => {
   const source = readFileSync(
     "src/app/realms/characters/[characterId]/advance/advance-workspace.tsx",
     "utf8",
   );
 
-  assert.match(source, /getRaceAttributeCap\([\s\S]*?aggregate\.selectedRace/);
+  assert.match(source, /getAttributeMaximum\([\s\S]*?aggregate\.selectedRace[\s\S]*?constitutionGiven/);
   assert.match(source, /getMaximumQuintessenceAttributeIncrease\(\{/);
   assert.match(source, /maximum={maximumAttributeQuantity}/);
-  assert.match(source, /Racial maximum .* reached\./);
+  assert.match(source, /Each point past it costs double\./);
+  assert.match(source, /getQuintessenceCost\("attribute", selectedAttributePurchaseQuantity, selectedAttributePastMaximum\)/);
 });

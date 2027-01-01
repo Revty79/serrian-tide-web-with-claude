@@ -8,8 +8,7 @@ import {getAttributeModifier,getAttributeRollTarget,getBaseInitiative,getCharact
 import {getPrintableCharacterSkillRows} from "@/features/characters/character-print";
 import {buildCharacterAdvancementTree,canPlayerAdvanceSkillWithExperience,getExperienceSpendingLedger,getInitialAdvancementAllocations,
   getMaximumAffordableSkillPoints,getSkillAdvancementCost} from "@/features/characters/character-advancement-rules";
-import {getMaximumQuintessenceAttributeIncrease,getQuintessenceCost,getQuintessenceSpendingLedger,
-  validateQuintessenceAttributeIncrease} from "@/features/characters/quintessence-rules";
+import {getAttributePointsPastMaximum,getMaximumQuintessenceAttributeIncrease,getQuintessenceCost,getQuintessenceSpendingLedger} from "@/features/characters/quintessence-rules";
 import {spellRecords} from "@/features/characters/spell-level";
 import {createContainer,createEmptySpell} from "@/features/spell-construction/utilities/spellFactory";
 import {getCampaignMoneyBreakdown,getCanonicalCreditsFromHoldings} from "@/features/characters/currency-rules";
@@ -161,8 +160,12 @@ test("Quintessence: 5 for an Attribute point, 10 for a Fate Point, 25 for a quar
   assert.deepEqual((["attribute","fatePoints","hpMultiplier","baseMovement","baseMagic","experience"] as const).map(kind=>getQuintessenceCost(kind,2)),[10,20,50,50,50,2]);
   assert.deepEqual(getQuintessenceSpendingLedger({purchaseType:"experience",quantity:3,quintessence:5,totalQuintessence:1,experience:7,totalExperience:9}),
     {quintessence:2,totalQuintessence:4,experience:37,totalExperience:9});
-  assert.equal(getMaximumQuintessenceAttributeIncrease({quintessence:23,currentAttributeValue:38,racialMaximum:40}),2);
-  assert.throws(()=>validateQuintessenceAttributeIncrease({currentAttributeValue:38,quantity:3,racialMaximum:40}));
+});
+test("past the maximum an Attribute point costs 10 Quintessence, whenever you like and without an end",()=>{
+  const price=(currentAttributeValue:number,quantity:number)=>
+    getQuintessenceCost("attribute",quantity,getAttributePointsPastMaximum({currentAttributeValue,quantity,maximum:50}));
+  assert.deepEqual([price(49,1),price(50,1),price(48,3),price(70,2)],[5,10,20,20]);
+  assert.equal(getMaximumQuintessenceAttributeIncrease({quintessence:23,currentAttributeValue:48,maximum:50}),3);
 });
 test("a Special Ability's score is its best investment plus the Race's, and it needs 100 minus that score",()=>{
   const score=specialAbilityScore(6,[{skillId:6,points:20},{skillId:6,points:30}],[{skillId:6,value:7}]);

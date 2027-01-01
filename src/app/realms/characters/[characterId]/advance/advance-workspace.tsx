@@ -18,7 +18,7 @@ import {
   getCharacterHpMultiplier,
   getCharacterBaseMagic,
   getCharacterMovementBaseValue,
-  getRaceAttributeCap,
+  getAttributeMaximum,
   SPECIAL_ABILITY_EFFECTIVE_MAXIMUM,
 } from "@/features/characters/character-rules";
 import {
@@ -29,6 +29,7 @@ import {
   type CharacterSkillAllocationDraft,
 } from "@/features/characters/models";
 import {
+  ATTRIBUTE_PAST_MAXIMUM_QUINTESSENCE_COST,
   ATTRIBUTE_QUINTESSENCE_COST,
   BASE_MAGIC_QUINTESSENCE_COST,
   BASE_MAGIC_STEP,
@@ -38,6 +39,7 @@ import {
   FATE_POINT_QUINTESSENCE_COST,
   HP_MULTIPLIER_QUINTESSENCE_COST,
   HP_MULTIPLIER_STEP,
+  getAttributePointsPastMaximum,
   getExperienceFromQuintessence,
   getMaximumQuintessenceAttributeIncrease,
   getQuintessenceCost,
@@ -87,18 +89,24 @@ export function AdvanceWorkspace({ initialAggregate, fighting }: { initialAggreg
   const selectedAttributeValue = aggregate.attributes.find(
     (attribute) => attribute.attributeKey === attributeKey,
   )?.value ?? 0;
-  const selectedAttributeRacialMaximum = getRaceAttributeCap(
+  const selectedAttributeMaximum = getAttributeMaximum(
     aggregate.selectedRace,
     attributeKey,
+    aggregate.profile.constitutionGiven,
   );
   const maximumAttributeQuantity = getMaximumQuintessenceAttributeIncrease({
     quintessence: aggregate.profile.quintessence,
     currentAttributeValue: selectedAttributeValue,
-    racialMaximum: selectedAttributeRacialMaximum,
+    maximum: selectedAttributeMaximum,
   });
   const selectedAttributePurchaseQuantity = maximumAttributeQuantity < 1
     ? 0
     : Math.min(attributeQuantity, maximumAttributeQuantity);
+  const selectedAttributePastMaximum = getAttributePointsPastMaximum({
+    currentAttributeValue: selectedAttributeValue,
+    maximum: selectedAttributeMaximum,
+    quantity: selectedAttributePurchaseQuantity,
+  });
   const maximumFateQuantity = Math.floor(
     aggregate.profile.quintessence / FATE_POINT_QUINTESSENCE_COST,
   );
@@ -156,12 +164,12 @@ export function AdvanceWorkspace({ initialAggregate, fighting }: { initialAggreg
       aggregate.profile.baseMovementSteps + selectedBaseMovementQuantity,
     ),
   }));
-  const pendingQuintessenceCost = pendingQuintessence
-    ? getQuintessenceCost(
-        pendingQuintessence.purchaseType,
-        pendingQuintessence.quantity,
-      )
-    : 0;
+  const purchaseCost = (purchase: PendingQuintessencePurchase) => getQuintessenceCost(
+    purchase.purchaseType,
+    purchase.quantity,
+    purchase.purchaseType === "attribute" ? selectedAttributePastMaximum : 0,
+  );
+  const pendingQuintessenceCost = pendingQuintessence ? purchaseCost(pendingQuintessence) : 0;
 
   function resetExperiencePlan(nextAggregate = aggregate) {
     nextDraftId.current = -1;
@@ -223,7 +231,7 @@ export function AdvanceWorkspace({ initialAggregate, fighting }: { initialAggreg
   }
 
   function beginQuintessencePurchase(purchase: PendingQuintessencePurchase) {
-    const cost = getQuintessenceCost(purchase.purchaseType, purchase.quantity);
+    const cost = purchaseCost(purchase);
     if (cost > aggregate.profile.quintessence) return;
     setFeedback(null);
     setPendingQuintessence(purchase);
@@ -232,7 +240,7 @@ export function AdvanceWorkspace({ initialAggregate, fighting }: { initialAggreg
   async function confirmQuintessencePurchase() {
     if (!pendingQuintessence || busy) return;
     const purchase = pendingQuintessence;
-    const cost = getQuintessenceCost(purchase.purchaseType, purchase.quantity);
+    const cost = purchaseCost(purchase);
     setBusy(true);
     setFeedback(null);
     try {
@@ -373,12 +381,12 @@ export function AdvanceWorkspace({ initialAggregate, fighting }: { initialAggreg
           </header>
           <div className="quintessence-purchases">
             <article className="quintessence-purchase">
-              <div className="quintessence-purchase__heading"><span aria-hidden="true">A</span><div><strong>Attribute Advancement</strong><small>{ATTRIBUTE_QUINTESSENCE_COST} Q per +1</small></div></div>
-              <p>Increase one core Attribute after Character Creation. {selectedAttributeRacialMaximum === null ? "No racial maximum is recorded for this Attribute." : `Racial maximum: ${displayNumber(selectedAttributeRacialMaximum)}.`}</p>
+              <div className="quintessence-purchase__heading"><span aria-hidden="true">A</span><div><strong>Attribute Advancement</strong><small>{ATTRIBUTE_QUINTESSENCE_COST} Q per +1, {ATTRIBUTE_PAST_MAXIMUM_QUINTESSENCE_COST} Q past the maximum</small></div></div>
+              <p>Increase one core Attribute after Character Creation. {selectedAttributeMaximum === null ? "No maximum is recorded for this Attribute." : `Maximum: ${displayNumber(selectedAttributeMaximum)}. Each point past it costs double.`}{attributeKey === "CON" && aggregate.profile.constitutionGiven > 0 ? ` ${aggregate.profile.constitutionGiven} given for Mana.` : ""}</p>
               <Field label="Attribute"><select value={attributeKey} onChange={(event) => setAttributeKey(event.target.value as CharacterAttributeKey)}>{CHARACTER_ATTRIBUTE_KEYS.map((key) => <option key={key} value={key}>{CHARACTER_ATTRIBUTE_LABELS[key]}</option>)}</select></Field>
-              <QuantityPicker label="Attribute points" value={selectedAttributePurchaseQuantity} maximum={maximumAttributeQuantity} onChange={setAttributeQuantity} disabledMessage={selectedAttributeRacialMaximum !== null && selectedAttributeValue >= selectedAttributeRacialMaximum - 0.000_001 ? `Racial maximum ${displayNumber(selectedAttributeRacialMaximum)} reached.` : undefined} displayZeroWhenDisabled />
-              <div className="quintessence-purchase__result"><span>{CHARACTER_ATTRIBUTE_LABELS[attributeKey]}</span><strong>{displayNumber(selectedAttributeValue)} → {displayNumber(selectedAttributeValue + selectedAttributePurchaseQuantity)}</strong></div>
-              <button type="button" disabled={busy || fighting || maximumAttributeQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "attribute", quantity: selectedAttributePurchaseQuantity, attributeKey })}>{selectedAttributePurchaseQuantity > 0 ? `Review · ${getQuintessenceCost("attribute", selectedAttributePurchaseQuantity)} Q` : selectedAttributeRacialMaximum !== null && selectedAttributeValue >= selectedAttributeRacialMaximum - 0.000_001 ? "Racial Maximum Reached" : "Not Enough Quintessence"}</button>
+              <QuantityPicker label="Attribute points" value={selectedAttributePurchaseQuantity} maximum={maximumAttributeQuantity} onChange={setAttributeQuantity} displayZeroWhenDisabled />
+              <div className="quintessence-purchase__result"><span>{CHARACTER_ATTRIBUTE_LABELS[attributeKey]}{selectedAttributePastMaximum > 0 ? ` · ${selectedAttributePastMaximum} past the maximum` : ""}</span><strong>{displayNumber(selectedAttributeValue)} → {displayNumber(selectedAttributeValue + selectedAttributePurchaseQuantity)}</strong></div>
+              <button type="button" disabled={busy || fighting || maximumAttributeQuantity < 1} onClick={() => beginQuintessencePurchase({ purchaseType: "attribute", quantity: selectedAttributePurchaseQuantity, attributeKey })}>{selectedAttributePurchaseQuantity > 0 ? `Review · ${getQuintessenceCost("attribute", selectedAttributePurchaseQuantity, selectedAttributePastMaximum)} Q` : "Not Enough Quintessence"}</button>
             </article>
 
             <article className="quintessence-purchase">
@@ -484,14 +492,12 @@ function QuantityPicker({
   value,
   maximum,
   onChange,
-  disabledMessage,
   displayZeroWhenDisabled = false,
 }: {
   label: string;
   value: number;
   maximum: number;
   onChange: (value: number) => void;
-  disabledMessage?: string;
   displayZeroWhenDisabled?: boolean;
 }) {
   const disabled = maximum < 1;
@@ -509,7 +515,7 @@ function QuantityPicker({
         <button type="button" disabled={disabled || value >= maximum} onClick={() => change(value + 1)}>+</button>
         <button type="button" disabled={disabled || value >= maximum} onClick={() => change(maximum)}>Max</button>
       </div>
-      <small>{disabled ? disabledMessage ?? "Not enough Quintessence for one." : `Choose from 1 to ${maximum}.`}</small>
+      <small>{disabled ? "Not enough Quintessence for one." : `Choose from 1 to ${maximum}.`}</small>
     </div>
   );
 }

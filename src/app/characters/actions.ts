@@ -92,6 +92,7 @@ import {
   getCharacterManaProfiles,
   getEffectiveSkillMaximum,
   getEffectiveSkillPoints,
+  getAttributeMaximum,
   getRaceAttributeCap,
   getRacialSkillGrant,
   getSkillPointsUsed,
@@ -118,9 +119,9 @@ import {
   getBaseMagicStepsAfterPurchase,
   getBaseMovementStepsAfterPurchase,
   getHpMultiplierStepsAfterPurchase,
+  getAttributePointsPastMaximum,
   getQuintessenceSpendingLedger,
   type CharacterQuintessencePurchaseType,
-  validateQuintessenceAttributeIncrease,
 } from "@/features/characters/quintessence-rules";
 import { assertNoActiveCombatCharacters } from "@/features/convergence/noncombat-service";
 import { assembleDerivedAbilityCatalog } from "@/features/derived-abilities/derived-ability-catalog";
@@ -992,6 +993,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       hpMultiplierSteps: profileRow.hpMultiplierSteps ?? 0,
       baseMovementSteps: profileRow.baseMovementSteps ?? 0,
       baseMagicSteps: profileRow.baseMagicSteps ?? 0,
+      constitutionGiven: profileRow.constitutionGiven,
       fatePoints: profileRow.fatePoints,
       fateRoll: profileRow.fateRoll,
       creditsRemaining: profileRow.creditsRemaining,
@@ -2242,6 +2244,7 @@ export async function spendCharacterQuintessence(
         hpMultiplierSteps: campaignCharacterProfile.hpMultiplierSteps,
         baseMovementSteps: campaignCharacterProfile.baseMovementSteps,
         baseMagicSteps: campaignCharacterProfile.baseMagicSteps,
+        constitutionGiven: campaignCharacterProfile.constitutionGiven,
         creationCompletedAt: campaignCharacterProfile.creationCompletedAt,
       })
       .from(campaignCharacterProfile)
@@ -2258,7 +2261,8 @@ export async function spendCharacterQuintessence(
     }
     // During a fight, Quintessence still buys Fate Points. Permanent growth waits (owner ruling 21).
     if (purchaseType !== "fatePoints") await assertNoActiveCombatCharacters(tx, [characterId], ADVANCEMENT_WAITS);
-    let validatedAttributeFinalValue: number | null = null;
+    let attributeValue = 0;
+    let pastMaximum = 0;
     if (purchaseType === "attribute") {
       const [currentAttribute] = await tx
         .select({ value: campaignCharacterAttribute.value })
@@ -2274,7 +2278,7 @@ export async function spendCharacterQuintessence(
       if (!currentAttribute) {
         throw new Error("The selected Character Attribute could not be found.");
       }
-      let racialMaximum: number | null = null;
+      let maximum: number | null = null;
       if (profile.raceId !== null) {
         const capRows = await tx
           .select({
@@ -2284,18 +2288,20 @@ export async function spendCharacterQuintessence(
           .from(raceAttributeCap)
           .where(eq(raceAttributeCap.raceId, profile.raceId))
           .for("share");
-        racialMaximum = getRaceAttributeCap({ attributeCaps: capRows }, attributeKey!);
+        maximum = getAttributeMaximum({ attributeCaps: capRows }, attributeKey!, profile.constitutionGiven);
       }
-      validatedAttributeFinalValue = validateQuintessenceAttributeIncrease({
+      pastMaximum = getAttributePointsPastMaximum({
         currentAttributeValue: currentAttribute.value,
         quantity,
-        racialMaximum,
+        maximum,
       });
+      attributeValue = currentAttribute.value + quantity;
     }
 
     const ledger = getQuintessenceSpendingLedger({
       purchaseType,
       quantity,
+      pastMaximum,
       quintessence: profile.quintessence,
       totalQuintessence: profile.totalQuintessence,
       experience: profile.experience,
@@ -2314,7 +2320,7 @@ export async function spendCharacterQuintessence(
     if (purchaseType === "attribute") {
       await tx
         .update(campaignCharacterAttribute)
-        .set({ value: validatedAttributeFinalValue! })
+        .set({ value: attributeValue })
         .where(
           and(
             eq(campaignCharacterAttribute.characterId, characterId),

@@ -28,7 +28,7 @@ const race: Record<string, string> = {
   Size: "Choose how large members of this Race are, from Minuscule to Colossal. This choice does not automatically raise or lower a Character's Attributes.",
   "Base Magic": "The racial Mana multiplier: Skill Mana 5 × Base Magic 3 gives 15 Mana. A Character's permanent increases use the existing Quintessence advancement.",
   Attribute: "Use one of the six normal Attributes: STR, DEX, CON, INT, WIS or CHR. This row sets that Attribute's racial cap.",
-  "Attribute Cap": "The highest score a Character of this Race can buy during Character Creation. For example, a cap of 40 means they cannot buy that Attribute above 40. It does not give them 40 points.",
+  "Attribute Cap": "The highest score a Character of this Race can buy during Character Creation. For example, a cap of 40 means they cannot buy that Attribute above 40. It does not give them 40 points. Later, each point past the cap costs double: 10 Quintessence instead of 5.",
   "Age Range Text": "Describe the Race's typical lifespan or life stages for readers. Minimum and Maximum Age hold the separate numeric bounds.",
   "Minimum Age": "Enter the youngest age listed for this Race. Leave it blank if the rule does not give a minimum. Explain life stages in Age Range Text.",
   "Maximum Age": "Enter the oldest age listed for this Race. Leave it blank if the rule does not give a maximum.",

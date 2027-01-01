@@ -4,7 +4,7 @@ import { readRaceNaturalAttacksInTransaction } from "@/features/races/race-natur
 import { readRaceNaturalProtectionInTransaction } from "@/features/races/race-natural-protection-service";
 import { appliedRaceEvolutionAdjustments, applyRaceEvolutionTransition, normalizeRaceEvolutionTransition, removeRaceEvolutionAdjustments } from "@/features/races/race-evolution-transition";
 import "server-only";
-import { getRaceAttributeCap } from "@/features/characters/character-rules";
+import { getAttributeMaximum, getRaceAttributeCap } from "@/features/characters/character-rules";
 import { CHARACTER_ATTRIBUTE_KEYS, CHARACTER_ATTRIBUTE_LABELS } from "@/features/characters/models";
 import { permanentTransitionFormBlockers } from "@/features/forms/form-runtime-service";
 import { assertCampaignRaceGrantsInTransaction, assertCampaignSkillGrantsInTransaction } from "@/features/campaigns/campaign-skill-access-service";
@@ -108,6 +108,7 @@ async function raceDefinitionEvidence(tx: Tx, root: typeof race.$inferSelect) {
 }
 const attributeMaximums = (attributeCaps: Array<typeof raceAttributeCap.$inferSelect>) =>
   Object.fromEntries(CHARACTER_ATTRIBUTE_KEYS.map(key => [key, getRaceAttributeCap({ attributeCaps }, key)]));
+const pastMaximum = (name: string, maximum: number) => `${name}'s maximum is ${maximum}, so each further point costs double.`;
 function raceDefinitionSummary(definition: Awaited<ReturnType<typeof raceDefinitionEvidence>>) {
   return { size: definition.root.size, baseMagic: definition.root.baseMagic, maximums: attributeMaximums(definition.caps),
     movement: definition.movement.map(row => `${row.movementMode}: ${row.baseValue}`),
@@ -154,10 +155,9 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
     const authored = normalizeRaceEvolutionTransition(authoredPath.transition);
     const beforeMechanics = { attributes, hpMultiplierSteps: profile.hpMultiplierSteps, baseMovementSteps: profile.baseMovementSteps, baseMagicSteps: profile.baseMagicSteps };
     const after = applyRaceEvolutionTransition(authored, beforeMechanics);
-    const maximums = attributeMaximums(destinationDefinition.caps);
     for (const key of CHARACTER_ATTRIBUTE_KEYS) {
-      const value = attributes.find(row => row.attributeKey === key)?.value ?? 0, maximum = maximums[key];
-      if (maximum !== null && value > maximum) notes.push(`${CHARACTER_ATTRIBUTE_LABELS[key]} stays ${value}. It can't advance, because ${destination.name} allows ${maximum} at most.`);
+      const value = attributes.find(row => row.attributeKey === key)?.value ?? 0, maximum = getAttributeMaximum({ attributeCaps: destinationDefinition.caps }, key, profile.constitutionGiven);
+      if (maximum !== null && value > maximum) notes.push(`${CHARACTER_ATTRIBUTE_LABELS[key]} stays ${value}. ${pastMaximum(destination.name, maximum)}`);
     }
     if (authored.attributes.length) notes.push("This older path also lists Attribute changes. They aren't applied, because a Race Evolution raises only an Attribute's maximum.");
     raceTransition = { authored, before: beforeMechanics, after, appliedAdjustments: appliedRaceEvolutionAdjustments(beforeMechanics, after) };
@@ -188,7 +188,7 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
       companion = { before: attributeValues(current.attributes), after: attributeValues(destinationCurrent.attributes) };
       for (const { attributeKey, value } of companion.after) {
         const maximum = maximums[attributeKey];
-        if (maximum != null && value !== null && value > maximum) notes.push(`${attributeKey} stays ${value}. It can't advance, because ${destination.canonicalName} allows ${maximum} at most.`);
+        if (maximum != null && value !== null && value > maximum) notes.push(`${attributeKey} stays ${value}. ${pastMaximum(destination.canonicalName, maximum)}`);
       }
     }
     snapshots = { sourceBaseline: npc.baselineSnapshotJson, sourceCurrent: npc.currentSnapshotJson,

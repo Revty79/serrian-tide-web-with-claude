@@ -1,4 +1,6 @@
 export const ATTRIBUTE_QUINTESSENCE_COST = 5;
+/** Each point past someone's maximum costs double, at any time and without an end. */
+export const ATTRIBUTE_PAST_MAXIMUM_QUINTESSENCE_COST = 10;
 export const FATE_POINT_QUINTESSENCE_COST = 10;
 export const EXPERIENCE_PER_QUINTESSENCE = 10;
 export const HP_MULTIPLIER_QUINTESSENCE_COST = 25;
@@ -26,13 +28,16 @@ export type CharacterQuintessenceLedger = {
 export function getQuintessenceCost(
   purchaseType: CharacterQuintessencePurchaseType,
   quantity: number,
+  /** How many of these Attribute points go past the maximum. */
+  pastMaximum = 0,
 ): number {
   if (!Number.isInteger(quantity) || quantity <= 0) {
     return Number.POSITIVE_INFINITY;
   }
 
   if (purchaseType === "attribute") {
-    return quantity * ATTRIBUTE_QUINTESSENCE_COST;
+    return (quantity - pastMaximum) * ATTRIBUTE_QUINTESSENCE_COST
+      + pastMaximum * ATTRIBUTE_PAST_MAXIMUM_QUINTESSENCE_COST;
   }
 
   if (purchaseType === "fatePoints") {
@@ -102,52 +107,35 @@ export function getExperienceFromQuintessence(quantity: number): number {
     : 0;
 }
 
-export function getMaximumQuintessenceAttributeIncrease(input: {
-  quintessence: number;
-  currentAttributeValue: number;
-  racialMaximum: number | null;
-}): number {
-  const affordablePoints = Math.max(
-    0,
-    Math.floor(input.quintessence / ATTRIBUTE_QUINTESSENCE_COST),
-  );
-  if (input.racialMaximum === null) return affordablePoints;
-  const pointsBelowRacialMaximum = Math.max(
-    0,
-    Math.floor(input.racialMaximum - input.currentAttributeValue + 0.000_001),
-  );
-  return Math.min(affordablePoints, pointsBelowRacialMaximum);
+type AttributeRoom = { currentAttributeValue: number; /** Theirs, not always the Race's. Null when nobody set one. */ maximum: number | null };
+
+/** The whole points that fit below the maximum. */
+function pointsBelowMaximum({ currentAttributeValue, maximum }: AttributeRoom): number {
+  return maximum === null ? Infinity : Math.max(0, Math.floor(maximum - currentAttributeValue + 0.000_001));
 }
 
-export function validateQuintessenceAttributeIncrease(input: {
-  currentAttributeValue: number;
-  quantity: number;
-  racialMaximum: number | null;
-}): number {
-  if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
-    throw new Error("Attribute increase must be a positive whole number.");
-  }
-  const finalValue = input.currentAttributeValue + input.quantity;
-  if (
-    input.racialMaximum !== null &&
-    finalValue > input.racialMaximum + 0.000_001
-  ) {
-    throw new Error(
-      `This Attribute cannot exceed its racial maximum of ${input.racialMaximum}.`,
-    );
-  }
-  return finalValue;
+/** How many points of an increase go past the maximum and cost double. */
+export function getAttributePointsPastMaximum(input: AttributeRoom & { quantity: number }): number {
+  return Math.max(0, input.quantity - pointsBelowMaximum(input));
+}
+
+/** The most points that this Quintessence buys. */
+export function getMaximumQuintessenceAttributeIncrease(input: AttributeRoom & { quintessence: number }): number {
+  const affordable = Math.max(0, Math.floor(input.quintessence / ATTRIBUTE_QUINTESSENCE_COST)), below = pointsBelowMaximum(input);
+  return affordable <= below ? affordable
+    : below + Math.floor((input.quintessence - below * ATTRIBUTE_QUINTESSENCE_COST) / ATTRIBUTE_PAST_MAXIMUM_QUINTESSENCE_COST);
 }
 
 export function getQuintessenceSpendingLedger(input: {
   purchaseType: CharacterQuintessencePurchaseType;
   quantity: number;
+  pastMaximum?: number;
   quintessence: number;
   totalQuintessence: number;
   experience: number;
   totalExperience: number;
 }): CharacterQuintessenceLedger {
-  const cost = getQuintessenceCost(input.purchaseType, input.quantity);
+  const cost = getQuintessenceCost(input.purchaseType, input.quantity, input.pastMaximum);
   if (cost > input.quintessence) {
     throw new Error(
       `This purchase costs ${cost} Quintessence, but only ${input.quintessence} is available.`,
