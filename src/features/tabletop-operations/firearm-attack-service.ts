@@ -89,6 +89,7 @@ import {
   type FirearmDefenseAllocationInput,
   type FirearmDeliveryPlan,
 } from "./firearm-attack";
+import { aimPoints, calledShotPenalty } from "./called-shot";
 import { resolvePercentileCheck, signedModifier, type PercentileTargetModifier } from "./percentile-resolution";
 import { getHitLocationFromPercentile, type RollMethod, type RollVisibility } from "./roll-runtime";
 import { readEffectiveRollSnapshotInTransaction, type AuthorizedRollActor } from "./roll-runtime-service";
@@ -352,6 +353,15 @@ async function resolveFirearmActor(
   return actor;
 }
 
+/** The parts of someone in this fight that can be aimed at. */
+export async function readAimPointsInTransaction(tx: FirearmAttackTransaction, encounterId: number, participantId: number) {
+  const [target] = await tx.select({ id: campaignSessionEncounterParticipant.characterId, participantKind: campaignSessionEncounterParticipant.participantKind,
+    creatureSnapshot: campaignSessionEncounterParticipant.creatureSnapshotJson, npcKind: campaignCharacter.npcKind }).from(campaignSessionEncounterParticipant)
+    .leftJoin(campaignCharacter, eq(campaignCharacter.id, campaignSessionEncounterParticipant.characterId))
+    .where(and(eq(campaignSessionEncounterParticipant.encounterId, encounterId), eq(campaignSessionEncounterParticipant.characterId, participantId))).limit(1);
+  return aimPoints((target && await targetAnatomy(tx, target))?.hitLocations ?? []);
+}
+
 async function targetAnatomy(
   tx: FirearmAttackTransaction,
   participant: { id: number; participantKind: string; npcKind: string | null; creatureSnapshot: unknown },
@@ -588,7 +598,10 @@ async function loadFoundation(
   if (actor.authority === "player" && command.manualGovernance) {
     throw new Error("A Player cannot supply a one-action weapon-governance ruling.");
   }
-  if (actor.authority === "player" && calledShot.declared) {
+  const targetHealthAnatomy = await targetAnatomy(tx, targetParticipant);
+  // The rules give the penalty for each part. Anything else needs the G.O.D.'s own ruling.
+  const aimedAt = targetHealthAnatomy?.hitLocations.find(({ result }) => result === calledShot.locationNumber);
+  if (actor.authority === "player" && calledShot.declared && !(aimedAt && calledShot.penalty === calledShotPenalty(aimedAt.name))) {
     const rulingRequestId = positiveId(command.playerRulingRequestId ?? 0, "Approved Called Shot request");
     const [request] = await tx.select({
       ruling: campaignSessionPlayerRulingRequest.rulingJson,
@@ -636,9 +649,7 @@ async function loadFoundation(
   }
   const active = await readRollModifiersInTransaction(tx, actorParticipantId, { kind: "attack", skillIds: governingSkillIds(governance.rollGoverningSourceSnapshot) });
   const modifiers = [...firearmDeclarationModifiers({ aimInitiative, calledShot: { declared: calledShot.declared, penalty: calledShot.penalty, reason: calledShot.reason }, other: [{ label: `Range: ${range.label}`, value: range.adjustment }, ...(command.otherModifiers ?? [])] }), ...active];
-  const targetHealthAnatomy = await targetAnatomy(tx, targetParticipant);
-  const validCalledLocation = calledShot.locationNumber === null
-    || targetHealthAnatomy?.hitLocations.some(({ result }) => result === calledShot.locationNumber) === true;
+  const validCalledLocation = calledShot.locationNumber === null || aimedAt !== undefined;
   if (calledShot.declared && calledShot.locationNumber !== null && !validCalledLocation) {
     throw new Error("The requested Called Shot location is absent from the target's exact authored anatomy and requires a G.O.D. ruling before declaration.");
   }
@@ -1354,12 +1365,17 @@ async function createFirearmEffectPlan(
       return isSimpleAdditiveWeaponHitDamage(effect) ? total + effect.amount : total;
     }, 0)
     : 0;
+  // A called burst or automatic fire adds the Dexterity modifier once, to the first bullet that hits.
+  const dexterityBullet = attack.calledShotDeclared && preview.delivery.kind !== "single"
+    ? allBulletRows.find(({ status }) => status !== "cancelled-by-defense")?.bulletIndex
+    : undefined;
   for (const bullet of bulletRows.filter(({ status }) => status !== "cancelled-by-defense")) {
     const rulings = jsonArray(bullet.rulingReasonsJson);
+    const dexterityDamage = bullet.bulletIndex === dexterityBullet ? preview.dexDamageModifier : 0;
     const additiveDamage = eligibleBullets.length === 1 && eligibleBullets[0]!.bulletIndex === bullet.bulletIndex
       ? singleWeaponHitDamage
       : 0;
-    const effectiveGrossDamage = additiveDamage > 0 && bullet.grossDamage !== null ? bullet.grossDamage + additiveDamage : bullet.grossDamage;
+    const effectiveGrossDamage = bullet.grossDamage === null ? null : Math.max(0, bullet.grossDamage + additiveDamage + dexterityDamage);
     const effectiveNetDamage = effectiveGrossDamage;
     const application = bullet.hitLocationNumber === null ? {} : {
       hitLocationNumber: bullet.hitLocationNumber,
@@ -1372,7 +1388,7 @@ async function createFirearmEffectPlan(
       hitLocationNumber: bullet.hitLocationNumber,
       hitLocationName: bullet.hitLocationName,
       authoredDamage: bullet.authoredDamage,
-      calledShotDexModifier: bullet.dexDamageModifier,
+      calledShotDexModifier: bullet.dexDamageModifier + dexterityDamage,
       additionalSuccessDamage: bullet.additionalSuccessDamage,
       grossDamage: effectiveGrossDamage,
       armor: bullet.armor,
@@ -1481,47 +1497,6 @@ async function createFirearmEffectPlan(
       applicationSupported: supported,
       godReviewRequired: !supported,
       status: supported ? "calculated" : "requires-god-ruling",
-      amendmentReason: "",
-    });
-  }
-  if (attack.calledShotDeclared
-    && (!sustained || portion === attack.firingDurationInitiative)
-    && preview.delivery.kind !== "single"
-    && allocation.survivingBulletHits > 0
-    && preview.dexDamageModifier !== 0) {
-    effects.push({
-      planId: created.id,
-      encounterId: context.encounterId,
-      sceneId: context.sceneId,
-      sessionId: context.sessionId,
-      campaignId: context.campaignId,
-      targetParticipantId: attack.targetParticipantId,
-      effectKey: "firearm-called-automatic-dex",
-      effectType: "manual",
-      sourceKind: "weapon",
-      sourceIdentity,
-      authoredValueJson: {
-        calledShotObjective: attack.calledShotObjective,
-        calledShotLocationNumber: attack.calledShotLocationNumber,
-        dexDamageModifier: preview.dexDamageModifier,
-        appliedPerBullet: false,
-      },
-      calculatedValueJson: preview.dexDamageModifier,
-      finalValueJson: {
-        effect: {
-          kind: "manual",
-          title: "Called burst/automatic DEX damage modifier",
-          description: "The single DEX damage modifier is preserved once for G.O.D. placement and was not applied to each bullet.",
-        },
-        application: attack.calledShotLocationNumber === null
-          ? {}
-          : { hitLocationNumber: attack.calledShotLocationNumber },
-      },
-      unit: "instruction",
-      resource: "",
-      applicationSupported: false,
-      godReviewRequired: true,
-      status: "requires-god-ruling",
       amendmentReason: "",
     });
   }
@@ -1850,18 +1825,11 @@ async function fireFirearmAttackInternal(
   });
   const defenseRulings = unresolvedDefenseReasons(defense);
   const locationRulings = hitLocation ? [] : ["The exact frozen target anatomy does not contain the resolved Hit Location."];
-  const calledAutomaticDexRulings = attack.calledShotDeclared
-    && preview.delivery.kind !== "single"
-    && allocation.survivingBulletHits > 0
-    && preview.dexDamageModifier !== 0
-      ? ["The Called burst/automatic DEX damage modifier placement requires G.O.D. review; it was preserved once and was not applied per bullet."]
-      : [];
   const attackRulings = [...new Set([
     ...jsonArray(attack.rulingReasonsJson),
     ...allocation.rulingReasons,
     ...defenseRulings,
     ...locationRulings,
-    ...calledAutomaticDexRulings,
   ])];
   const cancelledReactionIds = allocation.defenseContributions.flatMap(({ reactionId, bulletsCancelled }) => (
     Array.from({ length: bulletsCancelled }, () => reactionId)
@@ -1969,17 +1937,7 @@ async function fireFirearmAttackInternal(
     ),
     hitLocation: hitLocation === null ? null : { result: hitLocation.result, name: hitLocation.name, poolKey: hitLocation.poolKey },
     authoredDamage: preview.authoredDamage,
-    calledShotDexModifierApplied: attack.calledShotDeclared && preview.delivery.kind === "single" ? preview.dexDamageModifier : 0,
-    calledAutomaticDexModifierReview: attack.calledShotDeclared
-      && preview.delivery.kind !== "single"
-      && allocation.survivingBulletHits > 0
-      && preview.dexDamageModifier !== 0
-        ? {
-            amount: preview.dexDamageModifier,
-            placement: "god-review-required",
-            appliedPerBullet: false,
-          }
-        : null,
+    calledShotDexModifierApplied: attack.calledShotDeclared && (preview.delivery.kind === "single" || allocation.survivingBulletHits > 0) ? preview.dexDamageModifier : 0,
     additionalSuccessesApplied: attack.calledShotDeclared && preview.delivery.kind === "single" ? roll.mechanicalSnapshot.resolution.additionalSuccesses : 0,
     protection: protection.snapshot,
     bullets: damageRows,

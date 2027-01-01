@@ -8,6 +8,7 @@ import type {Selection} from "./model";
 import type {Planner} from "./planner";
 import {adjusted,directed,reached,type Grid,type Spot} from "./area";
 import {reviewAction} from "./actions";
+import type {AimPoint} from "@/features/tabletop-operations/called-shot";
 import {LastingFields,lastingFrom} from "./lasting-form";
 
 type Table=Extract<BattleView,{kind:"battle"}>;
@@ -79,7 +80,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
   const [mode,changeMode]=useState("melee");
   const [firing,changeFiring]=useState(0);
   const [pending,wait]=useState(false);
-  const [review,preview]=useState<{choice:Selection;facts:Review}>();
+  const [review,preview]=useState<{choice:Selection;facts:Review;aimable:AimPoint[]}>();
   const nonce=useRef(0);
   function clear(){plan.settle();measure(undefined);nonce.current++;wait(false);warn("");show(undefined);preview(undefined);select(undefined);}
   async function inspect(choice?:Selection,spellKey?:string){
@@ -92,7 +93,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
       if(response.kind==="spell")setMagic(response);
       if(response.kind==="options")show(response.options);
       if(choice&&response.kind==="measure")measure({choice,response});
-      if(choice&&response.kind==="review"){measure(undefined);plan.hold();preview({choice,facts:response.review});}
+      if(choice&&response.kind==="review"){measure(undefined);plan.hold();preview({choice,facts:response.review,aimable:"aimable" in response?response.aimable??[]:[]});}
     }catch{if(request===nonce.current)warn("Reconnect and review the action again.");}
     finally{if(request===nonce.current)wait(false);}
   }
@@ -169,6 +170,10 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
       </form>:facts&&<>
         <strong>{facts.name} → {facts.targets?.length===0?facts.areas?.length?"Area":"Self":(facts.targets??[facts.target]).map(id=>targets.find(t=>t.id===id)?.name).join(", ")}</strong>
         <p>{facts.cost} Initiative · {(actor.initiative??0)-facts.cost} left{facts.range?" · "+facts.range:facts.distance!==undefined?" · "+Number(facts.distance.toFixed(6))+" ft":""}</p>
+        {review.aimable.length>1&&<label className="st-field">Where to aim<select className="st-control" disabled={pending} value={review.choice.called??""}
+          onChange={e=>void inspect({...review.choice,called:e.target.value===""?undefined:Number(e.target.value)})}>
+          <option value="">Anywhere · the roll decides</option>
+          {review.aimable.map(p=><option key={p.location} value={p.location}>{p.name}{p.penalty?" · −"+p.penalty+"% to hit":""}</option>)}</select></label>}
         {facts.targetNumber!==null&&<span>Roll {facts.targetNumber} or higher</span>}
         {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value>0?"+":""}{m.value}{m.successes?m.value===1||m.value===-1?" success":" successes":"%"}</span>)}
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}

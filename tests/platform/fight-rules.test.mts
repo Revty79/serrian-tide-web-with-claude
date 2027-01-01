@@ -1,0 +1,84 @@
+// The owner's fight rules of January 1, 2027: called shots and what followed. See docs/rules/owner-rulings-2027-01-01.md.
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { horse, openTable, who } from "../fixtures/table.mjs";
+
+const table = await openTable("fight_rules"), { battle, campaign, character, db, health, insert, land, open, order, pool, rows, seen, start } = table;
+const { inspectSource, list } = await import("@/features/tabletop-battle/source");
+type Use = Parameters<typeof inspectSource>[4];
+after(() => pool.end());
+
+const item = async (name: string) => (await rows<{ id: number }>("select id from items where name=$1 and created_by_user_id is null", [name]))[0].id;
+/** What someone sees before they commit to an attack. Their first source whose name begins like this, if there is one. */
+const review = (actor: number, target: number, name = "", more: Partial<Use> = {}) => seen(async (tx, c, b) => {
+  const source = (await list(tx, c, b, actor)).options.find(o => ["weapon", "creature-attack"].includes(o.kind) && !o.preparation && !o.unavailable && o.name.startsWith(name))!;
+  const use: Use = { key: source.key, target, mode: source.rangeMode === "hybrid" ? "melee" : undefined, distance: 1, ...source.position ? { position: "Close enough" } : {}, ...more };
+  const { review, ...rest } = await inspectSource(tx, c, b, actor, use);
+  return { review, use: { ...use, review: review.review }, aimable: "aimable" in rest ? rest.aimable ?? [] : [] };
+});
+const attack = async (actor: number, target: number, name = "", more: Partial<Use> = {}, user?: string) => {
+  const found = await review(actor, target, name, more);
+  await order({ op: "choose", actor, pick: { source: "authored", use: found.use } }, user ? { id: actor, user } : undefined);
+  return found;
+};
+/** What a roll of 95 has beyond its first success. */
+const extra = (needed: number) => Math.floor((95 - needed) / 10);
+const hurt = async (id: number) => { const { state, anatomy } = await health(id); return state.pools.filter(({ damage }) => damage > 0).map(({ poolKey, damage }) => [anatomy.pools.find(({ key }) => key === poolKey)!.name, damage]); };
+
+test("M1: a called shot lands where it was aimed, and the roll is harder by the part's own number", async () => {
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  const id = await character("Target", "ann");
+  await open(id); await start({ character: id, side: "enemy" }, { creature: horse, side: "ally" });
+  const beast = who(await battle(), "Horse").id;
+  await order({ op: "balance", actor: beast, value: 60, reason: "First" });
+  const plain = await review(beast, id);
+  const parts = Object.fromEntries(plain.aimable.map(({ name, penalty }) => [name, penalty]));
+  assert.deepEqual([parts.Head, parts["Left Arm"], parts["Right Lower Leg"], parts.Chest], [10, 5, 5, 0], JSON.stringify(parts));
+  for (const { location, name, penalty } of plain.aimable) {
+    const { review: aimed } = await review(beast, id, "", { called: location });
+    assert.equal(aimed.targetNumber! - plain.review.targetNumber!, penalty, name); assert.equal(aimed.called, name);
+  }
+  await assert.rejects(review(beast, id, "", { called: 9 + 1 as never }));
+  // A 95 would hit place 5. The head is where they aimed.
+  const head = plain.aimable.find(({ name }) => name === "Head")!;
+  await attack(beast, id, "", { called: head.location }); await land(beast, id);
+  // Up close it does no more damage than any other hit that rolled as well.
+  assert.deepEqual(await hurt(id), [["Head", 3 + extra(plain.review.targetNumber! + 10)]]);
+});
+
+test("M1: a player aims a gun by the same numbers without asking, and the shot adds Dexterity once", async () => {
+  const gun = await item("Blunderbuss"), { prepareCharacterFirearm } = await import("@/features/items/firearm-setup-service"), { getAttributeModifier } = await import("@/features/characters/character-rules");
+  // The starter gun has no numbers for a live fight yet, and fires one shot at a time.
+  const [profile] = await rows<{ id: number; shells: number }>(`update weapon_profiles set draw_initiative_cost=1, reload_initiative_cost=1, reload_type='Single', capacity_rounds=6, readiness_mode='draw-is-ready', initiative_cost=1,
+    range_mode='ranged', distance_unit='ft', short_range_distance=30, medium_range_distance=60, long_range_distance=90 where item_id=$1 returning id, ammunition_item_id shells`, [gun]);
+  await rows("update weapon_profiles set damage='2' where item_id=$1", [profile.shells]);
+  const timing = { base_cycling_initiative_cost: 1, base_recoil_reset_initiative_cost: 1, delivery_cadence: "per-trigger", mechanics_review_required: false };
+  const [single] = await rows<{ id: number }>("update weapon_firing_modes set base_cycling_initiative_cost=1, base_recoil_reset_initiative_cost=1, delivery_cadence='per-trigger', rounds_per_cadence=1, mechanics_review_required=false where weapon_profile_id=$1 returning id", [profile.id]);
+  const burst = await insert("weapon_firing_modes", { weapon_profile_id: profile.id, name: "Burst", normalized_name: "burst", sort_order: 1, rounds_per_cadence: 3, ...timing });
+  const rounds = async (mode: number) => {
+    const id = await character("Gunner", "ann", { DEX: 40 }), rival = await character("Rival", "god", { CON: 60 }, true);
+    await insert("campaign_character_item", { character_id: id, item_id: profile.shells, quantity: 9, unit_cost_credits: 1 });
+    await insert("campaign_character_weapon_override", { campaign_id: campaign, character_id: id, item_id: gun, weapon_profile_id: profile.id, attribute_key: "DEX", reason: "Plain aim", updated_by_user_id: "god" });
+    const copy = await insert("campaign_character_item_instance", { character_id: id, item_id: gun, current_charges: 0, unit_cost_credits: 1 });
+    const prepare = (operation: "initialize" | "load", more = {}) => db.transaction(tx => prepareCharacterFirearm(tx, "ann", { characterId: id, instanceId: copy, operation, requestKey: `${operation} ${copy}`, ...more }));
+    await prepare("initialize", { firingModeId: mode }); await prepare("load", { rounds: 6, expectedVersion: 1 });
+    await rows("update campaign_character_item_instance set equipment_state='wielded' where id=$1", [copy]);
+    await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
+    await order({ op: "balance", actor: id, value: 60, reason: "First" });
+    const source = (await seen((tx, c, b) => list(tx, c, b, id))).options.find(({ name }) => name.startsWith("Blunderbuss"))!;
+    const use: Use = { key: source.key, target: rival, distance: 10, firingMode: mode };
+    await order({ op: "range", actor: id, selection: use }, { id, user: "ann" });
+    await order({ op: "distance", request: (await battle()).distances!.at(-1)!.id, accept: true, reason: "Yes" });
+    const look = async (called?: number) => seen((tx, c, b) => inspectSource(tx, c, b, id, { ...use, called }));
+    const plain = await look(), arm = ("aimable" in plain ? plain.aimable! : []).find(({ name }) => name === "Left Arm")!, aimed = await look(arm.location);
+    assert.equal(aimed.review.targetNumber! - plain.review.targetNumber!, 5); assert.equal(aimed.review.called, "Left Arm");
+    await order({ op: "choose", actor: id, pick: { source: "authored", use: { ...use, called: arm.location, review: aimed.review.review } } }, { id, user: "ann" });
+    await land(id, rival);
+    return { hurt: await hurt(rival), more: extra(aimed.review.targetNumber!) };
+  };
+  const dexterity = getAttributeModifier(40), one = await rounds(single.id), three = await rounds(burst);
+  assert.ok(dexterity > 0 && one.more > 2);
+  assert.deepEqual(one.hurt, [["Left Arm", 2 + dexterity + one.more]]);
+  // Three bullets that hit, the Dexterity modifier once, and the successes left over.
+  assert.deepEqual(three.hurt, [["Left Arm", 3 * 2 + dexterity + (three.more + 1 - 3)]]);
+});

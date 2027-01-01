@@ -45,6 +45,8 @@ export type Review=Picked&{position?:string;areas?:Area[];
   /** The Mana this takes is more than the caster has. Without `risked` it can't begin.
    * `raw` is magic they made up themselves. Once it has begun, only the G.O.D. can stop it. */
   life?:{missingMana:number;hitPoints:number;hitPointsLeft:number|null;risked:boolean;raw?:true};
+  /** The part of the body this is aimed at. */
+  called?:string;
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};
 export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review};
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};

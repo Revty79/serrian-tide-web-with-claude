@@ -1,6 +1,6 @@
 # Rulings of January 1, 2027
 
-The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. Settled last: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum) and [Max Spheres](#max-spheres).
+The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. What changes in a fight has [its own page](fight-rules-2027-01-01.md). Settled last here: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum) and [Max Spheres](#max-spheres).
 
 ## Bonuses and penalties
 

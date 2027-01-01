@@ -26,6 +26,8 @@ export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),ta
   gear:z.strictObject({quantity:positive,destination:positive.optional(),ruling:z.strictObject({cost:z.number().nonnegative(),reason}).optional()}).optional(),
   distance:z.number().nonnegative().optional(),rounds:positive.optional(),firingMode:positive.optional(),duration:positive.optional(),aim:z.int().nonnegative().optional(),
   hands:z.union([z.literal(1),z.literal(2)]).optional(),
+  // The Hit Location they aim at.
+  called:z.int().min(0).max(9).optional(),
   // Short of Mana, and casting anyway. If the Spell works it takes hit points.
   risk:z.literal(true).optional()});
 export type Selection=z.infer<typeof selection>;

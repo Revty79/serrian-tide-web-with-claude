@@ -76,6 +76,8 @@ export type ActionDeclarationDraft = Readonly<{
     declared: boolean;
     label: string;
     assignedPenalty: number | null;
+    /** The number of the Hit Location they aim at. */
+    locationNumber?: number;
   }>;
   explicitModifiers: readonly ActionDeclarationModifier[];
   preparesForDeclarationId: number | null;
@@ -275,6 +277,7 @@ export function normalizeActionDeclarationDraft(input: ActionDeclarationDraft): 
       declared: calledShotDeclared,
       label: text(input.calledShot.label, "Called Shot label", 240, false),
       assignedPenalty,
+      ...(input.calledShot.locationNumber === undefined ? {} : { locationNumber: input.calledShot.locationNumber }),
     },
     explicitModifiers,
     preparesForDeclarationId: optionalId(input.preparesForDeclarationId, "Prepared declaration"),

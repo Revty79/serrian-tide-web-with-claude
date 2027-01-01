@@ -27,8 +27,8 @@ export function choiceDraft(choice: CombatChoice): ActionDeclarationDraft {
     firingModeId: null, sourcePayload: { combatScreen: true, magicAreaConfirmed: choice.magicAreaConfirmed === true, selections: choice.spellSelections ?? { targetGroups: {}, applications: {} }, effectSelections: choice.effectSelections ?? {}, itemTargetIds: choice.itemTargetIds ?? null, eventKey: choice.eventKey ?? null, weaponHands: choice.weaponHands ?? null, ...(choice.risksLife ? { risksLife: true } : {}), ...(choice.range ? { rangeAttackMode: choice.range.attackMode, rangeDistance: choice.range.distance, rangeUnit: choice.range.unit, rangeBeyondLongModifier: choice.range.beyondLongModifier ?? null, rangeBeyondLongReason: choice.range.beyondLongReason ?? "", rangeDistanceRulingRequestId: choice.range.distanceRulingRequestId ?? null } : {}) },
     attackMode: "Authored attack", initiativeCost: choice.godTiming?.cost ?? 1, allowsMultiRound: true,
     heldIntervention: choice.heldIntervention === true, windowKind: source.kind === "weapon" || source.kind === "creature-attack" || source.kind === "race-natural-attack" ? "melee-overlap" : "ordinary",
-    aimDeclared: false, calledShot: { declared: !!choice.calledShot, label: choice.calledShot?.label ?? "", assignedPenalty: choice.calledShot?.penalty ?? null },
-    explicitModifiers: [], preparesForDeclarationId: null, godNotes: choice.godTiming?.reason ?? "" };
+    aimDeclared: false, calledShot: { declared: !!choice.calledShot, label: choice.calledShot?.label ?? "", assignedPenalty: choice.calledShot?.penalty ?? null, ...(choice.calledShot ? { locationNumber: choice.calledShot.locationNumber } : {}) },
+    explicitModifiers: choice.calledShot?.penalty ? [{ label: `Called shot · ${choice.calledShot.label}`, value: -choice.calledShot.penalty }] : [], preparesForDeclarationId: null, godNotes: choice.godTiming?.reason ?? "" };
 }
 export function firearmCommand(choice: CombatChoice): FirearmAttackCommand {
   if (!choice.firearm || !choice.source.instanceId || choice.targetIds.length !== 1) throw new Error("Choose one exact firearm and target.");

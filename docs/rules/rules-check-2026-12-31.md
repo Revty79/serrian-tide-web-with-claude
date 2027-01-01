@@ -108,9 +108,8 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
 
 ## In the rulings, but not in the live fight yet
 
-The game doesn't pretend these work. The G.O.D. handles them by hand. The main site's live fight doesn't have them either. Its older combat screen has some of them.
+The game doesn't pretend these work. The G.O.D. handles them by hand. The main site's live fight doesn't have them either. Its older combat screen has some of them. What was built since is on [the page of fight rules](fight-rules-2027-01-01.md).
 
-- Called shots.
 - Moving as part of a Dodge, and changing between walking and flying in the middle of a fight.
 - Starting your own action later after a Hold. A Hold can only answer someone else's.
 - Bringing someone back from the dead with the right Spell during a fight.

@@ -73,7 +73,7 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
   let hitEstablishedForResource = false;
   for (const targetParticipantId of locked.targetCharacterIds) {
     const adjudicated = ruling?.targetParticipantId === targetParticipantId ? ruling : undefined;
-    const hitLocationNumber = adjudicated?.hitLocationNumber ?? roll.resolution.resultTotal % 10;
+    const hitLocationNumber = adjudicated?.hitLocationNumber ?? locked.calledShot.locationNumber ?? roll.resolution.resultTotal % 10;
     const [target] = await tx.select({ kind: campaignSessionEncounterParticipant.participantKind, snapshot: campaignSessionEncounterParticipant.creatureSnapshotJson,
       npcKind: campaignCharacter.npcKind }).from(campaignSessionEncounterParticipant)
       .leftJoin(campaignCharacter, eq(campaignCharacter.id, campaignSessionEncounterParticipant.characterId))
@@ -121,7 +121,7 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
     const base = numeric(source.authoredData.damage);
     if (base === null) issues.push("The selected attack has no direct numeric base damage.");
     if (armor === null || soak === null || armor < 0 || soak < 0) issues.push("The resolved location has no supported numeric armor/soak values.");
-    if (locked.calledShot.declared && !adjudicated) issues.push("This called shot needs an explicit location ruling.");
+    if (locked.calledShot.declared && locked.calledShot.locationNumber === undefined && !adjudicated) issues.push("This called shot needs an explicit location ruling.");
     if (roll.resolution.requiresGodRuling && !adjudicated) issues.push("The critical outcome requires an explicit ruling.");
     if (source.authoredData.specialEffect) issues.push("The attack's authored special effect requires a separate ruling.");
     if (locked.targetCharacterIds.length !== 1 && !adjudicated) issues.push("This ordinary attack needs a ruling for its multiple targets.");

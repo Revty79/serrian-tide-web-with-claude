@@ -2,7 +2,7 @@ import "server-only";
 import {manualPart} from "@/features/mechanical-effects/manual";
 import type {SpellCastPlan} from "@/features/characters/character-spell-runtime";
 import {createHash} from "node:crypto";
-import {previewFirearmAttackInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
+import {previewFirearmAttackInTransaction,readAimPointsInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {choiceDraft,firearmCommand,type CombatChoice} from "@/features/tabletop-operations/authored-choice";
 import {assertActionChoiceAuthority,previewCombatDeclarationInTransaction,type ActionDeclarationActor} from "@/features/tabletop-operations/action-declaration-service";
 import {calculateFinalPercentileTarget,signedModifier,targetModifier} from "@/features/tabletop-operations/percentile-resolution";
@@ -95,6 +95,13 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
     distance=Math.hypot(offset.x,offset.y)*s.field.feet;
   }
   let measure:Measure|undefined;
+  ensure(attack||selection.called===undefined);
+  const aimable=attack?await readAimPointsInTransaction(tx,b.encounter,target.id):[];
+  if(selection.called!==undefined){
+    const part=aimable.find(p=>p.location===selection.called);
+    ensure(part,"They have no such part to aim at.");
+    choice.calledShot={locationNumber:part.location,label:part.name,objective:part.name,penalty:part.penalty,reason:"Called shot · "+part.name};
+  }
   if(attack){
     const mode=source.rangeMode==="hybrid"?selection.mode:source.rangeMode;
     ensure(mode==="melee"||mode==="ranged","Choose melee or ranged.");
@@ -113,7 +120,7 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
       measure={key:source.key,actor:id,target:target.id,name:source.name,distance:measured,unit,firingMode:choice.firearm?.firingModeId};
     }
   }
-  return {context,who,choice,measure,distance,a,target,source,attack,placed,picked};
+  return {context,who,choice,measure,distance,a,target,source,attack,placed,picked,aimable};
 }
 
 export function matching(b:Battle,m:Measure){
@@ -127,7 +134,8 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     ensure(result.kind==="ready","Confirm the handling cost before proceeding.");
     return {context,who,review:result.review,handling:result.handling};
   }
-  const {context,who,choice,measure,distance,a,target,source,attack,placed,picked}=await candidate(tx,c,b,id,selection);
+  const {context,who,choice,measure,distance,a,target,source,attack,placed,picked,aimable}=await candidate(tx,c,b,id,selection);
+  const called=choice.calledShot?.label;
   if(source.preparation){
     const {review,input}=await prepare(tx,b,context,who,id,source,selection);
     return {context,who,review,preparation:input};
@@ -144,13 +152,13 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   if(choice.firearm){
     const shot=firearmCommand(choice);
     const v=await previewFirearmAttackInTransaction(tx,context,who,shot);
-    const data={key:source.key,name:source.name+" · "+v.firearm.firingModeName,target:target.id,distance,range,approval:approval?.id,
+    const data={key:source.key,name:source.name+" · "+v.firearm.firingModeName,target:target.id,distance,range,approval:approval?.id,...(called?{called}:{}),
       cost:v.timing.firingInitiativeCost+v.timing.aimInitiativeCost,
       modifiers:v.modifiers.map(signedModifier),
       resources:[{name:v.firearm.ammunitionName+" ("+v.firearm.roundsLoaded+" loaded)",amount:v.delivery.declaredRounds}],
       effects:[v.range.label,"Aim "+v.timing.aimInitiativeCost+" · Fire "+v.timing.firingInitiativeCost,...v.rulingReasons],targetNumber:v.finalTarget};
     const review:Review={...data,review:createHash("sha256").update(JSON.stringify([b.token,id,data,v.firearm,shot])).digest("hex")};
-    return {context,who,shot,review};
+    return {context,who,shot,review,aimable};
   }
   const draft={...choiceDraft(choice),...(source.position?{godNotes:selection.position!}:{})};
   const snap=await previewCombatDeclarationInTransaction(tx,context,who,draft);
@@ -164,7 +172,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
     ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
   const {life,castingCircumstance}=(frozen.authoredData.casting??{}) as Partial<SpellCastPlan>;
-  const data={...picked,...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
+  const data={...picked,...(called?{called}:{}),...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="life"?"Hit points, if it works":r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),
@@ -182,7 +190,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     targetNumber:targetNumber==null?null:calculateFinalPercentileTarget(targetNumber,modifiers.map(targetModifier)),
   };
   const review:Review={...data,review:createHash("sha256").update(JSON.stringify([b.token,a.id,data,frozen.identity,frozen.liveRevision,choice.spellSelections,choice.itemTargetIds])).digest("hex")};
-  return {context,who,draft,review};
+  return {context,who,draft,review,aimable};
 }
 
 export type Planned={id:number}&Awaited<ReturnType<typeof inspectSource>>;

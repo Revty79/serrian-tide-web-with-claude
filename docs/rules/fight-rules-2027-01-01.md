@@ -1,0 +1,16 @@
+# Fight rules of January 1, 2027
+
+The owner answered what was open about the eleven rules that the live fight didn't have ([the list](for-the-main-site-2026-12-31.md#eleven-rules-not-in-the-live-fight)). These win over anything older. Quotes are the owner's words. There are no saving throws: "its a whole new beast".
+
+Each rule has a test in `tests/platform/fight-rules.test.mts`.
+
+## Called shots
+
+"arms 5% mod, legs 5% mod, chest no mod, head 10% mod... not difficult." "on a called shot, for ranged weapons, any ranged weapons, you get your dex mod added to the damage. for a melee weapon no extra damage, just how it rolls out."
+
+- **Where to aim** is a choice in the review of every attack. It lists the parts the target has, each with what it costs. The roll is that much harder, and a hit lands there. Without a choice, the roll decides as before. A player needs nobody's permission.
+- **The head is 10%. Arms and legs are 5%.** The site counts a neck like the head, and wings, tails, fins and claws like arms and legs, as it does for injuries. Everything else costs nothing.
+- **Ranged:** the Dexterity modifier is in the damage once. A gun adds it only on a called shot. A single shot still adds its extra successes too ([older ruling](combat-rulings.md)). A burst or automatic fire adds it to the first bullet that hits. A ranged weapon that isn't loaded and fired this way adds Dexterity to every hit already, so a called shot adds nothing twice.
+- **Up close:** no extra damage.
+
+Code: `src/features/tabletop-operations/called-shot.ts`, `firearm-attack-service.ts` and `ordinary-attack-consequence-service.ts`.

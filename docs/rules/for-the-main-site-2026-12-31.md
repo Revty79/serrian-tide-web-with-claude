@@ -217,7 +217,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 
 | # | Rule | Already in both repositories | Needs an answer first |
 |---|---|---|---|
-| M1 | Called shots | The request, the ruling and the damage | Who sets the penalty, and shots without a firearm |
+| M1 | Called shots | The request, the ruling and the damage | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M2 | Moving during a Dodge, walking and flying | The Initiative change | Whether a failed Dodge still moves |
 | M3 | Acting after a Hold | The timing, with tests | No |
 | M4 | Dragging someone held | Nothing | Answered: ruling 14 |
