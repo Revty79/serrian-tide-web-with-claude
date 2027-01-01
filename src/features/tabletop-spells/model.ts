@@ -12,6 +12,8 @@ export type MagicOfCharacter = { system: SpellCastingSystem; level: Practitioner
 export type ReadySpell = {
   id: number; from: string | null; spell: SpellDocument; circumstance: RawCastingCircumstanceId;
   mana: number; initiative: number; seconds: number;
+  /** The Skill they roll. When nothing they have fits, the G.O.D. says what to roll. */
+  rolls: string | null;
   /** Something in it only happens when the G.O.D. says how, so a Player asks for it outside a fight. */
   asks: boolean;
 };

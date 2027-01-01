@@ -38,13 +38,13 @@ import type {
   SpellDocument,
 } from "@/features/spell-construction/models/spell";
 import { loadCharacterSkillLineageInputInTransaction } from "@/features/items/character-weapon-governance-service";
-import { resolveCharacterSkillLineageSelection } from "@/features/items/character-weapon-governance";
 import { governingSkillIds, type RollGoverningSourceRequest } from "@/features/tabletop-operations/roll-mechanical-snapshot";
 import { readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
 import { calculateFinalPercentileTarget, type PercentileResolution, type PercentileTargetModifier, resolvePercentileCheck } from "@/features/tabletop-operations/percentile-resolution";
 import { requireSession } from "@/lib/server-access";
 
 import { getCastingSystemForAllocation } from "./character-spell-casting";
+import { resolveSpellRoll } from "./spell-roll";
 import {
   canInitiateSpellCast,
   canTargetSpellCast,
@@ -453,13 +453,12 @@ export function resolveCastingSystem(
   return compatible.length === 1 ? compatible[0]! : null;
 }
 
-/** A Spell that is a Skill rolls its own percentage. For any other Spell the G.O.D. says what to roll. */
-async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastRequest, { spell, allocationId }: LoadedSpellCastSource): Promise<CastingCheck> {
+/** What the caster rolls. Only when nothing they have fits, the G.O.D. says what to roll. */
+async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastRequest, { spell, allocationId }: LoadedSpellCastSource, system: SpellCastingSystem): Promise<CastingCheck> {
   const cast = (original: number | null, source: RollGoverningSourceRequest | null, modifiers: PercentileTargetModifier[]): CastingCheck =>
     ({ label: spell.name, target: original === null ? null : calculateFinalPercentileTarget(original, modifiers), fromGod: !source, source, original, modifiers });
-  if (!allocationId) return cast(request.target ?? null, null, []);
-  const skill = resolveCharacterSkillLineageSelection(await loadCharacterSkillLineageInputInTransaction(tx, request.casterCharacterId),
-    { kind: "skill", allocationId });
+  const skill = resolveSpellRoll(await loadCharacterSkillLineageInputInTransaction(tx, request.casterCharacterId), { allocationId, spell, system });
+  if (!skill && !allocationId) return cast(request.target ?? null, null, []);
   if (!skill) throw new Error("This Spell has no usable percentage. Check its Skill on the character sheet.");
   return cast(skill.source.originalTarget, skill.rollGoverningSource, await readRollModifiersInTransaction(tx, request.casterCharacterId,
     { kind: "attack", skillIds: governingSkillIds(skill.rollGoverningSourceSnapshot) }));
@@ -547,7 +546,7 @@ async function loadAuthoritativePlan(
     practitionerLevel: mana.spellAccessLevel,
     mana,
   };
-  const check = await castingCheck(tx, request, source);
+  const check = await castingCheck(tx, request, source, system);
   const shown: SpellCastCheck = { label: check.label, target: check.target, fromGod: check.fromGod };
   const preliminary = planSpellCast({
     source,

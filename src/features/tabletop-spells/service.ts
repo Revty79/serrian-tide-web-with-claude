@@ -9,7 +9,9 @@ import { getCastingSystemForAllocation } from "@/features/characters/character-s
 import { canInitiateSpellCast, planSpellCast } from "@/features/characters/character-spell-runtime";
 import { loadAccessEntity, loadCastSource, loadSpellTree, loadSubject, resolveCastingSystem } from "@/features/characters/character-spell-runtime-service";
 import { spellFrameworkSkills } from "@/features/characters/spell-framework-skills";
+import { resolveSpellRoll } from "@/features/characters/spell-roll";
 import { isFighting } from "@/features/convergence/noncombat-service";
+import { loadCharacterSkillLineageInputInTransaction } from "@/features/items/character-weapon-governance-service";
 import { changesAtTable, openAtTable, settleAtTable } from "@/features/spell-construction/at-the-table";
 import type { RawCastingCircumstanceId } from "@/features/spell-construction/data/rawCastingRules";
 import { SPELL_IDENTITY_BY_TRADITION } from "@/features/spell-construction/data/spellIdentity";
@@ -71,9 +73,10 @@ async function readySpell(tx: Tx, { entity, tree, pools }: Caster): Promise<Read
   const system = resolveCastingSystem(source, tree, pools.map(pool => pool.system)), pool = pools.find(entry => entry.system === system);
   if (!pool) return null;
   const plan = planSpellCast({ source, caster: { characterId: entity.characterId, campaignId: entity.campaignId, name: entity.name, system: pool.system, practitionerLevel: pool.level, mana: pool },
-    check: { label: source.spell.name, target: null, fromGod: !row.allocationId } });
+    check: { label: source.spell.name, target: null, fromGod: false } });
   if (plan.status === "invalid") throw new Error(plan.issues[0] ?? "This Spell can't be cast.");
-  return { id: row.id, from: row.allocationId ? `catalog:${row.allocationId}` : row.savedSpellId ? `personal:${row.savedSpellId}` : null, spell: source.spell, circumstance: source.circumstance,
+  const roll = resolveSpellRoll(await loadCharacterSkillLineageInputInTransaction(tx, entity.characterId), { allocationId: row.allocationId, spell: source.spell, system: pool.system })?.source;
+  return { id: row.id, rolls: roll?.kind === "skill" ? roll.skillName : null, from: row.allocationId ? `catalog:${row.allocationId}` : row.savedSpellId ? `personal:${row.savedSpellId}` : null, spell: source.spell, circumstance: source.circumstance,
     mana: plan.finalManaCost, initiative: plan.finalInitiativeCost, seconds: plan.finalOutOfCombatCastingTimeSeconds, asks: plan.manualEffects.length > 0 };
 }
 

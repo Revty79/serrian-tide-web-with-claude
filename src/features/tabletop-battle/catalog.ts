@@ -8,6 +8,7 @@ import {skill,skillExtension} from "@/db/skill-schema";
 import {effectiveCreatureSnapshotInTransaction} from "@/features/forms/effective-form-service";
 import {loadCharacterDerivedAbilitiesInTransaction} from "@/features/derived-abilities/character-derived-ability-service";
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
+import {prepareCharacterSpellCastInTransaction} from "@/features/characters/character-spell-runtime-service";
 import {weaponAttackMode} from "@/features/items/weapon-range";
 import {authoritativeCreatureSnapshot,creatureAttackRuntime} from "@/features/tabletop-operations/creature-attack-runtime";
 import {abilityRoll} from "@/features/tabletop-operations/ability-roll";
@@ -77,10 +78,13 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     .innerJoin(skill,eq(skill.id,allocation.skillId)).innerJoin(skillExtension,and(eq(skillExtension.skillId,skill.id),
       eq(skillExtension.extensionType,"spell-construction"))).where(eq(allocation.characterId,id));
   for(const s of learned)if(s.points>0)add({kind:"spell",name:s.name,ref:"catalog:"+s.id});
-  // What the tabletop Spell calculator has ready. Without a Skill of its own, the G.O.D. says what to roll.
+  // What the tabletop Spell calculator has ready.
   const [made]=await tx.select({id:readied.id,skill:readied.allocationId,saved:readied.savedSpellId,name:sql<string>`${readied.documentJson}->>'name'`})
     .from(readied).where(eq(readied.characterId,id));
-  if(made)add({kind:"spell",name:made.name+(made.skill||made.saved?" (changed)":" (new)"),ref:"table:"+made.id,missing:made.skill?undefined:{cost:false,check:"choice"}});
+  if(made){
+    const ready=await prepareCharacterSpellCastInTransaction(tx,{casterCharacterId:id,source:{kind:"table",tableSpellId:made.id},selections:{targetGroups:{},applications:{}}},user).catch(()=>null);
+    add({kind:"spell",name:made.name+(made.skill||made.saved?" (changed)":" (new)"),ref:"table:"+made.id,missing:ready?.plan.check?.fromGod===false?undefined:{cost:false,check:"choice"}});
+  }
   const derived=await loadCharacterDerivedAbilitiesInTransaction(tx,id,user,false);
   for(const a of derived.catalog){
     const status=derived.resolution.statuses.find(s=>s.abilityId===a.id);

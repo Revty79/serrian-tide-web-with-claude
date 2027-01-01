@@ -248,7 +248,7 @@ export function SpellCastDialog({
             {plan.check?.fromGod ? (
               <div className="spell-cast-dialog__section">
                 <label>
-                  <span>This Spell is not a Skill, so your G.O.D. says what to roll. Number needed</span>{" "}
+                  <span>You have no Skill for this Spell, so your G.O.D. says what to roll. Number needed</span>{" "}
                   <input type="number" min={1} max={100} step={1} value={target} onChange={(event) => { setTarget(event.target.value); setPreviewDirty(true); setResult(null); }} />
                 </label>
               </div>

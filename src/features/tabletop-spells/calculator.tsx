@@ -72,8 +72,8 @@ function Desk({ id, watch, cast }: { id: number; watch: string; cast: Cast }) {
   });
   return <>
     {ready && <section className={styles.ready} aria-label="Ready to cast">
-      <p><strong>Ready: {ready.spell.name}</strong> ({ready.from ? "changed" : "new"}) · <b className="ct-mp">{ready.mana} Mana</b> · {ready.initiative} Initiative</p>
-      {table.fighting ? <p>In the fight, choose it under Weapons, items &amp; powers.{ready.from?.startsWith("catalog:") ? "" : " It isn’t a Skill, so the G.O.D. first says what to roll."}</p> : null}
+      <p><strong>Ready: {ready.spell.name}</strong> ({ready.from ? "changed" : "new"}) · <b className="ct-mp">{ready.mana} Mana</b> · {ready.initiative} Initiative · {ready.rolls ? `Rolls ${ready.rolls}` : "The G.O.D. says what to roll"}</p>
+      {table.fighting ? <p>In the fight, choose it under Weapons, items &amp; powers.</p> : null}
       <div className="ct-actions">{!table.fighting && cast(ready, id, () => next(turn + 1))}
         <button type="button" className="st-button" onClick={() => { tell(""); edit({ from: ready.from, spell: ready.spell, noOpenSlot: ready.circumstance === "no-open-framework-slot" }); }}>Change it</button>
         <button type="button" className="st-button" disabled={busy} onClick={() => act(async () => { const result = await putAwayTableSpell(id); return "problem" in result ? result : { value: undefined }; })}>Put it away</button></div>

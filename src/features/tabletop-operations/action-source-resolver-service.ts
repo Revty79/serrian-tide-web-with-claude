@@ -50,6 +50,7 @@ import {
   prepareCharacterSpellCastInTransaction,
 } from "@/features/characters/character-spell-runtime-service";
 import { resolveSpellCastTargetSelection, type SpellCastSourceRequest } from "@/features/characters/character-spell-runtime";
+import { resolveSpellRoll } from "@/features/characters/spell-roll";
 import { CHARACTER_ATTRIBUTE_KEYS, type CharacterAttributeKey } from "@/features/characters/models";
 import { adaptSpellToMechanicalEffects, spellEffectSourceMetadata } from "@/features/spell-construction/mechanical-effects-adapter";
 import { resolveProgressiveSpellForLevel } from "@/features/spell-construction/engine/progressiveSpell";
@@ -764,17 +765,16 @@ async function resolveSpell(
     ? payload.selections.applications
     : {};
   const loaded = await loadSpellDocument(tx, draft.actorCharacterId, source);
-  const spellSkill = loaded.allocationId ? resolveCharacterSkillLineageSelection(
-    await loadCharacterSkillLineageInputInTransaction(tx, draft.actorCharacterId), { kind: "skill", allocationId: loaded.allocationId },
-  ) : null;
-  // A Spell from the tabletop calculator without a Skill of its own rolls against the G.O.D.'s number.
-  const rolls = Boolean(spellSkill) || source.kind === "table";
-  if (loaded.allocationId && !spellSkill) throw new Error("This owned spell Skill has no usable percentage. Repair its Skill allocation before casting.");
   const preview = await prepareCharacterSpellCastInTransaction(tx, {
     casterCharacterId: draft.actorCharacterId,
     source,
     selections: { targetGroups: {}, applications: {} },
   }, actingUserId);
+  const spellSkill = resolveSpellRoll(await loadCharacterSkillLineageInputInTransaction(tx, draft.actorCharacterId),
+    { allocationId: loaded.allocationId, spell: loaded.spell, system: preview.plan.caster.system });
+  // When nothing they have fits, a Spell from the tabletop calculator rolls against the G.O.D.'s number.
+  const rolls = Boolean(spellSkill) || source.kind === "table";
+  if (loaded.allocationId && !spellSkill) throw new Error("This owned spell Skill has no usable percentage. Repair its Skill allocation before casting.");
   const effectSpell = preview.plan.activeProgressiveTier
     ? resolveProgressiveSpellForLevel(loaded.spell, preview.plan.activeProgressiveTier).resolvedSpell
     : loaded.spell;
@@ -859,7 +859,7 @@ async function resolveSpell(
   return {
     authoritativeInitiativeCost: preview.plan.finalInitiativeCost,
     governing: spellSkill ? { status: "resolved", source: spellSkill.rollGoverningSource,
-      rollOverTarget: spellSkill.source.originalTarget, explanation: "Use this character's exact owned spell Skill percentage." } : {
+      rollOverTarget: spellSkill.source.originalTarget, explanation: loaded.allocationId ? "Use this character's exact owned spell Skill percentage." : "This Spell isn't a Skill of theirs, so it rolls like a tier 3 Skill they haven't learned." } : {
       status: "needs-god-ruling",
       source: null,
       rollOverTarget: null,
@@ -889,7 +889,7 @@ async function resolveSpell(
       }],
       effects,
       warnings: [
-        ...(spellSkill ? [] : ["This saved spell has no linked owned spell Skill. Its casting source must be supplied explicitly."]),
+        ...(spellSkill ? [] : ["This Character has no Skill for this Spell. The G.O.D. says what to roll."]),
         ...preview.plan.warnings,
         ...preview.plan.issues,
       ],

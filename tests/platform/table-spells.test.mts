@@ -70,7 +70,7 @@ test("taking a part out makes a known Spell cheaper", async () => {
   assert.equal(made.mana, castAtTable(spell, known.spell, "Master", "have-spell").finalCastingMana);
 });
 
-test("a new Spell costs more without its Sphere, and the G.O.D. gives the number to roll", async () => {
+test("a new Spell costs more without its Sphere, and rolls like a tier 3 Skill they haven't learned", async () => {
   const id = await caster("Ann"), friend = await character("Patient", "ann"), spheres = (await look(id)).magic[0].frameworks;
   const fire = spheres.find(({ name }) => name === "Fire")!, other = spheres.find(({ has }) => !has.length)!;
   const costs: number[] = [];
@@ -81,13 +81,21 @@ test("a new Spell costs more without its Sphere, and the G.O.D. gives the number
   }
   assert.ok(costs[0] < costs[1] && costs[1] < costs[2], String(costs));
 
-  const made = await ready(id, null, fresh(fire.id)), [group] = (await plan(id, made.id)).targetGroups, groups = { [group.id]: [friend] };
-  const waiting = await plan(id, made.id, groups);
-  assert.deepEqual([waiting.check!.fromGod, waiting.check!.target], [true, null]);
-  await assert.rejects(cast(60, id, made.id, groups));
-  dice.length = 0;
-  const done = await cast(60, id, made.id, groups, 60);
+  // It rolls its Sphere. Without that Sphere it rolls the Skill of the magic itself, which is further back.
+  const far = await ready(id, null, fresh(other.id)), spellcraft = (await plan(id, far.id)).check!;
+  const made = await ready(id, null, fresh(fire.id)), [group] = (await plan(id, made.id)).targetGroups, groups = { [group.id]: [friend] }, check = (await plan(id, made.id, groups)).check!;
+  assert.deepEqual([[far.rolls, spellcraft.fromGod, spellcraft.target], [made.rolls, check.fromGod, check.target]], [["Spellcraft", false, 50], ["Fire", false, 25]]);
+  const done = await cast(25, id, made.id, groups);
   assert.deepEqual([done.roll.succeeded, done.finalMana.manaSpent, (await table.health(friend)).state.totalDamage], [true, made.mana, 4]);
+  assert.equal((await cast(24, id, made.id, groups)).roll.succeeded, false);
+
+  // Someone with no Skill for it needs a number from the G.O.D.
+  await rows("update skill set primary_attribute='NA' where id=any($1)", [[await skill("Spellcraft"), fire.id]]);
+  const waiting = await plan(id, made.id, groups);
+  assert.deepEqual([waiting.check!.fromGod, waiting.check!.target, (await look(id)).ready!.rolls], [true, null, null]);
+  await assert.rejects(cast(60, id, made.id, groups)); dice.length = 0;
+  assert.equal((await cast(60, id, made.id, groups, 60)).roll.succeeded, true);
+  await rows("update skill set primary_attribute='INT' where id=any($1)", [[await skill("Spellcraft"), fire.id]]);
 });
 
 test("only Spells of this Character, for the people who may cast for them", async () => {
@@ -112,7 +120,7 @@ test("only Spells of this Character, for the people who may cast for them", asyn
   assert.equal((await look(id)).ready, null);
 });
 
-test("in a fight, a changed Spell is cast as it was when it began, and a new one waits for the G.O.D.'s number", async () => {
+test("in a fight, a changed Spell is cast as it was when it began, and a new one rolls its Sphere", async () => {
   const id = await caster("Ann"), rival = await character("Rival", "god", {}, true), { known, spell } = await stronger(id, 2);
   await open(id); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
   const made = await ready(id, known.key, spell), fire = await skill("Fire");
@@ -152,19 +160,19 @@ test("in a fight, a changed Spell is cast as it was when it began, and a new one
   assert.ok(dealt >= hurts(spell).quantity, String(dealt));
 
   const fresher = (await offered("(new)"))!;
-  await assert.rejects(begin(fresher.key));
-  await order({ op: "sourceRule", actor: id, key: fresher.key, method: "target", target: 40, usable: false, reason: "As hard as her Fire" });
   const turn = async () => { while (!ordinary(await battle()).includes(id)) { const idle = ordinary(await battle())[0]; if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }); else if (initiative(await battle(), id).currentInitiative <= 0) await order({ op: "round" }); else await order({ op: "step" }); } };
   await turn();
   await begin(fresher.key); await land();
   assert.equal(await mana(), before - made.mana - other.mana);
-  // A 95 against 40 is 6 successes: 4 damage and 1 for each one more, where the roll's last digit points.
+  // A 95 against 25 is 8 successes: 4 damage and 1 for each one more, where the roll's last digit points.
   const { state, anatomy } = await table.health(rival), poolKey = anatomy.hitLocations.find(({ result }) => result === 5)!.poolKey;
-  assert.deepEqual([state.totalDamage, state.pools.find(pool => pool.poolKey === poolKey)!.damage], [dealt + 4 + 5, state.totalDamage]);
+  assert.deepEqual([state.totalDamage, state.pools.find(pool => pool.poolKey === poolKey)!.damage], [dealt + 4 + 7, state.totalDamage]);
 
-  // Without a roll, the G.O.D. also says where it hits.
+  // With no Skill for it, the G.O.D. says what to roll first. Without a roll, they also say where it hits.
+  await rows("update skill set primary_attribute='NA' where id=any($1)", [[await skill("Spellcraft"), fire]]);
   const third = await ready(id, null, { ...fresh(fire), name: "Sure Spark" }), sure = (await offered("Sure Spark (new)"))!;
   await order({ op: "sourceRule", actor: id, key: sure.key, method: "automatic", usable: false, reason: "It can't miss" });
+  await rows("update skill set primary_attribute='INT' where id=any($1)", [[await skill("Spellcraft"), fire]]);
   await turn(); await begin(sure.key); await land();
   const [waiting] = await seen((tx, _, b) => decisions(tx, b)), [hit] = waiting.effects;
   assert.deepEqual([hit.target, hit.waiting, hit.location], [rival, true, null]);

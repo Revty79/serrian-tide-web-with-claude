@@ -18,9 +18,14 @@ export type CharacterSpellCastingContext = {
   profile: ReturnType<typeof getCharacterManaProfiles>[number];
 };
 
+type AllocationTree = Readonly<{
+  skillAllocations: readonly Pick<CharacterSkillAllocation, "id" | "skillId" | "parentAllocationId">[];
+  skillCatalog: CharacterAggregate["skillCatalog"] | readonly CharacterAggregate["skillCatalog"][number][];
+}>;
+
 function rootSystemForAllocation(
-  aggregate: Pick<CharacterAggregate, "skillAllocations" | "skillCatalog">,
-  allocation: CharacterSkillAllocation,
+  aggregate: AllocationTree,
+  allocation: AllocationTree["skillAllocations"][number],
 ): SpellCastingSystem | null {
   const allocationsById = new Map(
     aggregate.skillAllocations.map((candidate) => [candidate.id, candidate]),
@@ -43,7 +48,7 @@ function rootSystemForAllocation(
 }
 
 export function getCastingSystemForAllocation(
-  aggregate: Pick<CharacterAggregate, "skillAllocations" | "skillCatalog">,
+  aggregate: AllocationTree,
   allocationId: number,
 ): SpellCastingSystem | null {
   const allocation = aggregate.skillAllocations.find(({ id }) => id === allocationId);
