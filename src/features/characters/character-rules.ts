@@ -815,11 +815,31 @@ const misplaced = (skill: CharacterSkillReference) => `${skill.name} isn't under
 export const describeSpellTooHigh = (skill: CharacterSkillReference, accessLevel: CharacterSpellAccessLevel | null) =>
   `${skill.name} needs ${getRecordedSpellLevel(skill) ?? "a recorded level of"} Spell access. This Character has ${accessLevel ?? "less than Apprentice"}.`;
 
+/** How far this Character goes while it is made: the Campaign's points and the most at the start, and what the G.O.D. gave on top. */
+export function creationRoom(aggregate: Pick<CharacterAggregate, "campaign" | "profile">, race: CharacterRaceAggregate | null) {
+  const { campaign } = aggregate, given = aggregate.profile.creationGiven;
+  return {
+    attributePoints: campaign.attributePoints + (given?.attributePoints ?? 0),
+    skillPoints: campaign.skillPoints + (given?.skillPoints ?? 0),
+    attribute(key: CharacterAttributeKey) {
+      const cap = getRaceAttributeCap(race, key);
+      return cap === null ? null : Math.max(cap, given?.attributes[key] ?? 0);
+    },
+    skill: (skill: CharacterSkillReference, racialPoints: number) => Math.max(
+      getCreationPurchasedSkillMaximum(skill, campaign.maxStartingSkill, campaign.maxPointsInSkill, racialPoints),
+      given?.skills[skill.id] ?? 0,
+    ),
+  };
+}
+
+/** Without limits, which only the G.O.D. can set aside, points and maximums don't keep a Character from being finished. */
 export function evaluateCharacterReadiness(
   draft: CharacterDraft,
   aggregate: CharacterAggregate,
   race: CharacterRaceAggregate | null,
+  limits: "creation" | "maximum" | "none" = "creation",
 ): CharacterReadiness {
+  const room = creationRoom(aggregate, race), free = limits === "none";
   const issues: string[] = [];
 
   const identityComplete = Boolean(
@@ -849,18 +869,18 @@ export function evaluateCharacterReadiness(
   const attributesUsed = getAttributePointsUsed(draft);
   let capsValid = true;
   for (const key of CHARACTER_ATTRIBUTE_KEYS) {
-    const cap = getRaceAttributeCap(race, key);
+    const cap = room.attribute(key);
     if (cap !== null && draft.attributes[key] > cap + EPSILON) {
       capsValid = false;
     }
   }
-  const attributesComplete =
-    Math.abs(attributesUsed - aggregate.campaign.attributePoints) <= EPSILON &&
+  const attributesComplete = free ||
+    Math.abs(attributesUsed - room.attributePoints) <= EPSILON &&
     capsValid;
-  if (Math.abs(attributesUsed - aggregate.campaign.attributePoints) > EPSILON) {
+  if (!free && Math.abs(attributesUsed - room.attributePoints) > EPSILON) {
     issues.push("Allocate the exact Campaign Attribute Point budget.");
   }
-  if (!capsValid) {
+  if (!free && !capsValid) {
     issues.push("One or more Attributes exceed the selected Race cap.");
   }
 
@@ -915,12 +935,7 @@ export function evaluateCharacterReadiness(
       fault(allocation.draftId, `${skill.name}: ${campaignAccess.reason}`);
     }
     const racial = getRacialSkillGrant(race, allocation.skillId);
-    const maximum = getCreationPurchasedSkillMaximum(
-      skill,
-      aggregate.campaign.maxStartingSkill,
-      aggregate.campaign.maxPointsInSkill,
-      racial.minimum,
-    );
+    const maximum = room.skill(skill, racial.minimum);
     if (allocation.points > maximum + EPSILON) {
       fault(allocation.draftId, `${skill.name} has ${allocation.points} points. ${maximum} is the most at the start.`);
     }
@@ -1034,18 +1049,18 @@ export function evaluateCharacterReadiness(
 
   const skillRulesValid = skillIssues.size === 0;
   const tooManyFrameworks = countMagicFrameworks(aggregate, draft, race).filter(({ over }) => over);
-  const skillsComplete =
-    Math.abs(skillPointsUsed - aggregate.campaign.skillPoints) <= EPSILON &&
+  const skillsComplete = free ||
+    Math.abs(skillPointsUsed - room.skillPoints) <= EPSILON &&
     skillRulesValid && !tooManyFrameworks.length;
-  if (Math.abs(skillPointsUsed - aggregate.campaign.skillPoints) > EPSILON) {
+  if (!free && Math.abs(skillPointsUsed - room.skillPoints) > EPSILON) {
     issues.push("Allocate the exact Campaign Skill Point budget.");
   }
-  if (!skillRulesValid) {
+  if (!free && !skillRulesValid) {
     issues.push("One or more Skill allocations violate Campaign rules.", ...skillIssues.values());
   }
   const frameworkIssues = tooManyFrameworks.map((count) =>
     `${describeMagicFrameworkLimit(count, draft.attributes.INT)} This Character has ${count.has.size} ${MAGIC_FRAMEWORK_PLURALS[count.kind]}. Take one away or raise Intelligence.`);
-  issues.push(...frameworkIssues);
+  if (!free) issues.push(...frameworkIssues);
 
   const storyComplete = Boolean(
     draft.profile.personality.trim() &&

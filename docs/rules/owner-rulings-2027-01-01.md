@@ -127,6 +127,7 @@ The limits were there, but a G.O.D. who made a Character in their own Campaign w
 
 - **They hold for everyone while a Character is made**: the Attribute Points, the Race's maximum, the Skill Points, the most for one Skill at the start, the tiers, Spell levels, Max Spheres and the starting money. A score stops there, and the page says why. To give one Attribute more, take it from another. Taking away always works.
 - **Only the G.O.D. can go past them, on purpose**, with **Set the limits aside** at the top of the sheet. It isn't saved with the Character: the next time the sheet is opened, the limits hold again. An NPC never had limits.
+- **What the G.O.D. gives past them stays with that Character** while it is made: extra points, and an Attribute or a Skill above its maximum. Its player goes on from there and can still move the points around. With the limits set aside the G.O.D. can also finish a Character that is past them. If the Campaign gives fewer points later, everyone has that many fewer.
 - **After creation** the Race's maximum still holds on the sheet, for the G.O.D. too. What Quintessence bought past it stays, and a change of Race by hand takes none of it away.
 - The server asks the same questions when a sheet is saved, and names the Skill that breaks a rule.
 - A Spell that became too high, because points were taken out of its magic Skill, stays in sight with the reason. It used to vanish with its points, and the sheet couldn't be saved.

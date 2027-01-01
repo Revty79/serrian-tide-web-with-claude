@@ -25,9 +25,10 @@ export function fatePointsFromRoll(roll: number, share: FateShare, rounding: Fat
 export const rolledFatePoints = (setup: Partial<Pick<FateSetup, "fatePointShare" | "fatePointRounding">>, roll: number | null | undefined) =>
   roll == null || !setup.fatePointShare ? null : fatePointsFromRoll(roll, setup.fatePointShare, setup.fatePointRounding ?? null);
 
-/** What a saved draft may leave behind. Only the G.O.D. writes a number: a Player's are given by the Campaign, or stay as they were rolled. */
+/** What a saved draft may leave behind. Only the G.O.D. writes a number: a Player keeps what was given, rolled or changed by the G.O.D.
+ * An empty field on a sheet that was open during the roll doesn't take the roll away. */
 export const keptFatePoints = (setup: Pick<FateSetup, "fatePointMethod" | "assignedFatePoints">, { god, stored, written }: { god: boolean; stored: number | null; written: number | null }) =>
-  god ? written : setup.fatePointMethod === "Rolled" ? stored : setup.assignedFatePoints ?? 0;
+  (god ? written : null) ?? stored ?? (setup.fatePointMethod === "Rolled" ? null : setup.assignedFatePoints ?? 0);
 
 export function describeFateRoll({ fatePointShare, fatePointRounding }: Pick<FateSetup, "fatePointShare" | "fatePointRounding">): string {
   return fatePointShare === "half" ? `Half of the 1d10 roll, rounded ${fatePointRounding === "down" ? "down" : "up"}` : "The full 1d10 roll";

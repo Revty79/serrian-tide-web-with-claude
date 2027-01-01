@@ -32,7 +32,11 @@ test("only the G.O.D. changes a rolled result, and the roll itself is always the
   assert.equal(keptFatePoints(rolled, { god: false, stored: 4, written: 10 }), 4);
   assert.equal(keptFatePoints(rolled, { god: false, stored: null, written: 10 }), null);
   assert.equal(keptFatePoints(rolled, { god: true, stored: 4, written: 1 }), 1);
-  assert.equal(keptFatePoints(given, { god: false, stored: 9, written: 10 }), 3);
+  // A sheet that was open during the roll has nothing written. That doesn't take the roll away.
+  assert.equal(keptFatePoints(rolled, { god: true, stored: 4, written: null }), 4);
+  // What the G.O.D. changed stays when the Player saves next.
+  assert.equal(keptFatePoints(given, { god: false, stored: 9, written: 10 }), 9);
+  assert.equal(keptFatePoints(given, { god: false, stored: null, written: 10 }), 3);
   assert.equal(rolledFatePoints({ fatePointShare: "half", fatePointRounding: "up" }, 7), 4);
   assert.deepEqual([rolledFatePoints({ fatePointShare: "full", fatePointRounding: null }, null), rolledFatePoints({ fatePointShare: null }, 7)], [null, null]);
 });

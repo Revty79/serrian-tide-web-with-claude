@@ -84,10 +84,9 @@ import {
   getCharacterMovementBaseValue,
   getCharacterSkillGroupKey,
   getCharacterSkillRanks,
-  getCreationPurchasedSkillMaximum,
+  creationRoom,
   getEffectiveSkillPoints,
   getPurchasedSkillMaximum,
-  getRaceAttributeCap,
   getRacialSkillGrant,
   getSkillPointsUsed,
   getSkillRank,
@@ -316,12 +315,7 @@ function SkillBranch({
         aggregate.campaign.maxPointsInSkill,
         racialGrant.minimum,
       )
-    : getCreationPurchasedSkillMaximum(
-        skill,
-        aggregate.campaign.maxStartingSkill,
-        aggregate.campaign.maxPointsInSkill,
-        racialGrant.minimum,
-      );
+    : creationRoom(aggregate, selectedRace).skill(skill, racialGrant.minimum);
   const maxTotal = racialGrant.minimum + maxPurchased;
   // Someone who has as many Spheres as Intelligence allows can't start another.
   const frameworkKind = !held || hasPoints ? null
@@ -527,6 +521,7 @@ export function CharacterEditor({
   const isNpc = aggregate.character.isNpc;
   const limits = sheetLimits({ god: godMode, isNpc, completed: Boolean(aggregate.profile.creationCompletedAt), setAside: draft.limitsSetAside });
   const held = limits === "creation";
+  const room = creationRoom(aggregate, selectedRace);
   const archivedNpc = isNpc && aggregate.character.archivedAt !== null;
   const creationAutosaveEnabled = !isNpc && !aggregate.profile.creationCompletedAt && !archivedNpc;
   const creationBase = useMemo(() => characterAggregateToDraft(aggregate), [aggregate]);
@@ -563,8 +558,8 @@ export function CharacterEditor({
   }
   const visibleTabs = getCharacterCreationTabs(canAccessPrivateGod);
   const readiness = useMemo(
-    () => evaluateCharacterReadiness(draft, aggregate, selectedRace),
-    [aggregate, draft, selectedRace],
+    () => evaluateCharacterReadiness(draft, aggregate, selectedRace, limits),
+    [aggregate, draft, limits, selectedRace],
   );
   const manaProfiles = useMemo(
     () => getCharacterManaProfiles(
@@ -667,7 +662,7 @@ export function CharacterEditor({
           const attributes = { ...current.attributes };
           // A finished Character keeps what it has past another Race's maximum, as an Evolution does.
           if (limits !== "maximum") for (const key of CHARACTER_ATTRIBUTE_KEYS) {
-            const cap = getRaceAttributeCap(race, key);
+            const cap = creationRoom(aggregate, race).attribute(key);
             if (cap !== null) attributes[key] = Math.min(attributes[key], cap);
           }
           return {
@@ -690,8 +685,8 @@ export function CharacterEditor({
     if (playerLocked || archivedNpc) return;
     const cap = getAttributeMaximum(selectedRace, key, aggregate.profile.constitutionGiven), score = draft.attributes[key];
     const { value, stop } = holdToLimits(requested, score, {
-      left: held ? aggregate.campaign.attributePoints - getAttributePointsUsed(draft) : null,
-      most: limits === "none" ? null : held ? cap : highestAllowed(cap, creationBase.attributes[key]),
+      left: held ? room.attributePoints - getAttributePointsUsed(draft) : null,
+      most: limits === "none" ? null : held ? room.attribute(key) : highestAllowed(cap, creationBase.attributes[key]),
     });
     if (value !== score) change((current) => ({ ...current, attributes: { ...current.attributes, [key]: value } }));
     const name = CHARACTER_ATTRIBUTE_LABELS[key];
@@ -727,9 +722,9 @@ export function CharacterEditor({
     const spellAccess = manaProfiles.find(({ system }) => system === magic)?.spellAccessLevel ?? null;
     const tooHigh = held && rootSkill !== null && !canAccessSupernaturalSkillAtLevel(skill, rootSkill, spellAccess);
     const { value: points, stop } = holdToLimits(requested, currentPoints, {
-      left: held ? aggregate.campaign.skillPoints - getSkillPointsUsed(draft) : null,
+      left: held ? room.skillPoints - getSkillPointsUsed(draft) : null,
       most: tooHigh ? currentPoints : held
-        ? getCreationPurchasedSkillMaximum(skill, aggregate.campaign.maxStartingSkill, aggregate.campaign.maxPointsInSkill, racialGrant.minimum)
+        ? room.skill(skill, racialGrant.minimum)
         : getPurchasedSkillMaximum(skill, aggregate.campaign.maxPointsInSkill, racialGrant.minimum),
     });
     const unlockThreshold = rootSkill ? getSkillUnlockThreshold(rootSkill, aggregate.campaign.pointsToUnlockNextTier) : aggregate.campaign.pointsToUnlockNextTier;
@@ -944,7 +939,10 @@ export function CharacterEditor({
   const limitsSwitch = isNpc ? null : <span className="character-limits">
     {limits === "none" ? "The limits are set aside: nothing stops you at the points or at a Race's maximum."
       : held ? "The limits hold for you too: the points run out, and an Attribute stops at the Race's maximum." : "An Attribute stops at the Race's maximum. Only Quintessence goes past it."}
-    <button type="button" className="st-button" disabled={editorDisabled} onClick={() => { setDraft((current) => ({ ...current, limitsSetAside: !current.limitsSetAside })); setStopped(null); }}>
+    <button type="button" className="st-button" disabled={editorDisabled} onClick={() => {
+      // While the limits hold, the money follows from the purchases. Without them it is a number of its own, so it starts at what is left now.
+      const money = held && { profile: { ...draft.profile, creditsRemaining: currentFunds() }, currencyHoldings: aggregate.campaign.currencySystem === "Derived Currency" ? characterPurse().entries.filter(({ quantity }) => quantity > 0).map(({ id, quantity }) => ({ currencyId: id, quantity })) : [] };
+      setDraft((current) => ({ ...current, ...money, limitsSetAside: !current.limitsSetAside })); setStopped(null); }}>
       {limits === "none" ? "Follow the limits again" : "Set the limits aside"}</button>
   </span>;
 
@@ -963,8 +961,8 @@ export function CharacterEditor({
       <CharacterPrintCenter aggregate={aggregate} dirty={dirty} godMode={accessAsManager} />
 
       <section className="character-status-strip" aria-live="polite">
-        {!aggregate.profile.creationCompletedAt ? <><div><span>Attributes</span><strong>{displayNumber(readiness.attributesUsed)}{isNpc ? " total" : ` / ${displayNumber(aggregate.campaign.attributePoints)}`}</strong></div>
-        <div><span>Skills</span><strong>{displayNumber(readiness.skillPointsUsed)}{isNpc ? " invested" : ` / ${displayNumber(aggregate.campaign.skillPoints)}`}</strong></div>
+        {!aggregate.profile.creationCompletedAt ? <><div><span>Attributes</span><strong>{displayNumber(readiness.attributesUsed)}{isNpc ? " total" : ` / ${displayNumber(room.attributePoints)}`}</strong></div>
+        <div><span>Skills</span><strong>{displayNumber(readiness.skillPointsUsed)}{isNpc ? " invested" : ` / ${displayNumber(room.skillPoints)}`}</strong></div>
         <div><span>Race</span><strong>{readiness.raceComplete ? "✓" : "—"}</strong></div>
         <div><span>Story</span><strong>{readiness.storyComplete ? "✓" : "—"}</strong></div>
         <div><span>Equipment</span><strong>{readiness.equipmentComplete ? "✓" : "—"}</strong></div>
@@ -1105,7 +1103,7 @@ function AttributesTab({
   stopped: Stopped;
   onSetAttribute: (key: CharacterAttributeKey, value: number) => void;
 }) {
-  const used = getAttributePointsUsed(draft), left = aggregate.campaign.attributePoints - used;
+  const used = getAttributePointsUsed(draft), left = creationRoom(aggregate, race).attributePoints - used;
 
   return (
     <div className="character-section">
@@ -1215,11 +1213,11 @@ function AttributesTab({
 }
 
 function SkillsTab({ draft, aggregate, race, disabled, held, canAssign, stopped, ranks, manaProfiles, childrenByParent, skillGroups, activeSkillGroup, onSelectSkillGroup, onSetSkillPoints, onShowDescription }: { draft: CharacterDraft; aggregate: CharacterAggregate; race: CharacterRaceAggregate | null; disabled: boolean; held: boolean; canAssign: boolean; stopped: Stopped; ranks: ReadonlyMap<number, number>; manaProfiles: readonly CharacterManaProfile[]; childrenByParent: ReadonlyMap<number, CharacterSkillReference[]>; skillGroups: Array<{ key: string; label: string; skills: CharacterSkillReference[] }>; activeSkillGroup: string; onSelectSkillGroup: (group: string) => void; onSetSkillPoints: (skillId: number, parentDraftId: number | null, points: number) => void; onShowDescription: (skill: CharacterSkillReference) => void }) {
-  const used = getSkillPointsUsed(draft), left = aggregate.campaign.skillPoints - used;
+  const used = getSkillPointsUsed(draft), points = creationRoom(aggregate, race).skillPoints, left = points - used;
   const selectedGroup = skillGroups.find((group) => group.key === activeSkillGroup) ?? skillGroups[0];
   const activeManaProfiles = manaProfiles.filter((profile) => aggregate.campaign.allowedSystems.includes(profile.system));
   const frameworks = describeMagicFrameworkCounts(countMagicFrameworks(aggregate, draft, race), activeManaProfiles.map(({ system }) => system));
-  return <div className="character-section"><SectionHeading eyebrow="CURRENT SKILL CATALOG" title="Skills & Abilities" detail={!held ? `${displayNumber(used)} invested points` : `${displayNumber(used)} / ${displayNumber(aggregate.campaign.skillPoints)} points · ${left < 0 ? `${displayNumber(-left)} too many` : `${displayNumber(left)} left`}`} /><div className="character-rule-ledger"><span>Max Starting Points per Skill <strong>{displayNumber(aggregate.campaign.maxStartingSkill)}</strong></span><span>Unlock Next Tier <strong>{displayNumber(aggregate.campaign.pointsToUnlockNextTier)}</strong><small>Supernatural systems require 1.</small></span><span>Standard Skill Maximum <strong>{displayNumber(aggregate.campaign.maxPointsInSkill)}</strong></span><span>Special Ability Maximum <strong>{displayNumber(SPECIAL_ABILITY_EFFECTIVE_MAXIMUM)}</strong></span><span>Allowed <strong>{aggregate.campaign.allowedSystems.join(" · ") || "None"}</strong></span>{frameworks ? <span>By Intelligence <strong>{frameworks}</strong></span> : null}</div><p className="character-notice">Ordinary branches use the Campaign Tier permissions. Supernatural branches unlock at 1 parent point, then use their authorized system and Mana/mastery access.</p>{activeManaProfiles.length ? <section className="character-mana-ledger"><header><div><p>SUPERNATURAL CAPACITY</p><h3>Mana & Spell Access</h3></div><span>Base Magic {displayNumber(getCharacterBaseMagic(race?.race.baseMagic, draft.profile.baseMagicSteps))}</span></header><div>{activeManaProfiles.map((profile) => <article key={profile.system}><span>{profile.system}</span><strong>{displayNumber(profile.manaPool)} Mana</strong><small>{profile.spellAccessLevel ?? "Below Apprentice"} spell access · {displayNumber(profile.sourceSkillPoints)} {profile.sourceSkillName}</small>{profile.nextLevel && profile.nextRequiredMana !== null ? <em>{displayNumber(profile.nextRequiredMana - profile.manaPool)} more Mana to unlock {profile.nextLevel} spells</em> : <em>All spell levels unlocked</em>}</article>)}</div></section> : null}{!aggregate.campaign.allowedSystems.includes("Special Abilities") ? <p className="character-notice">General Special Ability purchasing is disabled. Existing grants remain recorded; restricted paths cannot receive new investment.</p> : null}<nav className="character-skill-group-tabs" role="tablist" aria-label="Skill Attribute groups">{skillGroups.map((group) => <button key={group.key} type="button" role="tab" aria-selected={selectedGroup?.key === group.key} className={selectedGroup?.key === group.key ? "is-active" : ""} onClick={() => onSelectSkillGroup(group.key)}><span>{group.label}</span><small>{group.skills.length}</small></button>)}</nav><div className="character-skill-groups" role="tabpanel">{selectedGroup ? <section className="character-skill-group"><header><span>{selectedGroup.label}</span><small>{selectedGroup.skills.length} root {selectedGroup.skills.length === 1 ? "Skill" : "Skills"}</small></header><div>{selectedGroup.skills.map((skill) => <SkillBranch key={skill.id} skill={skill} rootSkill={skill} parentDraftId={null} parentRank={null} depth={0} visited={new Set()} aggregate={aggregate} draft={draft} ranks={ranks} childrenByParent={childrenByParent} selectedRace={race} held={held} canAssign={canAssign} stopped={stopped} manaProfiles={manaProfiles} disabled={disabled} onPointsChange={onSetSkillPoints} onShowDescription={onShowDescription} />)}</div></section> : <p className="character-notice">This Campaign does not currently authorize any root Skills.</p>}</div></div>;
+  return <div className="character-section"><SectionHeading eyebrow="CURRENT SKILL CATALOG" title="Skills & Abilities" detail={!held ? `${displayNumber(used)} invested points` : `${displayNumber(used)} / ${displayNumber(points)} points · ${left < 0 ? `${displayNumber(-left)} too many` : `${displayNumber(left)} left`}`} /><div className="character-rule-ledger"><span>Max Starting Points per Skill <strong>{displayNumber(aggregate.campaign.maxStartingSkill)}</strong></span><span>Unlock Next Tier <strong>{displayNumber(aggregate.campaign.pointsToUnlockNextTier)}</strong><small>Supernatural systems require 1.</small></span><span>Standard Skill Maximum <strong>{displayNumber(aggregate.campaign.maxPointsInSkill)}</strong></span><span>Special Ability Maximum <strong>{displayNumber(SPECIAL_ABILITY_EFFECTIVE_MAXIMUM)}</strong></span><span>Allowed <strong>{aggregate.campaign.allowedSystems.join(" · ") || "None"}</strong></span>{frameworks ? <span>By Intelligence <strong>{frameworks}</strong></span> : null}</div><p className="character-notice">Ordinary branches use the Campaign Tier permissions. Supernatural branches unlock at 1 parent point, then use their authorized system and Mana/mastery access.</p>{activeManaProfiles.length ? <section className="character-mana-ledger"><header><div><p>SUPERNATURAL CAPACITY</p><h3>Mana & Spell Access</h3></div><span>Base Magic {displayNumber(getCharacterBaseMagic(race?.race.baseMagic, draft.profile.baseMagicSteps))}</span></header><div>{activeManaProfiles.map((profile) => <article key={profile.system}><span>{profile.system}</span><strong>{displayNumber(profile.manaPool)} Mana</strong><small>{profile.spellAccessLevel ?? "Below Apprentice"} spell access · {displayNumber(profile.sourceSkillPoints)} {profile.sourceSkillName}</small>{profile.nextLevel && profile.nextRequiredMana !== null ? <em>{displayNumber(profile.nextRequiredMana - profile.manaPool)} more Mana to unlock {profile.nextLevel} spells</em> : <em>All spell levels unlocked</em>}</article>)}</div></section> : null}{!aggregate.campaign.allowedSystems.includes("Special Abilities") ? <p className="character-notice">General Special Ability purchasing is disabled. Existing grants remain recorded; restricted paths cannot receive new investment.</p> : null}<nav className="character-skill-group-tabs" role="tablist" aria-label="Skill Attribute groups">{skillGroups.map((group) => <button key={group.key} type="button" role="tab" aria-selected={selectedGroup?.key === group.key} className={selectedGroup?.key === group.key ? "is-active" : ""} onClick={() => onSelectSkillGroup(group.key)}><span>{group.label}</span><small>{group.skills.length}</small></button>)}</nav><div className="character-skill-groups" role="tabpanel">{selectedGroup ? <section className="character-skill-group"><header><span>{selectedGroup.label}</span><small>{selectedGroup.skills.length} root {selectedGroup.skills.length === 1 ? "Skill" : "Skills"}</small></header><div>{selectedGroup.skills.map((skill) => <SkillBranch key={skill.id} skill={skill} rootSkill={skill} parentDraftId={null} parentRank={null} depth={0} visited={new Set()} aggregate={aggregate} draft={draft} ranks={ranks} childrenByParent={childrenByParent} selectedRace={race} held={held} canAssign={canAssign} stopped={stopped} manaProfiles={manaProfiles} disabled={disabled} onPointsChange={onSetSkillPoints} onShowDescription={onShowDescription} />)}</div></section> : <p className="character-notice">This Campaign does not currently authorize any root Skills.</p>}</div></div>;
 }
 
 function StoryTab({ draft, disabled, onChange }: { draft: CharacterDraft; disabled: boolean; onChange: (updater: (current: CharacterDraft) => CharacterDraft) => void }) {

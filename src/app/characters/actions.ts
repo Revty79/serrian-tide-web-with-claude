@@ -103,7 +103,7 @@ import {
   type CharacterSkillAdvancementRequest,
 } from "@/features/characters/character-advancement-rules";
 import { countMagicFrameworks, describeMagicFrameworkLimit, findNewFrameworksPastLimit } from "@/features/characters/magic-framework-limit";
-import { describeBrokenLimit, sheetLimits } from "@/features/characters/creation-limits";
+import { describeBrokenLimit, givenPastLimits, sheetLimits } from "@/features/characters/creation-limits";
 import { keptFatePoints, rollsFatePoints } from "@/features/characters/fate-points";
 import { rollFatePointsInTransaction } from "@/features/characters/fate-point-service";
 import { getEffectiveCampaignSystems } from "@/features/campaigns/campaign-systems";
@@ -993,6 +993,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       baseMovementSteps: profileRow.baseMovementSteps ?? 0,
       baseMagicSteps: profileRow.baseMagicSteps ?? 0,
       constitutionGiven: profileRow.constitutionGiven,
+      creationGiven: profileRow.creationGiven,
       fatePoints: profileRow.fatePoints,
       fateRoll: profileRow.fateRoll,
       creditsRemaining: profileRow.creditsRemaining,
@@ -1375,7 +1376,7 @@ export async function saveCharacter(
     throw new Error("Use the Equipment tab's owner Add Item and Remove controls to adjust completed inventory.");
   }
   const selectedRace = draft.profile.raceId === null ? null : await readRaceAggregate(draft.profile.raceId);
-  const readiness = evaluateCharacterReadiness(draft, aggregate, selectedRace);
+  const readiness = evaluateCharacterReadiness(draft, aggregate, selectedRace, limits);
   const broken = describeBrokenLimit(limits, { ...draft, items: normalized.items, itemInstances: normalized.itemInstances }, aggregate, selectedRace, readiness);
   if (broken) throw new Error(broken);
   if (completeCreation && !readiness.ready) {
@@ -1487,8 +1488,10 @@ export async function saveCharacter(
     await tx.update(campaignCharacterProfile).set({
       ...normalized.profile,
       // The site's own roll may have landed after this draft was read.
-      ...!canEditRecord && aggregate.campaign.fatePointMethod === "Rolled" && { fatePoints: lockedProfile.fatePoints },
+      ...!canEditRecord && lockedProfile.fatePoints !== null && { fatePoints: lockedProfile.fatePoints },
       creditsRemaining,
+      // What the G.O.D. gives on purpose stays this Character's, so its player can go on from there.
+      ...limits === "none" && !aggregate.character.isNpc && !lockedProfile.creationCompletedAt && { creationGiven: givenPastLimits(draft, aggregate, selectedRace) },
       commerceVersion: lockedProfile.commerceVersion + 1,
       creationCompletedAt: lockedProfile.creationCompletedAt ?? (completeCreation ? new Date() : null),
       updatedAt: new Date(),

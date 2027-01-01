@@ -71,6 +71,8 @@ export type CharacterProfile = {
   baseMagicSteps: number;
   /** Points of Constitution given up for Mana. They are gone from the value and from its maximum. */
   constitutionGiven: number;
+  /** What the G.O.D. gave past the Campaign's limits while this Character is made. */
+  creationGiven?: CreationGiven | null;
   fatePoints: number | null;
   fateRoll?: number | null;
   creditsRemaining: number;
@@ -78,6 +80,14 @@ export type CharacterProfile = {
   creationCompletedAt: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+/** Points on top of the Campaign's, and the Attributes and Skills (by their id) that may stand above the maximum. */
+export type CreationGiven = {
+  attributePoints: number;
+  skillPoints: number;
+  attributes: Partial<Record<CharacterAttributeKey, number>>;
+  skills: Record<string, number>;
 };
 
 export type CharacterAttributeAllocation = {
@@ -335,7 +345,7 @@ export type CharacterDraft = {
   name: string;
   npcRoleLabel?: string;
   expectedCommerceVersion?: number;
-  profile: Omit<CharacterProfile, "characterId" | "constitutionGiven" | "commerceVersion" | "creationCompletedAt" | "createdAt" | "updatedAt">;
+  profile: Omit<CharacterProfile, "characterId" | "constitutionGiven" | "creationGiven" | "commerceVersion" | "creationCompletedAt" | "createdAt" | "updatedAt">;
   attributes: Record<CharacterAttributeKey, number>;
   skillAllocations: CharacterSkillAllocationDraft[];
   items: Array<{ itemId: number; quantity: number; unitCostCredits: number }>;

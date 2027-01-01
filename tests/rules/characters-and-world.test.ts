@@ -5,7 +5,7 @@ import {getAttributeModifier,getAttributeRollTarget,getBaseInitiative,getCharact
   getCharacterManaProfiles,getCharacterMovementBaseValue,getCharacterSkillRanks,getCreationPurchasedSkillMaximum,getEffectiveSkillPoints,
   getMovementInitiative,getPurchasedSkillMaximum,getSkillRank,getSkillRollTarget,getSkillUnlockThreshold,getSpecialAbilityRollTarget,
   getSpellAccessLevelForManaPool,canAccessSupernaturalSkillAtLevel,evaluateCharacterReadiness} from "@/features/characters/character-rules";
-import {describeBrokenLimit} from "@/features/characters/creation-limits";
+import {describeBrokenLimit,givenPastLimits} from "@/features/characters/creation-limits";
 import {getPrintableCharacterSkillRows} from "@/features/characters/character-print";
 import {buildCharacterAdvancementTree,canPlayerAdvanceSkillWithExperience,getExperienceSpendingLedger,getInitialAdvancementAllocations,
   getMaximumAffordableSkillPoints,getSkillAdvancementCost} from "@/features/characters/character-advancement-rules";
@@ -147,6 +147,36 @@ test("a sheet isn't saved past the points, the Race's maximum or the prices, unl
   assert.equal(refused("maximum",{STR:41}),"Strength stops at 40 for this Race. Only Quintessence goes past it.");
   assert.equal(refused("maximum",{STR:43},[],{STR:43}),null);
   assert.equal(refused("maximum",{STR:44},[],{STR:43}),"Strength stops at 43 for this Race. Only Quintessence goes past it.");
+});
+test("what the G.O.D. gives past the limits stays with a Character that is still being made",()=>{
+  const people=race([],3,40),profile={raceId:3,age:20,sex:"x",heightFeet:5,heightInches:1,weight:9,skinColor:"x",eyeColor:"x",hairColor:"x",deity:"x",definingMarks:"x",
+    personality:"x",goals:"x",secrets:"x",backstory:"x",motivations:"x",fatePoints:3,baseMagicSteps:0};
+  const sheet=(more:Partial<CharacterDraft["attributes"]>,points:number)=>({...draft([{id:1,skillId:1,parent:null,points}],more),name:"Ash",profile,items:[],itemInstances:[],currencyHoldings:[]}) as unknown as CharacterDraft;
+  const stored=(at:CharacterDraft,given:CharacterAggregate["profile"]["creationGiven"]=null,campaign={attributePoints:150,skillPoints:10})=>{
+    const a=aggregate({attributes:Object.entries(at.attributes).map(([attributeKey,value])=>({characterId:9,attributeKey,value})) as CharacterAggregate["attributes"],
+      skillAllocations:[{id:1,characterId:9,skillId:1,parentAllocationId:null,points:at.skillAllocations[0].points}] as CharacterAggregate["skillAllocations"]},campaign);
+    return {...a,profile:{...a.profile,creationGiven:given}};
+  };
+  // 5 Attribute Points, a Strength past the Race, and a Skill past the start. Inside the limits there is nothing to keep.
+  const gift=sheet({STR:45,DEX:10},12),given=givenPastLimits(gift,stored(sheet({},10)),people);
+  assert.deepEqual(given,{attributePoints:5,skillPoints:2,attributes:{STR:45},skills:{1:12}});
+  assert.equal(givenPastLimits(sheet({},10),stored(sheet({},10)),people),null);
+  // Its player goes on from there, moves the points around, and can finish it.
+  const after=stored(gift,given),refused=(next:CharacterDraft,from=after)=>describeBrokenLimit("creation",next,from,people,evaluateCharacterReadiness(next,from,people));
+  assert.equal(refused(gift),null);assert.equal(refused(sheet({STR:40,DEX:15},12)),null);
+  assert.equal(refused(sheet({STR:45,DEX:11},12)),"Character Attributes exceed the Campaign Attribute Point budget.");
+  assert.equal(refused(sheet({STR:46,DEX:9},12)),"STR exceeds the selected Race maximum.");
+  assert.equal(refused(sheet({STR:45,DEX:10},13)),"Character Skill allocations exceed the Campaign Skill Point budget.");
+  const ready=(next:CharacterDraft,limits?:"none",from=after)=>{const {attributesComplete,skillsComplete}=evaluateCharacterReadiness(next,from,people,limits);return [attributesComplete,skillsComplete];};
+  assert.deepEqual(ready(gift),[true,true]);assert.deepEqual(ready(sheet({},10)),[false,false]);
+  // Without the gift none of it holds, unless the G.O.D. finishes it with the limits set aside.
+  assert.deepEqual(ready(gift,undefined,stored(gift)),[false,false]);assert.deepEqual(ready(gift,"none",stored(gift)),[true,true]);
+  // What isn't used yet stays. Once the G.O.D. takes points away, only what is still past the limits does.
+  const unused=stored(sheet({STR:40,DEX:12},12),given);
+  assert.equal(givenPastLimits(sheet({STR:40,DEX:12},12),unused,people)?.attributePoints,5);
+  assert.equal(givenPastLimits(sheet({STR:40,DEX:11},12),unused,people)?.attributePoints,1);
+  // A Campaign that gives fewer points later gives fewer to everyone.
+  assert.equal(refused(sheet({STR:40,DEX:15},12),stored(gift,given,{attributePoints:140,skillPoints:10})),"Character Attributes exceed the Campaign Attribute Point budget.");
 });
 test("a random Character spends exactly the Campaign's points and breaks none of its limits",()=>{
   let seed=7;const random=()=>(seed=(seed*48271)%2147483647)/2147483647;

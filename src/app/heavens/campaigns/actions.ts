@@ -443,6 +443,14 @@ export async function saveCampaignAdmin(input: CampaignAdminDraft): Promise<Camp
       }
     }
 
+    if (fate.fatePointMethod === "Assigned") {
+      // Characters that are still being made follow a new number, apart from those to whom the G.O.D. gave another.
+      const [before] = await tx.select({ method: campaign.fatePointMethod, given: campaign.assignedFatePoints }).from(campaign).where(eq(campaign.id, input.id));
+      if (before?.method === "Assigned" && (before.given ?? 0) !== fate.assignedFatePoints) await tx.update(campaignCharacterProfile).set({ fatePoints: fate.assignedFatePoints }).where(and(
+        isNull(campaignCharacterProfile.creationCompletedAt), eq(campaignCharacterProfile.fatePoints, before.given ?? 0),
+        inArray(campaignCharacterProfile.characterId, tx.select({ id: campaignCharacter.id }).from(campaignCharacter).where(and(eq(campaignCharacter.campaignId, input.id), eq(campaignCharacter.isNpc, false)))),
+      ));
+    }
     await tx.update(campaign).set({
       name,
       overview: clean(input.overview),
