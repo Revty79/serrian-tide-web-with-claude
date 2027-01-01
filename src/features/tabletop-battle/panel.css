@@ -8,7 +8,9 @@
 .tb-panel .tb-line>.st-field{flex:1 0 5rem}
 .tb-panel .tb-line>.st-control{width:auto}
 .tb-panel .tb-line>strong{margin-right:auto}
-.tb-panel .stt-form,.tb-panel .stt-form fieldset,.tb-panel .tb-inspect{display:grid;gap:.55rem}
+.tb-panel .stt-form,.tb-panel :is(.stt-form,.tb-inspect) fieldset,.tb-panel .tb-inspect{display:grid;gap:.55rem}
+/* The map bar around it keeps its own lists narrow. */
+.tt-map .tb-panel .st-field>select.st-control{width:100%;margin-inline-start:0}
 .tb-panel .stt-form{margin:0}
 .tb-panel .tb-roster,.tb-panel .tb-list{display:grid;max-height:15rem;overflow:auto;padding:.25rem;gap:.25rem}
 .tb-panel .tb-list button{display:flex;gap:.35rem;justify-content:space-between}
