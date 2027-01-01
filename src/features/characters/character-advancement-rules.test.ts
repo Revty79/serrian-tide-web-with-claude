@@ -490,6 +490,33 @@ test("Experience ledger adds actual spending to Lifetime Experience and rejects 
   assert.deepEqual({ resources, allocations }, before);
 });
 
+test("Experience can't buy another Sphere past Max Spheres, until Intelligence is higher", () => {
+  const character = aggregate();
+  const spellcraft = skill(20, "Spellcraft", { classification: "magic access", primaryAttribute: "INT" });
+  const spheres = ["Fire", "Life", "Water"].map((name, index) => skill(21 + index, name, { classification: "sphere", tier: 2, primaryAttribute: "INT" }));
+  const reference = (score: number, maxSpheres: number) => ({ attributeKey: "INT", score, maxSpheres }) as CharacterAggregate["attributeReferenceCatalog"][number];
+  character.campaign.allowedSystems.push("Spellcraft");
+  character.skillCatalog.push(spellcraft, ...spheres);
+  character.skillRelationships.push(...spheres.map(({ id }) => ({ skillId: id, relatedSkillId: spellcraft.id, relationshipType: "parent", sortOrder: 0 })));
+  character.skillAllocations.push(allocation(20, spellcraft, 1), allocation(21, spheres[0], 1, 20));
+  character.attributeReferenceCatalog = [reference(25, 2), reference(26, 3)];
+  const learn = (projectedAllocations: ReturnType<typeof getInitialAdvancementAllocations>, skillId: number, requestedSkillNumber = 1) =>
+    setProjectedSkillNumber({ aggregate: character, projectedAllocations, skillId, parentDraftId: 20, requestedSkillNumber, newDraftId: -skillId });
+  const rooms = (projectedAllocations: ReturnType<typeof getInitialAdvancementAllocations>) =>
+    Object.fromEntries(buildCharacterAdvancementTree(character, projectedAllocations).filter(({ parentDraftId }) => parentDraftId === 20).map((entry) => [entry.skill.name, entry.noRoom]));
+
+  const start = getInitialAdvancementAllocations(character), two = learn(start, 22), full = "Intelligence 25 allows 2 Spheres.";
+  assert.deepEqual(rooms(start), { Fire: null, Life: null, Water: null });
+  assert.deepEqual(rooms(two), { Fire: null, Life: null, Water: full });
+  assert.deepEqual(learn(two, 23), two, "a third Sphere isn't planned");
+  assert.equal(buildCharacterAdvancementPlan(character, learn(two, 21, 5)).entries.length, 2, "the ones they have still grow");
+  assert.deepEqual(rooms(learn(two, 22, 0)), { Fire: null, Life: null, Water: null }, "taking a planned one back makes room");
+
+  character.attributes.find(({ attributeKey }) => attributeKey === "INT")!.value = 26;
+  assert.deepEqual(rooms(two), { Fire: null, Life: null, Water: null });
+  assert.equal(buildCharacterAdvancementPlan(character, learn(two, 23)).entries.length, 2);
+});
+
 test("the server validates the complete Advancement plan before its first write", () => {
   const source = readFileSync("src/app/characters/actions.ts", "utf8");
   const start = source.indexOf("export async function advanceCharacterSkills(");
@@ -524,6 +551,11 @@ test("the server validates the complete Advancement plan before its first write"
   assert.ok(
     specialAbilityGuardIndex >= 0 && specialAbilityGuardIndex < ledgerIndex,
     "saved Special Ability ownership must be validated before ledger calculation",
+  );
+  const frameworkGuardIndex = action.indexOf("findNewFrameworksPastLimit(");
+  assert.ok(
+    frameworkGuardIndex >= 0 && frameworkGuardIndex < ledgerIndex,
+    "Max Spheres must be checked on the server before anything is paid for",
   );
   assert.ok(firstAllocationUpdate > ledgerIndex);
   assert.ok(firstAllocationInsert > ledgerIndex);

@@ -1,5 +1,6 @@
 import { characterSkillChoiceAccess } from "./character-campaign-skill-access";
 import { specialAbilityPossession } from "@/features/special-abilities/score";
+import { countMagicFrameworks, describeNoRoom, findNewFrameworksPastLimit, getMagicFrameworkKind } from "./magic-framework-limit";
 import {
   canAccessSupernaturalSkillAtLevel,
   characterAggregateToDraft,
@@ -59,6 +60,8 @@ export type CharacterAdvancementTreeEntry = {
   experienceCost: number;
   maximumSkillNumber: number;
   permanentlyOwned: boolean;
+  /** Why this one can't be learned yet: as many Spheres as their Intelligence allows. Null when nothing stops it. */
+  noRoom: string | null;
 };
 
 export type CharacterAdvancementPlanEntry = {
@@ -199,6 +202,7 @@ export function buildCharacterAdvancementTree(
   const catalog = new Map(
     aggregate.skillCatalog.map((skill) => [skill.id, skill]),
   );
+  const frameworks = countMagicFrameworks(aggregate, projectedDraft, aggregate.selectedRace);
   const childrenByParent = new Map<number, CharacterSkillReference[]>();
   const childIds = new Set<number>();
   for (const relationship of aggregate.skillRelationships) {
@@ -227,6 +231,7 @@ export function buildCharacterAdvancementTree(
   function visit(
     skill: CharacterSkillReference,
     rootSkill: CharacterSkillReference,
+    parentSkill: CharacterSkillReference | null,
     parentDraftId: number | null,
     currentParentRank: number | null,
     projectedParentRank: number | null,
@@ -308,6 +313,7 @@ export function buildCharacterAdvancementTree(
       projectedAllocationPoints - permanentAllocationPoints,
     );
     const path = [...parentPath, skill.name];
+    const frameworkKind = hasSkillPoints(projectedSkillNumber) ? null : getMagicFrameworkKind(skill, parentSkill);
     result.push({
       key: `${parentDraftId ?? "root"}:${skill.id}`,
       skill,
@@ -335,6 +341,7 @@ export function buildCharacterAdvancementTree(
         aggregate.campaign.maxPointsInSkill,
       ),
       permanentlyOwned,
+      noRoom: frameworkKind && describeNoRoom(frameworks.find(({ kind }) => kind === frameworkKind), skill.id, projectedDraft.attributes.INT),
     });
 
     if (!projectedAllocation) return;
@@ -360,6 +367,7 @@ export function buildCharacterAdvancementTree(
       visit(
         child,
         rootSkill,
+        skill,
         projectedAllocation.draftId,
         currentRank,
         projectedRank,
@@ -371,7 +379,7 @@ export function buildCharacterAdvancementTree(
   }
 
   for (const root of roots) {
-    visit(root, root, null, null, null, [], 0, new Set());
+    visit(root, root, null, null, null, null, [], 0, new Set());
   }
   return result;
 }
@@ -458,6 +466,10 @@ export function setProjectedSkillNumber(input: {
         : allocation,
     );
   }
+  const draft = characterAggregateToDraft(input.aggregate), race = input.aggregate.selectedRace;
+  const [before, after] = [getInitialAdvancementAllocations(input.aggregate), allocations]
+    .map((skillAllocations) => countMagicFrameworks(input.aggregate, { ...draft, skillAllocations }, race));
+  if (findNewFrameworksPastLimit(before, after, race)) return [...input.projectedAllocations];
   return pruneUnavailableProjectedAllocations(input.aggregate, allocations);
 }
 

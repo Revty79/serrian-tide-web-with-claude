@@ -105,6 +105,7 @@ import {
   getSkillAdvancementCost,
   type CharacterSkillAdvancementRequest,
 } from "@/features/characters/character-advancement-rules";
+import { countMagicFrameworks, describeMagicFrameworkLimit, findNewFrameworksPastLimit } from "@/features/characters/magic-framework-limit";
 import { rollsFatePoints } from "@/features/characters/fate-points";
 import { rollFatePointsInTransaction } from "@/features/characters/fate-point-service";
 import { getEffectiveCampaignSystems } from "@/features/campaigns/campaign-systems";
@@ -1811,6 +1812,19 @@ export async function advanceCharacterSkills(
       .select({ system: campaignAllowedSystem.system })
       .from(campaignAllowedSystem)
       .where(eq(campaignAllowedSystem.campaignId, characterContext.campaignId));
+    const [intelligence] = await tx
+      .select({ value: campaignCharacterAttribute.value })
+      .from(campaignCharacterAttribute)
+      .where(and(
+        eq(campaignCharacterAttribute.characterId, characterId),
+        eq(campaignCharacterAttribute.attributeKey, "INT"),
+      ))
+      .limit(1);
+    if (!intelligence) throw new Error("The Character's Intelligence could not be read.");
+    const intelligenceRows = await tx
+      .select()
+      .from(attributeScoreReference)
+      .where(eq(attributeScoreReference.attributeKey, "INT"));
 
     const spells = spellRecords(extensionRows);
     const skillCatalog = skillRows.map((skillRow) => ({
@@ -1969,6 +1983,21 @@ export async function advanceCharacterSkills(
     );
     const { access: campaignSkillAccess } = await loadCampaignSkillAccessInTransaction(tx, characterContext.campaignId);
     assertCampaignSkillAllocationChanges(campaignSkillAccess, allocationRows, projectedAllocations);
+    const countFrameworks = (allocations: readonly ProjectedAllocation[]) => countMagicFrameworks(
+      {
+        skillCatalog,
+        attributeReferenceCatalog: intelligenceRows.map((row) => ({ ...row, attributeKey: "INT" as const })),
+      },
+      {
+        attributes: { INT: intelligence.value },
+        skillAllocations: allocations.map(({ id, skillId, parentAllocationId, points }) => ({ draftId: id, skillId, parentDraftId: parentAllocationId, points })),
+      },
+      selectedRace,
+    );
+    const noRoom = findNewFrameworksPastLimit(countFrameworks(allocationRows), countFrameworks(projectedAllocations), selectedRace);
+    if (noRoom) {
+      throw new Error(`${describeMagicFrameworkLimit(noRoom, intelligence.value)} Raise Intelligence to learn another.`);
+    }
     let totalExperienceCost = 0;
     for (const resolved of resolvedRequests) {
       const target = catalogById.get(resolved.request.skillId);

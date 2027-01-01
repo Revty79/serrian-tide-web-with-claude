@@ -7,6 +7,8 @@ import {
   type CharacterAdvancementPlan,
   type CharacterAdvancementTreeEntry,
 } from "@/features/characters/character-advancement-rules";
+import { characterAggregateToDraft, getCharacterManaProfiles } from "@/features/characters/character-rules";
+import { countMagicFrameworks, describeMagicFrameworkCounts } from "@/features/characters/magic-framework-limit";
 import type {
   CharacterAggregate,
   CharacterSkillAllocationDraft,
@@ -51,6 +53,11 @@ export function AdvancementSkillTree({
     () => buildCharacterAdvancementTree(aggregate, projectedAllocations),
     [aggregate, projectedAllocations],
   );
+  const frameworks = useMemo(() => {
+    const draft = { ...characterAggregateToDraft(aggregate), skillAllocations: [...projectedAllocations] };
+    const systems = getCharacterManaProfiles(draft, aggregate.skillCatalog, aggregate.selectedRace, aggregate.profile.baseMagicSteps).map(({ system }) => system);
+    return describeMagicFrameworkCounts(countMagicFrameworks(aggregate, draft, aggregate.selectedRace), systems);
+  }, [aggregate, projectedAllocations]);
   const groups = useMemo(() => {
     const available = new Map<string, CharacterAdvancementTreeEntry[]>();
     for (const entry of tree) {
@@ -73,6 +80,7 @@ export function AdvancementSkillTree({
         <p>PROJECTED SKILL TREE</p>
         <h2 id="advancement-tree-heading">Plan Skill Advancement</h2>
         <span>Change projected Skill # values. Newly unlocked branches appear immediately; nothing is permanent until confirmation.</span>
+        {frameworks ? <span>By Intelligence: {frameworks}</span> : null}
       </header>
 
       <nav className="character-skill-group-tabs" role="tablist" aria-label="Advancement Skill groups">
@@ -114,6 +122,7 @@ export function AdvancementSkillTree({
                     </button>
                   </div>
                   <span>{entry.tierLabel}{entry.depth > 0 ? ` · ${entry.path.join(" → ")}` : ""}</span>
+                  {entry.noRoom ? <small>{entry.noRoom} Raise Intelligence to learn another.</small> : null}
                 </div>
                 <div className="advancement-skill-row__current">
                   <span>Current #</span>
@@ -127,7 +136,7 @@ export function AdvancementSkillTree({
                     min={entry.currentSkillNumber}
                     max={entry.maximumSkillNumber}
                     step={1}
-                    disabled={disabled}
+                    disabled={disabled || entry.noRoom !== null}
                     value={entry.projectedSkillNumber}
                     onFocus={(event) => event.currentTarget.select()}
                     onChange={(event) => onSkillNumberChange(entry, Number(event.target.value))}

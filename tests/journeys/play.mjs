@@ -658,6 +658,46 @@ step("the Session is finalized and its history stays", async () => {
   await wren.getByText("The drowned bell").first().waitFor();
   await shot(wren, "play-history");
 });
+const finalized = steps.length;
+step("a player learns Spheres with Experience until their Intelligence allows no more, and raises it", async () => {
+  const wren = await person("wren"), god = await person("god"), id = state.characters.wren, url = `/realms/characters/${id}/advance`;
+  const learn = async page => { await visit(page, url); await page.getByRole("button", { name: /^Spend Experience/ }).click(); await page.getByRole("tab", { name: /^Intelligence/ }).click(); };
+  const count = async page => (await page.getByText(/^By Intelligence: /).innerText()).match(/Spheres (\d+) of (\d+)/).slice(1).map(Number);
+  await learn(wren); const [known] = await count(wren);
+  // The G.O.D. gives them an Intelligence with room for one more, and a point more than that makes room for another.
+  const { score } = await one("select max(score)::int score from attribute_score_reference where attribute_key='INT' and max_spheres=$1", [known + 1]);
+  await visit(god, "/heavens/characters/" + id);
+  await god.getByRole("tab", { name: "Attributes" }).click(); await god.getByLabel("Intelligence Score").fill(String(score));
+  await god.getByRole("tab", { name: /G\.O\.D/ }).first().click();
+  await god.getByLabel("Available Experience").fill("40"); await god.getByLabel("Available Quintessence").fill("10");
+  await button(god, "Save Character").first().click(); await god.getByText("G.O.D. changes were saved to the Character record.").waitFor();
+  const saved = () => one(`select (select value::int from campaign_character_attribute where character_id=$1 and attribute_key='INT') intelligence, experience::int, quintessence::int from campaign_character_profile where character_id=$1`, [id]);
+  assert.deepEqual(await saved(), { intelligence: score, experience: 40, quintessence: 10 });
+  const { rows: free } = await pool.query(`select s.name from skill s join skill_relationship r on r.skill_id=s.id and r.relationship_type='parent' join skill p on p.id=r.related_skill_id and p.name='Spellcraft'
+    where s.tier=2 and s.archived_at is null and s.created_by_user_id is null and not exists (select 1 from campaign_character_skill_allocation a where a.character_id=$1 and a.skill_id=s.id) order by s.name limit 2`, [id]);
+  const [first, second] = free.map(({ name }) => name), row = (page, name) => page.getByRole("article").filter({ hasText: "Spellcraft → " + name }).first(), number = (page, name) => row(page, name).getByRole("spinbutton");
+  const confirm = async page => { await button(page, "Review Advancement").click(); await page.getByRole("button", { name: /^Confirm & Spend/ }).click(); };
+  // Two windows each plan a different one. Only one has room, whichever is confirmed first.
+  const other = await wren.context().newPage();
+  await learn(wren); await learn(other);
+  assert.deepEqual(await count(wren), [known, known + 1]);
+  await number(other, second).fill("1"); await number(wren, first).fill("1");
+  const full = `Intelligence ${score} allows ${known + 1} ${known ? "Spheres" : "Sphere"}. Raise Intelligence to learn another.`;
+  await row(wren, second).getByText(full).waitFor(); assert.ok(await number(wren, second).isDisabled());
+  await row(wren, second).evaluate(element => element.scrollIntoView({ block: "center" })); await shot(wren, "play-spheres-full");
+  await confirm(wren); await wren.getByText("1 Skill advancement was saved.", { exact: false }).waitFor();
+  await confirm(other); await other.getByText(full).first().waitFor(); await other.close();
+  assert.equal((await saved()).experience, 30, "the refused one costs nothing");
+  // Intelligence makes room.
+  await button(wren, "← Advancement Paths").click(); await wren.getByRole("button", { name: /^Spend Quintessence/ }).click();
+  await wren.locator(".quintessence-purchase select").first().selectOption({ label: "Intelligence" });
+  await wren.getByRole("button", { name: /^Review · (5|10) Q$/ }).first().click(); await wren.getByRole("dialog").getByRole("button", { name: /^Confirm/ }).click();
+  await wren.getByText("Intelligence increased by 1.", { exact: false }).waitFor();
+  await learn(wren); assert.deepEqual(await count(wren), [known + 1, known + 2]);
+  await number(wren, second).fill("1"); await confirm(wren); await wren.getByText("1 Skill advancement was saved.", { exact: false }).waitFor();
+  assert.deepEqual(await count(wren), [known + 2, known + 2]); assert.equal((await saved()).experience, 20);
+  await wren.evaluate(() => scrollTo(0, 0)); await shot(wren, "play-spheres-learned");
+});
 
 try {
   for (const [index, [title, run]] of steps.entries()) {
@@ -669,7 +709,7 @@ try {
   }
   const seen = problems.flatMap(([who, list]) => list.map(text => `${who}: ${text}`));
   // Tables still open when the Session is finalized ask once more for its live map, and are told it has ended.
-  assert.deepEqual(missing.filter(text => text !== `step ${steps.length}: /api/tabletop/atlas`), []);
+  assert.deepEqual(missing.filter(text => !(text.endsWith(": /api/tabletop/atlas") && Number(/\d+/.exec(text)[0]) >= finalized)), []);
   assert.deepEqual(seen.filter(text => !expected.includes(text) && !/status of 404/.test(text)), []);
   console.log("Play journey passed.");
 } catch (error) {

@@ -1,6 +1,6 @@
 # Rulings of January 1, 2027
 
-The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. Settled last: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum) and [Max Spheres at creation](#max-spheres).
+The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. Settled last: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum) and [Max Spheres](#max-spheres).
 
 ## Bonuses and penalties
 
@@ -62,13 +62,13 @@ For a new Spell, Max Spheres sets the price. What it means for a Character's own
 
 - **Where:** the Character sheet, the Spell window, the Status tool at the tabletop, and a fight. The site shows what it costs first and asks once more.
 - **Who:** the player for their own Character, and the G.O.D. for the rest. A Character who isn't finished yet can't.
+- **How fast it heals:** "god says when is the best way to handle it." There is no speed to follow. Character → G.O.D. → **Manage Health** → **Time Has Healed This**.
+- **Mana that isn't used** stays, even above what someone normally holds: "it can even increase over the amount of mana you get normally, but once it's gone it's gone and you don't get any of the life back."
+- **In a fight** it costs no Initiative: "that's perfect".
 
 The site settled these, until the owner says otherwise:
 
-- The G.O.D. says how much time has healed (Character → G.O.D. → **Manage Health** → **Time Has Healed This**). No rule gives a speed yet.
-- The Mana can go above what someone normally holds. It stays until it is used.
 - Nobody can give more hit points than they have left. Giving the last one counts as running out of hit points.
-- In a fight it costs no Initiative.
 - A Creature has no Constitution of its own to give, only hit points.
 
 ## Spells beyond the caster's Mana
@@ -92,11 +92,15 @@ A point of an Attribute costs 5 Quintessence up to the maximum and 10 past it. T
 
 "yes it should stop them"
 
+"it stops someone from learning a new one until their intelligence raises. so if they spend the quintessence to raise their intelligence enough to get more sphere slots they get them"
+
 - **Intelligence sets how many** Spheres, Disciplines and Resonances someone may have, each kind by itself. The number is Max Spheres in the Attribute table: 2 at Intelligence 10, 8 at 25.
 - **Creation stops there.** The Skills page shows how many are used and doesn't offer another. The server refuses it too, and a Character with too many can't be completed. The random Character stays within it.
+- **Experience stops there too.** The Spend Experience page shows how many are used, and doesn't offer another until Intelligence is higher. The server refuses it, so two windows can't get past it either.
+- Someone who already has too many keeps them, and can still improve them. They learn nothing new until there is room. The site settled this, until the owner says otherwise.
 - A Sphere that comes with the Race counts. It never stops someone who chose none.
 - The same Sphere under two kinds of magic counts once.
-- The G.O.D. may go past it when they change a Character by hand.
+- The G.O.D. may go past it when they change a Character by hand: "yes, god can basically override anything".
 
 ## What a G.O.D. owns
 
@@ -112,10 +116,8 @@ A point of an Attribute costs 5 Quintessence up to the maximum and 10 past it. T
 
 ## Still open
 
-- **Hit points given for Mana:** how fast they heal.
-- **Max Spheres after creation:** whether learning another one with Experience stops there too. It doesn't now.
 - **The 31 Races that aren't official:** they stay, with their new pictures. The owner decides before launch.
 - **Armor layers** of leather, vests and suits. The owner looks at them in Admin → System → **Armor layers**.
 - These stay with the G.O.D., because nothing says how much they give. The owner looks up what they should do: Attune Item, Mental Suggestion, Metabolic Purge, Psychic Domination, Resize Trinket, Thread of Fate, Whisper of Tongues, Seal of the Eclipsed Gate, and the extra parts of Pale Harvest.
 
-Code: `src/features/active-state/life-for-mana.ts` and `active-mana-service.ts`, `src/features/characters/quintessence-rules.ts` and `magic-framework-limit.ts`, `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `life-for-mana.test.ts`, `quintessence-rules.test.ts`, `magic-framework-limit.test.ts`, `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `life-for-mana`, `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.
+Code: `src/features/active-state/life-for-mana.ts` and `active-mana-service.ts`, `src/features/characters/quintessence-rules.ts` and `magic-framework-limit.ts`, `src/features/characters/character-advancement-rules.ts`, `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `life-for-mana.test.ts`, `quintessence-rules.test.ts`, `magic-framework-limit.test.ts`, `character-advancement-rules.test.ts`, `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `life-for-mana`, `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.

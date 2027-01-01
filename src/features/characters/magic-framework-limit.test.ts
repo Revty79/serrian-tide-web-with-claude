@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { countMagicFrameworks, describeMagicFrameworkLimit, getMagicFrameworkKind } from "./magic-framework-limit";
+import { countMagicFrameworks, describeMagicFrameworkCounts, describeMagicFrameworkLimit, describeNoRoom, findNewFrameworksPastLimit, getMagicFrameworkKind } from "./magic-framework-limit";
 import type { CharacterAggregate, CharacterDraft, CharacterRaceAggregate } from "./models";
 
 const skillCatalog = [
@@ -10,10 +10,12 @@ const skillCatalog = [
 ].map(([id, name, tier]) => ({ id, name, tier })) as CharacterAggregate["skillCatalog"];
 const aggregate = { skillCatalog, attributeReferenceCatalog: [[1, 0], [9, 1], [10, 2], [100, 16]].map(([score, maxSpheres]) => ({ attributeKey: "INT", score, maxSpheres })) as CharacterAggregate["attributeReferenceCatalog"] };
 /** Each entry is a Skill, its parent's place in the list, and its points. */
-function count(intelligence: number, skills: [number, number | null, number][], race: CharacterRaceAggregate | null = null) {
+type Skills = [number, number | null, number][];
+function counts(intelligence: number, skills: Skills, race: CharacterRaceAggregate | null = null) {
   const draft = { attributes: { INT: intelligence }, skillAllocations: skills.map(([skillId, parent, points], index) => ({ draftId: index, skillId, parentDraftId: parent, points })) } as unknown as CharacterDraft;
-  return Object.fromEntries(countMagicFrameworks(aggregate, draft, race).map(({ kind, has, most, over }) => [kind, [has.size, most, over]]));
+  return countMagicFrameworks(aggregate, draft, race);
 }
+const count = (...input: Parameters<typeof counts>) => Object.fromEntries(counts(...input).map(({ kind, has, most, over }) => [kind, [has.size, most, over]]));
 
 test("Max Spheres holds for Spheres, Disciplines and Resonances, each kind by itself", () => {
   const magic: [number, number | null, number][] = [[1, null, 5], [10, 0, 1], [11, 0, 1], [3, null, 5], [20, 3, 1], [21, 3, 1], [4, null, 5], [30, 6, 1]];
@@ -31,6 +33,32 @@ test("Spheres that a Race gives count, but can't stop someone who chose none the
   const race = { skillLinks: [{ skillId: 10, value: 1 }, { skillId: 11, value: 1 }] } as unknown as CharacterRaceAggregate;
   assert.deepEqual(count(9, [[1, null, 5], [10, 0, 0], [11, 0, 0]], race).Sphere, [2, 1, false]);
   assert.deepEqual(count(10, [[1, null, 5], [10, 0, 0], [11, 0, 0], [12, 0, 1]], race).Sphere, [3, 2, true]);
+});
+
+test("with Experience nobody learns another past the limit until their Intelligence is higher", () => {
+  const learn = (intelligence: number, had: Skills, wants: Skills, race: CharacterRaceAggregate | null = null) => findNewFrameworksPastLimit(counts(intelligence, had, race), counts(intelligence, wants, race), race)?.kind ?? null;
+  const two: Skills = [[1, null, 5], [10, 0, 1], [11, 0, 1]];
+  assert.equal(learn(10, two, [...two, [12, 0, 1]]), "Sphere");
+  assert.equal(learn(100, two, [...two, [12, 0, 1]]), null, "a higher Intelligence makes room");
+  assert.equal(learn(10, [[1, null, 5], [10, 0, 1]], two), null, "the last free one can be learned");
+  assert.equal(learn(10, two, [...two, [2, null, 5], [10, 3, 1]]), null, "a Sphere they know costs no room under another magic Skill");
+  assert.equal(learn(10, two, [...two, [3, null, 5], [20, 3, 1]]), null, "a Discipline has room of its own");
+  // Someone who already has too many keeps them and can improve them. They learn nothing new.
+  const three: Skills = [...two, [12, 0, 1]];
+  assert.equal(learn(9, three, [[1, null, 9], [10, 0, 6], [11, 0, 1], [12, 0, 4]]), null);
+  assert.equal(learn(9, [...two, [12, 0, 0]], three), "Sphere", "one without points isn't theirs yet");
+  // What the Race gives can always grow.
+  const race = { skillLinks: [{ skillId: 12, value: 1 }] } as unknown as CharacterRaceAggregate;
+  assert.equal(learn(10, two, [...two, [12, 0, 3]], race), null);
+});
+
+test("a full limit says so for a new Sphere and not for one they know", () => {
+  const [spheres] = counts(10, [[1, null, 5], [10, 0, 1], [11, 0, 1]]);
+  assert.equal(describeNoRoom(spheres, 12, 10), "Intelligence 10 allows 2 Spheres.");
+  assert.equal(describeNoRoom(spheres, 11, 10), null);
+  assert.equal(describeNoRoom(counts(10, [[1, null, 5], [10, 0, 1]])[0], 12, 10), null);
+  assert.equal(describeMagicFrameworkCounts(counts(10, [[1, null, 5], [10, 0, 1]]), ["Spellcraft", "Psyonics"]), "Spheres 1 of 2 · Disciplines 0 of 2");
+  assert.equal(describeMagicFrameworkCounts(counts(10, [[5, null, 5]]), []), "");
 });
 
 test("without a number in the Attribute table there is no limit", () => {
