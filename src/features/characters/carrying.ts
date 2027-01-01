@@ -3,8 +3,8 @@ import { decimalMultiply, decimalSubtract } from "@/lib/decimal";
 /**
  * Rulings 34 and 35. Carrying more than Strength allows is possible, but it
  * slows someone down: each 10% over takes 20% of their normal Movement, down
- * to nothing at 50%. No ruling covers the space between two steps, so only a
- * step that has been reached counts and the G.O.D. can decide otherwise.
+ * to nothing at 50%. Between two steps the last full one counts, so 15% over
+ * leaves 80%, and the G.O.D. can decide otherwise.
  */
 export type Load = { percentOver: number; movementPercent: number; betweenSteps: boolean };
 
