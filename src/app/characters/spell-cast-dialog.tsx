@@ -282,6 +282,8 @@ export function SpellCastDialog({
             {plan.targetGroups.length > 0 ? (
               <div className="spell-cast-dialog__section">
                 <h3>Who it reaches</h3>
+                {plan.reach.leaveOut > 0 ? <p>Exclude Target: up to {plan.reach.leaveOut} of the people in it can be left out. Don&apos;t choose them.</p> : null}
+                {plan.reach.add > 0 ? <p>Include Target: you can also choose up to {plan.reach.add} it wouldn&apos;t reach.</p> : null}
                 {plan.targetGroups.map((group) => {
                   const selectedIds = selections.targetGroups[group.id] ?? group.selectedTargetIds;
                   const sided = plan.automaticEffects.some((effect) => effect.affects && effect.targetGroupId === group.id);

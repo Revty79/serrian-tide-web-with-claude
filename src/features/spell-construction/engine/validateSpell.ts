@@ -11,6 +11,7 @@ import type {
   SpellRuleProfile,
 } from '../models/rules';
 import type { ModifierSelection, SpellContainer, SpellDocument } from '../models/spell';
+import { spellReach } from '../spell-target-groups';
 import { normalizeSpellRuntimeApplication } from '../runtime-application';
 
 export type ValidationSeverity = 'VALID' | 'WARNING' | 'ERROR';
@@ -538,6 +539,13 @@ export function validateSpell(
   }
 
   issues.push(...validateModifiers(spell.modifiers, 'spell', undefined, ['Spell'], profile, spell.practitionerLevel));
+  const reach = spellReach(spell);
+  for (const { id, ruleId } of spell.modifiers) {
+    if (ruleId === 'exclude-target' && !reach.leaveOut) issues.push({ id: `modifier-no-area:${id}`, severity: 'WARNING',
+      message: 'Exclude Target has nobody to leave out', explanation: 'This Spell has no area. It only reaches the targets its caster chooses.' });
+    if (ruleId === 'include-target' && !reach.add) issues.push({ id: `modifier-no-reach:${id}`, severity: 'WARNING',
+      message: 'Include Target has nobody to add', explanation: 'This Spell has no area and no part for allies or enemies only. Use Multi-Target for more targets.' });
+  }
   for (const container of spell.containers) {
     issues.push(...validateContainer(container, [], spell, profile, spell.practitionerLevel));
   }

@@ -68,7 +68,7 @@ export async function reviewAction(input:unknown){
         const {options,who}=await list(tx,c,b,id);
         const source=options.find(s=>s.key===spellKey&&(s.kind==="spell"||s.ref.startsWith("item-power:"))&&!s.unavailable);
         ensure(source);
-        return {kind:"spell" as const,groups:await withBattleRules(tx,c,b,()=>groups(tx,id,who.userId,source.ref))};
+        return {kind:"spell" as const,...await withBattleRules(tx,c,b,()=>groups(tx,id,who.userId,source.ref))};
       }
       if(choice){
         if(a.player&&!choice.spell){

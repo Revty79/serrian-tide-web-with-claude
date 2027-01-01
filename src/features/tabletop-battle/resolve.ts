@@ -48,7 +48,7 @@ export async function decisions(tx:Tx,b:Battle){
   for(const w of unresolved(b)){
     const plan=w.plan;
     results.push({work:w.id,label:actor(b,w.actor).name+" · "+w.label,defense:w.defense,
-      away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:w.review?.areas?.map(g=>({...g,size:g.shape?.missing?b.sizes?.[sizeKey(g)]:undefined})),caster:w.actor,plan,effects:plan?await effects(tx,b,plan):[]});
+      away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:w.review?.areas?.map(g=>({...g,size:g.shape?.missing?b.sizes?.[sizeKey(g)]:undefined})),caster:w.actor,leaveOut:w.review?.leaveOut,add:w.review?.add,plan,effects:plan?await effects(tx,b,plan):[]});
   }
   return results;
 }
@@ -190,9 +190,9 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
           logs.push({summary:w.label+" · "+result.roundsConsumed+" fired",actors:[w.actor],evidence:result});
         }else{
           const zones=w.review?.areas??[];
-          const inside=areas(b,w.actor,zones,selected.get(w.id)??zones.map(()=>({})),grid);
+          const inside=areas(b,w.actor,zones,selected.get(w.id)??zones.map(()=>({})),grid,w.review);
           w.plan=await generateActionEffectPlanInTransaction(tx,ctx,god,w.declaration!,undefined,inside,
-            {stance:stance(b,w.actor),measured:w.review?.measured??{}});
+            {stance:stance(b,w.actor,w.review),measured:w.review?.measured??{}});
           if(zones.length)logs.push({summary:w.label+" reaches "+([...new Set(Object.values(inside).flat())].map(id=>actor(b,id).name).join(", ")||"nobody")+".",
             actors:[w.actor],private:true,evidence:{areas:zones,inside}});
         }

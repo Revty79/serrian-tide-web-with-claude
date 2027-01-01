@@ -118,6 +118,7 @@ export function SpellModifierEditor({
                         )
                       }
                     />
+                    {rule.quantityMode === "formula" ? <small>{rule.usageGuidance}</small> : null}
                   </label>
                 )}
 

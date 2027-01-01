@@ -15,7 +15,7 @@ import {runtime} from "./clock";
 import {site} from "./admission";
 import {checkHandling} from "./inventory";
 import {handling,prepare} from "./equipment";
-import {aim,groups,selectSpell} from "./magic";
+import {aim,groups,pickPeople,selectSpell} from "./magic";
 import {sources} from "./catalog";
 import {recognized,actor,initiative,ordinary,type Actor,type Review,type Measure,type Battle,type Locked,type Area} from "./state";
 import type {Selection} from "./model";
@@ -67,14 +67,17 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   const choice:CombatChoice={participantId:id,targetIds:[target.id],source,weaponHands:selection.hands};
   const s=b.field&&await site(tx,c,b.field);
   const targeted=source.kind==="spell"||source.kind==="item"&&source.ref.startsWith("item-power:");
-  ensure(targeted||!selection.spell&&!selection.areas);
+  ensure(targeted||!selection.spell&&!selection.areas&&!selection.leaveOut&&!selection.add);
   let placed:ReturnType<typeof aim>|undefined;
+  let picked:ReturnType<typeof pickPeople>={};
   if(targeted){
-    const spec=await groups(tx,id,who.userId,source.ref);
+    const {groups:spec,reach}=await groups(tx,id,who.userId,source.ref);
     const spell=selectSpell(id,spec,selection.spell??[]);
     ensure((spell.targetIds[0]??id)===target.id);
     const visible=s&&a.at&&s.vision(a.at,{id:a.id,owner:a.player??""});
-    for(const other of spell.targetIds){
+    picked=pickPeople(reach,selection);
+    for(const other of picked.leaveOut??[])ensure(b.actors.some(v=>v.id===other&&!v.waiting&&!v.absent&&(!a.player||recognized(v,a))),"Choose someone who is here to leave out.");
+    for(const other of [...spell.targetIds,...picked.add?.map(p=>p.id)??[]]){
       const p=b.actors.find(v=>v.id===other&&!v.waiting&&!v.absent);
       ensure(p&&(!a.player||recognized(p,a)&&(!s||p.at&&visible?.has(index(p.at,s.area.width)))),"Choose visible spell targets.");
     }
@@ -107,7 +110,7 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
       measure={key:source.key,actor:id,target:target.id,name:source.name,distance:measured,unit,firingMode:choice.firearm?.firingModeId};
     }
   }
-  return {context,who,choice,measure,distance,a,target,source,attack,placed};
+  return {context,who,choice,measure,distance,a,target,source,attack,placed,picked};
 }
 
 export function matching(b:Battle,m:Measure){
@@ -121,7 +124,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     ensure(result.kind==="ready","Confirm the handling cost before proceeding.");
     return {context,who,review:result.review,handling:result.handling};
   }
-  const {context,who,choice,measure,distance,a,target,source,attack,placed}=await candidate(tx,c,b,id,selection);
+  const {context,who,choice,measure,distance,a,target,source,attack,placed,picked}=await candidate(tx,c,b,id,selection);
   if(source.preparation){
     const {review,input}=await prepare(tx,b,context,who,id,source,selection);
     return {context,who,review,preparation:input};
@@ -157,7 +160,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     .map(g=>placed?.areas.find(p=>p.id===g.id)??g);
   const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
     ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
-  const data={
+  const data={...picked,
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),

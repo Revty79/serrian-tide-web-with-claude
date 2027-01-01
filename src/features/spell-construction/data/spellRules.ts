@@ -155,13 +155,14 @@ const addOn = (
 const modifier = (
   id: string,
   name: string,
-  cost: number,
+  cost: number | { first: number; each: number },
   options: RuleOptions,
 ): ModifierRule => ({
   id,
   name,
   category: 'modifier',
-  cost: { kind: 'flat', cost },
+  cost: typeof cost === 'number' ? { kind: 'flat', cost }
+    : { kind: 'scalable', baseCost: cost.first, baseQuantity: 1, quantityIncrement: 1, additionalIncrementCost: cost.each },
   stacking: options.stacking ?? 'single',
   maximumQuantity: options.maximumQuantity,
   definition: `${name} changes how the spell is constructed or resolved.`,
@@ -170,7 +171,7 @@ const modifier = (
   placement: noPlacementRestriction,
   relatedRequirements: [],
   allowedScopes: options.allowedScopes ?? ['spell'],
-  quantityMode: options.modifierQuantityMode ?? (options.stacking === 'multiple' ? 'multiply' : 'once'),
+  quantityMode: options.modifierQuantityMode ?? (typeof cost !== 'number' ? 'formula' : options.stacking === 'multiple' ? 'multiply' : 'once'),
   quantityLabel: options.modifierQuantityLabel,
   initiativePerQuantity: options.initiativePerQuantity,
 });
@@ -314,6 +315,8 @@ export const serrianTideRules: SpellRuleProfile = {
     }),
     modifier('static-assignment', 'Static Assignment', 1, { mastery: 'Apprentice', guidance: 'Fixes the effect instead of multiplying it by successes.', stacking: 'single' }),
     modifier('per-success-assignment', 'Per Success Assignment', 3, { mastery: 'Novice', guidance: 'Not stackable. Modifiers are applied spell-wide.', stacking: 'single' }),
+    modifier('exclude-target', 'Exclude Target', { first: 2, each: 1 }, { mastery: 'Apprentice', guidance: 'Leaves someone out of an area that would reach them. 2 Mana for the first person and 1 for each one after.', stacking: 'multiple', modifierQuantityLabel: 'People left out' }),
+    modifier('include-target', 'Include Target', { first: 2, each: 1 }, { mastery: 'Apprentice', guidance: 'Adds someone the Spell wouldn’t reach, such as a newcomer to a mass heal for allies only. 2 Mana for the first person and 1 for each one after.', stacking: 'multiple', modifierQuantityLabel: 'People added' }),
     modifier('sense-modifier', 'Sense Modifier', 2, { mastery: 'Novice', guidance: 'Each use applies +/-5 to sensory checks.', stacking: 'multiple' }),
     modifier('component-requirement', 'Component Requirement', -2, { mastery: 'Apprentice', guidance: 'Each use requires an applicable verbal, material, or somatic component. The table gives no numeric cap.', stacking: 'multiple' }),
     modifier('environmental-dependency', 'Environmental Dependency', -3, { mastery: 'Novice', guidance: 'Each use adds a specified environmental weakness or unusable condition.', stacking: 'multiple' }),

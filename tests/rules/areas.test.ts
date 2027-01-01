@@ -72,6 +72,22 @@ test("the G.O.D. gives a size the rules leave open, once in a fight",()=>{
   assert.deepEqual(b.sizes,{"zone+1":3});
 });
 
+test("Exclude Target passes over people, and Include Target reaches them anyway",()=>{
+  const b=fight(),burst:Area={...zone,id:"burst",shape:shape("radius"),spot:{at:{x:6,y:5}}};
+  b.actors.push({...b.actors[0],id:6,at:{x:30,y:30},side:"neutral"},{...b.actors[0],id:7,at:{x:30,y:31},absent:true});
+  assert.deepEqual(landing(b,1,burst,{},yard),[1,2,3,4]);
+  // Someone who has left the fight can't be added any more.
+  assert.deepEqual(landing(b,1,burst,{},yard,{leaveOut:[2,4],add:[{id:6},{id:7}]}),[1,3,6]);
+  // What the G.O.D. decides at the end stays as it is.
+  assert.deepEqual(landing(b,1,burst,[2],yard,{leaveOut:[2]}),[2]);
+});
+
+test("someone added counts for the side the caster says, and nobody else changes sides",()=>{
+  const b=fight(),as=stance(b,1,{add:[{id:4,as:"ally"},{id:3}]});
+  assert.deepEqual([1,2,3,4].map(as),["ally","ally","enemy","ally"]);
+  assert.equal(stance(b,1)(4),"neutral");
+});
+
 test("an area on the caster moves with the caster",()=>{
   const b=fight();
   assert.deepEqual(landing(b,2,{...zone,shape:shape("radius"),centered:true,spot:{at:{x:30,y:30}}},{},yard),[1,2,3,4]);

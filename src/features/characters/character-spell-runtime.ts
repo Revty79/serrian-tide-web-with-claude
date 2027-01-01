@@ -28,7 +28,7 @@ import {
   adaptSpellToMechanicalEffects,
   type AdaptedSpellMechanicalEffect,
 } from "@/features/spell-construction/mechanical-effects-adapter";
-import { analyzeSpellTargetGroups } from "@/features/spell-construction/spell-target-groups";
+import { analyzeSpellTargetGroups, spellReach, type SpellReach } from "@/features/spell-construction/spell-target-groups";
 import type { PractitionerLevel } from "@/features/spell-construction/models/rules";
 import { calculatePerSuccessQuantity, type PercentileResolution } from "@/features/tabletop-operations/percentile-resolution";
 import type {
@@ -190,6 +190,7 @@ export type SpellCastPlan = {
   warnings: string[];
   issues: string[];
   targetGroups: SpellCastTargetGroup[];
+  reach: SpellReach;
   automaticEffects: PlannedSpellAutomaticEffect[];
   automaticApplications: PlannedSpellCastApplication[];
   manualEffects: PlannedSpellManualEffect[];
@@ -319,6 +320,7 @@ function emptyPlan(input: {
     warnings: input.warnings,
     issues: input.issues,
     targetGroups: [],
+    reach: { leaveOut: 0, add: 0, sides: [] },
     automaticEffects: [],
     automaticApplications: [],
     manualEffects: [],
@@ -564,6 +566,7 @@ export function planSpellCast(input: {
         ]
       : issues,
     targetGroups,
+    reach: spellReach(effectiveSpell),
     automaticEffects: plannedAutomaticEffects,
     automaticApplications,
     manualEffects,

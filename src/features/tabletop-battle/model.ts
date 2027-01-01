@@ -19,6 +19,8 @@ export type Entrant=z.infer<typeof entrant>;
 export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),target:id,mode:z.enum(["melee","ranged"]).optional(),
   // Where each area starts, in the order of the Spell's areas, and where it points.
   areas:z.array(z.strictObject({at:point,toward:point.optional()})).max(100).optional(),
+  // Who an area passes over (Exclude Target), and who it reaches anyway (Include Target).
+  leaveOut:z.array(id).max(100).optional(),add:z.array(z.strictObject({id,as:z.enum(["ally","enemy"]).optional()})).max(100).optional(),
   position:reason.optional(),spell:z.array(z.array(id).max(100)).max(100).optional(),
   gear:z.strictObject({quantity:positive,destination:positive.optional(),ruling:z.strictObject({cost:z.number().nonnegative(),reason}).optional()}).optional(),
   distance:z.number().nonnegative().optional(),rounds:positive.optional(),firingMode:positive.optional(),duration:positive.optional(),aim:z.int().nonnegative().optional(),

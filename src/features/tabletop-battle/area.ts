@@ -1,6 +1,7 @@
 import type {AreaShape} from "@/features/spell-construction/area-shape";
 import {stepVector} from "@/features/tabletop-map/travel";
 import type {Point} from "@/features/tabletop-map/model";
+import type {Picked} from "./state";
 
 /** Where a Spell's area starts, and the square a cone, line or wall points at. */
 export type Spot={at:Point;toward?:Point};
@@ -54,6 +55,11 @@ export function reached<T extends Standing>(people:T[],caster:Standing,shape:Are
     }
     return false;
   });
+}
+
+/** Who an area reaches once the people the caster left out or added count. */
+export function adjusted<T extends {id:number}>(inside:T[],present:T[],{leaveOut,add}:Picked={}):T[]{
+  return present.filter(p=>!leaveOut?.includes(p.id)&&(inside.includes(p)||!!add?.some(a=>a.id===p.id)));
 }
 
 /** The covered squares as steps from the start, for drawing. */

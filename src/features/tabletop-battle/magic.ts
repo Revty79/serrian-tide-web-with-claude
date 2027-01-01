@@ -4,7 +4,7 @@ import {itemPower,itemPowerConstruction,itemPowerEffect,itemPowerSource} from "@
 import {skillExtension} from "@/db/skill-schema";
 import {parseSpellDocument} from "@/features/spell-construction/spellDocumentCodec";
 import {resolveItemPowerConstruction} from "@/features/items/item-powers";
-import {analyzeSpellTargetGroups} from "@/features/spell-construction/spell-target-groups";
+import {analyzeSpellTargetGroups,spellReach,type SpellReach} from "@/features/spell-construction/spell-target-groups";
 import {prepareCharacterSpellCastInTransaction} from "@/features/characters/character-spell-runtime-service";
 import {resolveSpellCastTargetSelection} from "@/features/characters/character-spell-runtime";
 import {rangeLimit} from "@/features/spell-construction/combat-range";
@@ -13,7 +13,7 @@ import {index} from "@/features/tabletop-map/model";
 import {ensure,type Tx} from "@/features/tabletop-session/authority";
 import {directed,type Grid,type Spot} from "./area";
 import {landing} from "./landing";
-import {actor,type Actor,type Area,type TargetGroup,type Battle} from "./state";
+import {actor,type Actor,type Area,type Picked,type TargetGroup,type Battle} from "./state";
 import type {Site} from "./admission";
 
 type Authored=ReturnType<typeof analyzeSpellTargetGroups>["groups"][number];
@@ -21,7 +21,10 @@ const describe=(g:Authored):TargetGroup=>({id:g.id,label:g.label,range:[g.rangeL
   area:g.kind==="aoe",self:g.selfTargeted,capacity:g.capacity,rule:g.rangeRuleId,limit:rangeLimit(g.rangeRuleId),shape:g.shape,
   centered:g.kind==="aoe"&&g.rangeRuleId==="self"});
 
-async function itemGroups(tx:Tx,power:number){
+type Spec={groups:TargetGroup[];reach:SpellReach};
+const nobody:SpellReach={leaveOut:0,add:0,sides:[]};
+
+async function itemGroups(tx:Tx,power:number):Promise<Spec>{
   const [source]=await tx.select({document:itemPowerConstruction.documentJson,learned:skillExtension.dataJson,level:itemPower.fixedPowerLevel})
     .from(itemPower).leftJoin(itemPowerConstruction,eq(itemPowerConstruction.itemPowerId,itemPower.id))
     .leftJoin(itemPowerSource,eq(itemPowerSource.itemPowerId,itemPower.id))
@@ -29,28 +32,30 @@ async function itemGroups(tx:Tx,power:number){
     .where(and(eq(itemPower.id,power),eq(itemPower.trigger,"activated")));
   ensure(source);
   const list:TargetGroup[]=[];
+  let reach=nobody;
   const document=source.document??source.learned;
   const [effect]=await tx.select({id:itemPowerEffect.id}).from(itemPowerEffect).where(eq(itemPowerEffect.itemPowerId,power)).limit(1);
   if(!document||effect)list.push({id:"",label:"Item target",range:null,area:false,self:false,capacity:1});
   if(document){
     const magic=resolveItemPowerConstruction(parseSpellDocument(document),source.level);
     ensure(magic.adapter.valid,"Check the item’s Magic before using it.");
+    reach=spellReach(magic.spell);
     for(const g of analyzeSpellTargetGroups(magic.spell,magic.adapter.effects).groups){
       ensure(g.id);
       list.push(describe(g));
     }
   }
-  return list;
+  return {groups:list,reach};
 }
 
-export async function groups(tx:Tx,id:number,user:string,ref:string):Promise<TargetGroup[]>{
+export async function groups(tx:Tx,id:number,user:string,ref:string):Promise<Spec>{
   if(/^item-power:\d+$/.test(ref))return itemGroups(tx,Number(ref.slice(11)));
   ensure(/^catalog:\d+$/.test(ref));
   const result=await prepareCharacterSpellCastInTransaction(tx,{
     casterCharacterId:id,source:{kind:"catalog",allocationId:Number(ref.slice(8))},
     selections:{targetGroups:{},applications:{}}
   },user,true);
-  return result.authoredTargetGroups.map(describe);
+  return {groups:result.authoredTargetGroups.map(describe),reach:result.plan.reach};
 }
 
 export function selectSpell(id:number,groups:TargetGroup[],inputs:number[][]){
@@ -64,6 +69,17 @@ export function selectSpell(id:number,groups:TargetGroup[],inputs:number[][]){
   return {targetIds:[...new Set(entries.flatMap(([,ids])=>ids))],
     itemTargetIds:entries.find(([key])=>!key)?.[1],
     spellSelections:{targetGroups:Object.fromEntries(entries.filter(([key])=>key)),applications:{}}};
+}
+
+/** Checks who the caster leaves out of an area or adds to the Spell. Only what the Spell was made with counts. */
+export function pickPeople({leaveOut:allowed,add:more,sides}:SpellReach,{leaveOut=[],add=[]}:Picked):Picked{
+  ensure(leaveOut.length<=allowed,allowed?"Leave out up to "+allowed+" with Exclude Target.":"This Spell has no Exclude Target.");
+  ensure(add.length<=more,more?"Add up to "+more+" with Include Target.":"This Spell has no Include Target.");
+  const ids=[...leaveOut,...add.map(a=>a.id)];
+  ensure(new Set(ids).size===ids.length,"Choose each person only once.");
+  ensure(sides.length<2||add.every(a=>a.as),"Say who counts as an ally and who as an enemy.");
+  return {...leaveOut.length?{leaveOut}:{},...add.length?{add:add.map(({id,as})=>({id,
+    ...sides.length?{as:sides.length>1?as:sides[0]==="allies"?"ally" as const:"enemy" as const}:{}}))}:{}};
 }
 
 /** Checks the range of a Spell on the map and where its areas start. Returns the areas and
@@ -99,10 +115,10 @@ export function aim(a:Actor,b:Battle,s:NonNullable<Site>,groups:TargetGroup[],ch
   return {areas,measured};
 }
 
-export function areas(b:Battle,caster:number,groups:Area[],inputs:(number[]|{size?:number})[],grid?:Grid){
+export function areas(b:Battle,caster:number,groups:Area[],inputs:(number[]|{size?:number})[],grid?:Grid,picked?:Picked){
   ensure(groups.length===inputs.length,"Confirm everyone in each area, even when it is empty.");
   return Object.fromEntries(groups.map((g,i)=>{
-    const ids=landing(b,caster,g,inputs[i],grid);
+    const ids=landing(b,caster,g,inputs[i],grid,picked);
     ensure(ids,!g.shape?.missing||!g.spot?"Choose who is in the area.":"The rules don’t say how "+(g.shape.missing==="degrees"?"wide this cone":"large this area")+" is. Enter it first.");
     ensure(ids.length===new Set(ids).size&&ids.every(id=>b.actors.some(a=>a.id===id&&!a.absent&&!a.waiting)),
       "Choose each present participant only once per area.");

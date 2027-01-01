@@ -13,8 +13,10 @@ import { specialAbilityPossession, specialAbilityScore } from "@/features/specia
 import { calculatePractitioner } from "@/features/spell-construction/engine/calculatePractitioner";
 import { calculateSpell } from "@/features/spell-construction/engine/calculateSpell";
 import { resolveProgressiveSpellForLevel } from "@/features/spell-construction/engine/progressiveSpell";
+import { validateSpell } from "@/features/spell-construction/engine/validateSpell";
 import { adaptSpellToMechanicalEffects } from "@/features/spell-construction/mechanical-effects-adapter";
 import type { SpellDocument } from "@/features/spell-construction/models/spell";
+import { spellReach } from "@/features/spell-construction/spell-target-groups";
 import { createContainer, createEmptySpell, createModifierSelection } from "@/features/spell-construction/utilities/spellFactory";
 import { buildActionEffectPlanProposal, type FrozenActionSourceSnapshot } from "@/features/tabletop-operations/action-effect-bridge";
 import { weaponInjuryTiming } from "@/features/tabletop-operations/combat-injury-timing";
@@ -252,6 +254,23 @@ test("a progressive spell uses the amounts and scaling of the tier being cast", 
 test("a progressive spell keeps its original Mana cost at every tier", () => {
   const spell = progressiveSpell(), original = calculateSpell(spell).totalMana;
   for (const level of ["Apprentice", "Master", "Grand Master"] as const) assert.equal(resolveProgressiveSpellForLevel(spell, level).castingCalculation.totalMana, original);
+});
+
+test("leaving someone out of a spell, or adding someone, costs 2 Mana for the first and 1 for each one after", () => {
+  const plain = createEmptySpell();
+  plain.containers = [{ ...createContainer("aoe"), effects: [{ id: "fire", ruleId: "damage", quantity: 6 }, { id: "mend", ruleId: "healing", quantity: 2, affects: "allies" }] }];
+  const with_ = (ruleId: string, quantity: number, spell = plain): SpellDocument => ({ ...spell, modifiers: [...spell.modifiers, { ...createModifierSelection(ruleId), quantity }] });
+  const more = (spell: SpellDocument) => calculateSpell(spell).totalMana - calculateSpell(plain).totalMana;
+  for (const ruleId of ["exclude-target", "include-target"]) assert.deepEqual([1, 2, 3, 6].map(quantity => more(with_(ruleId, quantity))), [2, 3, 4, 7]);
+  const both = with_("include-target", 3, with_("exclude-target", 2));
+  assert.equal(more(both), 7);
+  assert.deepEqual(spellReach(both), { leaveOut: 2, add: 3, sides: ["allies"] });
+  assert.deepEqual(validateSpell(both).issues.filter(({ id }) => id.startsWith("modifier")), []);
+  // Neither buys another target for a spell without an area. Multi-Target does that.
+  const single: SpellDocument = { ...both, containers: [{ ...createContainer("target"), effects: [{ id: "fire", ruleId: "damage", quantity: 6 }] }] };
+  assert.deepEqual(spellReach(single), { leaveOut: 0, add: 0, sides: [] });
+  assert.deepEqual(validateSpell(single).issues.filter(({ id }) => id.startsWith("modifier")).map(({ severity, message }) => [severity, message]),
+    [["WARNING", "Exclude Target has nobody to leave out"], ["WARNING", "Include Target has nobody to add"]]);
 });
 
 test("casting in combat takes half the Mana cost in Initiative, rounded up, and never less than 1", () => {

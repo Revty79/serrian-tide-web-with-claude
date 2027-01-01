@@ -34,7 +34,9 @@ export type TargetGroup={id:string;label:string;range:string|null;area:boolean;s
   /** The range in feet when the rules give one, and the area's form. "centered" starts at the caster. */
   rule?:string;limit?:number|null;shape?:AreaShape;centered?:boolean};
 export type Area=TargetGroup&{spot?:Spot};
-export type Review={position?:string;areas?:Area[];
+/** Who the caster leaves out of an area, and who they add. Someone added may count for one of the sides. */
+export type Picked={leaveOut?:number[];add?:{id:number;as?:"ally"|"enemy"}[]};
+export type Review=Picked&{position?:string;areas?:Area[];
   /** Distances the map measured when it began, in feet, for ranges that are met. */
   measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:{label:string;value:number}[];
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};

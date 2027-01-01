@@ -157,6 +157,20 @@ Eight Spells stay with the G.O.D., because their text doesn't say what the bonus
 
 Code: `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-battle/lasting.ts`, `src/features/spell-construction/mechanical-effects-adapter.ts`. Proof: `tests/platform/lasting.test.mts`, `amount-corrections.test.ts`, `roll-modifiers.test.ts`.
 
+## Exclude Target and Include Target
+
+Two new modifiers for Spells. The owner: **Exclude Target** "leaves someone out of a Spell that would reach them". **Include Target** "adds someone the Spell wouldn't reach, like a newcomer in a mass heal for allies only". Each costs 2 Mana for the first person and 1 for each one after: 2, 3, 4 and so on.
+
+- **In the Spell creator** both are under **Modifiers**, for the whole Spell, with the number of people.
+- **In a fight** the caster says who, when they choose the Spell. The area passes over the people left out, and reaches the people added wherever they stand. The caster has to see whoever they add, as with any target.
+- **Someone added counts for the Spell's side.** A newcomer to a heal for allies is healed as an ally. When a Spell has parts for both sides, the caster says which. Only this one Spell treats them so.
+- **The G.O.D. still has the last word** when the area lands.
+- **Outside a fight** there is no map. The caster chooses everyone in the area, and the window says how many may be left out or added.
+- Neither adds a target to a Spell without an area. That is what Multi-Target is for. The Spell creator says so.
+- No level was given for them, so they count as Apprentice, the lowest.
+
+Code: `data/spellRules.ts` and `spell-target-groups.ts` in `src/features/spell-construction`, `src/features/tabletop-battle/magic.ts`, `landing.ts`. Proof: `tests/rules/weapons-and-magic.test.ts`, `tests/rules/areas.test.ts`, `tests/platform/rulings.test.mts`.
+
 ## Who some Spells reach
 
 Ten Spells were left alone at first. The owner: **Maelstrom Vortex** affects everyone in it. **Terror Pulse** does what it says and affects all. **Chrono-Stasis Field** does what it says. The others follow their own text as well.

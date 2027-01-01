@@ -10,6 +10,10 @@ const { list, inspectSource } = await import("@/features/tabletop-battle/source"
 const { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
 const { ordinary } = await import("@/features/tabletop-battle/state");
 const { inspectRecords } = await import("@/features/tabletop-battle/corrections");
+const { calculateSpell } = await import("@/features/spell-construction/engine/calculateSpell");
+const { calculatePractitioner } = await import("@/features/spell-construction/engine/calculatePractitioner");
+const { getSpellMastery } = await import("@/features/spell-construction/engine/mastery");
+const { parseSpellDocument } = await import("@/features/spell-construction/spellDocumentCodec");
 const windowsOf = () => seen((tx, c, b) => windows(tx, b, c));
 const skill = async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id;
 after(() => pool.end());
@@ -174,6 +178,46 @@ test("40: an area on the map reaches everyone in it, hurts enemies and heals all
   assert.ok((await log()).includes("Cinder Burst reaches Friend, Rival, Bystander."));
   // A roll of 95 succeeds ten times: 2 damage and 9 for the extra successes. Healing is 2 of the 5 that Friend had lost.
   assert.deepEqual([await lost(rival), await lost(friend), await lost(bystander), await lost(distant), await lost(mage)], [11, 3, 0, 0, 0]);
+  assert.equal((await battle()).work.find(w => w.actor === mage)!.settled, true);
+});
+
+test("Exclude Target leaves someone out of a Spell, and Include Target adds someone it wouldn't reach", async () => {
+  await burst();
+  const mage = await caster("Mage", 20, 0, "Cinder Burst"), rival = await character("Rival", "god", {}, true), newcomer = await character("Newcomer", "god", {}, true), distant = await character("Distant", "god", {}, true), other = await character("Other", "god", {}, true);
+  await open(mage);
+  await map({ [mage]: { x: 5, y: 5 } });
+  await start({ character: mage, side: "ally" }, { character: rival, side: "enemy", at: { x: 13, y: 7 } }, { character: other, side: "enemy", at: { x: 12, y: 5 } },
+    { character: newcomer, side: "neutral", at: { x: 11, y: 6 } }, { character: distant, side: "enemy", at: { x: 15, y: 5 } });
+  await rows("insert into campaign_character_active_health (character_id, total_damage) values ($1, 5) on conflict (character_id) do update set total_damage=5", [newcomer]);
+  const aimAt = (picked: object) => seen(async (tx, c, b) => {
+    const source = (await list(tx, c, b, mage)).options.find(o => o.kind === "spell")!, pick = { key: source.key, target: mage, spell: [], areas: [{ at: { x: 11, y: 5 } }], ...picked } as Parameters<typeof inspectSource>[4];
+    return { pick, review: (await inspectSource(tx, c, b, mage, pick)).review };
+  });
+  const cost = async () => (await aimAt({})).review.resources.find(r => /mana/i.test(r.name))!.amount!;
+  const [stored] = await rows<{ data: string }>("select data_json data from skill_extension where skill_id=$1 and extension_type='spell-construction'", [await skill("Cinder Burst")]);
+  // What a Master pays when the Spell itself costs this much more.
+  const priced = (more: number) => {
+    const baseSpellManaCost = calculateSpell(parseSpellDocument(stored.data)).totalMana + more;
+    return calculatePractitioner({ baseSpellManaCost, baseSpellMastery: getSpellMastery(baseSpellManaCost) }, "Master").calculation.adjustedManaCost;
+  };
+  assert.equal(await cost(), priced(0));
+  // The Spell has to be made with it.
+  await assert.rejects(aimAt({ leaveOut: [rival] }), /no Exclude Target/);
+  await assert.rejects(aimAt({ add: [{ id: distant, as: "enemy" }] }), /no Include Target/);
+  await rows("update skill_extension set data_json=jsonb_set(data_json::jsonb, '{modifiers}', $2::jsonb)::text where skill_id=$1 and extension_type='spell-construction'", [await skill("Cinder Burst"),
+    JSON.stringify([{ id: "out", ruleId: "exclude-target", quantity: 1, description: "" }, { id: "in", ruleId: "include-target", quantity: 2, description: "" }])]);
+  // 2 for leaving one out. 2 and 1 for adding two.
+  assert.equal(await cost(), priced(5));
+  await assert.rejects(aimAt({ leaveOut: [rival, other] }), /Leave out up to 1/);
+  await assert.rejects(aimAt({ add: [{ id: newcomer }] }), /counts as an ally and who as an enemy/);
+  await assert.rejects(aimAt({ leaveOut: [rival], add: [{ id: rival, as: "ally" }] }), /only once/);
+  await assert.rejects(aimAt({ leaveOut: [987654] }), /who is here/);
+  const { pick, review } = await aimAt({ leaveOut: [rival], add: [{ id: newcomer, as: "ally" }, { id: distant, as: "enemy" }] });
+  await order({ op: "choose", actor: mage, pick: { source: "authored", use: { ...pick, review: review.review } } }, { id: mage, user: "ann" });
+  await land(mage);
+  await order({ op: "resolve" });
+  // Rival stands in it and is passed over. Distant stands outside. Newcomer is on neither side and is healed like an ally.
+  assert.deepEqual([await lost(rival), await lost(other), await lost(distant), await lost(newcomer), await lost(mage)], [0, 11, 11, 3, 0]);
   assert.equal((await battle()).work.find(w => w.actor === mage)!.settled, true);
 });
 

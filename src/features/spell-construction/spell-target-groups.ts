@@ -1,7 +1,7 @@
 import { rulesById } from "./data/spellRules";
 import { areaShape, type AreaShape } from "./area-shape";
 import type { AdaptedSpellMechanicalEffect } from "./mechanical-effects-adapter";
-import type { SpellContainer } from "./models/spell";
+import type { ModifierSelection, SpellContainer, SpellSide } from "./models/spell";
 
 export type SpellTargetGroupKind = "target" | "aoe";
 
@@ -37,6 +37,25 @@ export function assertAoESelectionAuthority(
   if (authority !== "god-owner" && selectedParticipantIds.length > 0) {
     throw new Error(`Only the Campaign-owning G.O.D. may choose ${label} AoE participants.`);
   }
+}
+
+export type SpellReach = Readonly<{
+  /** How many people the caster may leave out of its areas (Exclude Target). */
+  leaveOut: number;
+  /** How many people the caster may add who it wouldn't reach (Include Target). */
+  add: number;
+  /** The sides its parts are made for. Someone added counts as one of them. */
+  sides: readonly SpellSide[];
+}>;
+
+/** What Exclude Target and Include Target allow. Choosing more targets is what Multi-Target is for. */
+export function spellReach(spell: { containers: readonly SpellContainer[]; modifiers: readonly ModifierSelection[] }): SpellReach {
+  const containers = [...locateContainers(spell.containers).values()].map(({ container }) => container);
+  const people = (ruleId: string) => [spell.modifiers, ...containers.map(({ modifiers }) => modifiers)].flat()
+    .reduce((total, entry) => total + (entry.ruleId === ruleId ? Math.max(0, Math.floor(entry.quantity)) : 0), 0);
+  const area = containers.some(({ containerRuleId }) => containerRuleId === "aoe");
+  const sides = [...new Set(containers.flatMap(({ effects }) => effects.flatMap(({ affects }) => affects ?? [])))].sort();
+  return { leaveOut: area ? people("exclude-target") : 0, add: area || sides.length ? people("include-target") : 0, sides };
 }
 
 function locateContainers(containers: readonly SpellContainer[]): Map<string, ContainerLocation> {

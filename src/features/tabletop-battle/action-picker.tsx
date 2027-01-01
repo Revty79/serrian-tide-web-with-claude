@@ -3,10 +3,10 @@ import {useEffect,useRef,useState} from "react";
 import {Task} from "@/features/tabletop-session/controls";
 import type {AtTable} from "@/features/tabletop-session/commands";
 import type {BattleView} from "./read";
-import type {Area,Review} from "./state";
+import type {Area,Picked,Review} from "./state";
 import type {Selection} from "./model";
 import type {Planner} from "./planner";
-import {directed,reached,type Grid,type Spot} from "./area";
+import {adjusted,directed,reached,type Grid,type Spot} from "./area";
 import {reviewAction} from "./actions";
 import {LastingFields,lastingFrom} from "./lasting-form";
 
@@ -18,10 +18,11 @@ type Source=Extract<Result,{kind:"options"}>["options"][number];
 const sides={ally:"ally",enemy:"enemy",neutral:"neither side"};
 const present=(table:Table)=>table.participants.filter(t=>t.state&&t.state!=="Away"&&t.state!=="Arriving");
 /** Who stands in an area right now, as far as this person can see. */
-function inside(table:Table,caster:number,g:Area,grid?:Grid,size?:number,spot:Partial<Spot>|undefined=g.spot){
+function inside(table:Table,caster:number,g:Area,grid?:Grid,size?:number,spot:Partial<Spot>|undefined=g.spot,picked?:Picked){
   const a=table.participants.find(p=>p.id===caster);
   if(!grid||!g.shape||!a?.at||!spot?.at||directed(g.shape)&&!spot.toward)return;
-  return reached(present(table),a,g.shape,{at:g.centered?a.at:spot.at,toward:spot.toward},grid,size);
+  const people=reached(present(table),a,g.shape,{at:g.centered?a.at:spot.at,toward:spot.toward},grid,size);
+  return people&&adjusted(people,present(table),picked);
 }
 const named=(people:Table["participants"])=>people.map(p=>p.name+" ("+sides[p.side]+")").join(", ");
 const open=(g:Area)=>g.shape?.missing==="degrees"?"The G.O.D. says how wide it is when it lands.":g.shape?.missing?"The G.O.D. says how large it is when it lands.":"";
@@ -43,10 +44,35 @@ function PlaceArea({table,actor,group:g,plan}:{table:Table;actor:Table["particip
   </fieldset>;
 }
 
+type Reach=Extract<Result,{kind:"spell"}>["reach"];
+/** Exclude Target and Include Target: as many people as the Spell was made for. */
+function PickPeople({people,reach}:{people:Table["participants"];reach:Reach}){
+  const [left,leave]=useState<number[]>([]),[more,add]=useState<number[]>([]);
+  const both=reach.sides.length>1;
+  const list=(title:string,name:string,note:string,most:number,chosen:number[],others:number[],set:(ids:number[])=>void)=>!!most&&<fieldset>
+    <legend>{title} · Up to {most}</legend><small>{note}</small>
+    {people.map(t=><label key={t.id}><input type="checkbox" name={name} value={t.id} checked={chosen.includes(t.id)}
+      disabled={!chosen.includes(t.id)&&(chosen.length>=most||others.includes(t.id))}
+      onChange={e=>set(e.target.checked?[...chosen,t.id]:chosen.filter(id=>id!==t.id))}/> {t.name} ({sides[t.side]}) </label>)}
+    {name==="add"&&both&&chosen.map(id=><label key={id} className="st-field">{people.find(t=>t.id===id)?.name} counts as
+      <select className="st-control" name={"as"+id} required defaultValue=""><option value="">Choose</option><option value="ally">An ally</option><option value="enemy">An enemy</option></select></label>)}
+  </fieldset>;
+  return <>
+    {list("Exclude Target","leaveOut","The Spell passes over them, even when they stand in it.",reach.leaveOut,left,more,leave)}
+    {list("Include Target","add","The Spell reaches them too"+(both||!reach.sides.length?".":reach.sides[0]==="allies"?", as it does an ally.":", as it does an enemy."),reach.add,more,left,add)}
+  </>;
+}
+const pickedFrom=(data:FormData):Picked=>{
+  const ids=(name:string)=>data.getAll(name).map(Number),leaveOut=ids("leaveOut"),add=ids("add");
+  return {...leaveOut.length?{leaveOut}:{},...add.length?{add:add.map(id=>({id,...data.get("as"+id)?{as:String(data.get("as"+id)) as "ally"|"enemy"}:{}}))}:{}};
+};
+const counts={ally:" as an ally",enemy:" as an enemy"};
+
 export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;table:Table;actor:Table["participants"][number];scope:AtTable;refresh:()=>void}){
   const [list,show]=useState<Source[]>();
   const [error,warn]=useState("");
-  const [spell,setSpell]=useState<Extract<Result,{kind:"spell"}>["groups"]>();
+  const [magic,setMagic]=useState<Extract<Result,{kind:"spell"}>>();
+  const spell=magic?.groups;
   const [chosen,select]=useState<Source>();
   const [measurement,measure]=useState<{choice:Selection;response:Extract<Result,{kind:"measure"}>}>();
   const [mode,changeMode]=useState("melee");
@@ -62,7 +88,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
       const response=await reviewAction({...scope,token:table.token,actor:actor.id,choice,spellKey});
       if(request!==nonce.current)return;
       if(response.kind==="error")warn(response.message);
-      if(response.kind==="spell")setSpell(response.groups);
+      if(response.kind==="spell")setMagic(response);
       if(response.kind==="options")show(response.options);
       if(choice&&response.kind==="measure")measure({choice,response});
       if(choice&&response.kind==="review"){measure(undefined);plan.hold();preview({choice,facts:response.review});}
@@ -97,7 +123,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         e.preventDefault();if(!chosen)return;
         const data=new FormData(e.currentTarget);
         const groups=chosen.grouped?spell?.filter(g=>!g.area).map((g,i)=>g.self?[actor.id]:data.getAll("group"+i).map(Number)):undefined;
-        void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
+        void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,...chosen.grouped?pickedFrom(data):{},position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
           rounds:data.has("rounds")?Number(data.get("rounds")):undefined,hands:data.has("hands")?Number(data.get("hands")) as 1|2:undefined,
           distance:data.has("distance")?Number(data.get("distance")):undefined,
           firingMode:data.has("firingMode")?Number(data.get("firingMode")):undefined,
@@ -105,7 +131,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
           mode:data.has("mode")?String(data.get("mode")) as "melee"|"ranged":undefined});
       }}>
         <label className="st-field">Action source<select className="st-control" required disabled={pending} value={chosen?.key??""}
-          onChange={e=>{const next=list.find(s=>s.key===e.target.value);plan.settle();select(next);setSpell(undefined);if(next?.grouped)void inspect(undefined,next.key);changeMode("melee");changeFiring(next?.modes?.[0]?.id??0);warn("");}}>
+          onChange={e=>{const next=list.find(s=>s.key===e.target.value);plan.settle();select(next);setMagic(undefined);if(next?.grouped)void inspect(undefined,next.key);changeMode("melee");changeFiring(next?.modes?.[0]?.id??0);warn("");}}>
           <option value="">Choose a weapon, item or power</option>
           {list.map(s=><option key={s.key} value={s.key}>{s.name}{s.instanceId?" · copy "+s.instanceId:""}</option>)}
         </select></label>
@@ -132,6 +158,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
             </fieldset>)}
             {zones.map(g=>g.shape?<PlaceArea key={g.id} table={table} actor={actor} group={g} plan={plan}/>:null)}
             {spell?.filter(g=>g.area&&(!plan.grid||!g.shape)).map(g=><small key={g.id}>{groupLabel(g)} {g.range} · The G.O.D. confirms who is in this area at resolution.</small>)}
+            {magic&&<PickPeople key={chosen.key} people={present(table)} reach={magic.reach}/>}
           </>:chosen.preparation?<><span>{chosen.preparation.stock}</span>
             {chosen.preparation.max&&<label className="st-field">Rounds to load<input name="rounds" className="st-control" type="number" min={1} max={chosen.preparation.max} required defaultValue={1}/></label>}
           </>:<label className="st-field">Target<select name="target" key={chosen.key} className="st-control" disabled={pending} required defaultValue="">
@@ -146,10 +173,12 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}
         {facts.position&&<span>Melee reach · {facts.position}</span>}
         {facts.areas?.map(g=>{
-          const people=inside(table,actor.id,g,plan.grid);
+          const people=inside(table,actor.id,g,plan.grid,undefined,undefined,facts);
           return <span key={g.id}>{groupLabel(g)} · {g.range??"Confirm with the G.O.D."}{people?" · in it now: "+(named(people)||"nobody you can see"):g.spot&&open(g)?" · "+open(g):""}</span>;
         })}
         {!!facts.areas?.some(g=>g.spot)&&<small>It affects everyone who stands there when it lands.</small>}
+        {!!facts.leaveOut&&<span>Left out · {facts.leaveOut.map(id=>targets.find(t=>t.id===id)?.name).join(", ")}</span>}
+        {!!facts.add&&<span>Added · {facts.add.map(({id,as})=>targets.find(t=>t.id===id)?.name+(as?counts[as]:"")).join(", ")}</span>}
         {facts.effects.length>0&&<span>Effects · {facts.effects.join(", ")}</span>}
         <Task scope={scope} submit="Commit action" disabled={facts.cost>(actor.initiative??0)} after={()=>{clear();refresh();}}
           action={{kind:"battle",token:table.token,order:{op:"choose",actor:actor.id,pick:{source:"authored",use:{...review.choice,review:facts.review}}}}}/>
@@ -251,11 +280,14 @@ function Landing({table,outcome:o,index:i,grid}:{table:Table;outcome:Outcome;ind
   const g=o.areas![i];
   const [size,measure]=useState(g.size);
   const [chosen,choose]=useState<number[]>();
-  const people=inside(table,o.caster,g,grid,size);
+  const people=inside(table,o.caster,g,grid,size,undefined,o);
   const mapped=!!grid&&!!g.spot&&!!g.shape;
-  const ids=chosen??(mapped?undefined:[]);
+  const name=(id:number)=>table.participants.find(t=>t.id===id)?.name;
+  const ids=chosen??(mapped?undefined:o.add?.map(a=>a.id)??[]);
   return <fieldset>
     <legend>{o.label} · {groupLabel(g)} {g.range}</legend>
+    {!!o.leaveOut&&<p>Left out by the caster: {o.leaveOut.map(name).join(", ")}.</p>}
+    {!!o.add&&<p>Added by the caster: {o.add.map(({id,as})=>name(id)+(as?counts[as]:"")).join(", ")}.</p>}
     <input type="hidden" name={"area"+o.work+"-"+i} value={JSON.stringify(ids??{size})}/>
     {mapped&&!chosen&&g.shape!.missing&&<label className="st-field">{g.shape!.missing==="degrees"?"How wide is this cone, in degrees?":"How far does it reach from its middle, in feet?"}
       <input className="st-control" type="number" min={1} max={g.shape!.missing==="degrees"?360:100000} step="any" required value={size??""}
