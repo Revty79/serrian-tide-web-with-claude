@@ -13,7 +13,7 @@ import {Automation} from "./automation-panel";
 import {Gear,CostDecisions} from "./gear";
 import {Corrections} from "./correct-panel";
 import {SourceRules} from "./source-rules";
-import {ActionPicker,Response,Outcomes,Distances} from "./action-picker";
+import {ActionPicker,Response,Outcomes,Distances,points} from "./action-picker";
 import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
 import type {Planner} from "./planner";
 import type {BattleView} from "./read";
@@ -142,6 +142,8 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   const [target,aim]=useState(0);
   const options=b.paused?[]:p.options;
   const selected=options.find(o=>o.source===pick);
+  // Raw magic that takes its caster's life is for the G.O.D. to stop, and not for the Player.
+  const raw=p.detail?.pending?.raw,stops=raw?!p.controls:p.controls;
   if(plan.actor===p.id&&!b.paused)return <Movement ctx={ctx} p={p} plan={plan}/>;
   return <div className="tb-inspect">
     <h3>{p.name} · {p.state}{p.held?" · Grappled":""}</h3>
@@ -150,12 +152,13 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
     {p.detail?.poisons.map(poison=><p key={poison.id}>Poisoned · {poison.name}{poison.about&&" · "+poison.about}</p>)}
     {p.detail?.lasting.map(e=><p key={e.key}>{lastingLine(e)}</p>)}
     {p.detail?.pending&&<p>{p.detail.pending.label} · {p.detail.pending.spent} spent · {p.detail.pending.left} left</p>}
-    {p.detail?.pending&&p.controls&&p.state==="Committed"&&!b.paused&&!b.responses.length&&<details><summary>Give up this action</summary>
-      <p>This costs the {p.detail.pending.spent} Initiative already spent and nothing more. Mana and ammunition that are used up don&apos;t come back.{p.detail.pending.moving&&" You stay on the last square you reached."}{!!p.detail.pending.life&&` The Spell then doesn't take the ${p.detail.pending.life===1?"hit point":p.detail.pending.life+" hit points"} it still needs.`}</p>
+    {raw&&<p>This is raw magic. If it works, it takes {points(p.detail!.pending!.life!)} from {p.controls?"you":p.name}. {p.controls?"Only your G.O.D. can stop it now.":"Whether it can still be stopped is your decision."}</p>}
+    {p.detail?.pending&&stops&&p.state==="Committed"&&!b.paused&&(!b.responses.length||raw&&b.responses.some(r=>r.actor===p.id))&&<details><summary>Give up this action</summary>
+      <p>This costs the {p.detail.pending.spent} Initiative already spent and nothing more. Mana and ammunition that are used up don&apos;t come back.{p.detail.pending.moving&&" You stay on the last square you reached."}{!!p.detail.pending.life&&` The Spell then doesn't take the ${points(p.detail.pending.life)} it still needs.`}</p>
       <div className="tb-line"><Action ctx={ctx} label={"Give up "+p.detail.pending.label} order={{op:"giveUp",actor:p.id}}/></div></details>}
     {p.mayWake&&b.setup&&<Wake ctx={ctx} p={p}/>}
     {p.detail?.locked&&<p>Locked. Waiting for the other choices.</p>}
-    {p.decide&&!b.paused&&<div className="tb-line">{[true,false].map(resume=><Action key={String(resume)} ctx={ctx} label={resume?"Continue":"Abandon"} order={{op:"disposition",actor:p.id,resume}}/>)}</div>}
+    {p.decide&&!b.paused&&<div className="tb-line">{(raw&&!stops?[true]:[true,false]).map(resume=><Action key={String(resume)} ctx={ctx} label={resume?"Continue":"Abandon"} order={{op:"disposition",actor:p.id,resume}}/>)}</div>}
     {!selected?<div className="tb-line">{options.map(o=><button className="st-button" key={o.source} disabled={o.cost<0} onClick={()=>{aim(0);if(o.source==="move")plan.start(p.id);else select(o.source);}}>{o.label}</button>)}</div>:
       <div><strong>{selected.label}</strong><p>{selected.cost} Initiative · {(p.initiative??0)-selected.cost} left</p>
         {selected.source==="Grapple"&&<>

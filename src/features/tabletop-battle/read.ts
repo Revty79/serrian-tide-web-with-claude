@@ -7,7 +7,7 @@ import {index} from "@/features/tabletop-map/model";
 import {entries} from "./timeline";
 import {current,history} from "./records";
 import {grappleCost} from "@/features/tabletop-operations/round-continuity";
-import {recognized,actor,nextEvent,ordinary,unresolved,type Actor,type Battle} from "./state";
+import {recognized,actor,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle} from "./state";
 import {decisions} from "./resolve";
 import {windows} from "./response";
 import {readActivePoisons} from "@/features/poison/poison-service";
@@ -51,11 +51,11 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
       span?"Committed":row?.participationStatus);
     return {id:a.id,name:a.name,side:a.side,at:a.at,width:a.width,height:a.height,own,state,held:(!viewer||own)&&!!a.heldBy,mayWake:!viewer&&!!a.mayWake,
       hidden:viewer?undefined:a.hidden,player:!!a.player,initiative:b.responding?.prior[a.id]??row?.currentInitiative,
-      current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:controls&&!!a.disposition,
+      current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:(controls||!viewer&&rawMagic(b,a.id))&&!!a.disposition,
       options:controls&&row?choices(b,a.id):[],
       detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
         locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost,
-          life:b.work.find(w=>w.id===span.id)?.review?.life?.hitPoints}:undefined}:undefined};
+          life:b.work.find(w=>w.id===span.id)?.review?.life?.hitPoints,raw:!!a.player&&rawMagic(b,a.id)}:undefined}:undefined};
   });
   const {timelineInitiative:point,roundNumber:round}=b.engine.runtime;
   return {title:b.title,round,point,paused:b.paused,ended:b.ended,participants,

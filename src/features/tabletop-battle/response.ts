@@ -9,7 +9,7 @@ import {tooBusyToRespond} from "@/features/tabletop-operations/initiative-runtim
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
-import {recognized,actor,initiative,ready,type Battle,type Entry} from "./state";
+import {recognized,actor,initiative,rawMagic,ready,type Battle,type Entry} from "./state";
 import {runtime} from "./clock";
 import {index} from "@/features/tabletop-map/model";
 import {site} from "./admission";
@@ -62,7 +62,8 @@ async function alternatives(tx:Tx,b:Battle,response:Window){
   if(response.target!==response.responder||b.work.find(w=>w.id===response.work)?.aim)return candidates;
   if(spell){
     if(spell.canRoll)candidates.push({key:"combat-casting",label:"Combat Casting · Roll "+spell.target+" or higher"});
-    if(!spell.canDefend)return [...candidates,{key:"stop-casting",label:"Give up "+spell.work.label+" to defend"}];
+    // Raw magic that takes their life isn't the player's to stop.
+    if(!spell.canDefend)return actor(b,response.responder).player&&rawMagic(b,response.responder)?candidates:[...candidates,{key:"stop-casting",label:"Give up "+spell.work.label+" to defend"}];
   }
   candidates.push({key:"dodge",label:"Dodge",input:{...base,reactionType:"dodge"}});
   if(response.responder>0){

@@ -1,17 +1,20 @@
 // Life given for Mana, and Spells that cost more Mana than their caster has. See docs/rules/owner-rulings-2027-01-01.md.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { dice, openTable, who } from "../fixtures/table.mjs";
+import { dice, horse, initiative, openTable, who } from "../fixtures/table.mjs";
 
-const table = await openTable("life_for_mana"), { battle, caster, character, db, health, land, open, order, pool, rows, skill, start } = table;
+const table = await openTable("life_for_mana"), { battle, caster, character, db, health, land, open, order, pool, rows, seen, skill, start, strike } = table;
 const { giveLifeForManaInTransaction, readActiveManaInTransaction, restoreAllActiveManaInTransaction, spendActiveManaInTransaction } = await import("@/features/active-state/active-mana-service");
 const { applyLocalizedDamageInTransaction, healBurnedHpInTransaction, healFullBodyInTransaction } = await import("@/features/active-state/active-health-service");
 const { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
+const { readyTableSpellInTransaction } = await import("@/features/tabletop-spells/service");
+const { createEmptySpell } = await import("@/features/spell-construction/utilities/spellFactory");
+const { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
 after(() => pool.end());
 
 /** A finished Character of ann's, so their life is theirs to give. */
-async function mage(name: string) {
-  const id = await caster(name);
+async function mage(name: string, how: Parameters<typeof caster>[1] = {}) {
+  const id = await caster(name, how);
   await rows("update campaign_character_profile set creation_completed_at=now() where character_id=$1", [id]);
   return id;
 }
@@ -20,6 +23,15 @@ const mana = (id: number) => db.transaction(tx => readActiveManaInTransaction(tx
 const keep = async (id: number, left: number) => { const { currentMana } = await mana(id); await db.transaction(tx => spendActiveManaInTransaction(tx, { characterId: id, system: "Spellcraft", amount: currentMana - left })); };
 const con = async (id: number) => (await rows<{ value: number; given: number }>("select a.value, p.constitution_given given from campaign_character_attribute a join campaign_character_profile p using (character_id) where character_id=$1 and attribute_key='CON'", [id]))[0];
 const burned = async (id: number) => (await rows<{ burned: number }>("select burned_hp burned from campaign_character_active_health where character_id=$1", [id]))[0]?.burned ?? 0;
+/** Raw magic: 4 Fire damage to one person within touch, made up on the spot. */
+const makesUp = async (id: number) => {
+  const spell = { ...createEmptySpell(), name: "Ember Tap", castingSystem: "Spellcraft" as const, frameworkSkillId: await skill("Fire"), containers: [{ id: "one", containerRuleId: "target", rangeRuleId: "touch",
+    effects: [{ id: "burn", ruleId: "damage", quantity: 4, damageType: "Fire" as const }], modifiers: [], durations: [], children: [] }] };
+  await db.transaction(tx => readyTableSpellInTransaction(tx, "ann", { characterId: id, from: null, spell }));
+};
+/** What ann is shown of her Character's fight, and what the G.O.D. is shown of them. */
+const shown = async (id: number) => (await table.views()).map(view => view?.kind === "battle" ? view.participants.find(p => p.id === id) : undefined).map(p => p && { controls: p.controls, decide: p.decide, raw: p.detail?.pending?.raw });
+const windowsOf = () => seen((tx, c, b) => windows(tx, b, c));
 
 test("a hit point gives 25 Mana, makes every part of the body weaker, and no healing but time brings it back", async () => {
   const id = await mage("Giver"), before = await health(id), pools = before.anatomy.pools;
@@ -134,11 +146,65 @@ test("in a fight, a caster who knows the price can give up the Spell before it i
   await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
   const { life } = await table.cast(id, "Scorching Ray", rival, { risk: true });
   await order({ op: "choose", actor: rival, pick: { source: "hold" } });
-  const { windows } = await import("@/features/tabletop-battle/response"), [window] = await table.seen((tx, c, b) => windows(tx, b, c));
-  await order({ op: "respond", actor: rival, opportunity: window.id, choice: "decline" });
+  await order({ op: "respond", actor: rival, opportunity: (await windowsOf())[0].id, choice: "decline" });
+  // They know this Spell, so stopping it is up to them, and not to the G.O.D.
+  assert.equal(life!.raw, undefined); await assert.rejects(order({ op: "giveUp", actor: id }), /belongs to the Player/);
   for (const view of await table.views()) assert.equal(view?.kind === "battle" && view.participants.find(p => p.id === id)?.detail?.pending?.life, life!.hitPoints);
   await order({ op: "giveUp", actor: id }, ann);
   assert.deepEqual([(await mana(id)).currentMana, await burned(id), (await health(rival)).state.totalDamage], [0, 0, 0]);
+});
+
+test("in a fight, only the G.O.D. can stop raw magic that takes its caster's life", async () => {
+  const id = await mage("Wild"), rival = await character("Rival", "god", {}, true), ann = { id, user: "ann" };
+  await makesUp(id); await keep(id, 1);
+  await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
+  const begin = async () => {
+    const { life } = await table.cast(id, "(new)", rival, { risk: true });
+    await order({ op: "choose", actor: rival, pick: { source: "hold" } });
+    await order({ op: "respond", actor: rival, opportunity: (await windowsOf())[0].id, choice: "decline" });
+    return life!;
+  };
+  assert.equal((await begin()).raw, true);
+  assert.deepEqual(await shown(id), [{ controls: false, decide: false, raw: true }, { controls: true, decide: false, raw: true }]);
+  await assert.rejects(order({ op: "giveUp", actor: id }, ann), /Your G\.O\.D\. says/);
+
+  // The same goes for a caster who was held up, and could go on or leave it.
+  await order({ op: "freeze", actor: id, aware: true, reason: "Held" }); await order({ op: "recover", actor: id, mayStop: true, reason: "Free again" });
+  assert.deepEqual(await shown(id), [{ controls: false, decide: true, raw: true }, { controls: true, decide: true, raw: true }]);
+  await assert.rejects(order({ op: "disposition", actor: id, resume: false }, ann), /Your G\.O\.D\. says/);
+  await order({ op: "disposition", actor: id, resume: true }, ann);
+
+  await order({ op: "giveUp", actor: id });
+  assert.deepEqual([(await mana(id)).currentMana, await burned(id), (await health(rival)).state.totalDamage], [0, 0, 0]);
+  assert.ok((await table.log()).includes("The G.O.D. let Wild stop Ember Tap (new)."), (await table.log()).join("\n"));
+});
+
+test("in a fight, raw magic within the caster's own Mana is theirs to give up", async () => {
+  const id = await mage("Steady"), rival = await character("Rival", "god", {}, true);
+  await makesUp(id);
+  await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
+  assert.equal((await table.cast(id, "(new)", rival)).life, undefined);
+  await order({ op: "choose", actor: rival, pick: { source: "hold" } });
+  await order({ op: "respond", actor: rival, opportunity: (await windowsOf())[0].id, choice: "decline" });
+  await assert.rejects(order({ op: "giveUp", actor: id }), /belongs to the Player/);
+  await order({ op: "giveUp", actor: id }, { id, user: "ann" });
+});
+
+test("in a fight, a caster can't leave raw magic that takes their life to defend, unless the G.O.D. stops it", async () => {
+  const id = await mage("Wild", { channeling: 10 }), ann = { id, user: "ann" };
+  await makesUp(id); await keep(id, 0);
+  await open(id); await start(id, { creature: horse });
+  const beast = who(await battle(), "Horse").id;
+  await order({ op: "balance", actor: beast, value: initiative(await battle(), id).currentInitiative, reason: "Same moment" }); await order({ op: "step" });
+  await table.cast(id, "(new)", beast, { risk: true }); await order(await strike(beast, id));
+  const choices = () => seen(async (tx, c, b) => (await prepareResponses(tx, c, b, (await windows(tx, b, c)).find(w => w.responder === id)!)).choices.map(({ label }) => label));
+  assert.deepEqual(await choices(), ["No defense · keep casting"]);
+  const opportunity = (await windowsOf()).find(w => w.responder === id)!.id;
+  await assert.rejects(order({ op: "respond", actor: id, opportunity, choice: "stop-casting" }, ann), /no longer available/);
+  await assert.rejects(order({ op: "giveUp", actor: id }, ann), /Your G\.O\.D\. says/);
+  await order({ op: "giveUp", actor: id });
+  assert.deepEqual([await choices(), await burned(id)], [["No defense", "Dodge"], 0]);
+  await order({ op: "respond", actor: id, opportunity, choice: "dodge" }, ann);
 });
 
 test("in a fight, the last hit points make the caster fall", async () => {

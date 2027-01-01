@@ -84,7 +84,8 @@ The site says how many hit points it takes and how many are left. The caster has
 
 **Knowing the price.** "if they knowingly give up health they can stop it before the spell finalizes, if they unknowingly do, it just sucks it out of them"
 
-- **They know it:** a Spell they have learned, or one they put together themselves. The site asks before the Spell is cast. In a fight they can still give it up until it is finished (**Give up this action**). The Mana is gone then, and their life is safe. For raw magic this is how the site reads it, until the owner says otherwise.
+- **They know it:** a Spell they have learned, or one they put together themselves. The site asks before the Spell is cast. In a fight they can still give it up until it is finished (**Give up this action**). The Mana is gone then, and their life is safe.
+- **Raw magic that takes their life:** whether they can still stop it "would be a god decision for sure". Once a Spell they put together themselves has begun and needs hit points, only the G.O.D. can stop it, also when its caster is attacked or was held up. The site says so before the Spell is cast. Raw magic within their own Mana, and a Spell they know and changed, are still theirs to give up.
 - **They don't:** a Spell they found, "like a scroll in an ancient library or something". "they have to study it to learn it... which usually means casting it a few times after reading it". Until then it takes what it needs without asking, and can kill them.
 - "god decides when it's learned."
 - **A spell scroll written with Talismanism** is something else. Its maker "stored the mana to cast the spell inside of it", so the reader doesn't pay. To learn that Spell, a mage casts it from the scroll without using the scroll up.

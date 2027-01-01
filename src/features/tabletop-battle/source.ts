@@ -163,8 +163,8 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     .map(g=>placed?.areas.find(p=>p.id===g.id)??g);
   const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
     ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
-  const {life}=(frozen.authoredData.casting??{}) as Partial<SpellCastPlan>;
-  const data={...picked,...(life?{life:{...life,risked:!!selection.risk}}:{}),
+  const {life,castingCircumstance}=(frozen.authoredData.casting??{}) as Partial<SpellCastPlan>;
+  const data={...picked,...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="life"?"Hit points, if it works":r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),

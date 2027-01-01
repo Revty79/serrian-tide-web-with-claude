@@ -24,7 +24,7 @@ export async function giveUp(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"giveU
     work.settled=true;
   }
   settleFreeParticipants(b);
-  return [{summary:a.name+" gave up "+span.label+".",actors:[a.id],private:a.hidden,
+  return [{summary:a.player&&!c.player?"The G.O.D. let "+a.name+" stop "+span.label+".":a.name+" gave up "+span.label+".",actors:[a.id],private:a.hidden,
     evidence:{action:span.id,spent:span.initiativeSpent,after:initiative(b,a.id).currentInitiative}}];
 }
 

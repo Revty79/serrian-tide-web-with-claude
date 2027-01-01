@@ -10,7 +10,7 @@ import {lastFightRoll,shareFightRolls} from "@/features/tabletop-multiplayer/pri
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import type {Command,Order} from "./model";
-import {actor,adjust,boundary,finish,unresolved,type Battle,type Entry} from "./state";
+import {actor,adjust,boundary,finish,rawMagic,unresolved,type Battle,type Entry} from "./state";
 import {initiate,reinforce,placement,site} from "./admission";
 import {gripTarget,settleContests,ruleGrip} from "./grapple";
 import {settleContact,endWork} from "./contact";
@@ -71,8 +71,9 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   if(c.player){
     ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="respond")&&o.actor===c.player);
     ensure(b.actors.some(a=>a.id===c.player&&a.player===c.user));
+    ensure(!(o.op==="giveUp"||o.op==="disposition"&&!o.resume)||!rawMagic(b,o.actor),"Raw magic is taking your life. Your G.O.D. says whether it can still be stopped.");
   }else if(o.op==="choose"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"){
-    ensure(!actor(b,o.actor).player,"That decision belongs to the Player.");
+    ensure(!actor(b,o.actor).player||(o.op==="giveUp"||o.op==="disposition")&&rawMagic(b,o.actor),"That decision belongs to the Player.");
   }
   if(o.op==="pause"){
     ensure(o.paused!==b.paused);
@@ -93,7 +94,9 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   const pending=await windows(tx,b,c);
   if(o.op==="permit")return permit(tx,c,b,pending,o);
   if(o.op==="awareness"||o.op==="respond")return answer(tx,c,b,pending,o);
-  ensure(!pending.length,"Resolve the pending responses before continuing.");
+  // The G.O.D. can stop raw magic while its caster is being attacked, so they can still defend.
+  ensure(!pending.length||o.op==="giveUp"&&!c.player&&rawMagic(b,o.actor)&&pending.some(w=>w.responder===o.actor),"Resolve the pending responses before continuing.");
+  if(pending.length&&o.op==="giveUp")return giveUp(tx,c,b,o);
   if(o.op==="askCost"||o.op==="ruleCost")return handleRequest(tx,c,b,o);
   if(o.op==="range"||o.op==="distance")return distanceRequest(tx,c,b,o);
   ensure(!b.responding||o.op==="choose"||o.op==="reset","Complete the other simultaneous decisions first.");

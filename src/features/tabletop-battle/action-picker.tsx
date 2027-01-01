@@ -15,7 +15,7 @@ type Result=Awaited<ReturnType<typeof reviewAction>>;
 const groupLabel=(g:{label:string})=>g.label==="AoE container"?"Affected area":g.label==="Target container"?"Choose a target":g.label;
 type Source=Extract<Result,{kind:"options"}>["options"][number];
 
-const points=(n:number)=>n+(n===1?" hit point":" hit points");
+export const points=(n:number)=>n+(n===1?" hit point":" hit points");
 const sides={ally:"ally",enemy:"enemy",neutral:"neither side"};
 const present=(table:Table)=>table.participants.filter(t=>t.state&&t.state!=="Away"&&t.state!=="Arriving");
 /** Who stands in an area right now, as far as this person can see. */
@@ -181,7 +181,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {!!facts.leaveOut&&<span>Left out · {facts.leaveOut.map(id=>targets.find(t=>t.id===id)?.name).join(", ")}</span>}
         {!!facts.add&&<span>Added · {facts.add.map(({id,as})=>targets.find(t=>t.id===id)?.name+(as?counts[as]:"")).join(", ")}</span>}
         {facts.effects.length>0&&<span>Effects · {facts.effects.join(", ")}</span>}
-        {facts.life&&<p role={facts.life.risked?undefined:"alert"}>{facts.life.missingMana} Mana short. {facts.life.risked?"If":"They can cast it anyway. If"} the Spell works, it takes {points(facts.life.hitPoints)}{facts.life.hitPointsLeft===null?"":" of the "+points(facts.life.hitPointsLeft)+" left"}{facts.life.hitPointsLeft===null||facts.life.hitPoints<facts.life.hitPointsLeft?"":facts.life.hitPoints>facts.life.hitPointsLeft?", and it kills the caster":", and the caster falls unconscious"}. If it fails, only the Mana is gone.</p>}
+        {facts.life&&<p role={facts.life.risked?undefined:"alert"}>{facts.life.missingMana} Mana short. {facts.life.risked?"If":"They can cast it anyway. If"} the Spell works, it takes {points(facts.life.hitPoints)}{facts.life.hitPointsLeft===null?"":" of the "+points(facts.life.hitPointsLeft)+" left"}{facts.life.hitPointsLeft===null||facts.life.hitPoints<facts.life.hitPointsLeft?"":facts.life.hitPoints>facts.life.hitPointsLeft?", and it kills the caster":", and the caster falls unconscious"}. If it fails, only the Mana is gone.{facts.life.raw&&" This is raw magic: once it begins, only the G.O.D. can stop it."}</p>}
         {facts.life&&!facts.life.risked&&<button className="st-button" disabled={pending} onClick={()=>void inspect({...review.choice,risk:true})}>Cast anyway and risk {points(facts.life.hitPoints)}</button>}
         <Task scope={scope} submit="Commit action" disabled={facts.cost>(actor.initiative??0)||!!facts.life&&!facts.life.risked} after={()=>{clear();refresh();}}
           action={{kind:"battle",token:table.token,order:{op:"choose",actor:actor.id,pick:{source:"authored",use:{...review.choice,review:facts.review}}}}}/>
