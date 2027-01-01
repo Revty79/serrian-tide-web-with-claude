@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { layerClash, layersCombine, normalizeArmorLayer, type LayeredArmor } from "./armor-layers";
+import { layerClash, layersCombine, normalizeArmorLayer, suggestedArmorLayer, type LayeredArmor } from "./armor-layers";
 
 const piece = (itemName: string, armorLayer: string, ...coveredLocationKeys: string[]): LayeredArmor => ({ ownershipKey: itemName, itemName, armorLayer, coveredLocationKeys });
 
@@ -23,4 +23,10 @@ test("a second piece on the same layer clashes only where both cover the same pa
 test("a layer name is tidy and short", () => {
   assert.equal(normalizeArmorLayer("  Under   Padding "), "Under Padding");
   assert.throws(() => normalizeArmorLayer("x".repeat(81)), /80 characters/);
+});
+
+test("a layer is suggested only where the name says it", () => {
+  assert.deepEqual(["Padded Coif", "Chain Hauberk", "Mail Mittens", "Full Plate Harness", "Steel Helmet"].map(suggestedArmorLayer), ["Padding", "Mail", "Mail", "Plate", "Plate"]);
+  // A carrier for plates is not a plate, and a tail guard is not mail.
+  assert.deepEqual(["Plate Carrier Armor", "Leather Cuirass", "Riot Vest", "Tail Guard"].map(suggestedArmorLayer), ["", "", "", ""]);
 });

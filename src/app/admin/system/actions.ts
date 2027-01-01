@@ -5,6 +5,7 @@ import { act, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
 import { recordEvent } from "@/platform/authority/history";
 import { addDodgeSkill, removeDodgeSkill } from "@/platform/system/dodge-skills";
+import { setArmorLayers } from "@/platform/system/armor-layers";
 import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
 import { backUpNow } from "@/platform/system/service";
 import { correctSpellAmounts, setSpellGrowth, setSpellSides } from "@/platform/system/spell-amounts";
@@ -37,6 +38,13 @@ export async function growSpells() {
   return act(async () => {
     const set = await setSpellGrowth(await requireMember("admin.enter"));
     return `${set} ${set === 1 ? "Spell now gets" : "Spells now get"} stronger with the caster.`;
+  }, "/admin/system");
+}
+
+export async function saveArmorLayers(_: ActionResult | null, form: FormData) {
+  return act(async () => {
+    const set = await setArmorLayers(await requireMember("admin.enter"), new Map([...form].flatMap(([name, value]) => name.startsWith("layer-") ? [[Number(name.slice(6)), String(value)] as const] : [])));
+    return `${set} ${set === 1 ? "piece" : "pieces"} of armor saved.`;
   }, "/admin/system");
 }
 

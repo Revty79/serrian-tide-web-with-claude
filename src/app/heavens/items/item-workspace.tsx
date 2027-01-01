@@ -2,7 +2,7 @@
 import { DamageTypeSelect } from "@/components/damage-type-select";
 import { ArmorCoverageEditor } from "./armor-coverage-editor";
 import { armorCoverageEntries } from "@/features/items/armor-coverage";
-import { ARMOR_LAYER_EXAMPLES, ARMOR_LAYER_LIMIT } from "@/features/items/armor-layers";
+import { ARMOR_LAYERS } from "@/features/items/armor-layers";
 import { ARMOR_DAMAGE_TYPE_HELP } from "@/features/damage-types/damage-types";
 import { overlappingArmorDamageTypes, parseArmorSoakModifier } from "@/features/items/armor-damage-modifiers";
 import { CatalogBrowseControl } from "@/features/catalog-visibility/catalog-browse-control";
@@ -1362,7 +1362,7 @@ function Armor({ draft, references, onChange }: { draft: ItemDraft; references: 
   const patch = (update: Partial<NonNullable<ItemDraft["armorProfile"]>>) => onChange({ ...draft, core, armorProfile: { ...profile, ...update } });
   return <div className="item-section">
     <div className="item-profile-banner"><div><p>ARMOR PROFILE</p><h3>Protection & Coverage</h3></div><button className="skills-danger-button" type="button" onClick={() => void preserveScroll(() => onChange({ ...draft, armorProfile: null }))}>Remove Profile</button></div>
-    <div className="item-form-grid"><Field label="Armor Type"><input value={profile.armorType} onChange={(e) => patch({ armorType: e.target.value })} /></Field><Field label="Armor Layer"><input value={profile.armorLayer} maxLength={ARMOR_LAYER_LIMIT} list="armor-layer-names" onChange={(e) => patch({ armorLayer: e.target.value })} /><datalist id="armor-layer-names">{ARMOR_LAYER_EXAMPLES.map((name) => <option key={name} value={name} />)}</datalist></Field><Field label="Base Soak"><OptionalNumber value={profile.baseSoak} min={0} onChange={(baseSoak) => patch({ baseSoak })} /></Field><Field label="Coverage" wide><input value={profile.coverage} onChange={(e) => patch({ coverage: e.target.value })} /></Field></div>
+    <div className="item-form-grid"><Field label="Armor Type"><input value={profile.armorType} onChange={(e) => patch({ armorType: e.target.value })} /></Field><Field label="Can be layered"><select value={profile.armorLayer} onChange={(e) => patch({ armorLayer: e.target.value })}><option value="">Not set: the G.O.D. decides</option>{[...new Set([...ARMOR_LAYERS, ...profile.armorLayer ? [profile.armorLayer] : []])].map((name) => <option key={name} value={name}>Yes, as {name.toLowerCase()}</option>)}</select></Field><Field label="Base Soak"><OptionalNumber value={profile.baseSoak} min={0} onChange={(baseSoak) => patch({ baseSoak })} /></Field><Field label="Coverage" wide><input value={profile.coverage} onChange={(e) => patch({ coverage: e.target.value })} /></Field></div>
     <SectionHeading eyebrow="HIT LOCATION COVERAGE" title="Covered Body Locations" />
     <ArmorCoverageEditor key={draft.id ?? "new"} value={profile.coveredBodyLocationKeys} references={references.armorBodyLocations} onChange={(coveredBodyLocationKeys) => patch({ coveredBodyLocationKeys })} />
     <SectionHeading eyebrow="DAMAGE INTERACTIONS" title="Damage Modifiers" action="Add Modifier" onAction={() => patch({ damageModifiers: [...profile.damageModifiers, { modifierText: "", damageType: "", modifier: "", notes: "", sortOrder: profile.damageModifiers.length }] })} />

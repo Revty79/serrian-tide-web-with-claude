@@ -41,6 +41,12 @@ try {
   await dodge.getByRole("searchbox").fill("tumbling"); await found.getByRole("row", { name: /^Tumbling Egress/ }).getByRole("button", { name: "Use for Dodge" }).click(); await dodge.getByText("Tumbling Egress now counts for Dodge.").waitFor(); await shot(owner.page, "admin-dodge");
   await counts.getByRole("row", { name: /Tumbling/ }).getByRole("button", { name: "Remove" }).click(); await counts.getByRole("button", { name: "Yes, remove" }).click(); await dodge.getByText("Tumbling Egress no longer counts for Dodge.").waitFor();
 
+  // Which armor can be layered, in one list. A suggestion counts once it is saved.
+  const armor = owner.page.locator("#armor-layers"), layer = name => armor.getByRole("combobox", { name: "Layer of " + name, exact: true });
+  assert.equal(await layer("Chain Shirt").inputValue(), "Mail"); await layer("Leather Armor").selectOption("Padding"); await shot(owner.page, "admin-armor-layers", { fullPage: true });
+  await armor.getByRole("button", { name: "Save layers" }).click(); await armor.getByText(/pieces of armor saved/).waitFor();
+  await owner.page.reload(); await owner.page.waitForLoadState("networkidle"); await armor.locator("summary").click(); assert.deepEqual([await layer("Leather Armor").inputValue(), await layer("Ballistic Vest").inputValue()], ["Padding", ""]);
+
   // Who the parts of a Spell reach comes first, then how Spells grow. Each makes a backup.
   const growth = owner.page.locator("#spell-growth"), sides = owner.page.locator("#spell-sides");
   await growth.getByText("Then this button appears").waitFor(); await growth.locator("summary").click(); await growth.getByRole("row", { name: /damage becomes 2/ }).waitFor(); await growth.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-growth");

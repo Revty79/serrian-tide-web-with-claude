@@ -65,3 +65,21 @@ test("the Website Owner's own records count as the site's, and nobody else's do"
   await assert.rejects(publishLibraries(await member("owner"), { race: [theirs] }), /belong to a member/);
   assert.equal(await publishLibraries(await member("helper"), { race: [mine] }), 1);
 });
+
+test("an administrator says which armor can be layered, in one list", async () => {
+  const { armorLayers, setArmorLayers } = await import("@/platform/system/armor-layers");
+  // Someone's own armor isn't the site's.
+  const [{ id: own }] = await rows("update items set created_by_user_id='guide', is_system_canon=false, canon_marked_by_user_id=null, canon_marked_at=null where name='Scale Mail' returning id");
+  const owner = await member("owner"), before = await armorLayers(), piece = (name: string) => before.find(entry => entry.name === name)!;
+  assert.equal(before.length, await count("select count(*) from armor_profiles a join items i on i.id=a.item_id where i.name<>'Scale Mail' and i.archived_at is null and i.catalog_scope='equipment'")); assert.ok(!before.some(({ id }) => id === own));
+  assert.deepEqual(["Padded Vest", "Chain Shirt", "Chainmail", "Plate Armor", "Half Plate", "Ballistic Vest"].map(name => [piece(name).layer, piece(name).suggested]), [["", "Padding"], ["", "Mail"], ["", "Mail"], ["", "Plate"], ["", "Plate"], ["", ""]]);
+
+  const chosen = new Map([[piece("Padded Vest").id, " Padding "], [piece("Plate Armor").id, "Plate"], [own, "Plate"], [999999, "Plate"]]);
+  await assert.rejects(setArmorLayers(await member("guide"), chosen), /Only an administrator/);
+  await assert.rejects(setArmorLayers(owner, new Map([[piece("Padded Vest").id, "x".repeat(81)]])), /80 characters/);
+  assert.equal(await setArmorLayers(owner, chosen), 2);
+  assert.deepEqual(await rows("select i.name, a.armor_layer layer from armor_profiles a join items i on i.id=a.item_id where a.armor_layer<>'' order by 1"), [{ name: "Padded Vest", layer: "Padding" }, { name: "Plate Armor", layer: "Plate" }]);
+  await assert.rejects(setArmorLayers(owner, chosen), /Nothing was changed/);
+  assert.equal(await setArmorLayers(owner, new Map([[piece("Plate Armor").id, ""]])), 1);
+  assert.deepEqual((await rows("select subject, previous, resulting from admin_event where action='system.armor-layers-set' order by id desc limit 1"))[0], { subject: "1 piece of armor", previous: { "Plate Armor": "Plate" }, resulting: { "Plate Armor": "" } });
+});

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { pageMember } from "@/platform/authority/access";
 import { paymentProvider } from "@/platform/store/provider";
+import { armorLayers } from "@/platform/system/armor-layers";
 import { dodgeSkills } from "@/platform/system/dodge-skills";
 import { libraryReport } from "@/platform/system/libraries";
 import { systemReport } from "@/platform/system/service";
@@ -9,6 +10,7 @@ import { spellAmounts, spellGrowthReport, spellSidesReport } from "@/platform/sy
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, Empty, Facts, moment, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { startBackup } from "./actions";
+import { ArmorLayers } from "./armor-layers";
 import { DodgeSkills } from "./dodge-skills";
 import { OfficialRecords } from "./official-records";
 import { SpellAmounts, SpellGrowth, SpellSides } from "./spell-amounts";
@@ -19,7 +21,7 @@ const span = (length: number, unit: string) => `${Math.round(length)} ${unit}${M
 
 export default async function SystemPage() {
   if (!(await pageMember("admin.enter")).roles.includes("admin")) redirect("/admin");
-  const [report, libraries, spells, sides, growth, dodge] = await Promise.all([systemReport(), libraryReport(), spellAmounts(), spellSidesReport(), spellGrowthReport(), dodgeSkills()]), behind = report.changes.applied !== report.changes.total, full = report.disk.free / report.disk.total < 0.1, provider = paymentProvider(), waiting = libraries.filter(library => library.waiting.length);
+  const [report, libraries, spells, sides, growth, armor, dodge] = await Promise.all([systemReport(), libraryReport(), spellAmounts(), spellSidesReport(), spellGrowthReport(), armorLayers(), dodgeSkills()]), behind = report.changes.applied !== report.changes.total, full = report.disk.free / report.disk.total < 0.1, provider = paymentProvider(), waiting = libraries.filter(library => library.waiting.length);
   const last = report.backups[0], old = !last || new Date().getTime() - Date.parse(last.createdAt) > 7 * 86_400_000;
   return <Page title="System" eyebrow="Health & Storage" scene="office-allowances" intro="The services, files and backups behind the site.">
     {behind && <Notice tone="bad">The database needs an update. On the server, run <code>./serrian update</code>, or <code>npm run db:migrate</code> without Docker.</Notice>}
@@ -35,6 +37,7 @@ export default async function SystemPage() {
     <SpellAmounts spells={spells} />
     <SpellSides spells={sides} ready={!spells.some(({ state }) => state === "waiting")} />
     <SpellGrowth spells={growth} ready={![...spells, ...sides].some(({ state }) => state === "waiting")} />
+    <ArmorLayers armor={armor} />
     <DodgeSkills skills={dodge} />
     <Panel title="Stored files"><Table label="Stored files" head={["Folder", { label: "Files", right: true }, { label: "Size", right: true }]}>{report.storage.map(entry => <tr key={entry.label}><td>{entry.label}</td><td data-align="right">{entry.files.toLocaleString("en-US")}</td><td data-align="right">{bytes(entry.bytes)}</td></tr>)}</Table></Panel>
     <Panel title="Backups" note="A backup holds the database and every uploaded file. Copy the backup folder to another disk to be safe if this one fails." actions={<ActionForm action={startBackup} className={styles.row}><Submit tone="primary">Back up now</Submit></ActionForm>}>
