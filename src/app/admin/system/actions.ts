@@ -8,7 +8,7 @@ import { addDodgeSkill, removeDodgeSkill } from "@/platform/system/dodge-skills"
 import { setArmorLayers } from "@/platform/system/armor-layers";
 import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
 import { backUpNow } from "@/platform/system/service";
-import { correctSpellAmounts, setSpellGrowth, setSpellSides } from "@/platform/system/spell-amounts";
+import { correctSpellAmounts, correctSpellBonuses, setSpellGrowth, setSpellSides } from "@/platform/system/spell-amounts";
 
 export async function startBackup() {
   return act(async () => {
@@ -24,6 +24,13 @@ export async function correctSpells() {
   return act(async () => {
     const corrected = await correctSpellAmounts(await requireMember("admin.enter"));
     return `${corrected} ${corrected === 1 ? "Spell is" : "Spells are"} corrected.`;
+  }, "/admin/system");
+}
+
+export async function correctBonuses() {
+  return act(async () => {
+    const corrected = await correctSpellBonuses(await requireMember("admin.enter"));
+    return `${corrected} ${corrected === 1 ? "Spell gives" : "Spells give"} what the text says.`;
   }, "/admin/system");
 }
 

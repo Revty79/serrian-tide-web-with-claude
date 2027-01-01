@@ -1,0 +1,142 @@
+[
+ { "id": "spell-3d4b07475667d2714d75", "name": "Adaptive Regeneration", "parts": [
+   { "part": "effect-a88f6909b5e3aa050a55", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% defense" } }
+ ] },
+ { "id": "spell-82b71b1920c69db0ef2a", "name": "Ancestral Aegis", "parts": [
+   { "part": "effect-d410f11cc3d7227bf202", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% to resist fear, panic, possession and the like" } }
+ ] },
+ { "id": "spell-c454bea804035b76fc21", "name": "Battle Hymn of Fury", "parts": [
+   { "part": "effect-c2535ddf790b76e9ebd1", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% accuracy" } },
+   { "part": "effect-9cfa93df05c7f6d089f5", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+2 damage" } }
+ ] },
+ { "id": "spell-0beae100100f1d902de9", "name": "Biofeedback Field", "parts": [
+   { "part": "effect-4e90f80a22a9009e12a6", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% defense" } },
+   { "part": "effect-e6bea7a61e15d09d4b91", "was": { "ruleId": "debuff", "quantity": 10 }, "now": { "ruleId": "debuff", "quantity": 1, "description": "−5% attack" } }
+ ] },
+ { "id": "spell-1abec75c1b8b36a0cf29", "name": "Bubble Veil", "parts": [
+   { "part": "effect-46f23857239b7a64d54f", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 3, "description": "+15% damage resistance. Halves damage from fire: 10 becomes 5" } }
+ ] },
+ { "id": "spell-9b6995e6dbb02b8f9c9b", "name": "Chameleon Veil", "parts": [
+   { "part": "effect-701b10045e5d1730dc98", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 3, "description": "+15% to Stealth" } },
+   { "part": "effect-a2e689c7963cfa7282c1", "was": { "ruleId": "debuff", "quantity": 10 }, "now": { "ruleId": "debuff", "quantity": 2, "description": "−10% to notice the target by sight" } }
+ ] },
+ { "id": "spell-d8c860da5e1a16adc086", "name": "Chord of Coherence", "parts": [
+   { "part": "effect-1a590b2593ac82c288e4", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to rolls" } }
+ ] },
+ { "id": "spell-9a74cf5efbbe811be412", "name": "Cleansing Aegis", "parts": [
+   { "part": "effect-4f751e9f382cc1a0ce7b", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% to resist poison, disease and curses" } }
+ ] },
+ { "id": "spell-a8e4a4769aef28a0aea9", "name": "Cloak of Midnight", "parts": [
+   { "part": "effect-e86871a13f3d1473013d", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% stealth and evasion, or −5% accuracy for the enemies. The G.O.D. decides" } }
+ ] },
+ { "id": "spell-6725749cde40954dd391", "name": "Concordance of One Heart", "parts": [
+   { "part": "effect-121183d38be7e7c45c87", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 3, "description": "−15% to resist social influence" } },
+   { "part": "effect-16086074b0e4d5035610", "was": { "ruleId": "buff", "quantity": 20 }, "now": { "ruleId": "buff", "quantity": 4, "description": "+20% to rolls" } },
+   { "part": "effect-caadcf8d9f843078c7d9", "was": { "ruleId": "buff", "quantity": 1 }, "now": { "ruleId": "buff", "quantity": 3, "description": "+3 Soak" } }
+ ] },
+ { "id": "spell-67a89162fffadcc14382", "name": "Dominion of the Heart", "parts": [
+   { "part": "effect-0e42457eb6606ccc34c4", "was": { "ruleId": "buff", "quantity": 15 }, "now": { "ruleId": "buff", "quantity": 3, "description": "+15% to rolls" } },
+   { "part": "effect-53024122935133a110df", "was": { "ruleId": "debuff", "quantity": 5 }, "now": { "ruleId": "debuff", "quantity": 3, "description": "−15% to rolls" } }
+ ] },
+ { "id": "spell-f0abec4aa1b67bb86ff1", "name": "Dream Bastion", "parts": [
+   { "part": "effect-9f341f765a8e9e5897e9", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to resist mental effects" } },
+   { "part": "effect-d46a1cd9d4d0f041f23a", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 2, "description": "−10% for illusions that target them" } }
+ ] },
+ { "id": "spell-5263a468a46b561c81ff", "name": "Eclipse of Eternity", "parts": [
+   { "part": "effect-60c289bf6c62f510b4a0", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 2, "description": "−2 Resolve" } },
+   { "part": "effect-4a3c6df646d241bca001", "was": { "ruleId": "buff", "quantity": 15 }, "now": { "ruleId": "buff", "quantity": 3, "description": "+15% morale and defense" } }
+ ] },
+ { "id": "spell-c58d39e00a6dc0f1beac", "name": "Eternal Bloom", "parts": [
+   { "part": "effect-eecc161e095a0b6e3a3d", "was": { "ruleId": "debuff", "quantity": 5 }, "now": { "ruleId": "debuff", "quantity": 2, "description": "−2 Strength and Dexterity" } }
+ ] },
+ { "id": "spell-104543d55446249869b4", "name": "Eye of Secrets", "parts": [
+   { "part": "effect-4191c8a823c5ab089a2e", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% Perception" } }
+ ] },
+ { "id": "spell-7beba59287ad75964290", "name": "Force Buckler", "parts": [
+   { "part": "effect-8259c38cbe330c26bea4", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to defense and blocks" } }
+ ] },
+ { "id": "spell-7479ea0358829f8a5c52", "name": "Genesis Dominion", "parts": [
+   { "part": "effect-728d4c7d6b64b4395e6f", "was": { "ruleId": "debuff", "quantity": 7 }, "now": { "ruleId": "debuff", "quantity": 3, "description": "−3 to every physical stat" } }
+ ] },
+ { "id": "spell-8944752fe11e921b4f07", "name": "Genesis Renewal", "parts": [
+   { "part": "effect-4e92d16bca118ef793a2", "was": { "ruleId": "buff", "quantity": 20 }, "now": { "ruleId": "buff", "quantity": 4, "description": "+20% defense" } },
+   { "part": "effect-8547a8769bba72023b17", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 4, "description": "−20% attack" } }
+ ] },
+ { "id": "spell-4f4f24336f89857a7063", "name": "Glamour Veil", "parts": [
+   { "part": "effect-403f80e5b54b48f251dc", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to disguise and stealth" } }
+ ] },
+ { "id": "spell-ef33b176be37a03188d0", "name": "Gleam", "parts": [
+   { "part": "effect-362a4da33f326e67f390", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% presence or morale" } }
+ ] },
+ { "id": "spell-e21612ee3a93a1a52ef8", "name": "Guardian Spirit", "parts": [
+   { "part": "effect-6f1126c2564d86872bd0", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% defense" } }
+ ] },
+ { "id": "spell-a73bab53acea849e3dab", "name": "Hypermetabolic Overdrive", "parts": [
+   { "part": "effect-ac2c69ad83b900c97041", "was": { "ruleId": "buff", "quantity": 20 }, "now": { "ruleId": "buff", "quantity": 4, "description": "+20% attack" } }
+ ] },
+ { "id": "spell-609e672f3c3de157ad3c", "name": "Lucid Spark", "parts": [
+   { "part": "effect-94de6da80d9aeb01d1ba", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% Perception" } }
+ ] },
+ { "id": "spell-240111e9819fbf061779", "name": "Metabolic Dominion", "parts": [
+   { "part": "effect-a8c316510b3029962f32", "was": { "ruleId": "buff", "quantity": 20 }, "now": { "ruleId": "buff", "quantity": 4, "description": "+20% attack" } },
+   { "part": "effect-530761280d6cd4390021", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 2, "description": "−10% accuracy" } }
+ ] },
+ { "id": "spell-5f86f4fda545a15639a8", "name": "Nocturne Pupils", "parts": [
+   { "part": "effect-165a79c2a9bc78f8a85f", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% Perception in dim light and darkness" } }
+ ] },
+ { "id": "spell-dbda3a8f0c4647d1f532", "name": "Quantum Convergence", "parts": [
+   { "part": "effect-68fa46d22f90bb7c6fff", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% accuracy" } }
+ ] },
+ { "id": "spell-54f0d6c0afae568e9ea3", "name": "Quickshift: Webbed Grip", "parts": [
+   { "part": "effect-35b34341b73fe8a2a2c9", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to swim, if the caster chooses it" } },
+   { "part": "effect-9e500b1916ad228321e4", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to climb, if the caster chooses it" } }
+ ] },
+ { "id": "spell-6cf396cc9a43d4eed34c", "name": "Rage Dominion", "parts": [
+   { "part": "effect-0d25240d2ffb19a1431f", "was": { "ruleId": "buff", "quantity": 20 }, "now": { "ruleId": "buff", "quantity": 4, "description": "+20% to rolls" } },
+   { "part": "effect-ef5e15818d409d17cd3d", "was": { "ruleId": "buff", "quantity": 20 }, "now": { "ruleId": "buff", "quantity": 4, "description": "+4 damage" } },
+   { "part": "effect-801433c7b39d528eb662", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 4, "description": "−20% to rolls" } }
+ ] },
+ { "id": "spell-61feae7f704c9033503a", "name": "Regenerative Metamorphosis", "parts": [
+   { "part": "effect-96ba5860cc8d6cd28b6a", "was": { "ruleId": "buff", "quantity": 15 }, "now": { "ruleId": "buff", "quantity": 3, "description": "+15% defense" } }
+ ] },
+ { "id": "spell-dc08dcd14a18e9546365", "name": "Revelation of Eternity", "parts": [
+   { "part": "effect-ab175deac3e9b3a1bf50", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+2 Initiative" } },
+   { "part": "effect-a1aa2a772c845b9cfa6e", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% accuracy against exposed enemies" } },
+   { "part": "effect-64c9fcbf63f002a978a5", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 2, "description": "−10% defense" } }
+ ] },
+ { "id": "spell-3207580115bf7bca4f00", "name": "Shared Bond", "parts": [
+   { "part": "effect-ebb45bc7ed80707078d9", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% to morale and saves" } }
+ ] },
+ { "id": "spell-d116e317880f8c9bdceb", "name": "Shared Dream", "parts": [
+   { "part": "effect-60a1994bd3253f9c5014", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% accuracy" } }
+ ] },
+ { "id": "spell-d1a387cd4a82e74725b2", "name": "Soothing Presence", "parts": [
+   { "part": "effect-a876c08f89337f52f2b1", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% to Will saves and morale" } }
+ ] },
+ { "id": "spell-c69a71803a6562366929", "name": "Spark of Wrath", "parts": [
+   { "part": "effect-03e51fa7967b62004b6f", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% accuracy" } }
+ ] },
+ { "id": "spell-b0a2db92c1dd1ae08799", "name": "Stoke the Line", "parts": [
+   { "part": "effect-56960945a7ffca8dd7aa", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% to rolls" } }
+ ] },
+ { "id": "spell-70c73fa500a99f9df77c", "name": "Symphony of Alignment", "parts": [
+   { "part": "effect-f45a158b7e7f51c011a1", "was": { "ruleId": "buff", "quantity": 20 }, "now": { "ruleId": "buff", "quantity": 4, "description": "+20% to rolls" } },
+   { "part": "effect-12698dba77bb0a4908d4", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 4, "description": "−20% to rolls" } }
+ ] },
+ { "id": "spell-ab235e9ac0eab983c2ad", "name": "Symphony of Souls", "parts": [
+   { "part": "effect-93c13bd6e953c8d5d758", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to attacks, morale and saves" } },
+   { "part": "effect-804798d05a61d60c343f", "was": { "ruleId": "debuff", "quantity": 1 }, "now": { "ruleId": "debuff", "quantity": 2, "description": "−10% to rolls" } }
+ ] },
+ { "id": "spell-78aaaf8fdaae0548126a", "name": "Temporal Glimpse", "parts": [
+   { "part": "effect-efaca1da1c10af877f68", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% to the next defense or reaction" } }
+ ] },
+ { "id": "spell-796f8f7b3358dd30396c", "name": "Tide Wall", "parts": [
+   { "part": "effect-bb877871dc6039ffbd76", "was": { "ruleId": "buff", "quantity": 3 }, "now": { "ruleId": "buff", "quantity": 10, "description": "Halves damage from fire: 10 becomes 5" } }
+ ] },
+ { "id": "spell-a5df78f2a7105fb87eae", "name": "Tuning Note", "parts": [
+   { "part": "effect-048aa97dbe83c46d80db", "was": { "ruleId": "buff", "quantity": 5 }, "now": { "ruleId": "buff", "quantity": 1, "description": "+5% to the next roll" } }
+ ] },
+ { "id": "spell-d3245b47bf504f355a5d", "name": "Veil of Shadowstep", "parts": [
+   { "part": "effect-778bd28b3ba939f1e0f2", "was": { "ruleId": "buff", "quantity": 10 }, "now": { "ruleId": "buff", "quantity": 2, "description": "+10% to dodge" } }
+ ] }
+]

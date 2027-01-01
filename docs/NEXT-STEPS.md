@@ -17,7 +17,7 @@ Work:
 2. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow. An adventure already has fixed versions to sell from. See the [Shop directions](rules/shop-directions-2026-12-30.md).
 3. **Review the [handoff through 11B](HANDOFF-11B.md)**, then walk through a whole Session with real players. 11C has not been started.
 4. Connect the chosen payment company and repeat the Shop tests in its test mode.
-5. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here. Once its data is in, go to Admin → System and use **Spell amounts**, **Allies and enemies** and **Spells that grow**, in this order, and **Armor layers**.
+5. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here. Once its data is in, go to Admin → System and use **Spell amounts**, **Allies and enemies** and **Spells that grow**, in this order, then **Bonuses and penalties** and **Armor layers**.
 
 ## How work moves here
 
@@ -27,7 +27,7 @@ Until December 31, 2026 new features were tried on the main site first and rebui
 
 ## Later
 
-- Remove Admin → System → Spell amounts and Allies and enemies, `data/spells/` and their code once the real site's Spells are corrected.
+- Remove Admin → System → Spell amounts, Bonuses and penalties, and Allies and enemies, `data/spells/` and their code once the real site's Spells are corrected.
 - **Freeing storage.** Artwork can be archived but not deleted, so a member's used storage never goes down. Add a safe way to delete artwork that nothing uses.
 - Move `src/platform/` next to the game features in `src/features/`. It works as it is; this is only tidier.
 - Creator payouts, invoices and plan changes in the middle of a period.

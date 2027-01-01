@@ -97,7 +97,7 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
   - Hive Dominion does 1 psychic damage, takes 25% off resistance and drains 1 Health from everyone in the zone.
   - Vital Wellspring heals 1, 2, 3, 5 or 10, growing with the caster's level.
 - **33 other Spells grow with the caster** once an administrator presses **Spells that grow**. [The ruling](owner-rulings-added-2026-12-31.md#spells-that-grow). One more, Concordance of One Heart, has no text for its levels.
-- **34 Spells still give a bonus or penalty that is too high, most of them five times.** The import kept +5% as 5, and the game counts 5% for each. Force Buckler gives 50% instead of 10%. Those among the Spells that grow are put right with them. The rest wait for the owner.
+- **Bonuses and penalties that were too high, most of them five times,** are on a list of their own. The import kept +5% as 5, and the game counts 5% for each. [The ruling](owner-rulings-added-2026-12-31.md#bonuses-and-penalties-of-spells).
 - **Two parts wait for the owner.** Pale Harvest also has 1 damage that its text doesn't mention. The game has no way to share damage between allies, so the G.O.D. does that for Chain of Vitality.
 - **Mana follows the parts**, so it changed for most of them. Whether the sheet's mana should win is question 2.
 - **A damage part can be added to a weapon's hits, or come later.** Both are left to the G.O.D., with the amount and the condition written out.

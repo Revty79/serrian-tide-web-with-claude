@@ -52,6 +52,9 @@ try {
   await growth.getByText("Then this button appears").waitFor(); await growth.locator("summary").click(); await growth.getByRole("row", { name: /damage becomes 2/ }).waitFor(); await growth.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-growth");
   await sides.getByRole("button", { name: "Set allies and enemies" }).click(); await sides.getByRole("button", { name: /^Yes/ }).click(); await sides.waitFor({ state: "detached", timeout: 120_000 });
   await growth.getByRole("button", { name: "Let these Spells grow" }).click(); await growth.getByRole("button", { name: /^Yes/ }).click(); await growth.waitFor({ state: "detached", timeout: 120_000 });
+  const bonuses = owner.page.locator("#spell-bonuses");
+  await bonuses.locator("summary").click(); await bonuses.getByRole("row", { name: /^Force Buckler 50% bonus \+10% to defense and blocks 15 7 7$/ }).waitFor(); await bonuses.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-bonuses");
+  await bonuses.getByRole("button", { name: "Correct bonuses and penalties" }).click(); await bonuses.getByRole("button", { name: /^Yes/ }).click(); await bonuses.waitFor({ state: "detached", timeout: 120_000 });
 
   await owner.page.goto("/admin/staff");
   const support = owner.page.locator("section", { has: owner.page.getByRole("heading", { name: "Customer Support" }) }).first();

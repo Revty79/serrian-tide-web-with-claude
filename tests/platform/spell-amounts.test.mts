@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Member } from "@/platform/authority/core";
-import { amountCorrections, amountState } from "@/features/spell-construction/amount-corrections";
+import { amountCorrections, amountState, bonusCorrections } from "@/features/spell-construction/amount-corrections";
 import { calculateSpell } from "@/features/spell-construction/engine/calculateSpell";
 import { spellGrowth } from "@/features/spell-construction/spell-growth";
 import { spellSides } from "@/features/spell-construction/spell-sides";
@@ -13,7 +13,7 @@ import { imported, named } from "../fixtures/imported-spell";
 
 process.env.DATABASE_URL = await createTestDatabase("spells", loadEnvironment());
 const { db, pool } = await import("@/db");
-const { correctSpellAmounts, setSpellGrowth, setSpellSides, spellAmounts, spellGrowthReport, spellSidesReport } = await import("@/platform/system/spell-amounts");
+const { correctSpellAmounts, correctSpellBonuses, setSpellGrowth, setSpellSides, spellAmounts, spellBonuses, spellGrowthReport, spellSidesReport } = await import("@/platform/system/spell-amounts");
 const { authorityOf } = await import("@/platform/authority/core");
 const rows = async (text: string, values: unknown[] = []) => (await pool.query(text, values)).rows;
 const member = async (id: string): Promise<Member> => ({ id, name: id, username: id, email: id + "@example.test", ...await authorityOf(db, id) });
@@ -116,4 +116,20 @@ test("the last click lets Spells grow, and leaves everything else alone", async 
   assert.deepEqual((await spellAmounts()).filter(({ state }) => state === "changed").map(({ name }) => name), ["Scorching Ray"]);
   assert.equal((await rows("select subject from admin_event where action='system.spells-grown'"))[0].subject, `${listed.length - 2} Spells`);
   await assert.rejects(setSpellGrowth(await member("owner"), backUp), /nothing left to correct/);
+});
+test("one click makes every bonus and penalty what the text says, and keeps who it is for", async () => {
+  // Someone gave this one their own bonus.
+  await pool.query("update skill_extension set data_json=replace(data_json, '\"quantity\":5', '\"quantity\":4') where extension_type='spell-construction' and skill_id in (select id from skill where name='Tuning Note')");
+  const report = await spellBonuses(), listed = bonusCorrections.map(({ name }) => name);
+  assert.deepEqual(report.map(({ name, state }) => [name, state]), listed.map(name => [name, name === "Tuning Note" ? "changed" : "waiting"]).sort(([a], [b]) => a.localeCompare(b)));
+  const field = report.find(({ name }) => name === "Biofeedback Field")!;
+  assert.deepEqual([field.before, field.after], [["50% bonus", "50% penalty"], ["+10% defense", "−5% attack"]]); assert.ok(field.mana.after < field.mana.before);
+  await assert.rejects(correctSpellBonuses(await member("guide"), backUp), /Only an administrator/);
+  const [{ sum }] = await rows(others, [listed]), note = await saved("Tuning Note");
+  assert.equal(await correctSpellBonuses(await member("owner"), backUp), listed.length - 1);
+  assert.deepEqual((await saved("Biofeedback Field")).containers[0].effects.map(({ quantity, affects }) => [quantity, affects]), [[2, "allies"], [1, "enemies"]]);
+  assert.equal((await rows(others, [listed]))[0].sum, sum); assert.deepEqual(await saved("Tuning Note"), note);
+  // The other lists still count these as right, and nothing is offered twice.
+  assert.deepEqual([...await spellAmounts(), ...await spellSidesReport(), ...await spellGrowthReport(), ...await spellBonuses()].filter(({ state }) => state === "waiting"), []);
+  await assert.rejects(correctSpellBonuses(await member("owner"), backUp), /nothing left to correct/);
 });

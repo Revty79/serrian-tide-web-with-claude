@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import list from "../../../data/spells/amounts.json";
+import bonuses from "../../../data/spells/bonuses.json";
 import { PRACTITIONER_LEVELS } from "./models/rules";
 import type { EffectSelection, ProgressiveChange, SpellContainer, SpellDocument } from "./models/spell";
 
@@ -25,6 +26,8 @@ const correction = z.strictObject({
 });
 export type AmountCorrection = z.infer<typeof correction>;
 export const amountCorrections = z.array(correction).parse(list);
+/** The same for bonuses and penalties. The import kept +5% as 5, and the game counts 5% for each, so it gave +25%. */
+export const bonusCorrections = z.array(correction).parse(bonuses);
 
 const everyContainer = (containers: readonly SpellContainer[]): SpellContainer[] => containers.flatMap(entry => [entry, ...everyContainer(entry.children)]);
 const everyPart = (spell: SpellDocument) => new Map(everyContainer(spell.containers).flatMap(entry => entry.effects).map(effect => [effect.id, effect]));
@@ -64,13 +67,13 @@ export function correctAmounts(spell: SpellDocument, { parts, fold, split, tiers
   }
   for (const { part, now, in: into } of parts) {
     const from = everyContainer(next.containers).find(entry => entry.effects.some(effect => effect.id === part));
-    const at = from?.effects.findIndex(effect => effect.id === part) ?? -1;
+    const at = from?.effects.findIndex(effect => effect.id === part) ?? -1, affects = from?.effects[at].affects;
     if (from && (!now || into && into !== from.id)) {
       from.effects.splice(at, 1);
       if (!from.effects.length && !from.children.length && from.id !== fold?.from) emptied.add(from);
     }
     if (!now) continue;
-    const effect: EffectSelection = { id: part, ...now };
+    const effect: EffectSelection = { id: part, ...now, ...(affects ? { affects } : {}) };
     if (into && into !== from?.id) container(into).effects.push(effect);
     else if (from) from.effects[at] = effect;
   }

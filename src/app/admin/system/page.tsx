@@ -6,14 +6,14 @@ import { armorLayers } from "@/platform/system/armor-layers";
 import { dodgeSkills } from "@/platform/system/dodge-skills";
 import { libraryReport } from "@/platform/system/libraries";
 import { systemReport } from "@/platform/system/service";
-import { spellAmounts, spellGrowthReport, spellSidesReport } from "@/platform/system/spell-amounts";
+import { spellAmounts, spellBonuses, spellGrowthReport, spellSidesReport } from "@/platform/system/spell-amounts";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, Empty, Facts, moment, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { startBackup } from "./actions";
 import { ArmorLayers } from "./armor-layers";
 import { DodgeSkills } from "./dodge-skills";
 import { OfficialRecords } from "./official-records";
-import { SpellAmounts, SpellGrowth, SpellSides } from "./spell-amounts";
+import { SpellAmounts, SpellBonuses, SpellGrowth, SpellSides } from "./spell-amounts";
 
 export const metadata: Metadata = { title: "System | Serrian Tide" };
 
@@ -21,7 +21,7 @@ const span = (length: number, unit: string) => `${Math.round(length)} ${unit}${M
 
 export default async function SystemPage() {
   if (!(await pageMember("admin.enter")).roles.includes("admin")) redirect("/admin");
-  const [report, libraries, spells, sides, growth, armor, dodge] = await Promise.all([systemReport(), libraryReport(), spellAmounts(), spellSidesReport(), spellGrowthReport(), armorLayers(), dodgeSkills()]), behind = report.changes.applied !== report.changes.total, full = report.disk.free / report.disk.total < 0.1, provider = paymentProvider(), waiting = libraries.filter(library => library.waiting.length);
+  const [report, libraries, spells, bonuses, sides, growth, armor, dodge] = await Promise.all([systemReport(), libraryReport(), spellAmounts(), spellBonuses(), spellSidesReport(), spellGrowthReport(), armorLayers(), dodgeSkills()]), behind = report.changes.applied !== report.changes.total, full = report.disk.free / report.disk.total < 0.1, provider = paymentProvider(), waiting = libraries.filter(library => library.waiting.length);
   const last = report.backups[0], old = !last || new Date().getTime() - Date.parse(last.createdAt) > 7 * 86_400_000;
   return <Page title="System" eyebrow="Health & Storage" scene="office-allowances" intro="The services, files and backups behind the site.">
     {behind && <Notice tone="bad">The database needs an update. On the server, run <code>./serrian update</code>, or <code>npm run db:migrate</code> without Docker.</Notice>}
@@ -35,6 +35,7 @@ export default async function SystemPage() {
       <OfficialRecords areas={waiting.map(({ id, label, waiting }) => ({ id, label, records: waiting.map(record => ({ key: String(record.id), name: record.name, detail: record.detail })) }))} />
     </div></Panel>
     <SpellAmounts spells={spells} />
+    <SpellBonuses spells={bonuses} />
     <SpellSides spells={sides} ready={!spells.some(({ state }) => state === "waiting")} />
     <SpellGrowth spells={growth} ready={![...spells, ...sides].some(({ state }) => state === "waiting")} />
     <ArmorLayers armor={armor} />

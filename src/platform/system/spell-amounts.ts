@@ -5,7 +5,7 @@ import { skill, skillExtension } from "@/db/skill-schema";
 import { spellRecords } from "@/features/characters/spell-level";
 import { readSkillWriteState, saveSkillExtensionMutations } from "@/features/skills/skill-extension-persistence";
 import { lockMechanicsReferenceGraph } from "@/features/special-abilities/reference-service";
-import { type AmountCorrection, amountCorrections, amountState, correctAmounts } from "@/features/spell-construction/amount-corrections";
+import { type AmountCorrection, amountCorrections, amountState, bonusCorrections, correctAmounts } from "@/features/spell-construction/amount-corrections";
 import { rulesById } from "@/features/spell-construction/data/spellRules";
 import { calculateSpell } from "@/features/spell-construction/engine/calculateSpell";
 import type { EffectSelection, SpellContainer, SpellDocument } from "@/features/spell-construction/models/spell";
@@ -51,14 +51,16 @@ const siteSpells = (names: string[]) => db.select({ skillId: skill.id, name: ski
   .where(and(siteSkills, inArray(skill.name, names)));
 
 /** The Spells on the list, as they are and as they would be. */
-export async function spellAmounts() {
-  const rows = await siteSpells(amountCorrections.map(({ name }) => name)), sheet = spellRecords(rows.filter(({ extensionType }) => extensionType === "spell-import-source"));
+export const spellAmounts = () => compared(amountCorrections, settledSince);
+export const spellBonuses = () => compared(bonusCorrections);
+async function compared(list: readonly AmountCorrection[], settled: (spell: SpellDocument) => boolean = () => false) {
+  const rows = await siteSpells(list.map(({ name }) => name)), sheet = spellRecords(rows.filter(({ extensionType }) => extensionType === "spell-import-source"));
   return rows.filter(({ extensionType }) => extensionType === "spell-construction").flatMap(({ skillId, name, dataJson }) => {
     let spell: SpellDocument;
     try { spell = parseSpellDocument(dataJson); } catch { return []; }
-    const correction = amountCorrections.find(({ id }) => id === spell.id);
+    const correction = list.find(({ id }) => id === spell.id);
     if (!correction) return [];
-    const state = settledSince(spell) ? "done" : amountState(spell, correction);
+    const state = settled(spell) ? "done" : amountState(spell, correction);
     return [{ skillId, name, state, before: [...correction.parts.flatMap(({ was }) => was ? [say(was)] : []), ...correction.text ? [`Text: ${correction.text.was}`] : []],
       after: [...correction.parts.flatMap(({ now }) => now ? [say(now)] : []), ...grows(correction), ...correction.text ? [`Text: ${correction.text.now}`] : []],
       mana: { before: mana(spell), after: state === "waiting" ? mana(correctAmounts(spell, correction)) : mana(spell), sheet: sheet.get(skillId)?.manaCost ?? null } }];
@@ -102,10 +104,12 @@ export async function spellGrowthReport() {
 }
 
 /** Backs up the site first, then corrects every Spell that is still as the import left it, or none of them. */
-export const correctSpellAmounts = (member: Member, backUp?: () => Promise<string>) => revise(member, async () => (await spellAmounts()).filter(({ state }) => state === "waiting"), spell => {
-  const correction = amountCorrections.find(({ id }) => id === spell.id);
+export const correctSpellAmounts = (member: Member, backUp?: () => Promise<string>) => correct(member, amountCorrections, spellAmounts, "system.spells-corrected", backUp);
+export const correctSpellBonuses = (member: Member, backUp?: () => Promise<string>) => correct(member, bonusCorrections, spellBonuses, "system.spell-bonuses-corrected", backUp);
+const correct = (member: Member, list: readonly AmountCorrection[], report: typeof spellAmounts, action: string, backUp?: () => Promise<string>) => revise(member, async () => (await report()).filter(({ state }) => state === "waiting"), spell => {
+  const correction = list.find(({ id }) => id === spell.id);
   return correction && amountState(spell, correction) === "waiting" ? correctAmounts(spell, correction) : null;
-}, "system.spells-corrected", backUp);
+}, action, backUp);
 
 /** The same, for who each part is for. Amounts come first, because correcting them replaces some parts. */
 export const setSpellSides = (member: Member, backUp?: () => Promise<string>) => revise(member, async () => {

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { imported, named } from "../../../tests/fixtures/imported-spell";
-import { amountCorrections, amountState, correctAmounts } from "./amount-corrections";
+import { amountCorrections, amountState, bonusCorrections, correctAmounts } from "./amount-corrections";
+import { calculateSpell } from "./engine/calculateSpell";
 import { resolveProgressiveSpellForLevel } from "./engine/progressiveSpell";
 import { validateSpell } from "./engine/validateSpell";
 import { PRACTITIONER_LEVELS } from "./models/rules";
@@ -20,7 +21,7 @@ function dealt(spell: ReturnType<typeof imported>) {
 test("every Spell on the list goes from waiting to done, and only once", () => {
   assert.equal(amountCorrections.length, 81);
   assert.equal(new Set(amountCorrections.map(({ id }) => id)).size, 81);
-  for (const correction of amountCorrections) {
+  for (const correction of [...amountCorrections, ...bonusCorrections]) {
     const before = imported(correction), untouched = structuredClone(before);
     assert.equal(amountState(before, correction), "waiting", correction.name);
     const after = parseSpellDocument(JSON.stringify(correctAmounts(before, correction)));
@@ -63,7 +64,27 @@ test("a bonus for a weapon and damage that comes later are not dealt by casting"
 
 // The Spells a new site starts with.
 const { records } = JSON.parse(readFileSync("data/canon/source/serrian-tide-spell-seed.json", "utf8")) as { records: { spell: { id: string } }[] };
-const starter = (name: string) => parseSpellDocument(JSON.stringify(records.find(({ spell }) => spell.id === named(name).id)!.spell));
+const starting = (id: string) => parseSpellDocument(JSON.stringify(records.find(({ spell }) => spell.id === id)!.spell));
+const starter = (name: string) => starting(named(name).id);
+
+test("a bonus or penalty is what the text says: +5% gives 5%, not 25% (owner's ruling)", () => {
+  assert.equal(bonusCorrections.length, 41);
+  for (const { name, parts } of bonusCorrections) for (const { was, now } of parts) {
+    // Half is 50%: of 10 damage from fire, 5 is left.
+    const [, sign, number, percent] = /^([+−])(\d+)(%?)/.exec(now!.description.replace(/^Halves /, "+50% "))!;
+    // The rules count +5% or +1 for each.
+    assert.deepEqual([now!.quantity * (percent ? 5 : 1), now!.ruleId, now!.ruleId], [Number(number), sign === "+" ? "buff" : "debuff", was!.ruleId], `${name}: ${now!.description}`);
+  }
+  const buckler = bonusCorrections.find(({ name }) => name === "Force Buckler")!, before = starting(buckler.id), after = correctAmounts(before, buckler);
+  assert.match(before.description, /^Buff: \+10% to defense/);
+  assert.deepEqual([before, after].map(spell => [spell.containers[0].effects[0].quantity * 5, calculateSpell(spell).baseSpellManaCost]), [[50, 15], [10, 7]]);
+});
+
+test("correcting a bonus keeps who it is for", () => {
+  const field = bonusCorrections.find(({ name }) => name === "Biofeedback Field")!, spell = starting(field.id);
+  spell.containers[0].effects.forEach((effect, i) => { effect.affects = i ? "enemies" : "allies"; });
+  assert.deepEqual(correctAmounts(spell, field).containers[0].effects.map(({ quantity, affects }) => [quantity, affects]), [[2, "allies"], [1, "enemies"]]);
+});
 
 test("the five whose amounts were only in their notes say what they do", () => {
   // One extra damage on each hit, not two at once to whoever holds the weapon.

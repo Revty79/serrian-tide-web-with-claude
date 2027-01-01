@@ -1,6 +1,6 @@
 # Rulings added to the 50, December 31, 2026
 
-The owner settled points that the [50 rulings](owner-rulings-2026-12-31.md) left open: [32, Evolution](#32-evolution), [35, carrying too much](#35-carrying-too-much) and [36, armor layers](#36-armor-that-can-be-layered). New are [Dodge](#dodge), [Spells that grow](#spells-that-grow) and [who some Spells reach](#who-some-spells-reach). These win over anything older.
+The owner settled points that the [50 rulings](owner-rulings-2026-12-31.md) left open: [32, Evolution](#32-evolution), [35, carrying too much](#35-carrying-too-much) and [36, armor layers](#36-armor-that-can-be-layered). New are [Dodge](#dodge), [Spells that grow](#spells-that-grow), [bonuses and penalties of Spells](#bonuses-and-penalties-of-spells) and [who some Spells reach](#who-some-spells-reach). These win over anything older.
 
 ## 32. Evolution
 
@@ -121,6 +121,20 @@ These numbers are not in the texts. The site chose them from the Spells next to 
 | Arcane Imbuement | Master | Up to 2 Items |
 
 Code: `src/features/spell-construction/spell-growth.ts`. Proof: `spell-growth.test.ts`, `tests/platform/spell-amounts.test.mts`.
+
+## Bonuses and penalties of Spells
+
+The owner: "they need to match what the text says so if it gives +5% it needs to give +5 not +25% etc."
+
+The import kept +5% as 5, and the game counts 5% for each. So Force Buckler gave 50% instead of 10%.
+
+- **41 Spells** are put right, with every bonus and penalty they have. `data/spells/bonuses.json` has them. Admin → System → **Bonuses and penalties** shows each one before and after, and corrects them with one button after a backup. It doesn't matter when it is used: none of these Spells is on the list of Spells that grow.
+- The number comes from the Spell's text. Three have it in another line of the owner's sheet: Eclipse of Eternity, Gleam and Veil of Shadowstep.
+- In ten of them a penalty or bonus was too small and goes up. Symphony of Alignment takes 20% off its enemies, not 5%.
+- **Half is 50%.** The owner: "half is actually 50% so halves would not be 15 … it would mean if fire damage is 10 you would take 5." Tide Wall counted as 15% and now halves damage from fire. That is the damage itself, not a bonus on a roll. Bubble Veil does the same beside its 15% damage resistance, and now says so. The G.O.D. halves the damage.
+- Mana follows the parts. 40 get cheaper, and Tide Wall costs 43 instead of 36. 13 now cost exactly what the owner's sheet says, Force Buckler 7 among them.
+- Worldstorm has no number anywhere. Its fatigue stays −25%.
+- **Other Spells give too little.** The import used 1, which is 5% or 1 point, for a part it couldn't read, such as the −15% of Cacophony of Nightmares. Those wait for the owner, because their mana would go up.
 
 ## Who some Spells reach
 
