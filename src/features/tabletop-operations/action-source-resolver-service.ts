@@ -27,6 +27,7 @@ import {
   campaignCharacterItemInstance,
   campaignCharacterSkillAllocation,
   campaignCharacterSpellDocument,
+  campaignCharacterTableSpell,
   campaignCreatureNpcProfile,
 } from "@/db/realm-schema";
 import { campaignSessionEncounterParticipant } from "@/db/tabletop-operations-schema";
@@ -266,7 +267,9 @@ function asSpellSource(value: unknown, ref: string | null): SpellCastSourceReque
       circumstance: requiredText(value.circumstance, "Raw Spell circumstance", 100) as Extract<SpellCastSourceRequest, { kind: "raw-saved" }>["circumstance"],
     };
   }
+  if (isRecord(value) && value.kind === "table") return { kind: "table", tableSpellId: positiveId(value.tableSpellId, "Spell that is ready") };
   const normalized = ref?.trim().replace(/^spell:/, "") ?? "";
+  if (normalized.startsWith("table:")) return { kind: "table", tableSpellId: refId(normalized, ["table:"], "Spell that is ready") };
   if (normalized.startsWith("catalog:")) return { kind: "catalog", allocationId: refId(normalized, ["catalog:"], "Catalog Spell allocation") };
   if (normalized.startsWith("raw-saved:")) {
     return { kind: "raw-saved", savedSpellId: refId(normalized, ["raw-saved:"], "Saved raw Spell"), circumstance: "no-framework" };
@@ -702,7 +705,7 @@ async function loadSpellDocument(
   tx: ActionSourceResolverTransaction,
   characterId: number,
   source: SpellCastSourceRequest,
-): Promise<{ spell: ReturnType<typeof parseSpellDocument>; revision: string | null; catalogSourceId?: string | null }> {
+): Promise<{ spell: ReturnType<typeof parseSpellDocument>; revision: string | null; catalogSourceId?: string | null; allocationId?: number }> {
   if (source.kind === "catalog") {
     const [allocation] = await tx.select({
       skillId: campaignCharacterSkillAllocation.skillId,
@@ -721,7 +724,14 @@ async function loadSpellDocument(
         eq(campaignCharacterSkillAllocation.characterId, characterId),
       )).limit(1);
     if (!allocation || allocation.points <= 0) throw new Error("The actor no longer owns that exact Catalog Spell allocation.");
-    return { spell: parseSpellDocument(allocation.dataJson), revision: allocation.updatedAt.toISOString(), catalogSourceId: allocation.catalogSourceId };
+    return { spell: parseSpellDocument(allocation.dataJson), revision: allocation.updatedAt.toISOString(), catalogSourceId: allocation.catalogSourceId, allocationId: source.allocationId };
+  }
+  if (source.kind === "table") {
+    const [row] = await tx.select().from(campaignCharacterTableSpell)
+      .where(and(eq(campaignCharacterTableSpell.id, source.tableSpellId), eq(campaignCharacterTableSpell.characterId, characterId))).limit(1);
+    if (!row) throw new Error("Another Spell is ready now, or none. Open the Spell calculator again.");
+    const known = row.allocationId ? await loadSpellDocument(tx, characterId, { kind: "catalog", allocationId: row.allocationId }) : null;
+    return { ...known, spell: parseSpellDocument(row.documentJson), revision: row.createdAt.toISOString() };
   }
   if (source.kind === "raw-formula") throw new Error("An unsaved raw formula has no durable action-source identity.");
   const [row] = await tx.select().from(campaignCharacterSpellDocument).where(and(
@@ -754,10 +764,12 @@ async function resolveSpell(
     ? payload.selections.applications
     : {};
   const loaded = await loadSpellDocument(tx, draft.actorCharacterId, source);
-  const spellSkill = source.kind === "catalog" ? resolveCharacterSkillLineageSelection(
-    await loadCharacterSkillLineageInputInTransaction(tx, draft.actorCharacterId), { kind: "skill", allocationId: source.allocationId },
+  const spellSkill = loaded.allocationId ? resolveCharacterSkillLineageSelection(
+    await loadCharacterSkillLineageInputInTransaction(tx, draft.actorCharacterId), { kind: "skill", allocationId: loaded.allocationId },
   ) : null;
-  if (source.kind === "catalog" && !spellSkill) throw new Error("This owned spell Skill has no usable percentage. Repair its Skill allocation before casting.");
+  // A Spell from the tabletop calculator without a Skill of its own rolls against the G.O.D.'s number.
+  const rolls = Boolean(spellSkill) || source.kind === "table";
+  if (loaded.allocationId && !spellSkill) throw new Error("This owned spell Skill has no usable percentage. Repair its Skill allocation before casting.");
   const preview = await prepareCharacterSpellCastInTransaction(tx, {
     casterCharacterId: draft.actorCharacterId,
     source,
@@ -800,7 +812,7 @@ async function resolveSpell(
           areaEffectTemplates.push({ ...structuredEffect(`spell-effect:${entry.spellEffectId}`, entry.definition.effect, [], false, {
             ...spellEffectSourceMetadata(entry),
             targetGroupId: aoeGroupId, targetGroupKind: "aoe",
-            ...(spellSkill && entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}),
+            ...(rolls && entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}),
             applicationByTarget: Object.fromEntries((selectedTargetGroups[aoeGroupId] ?? []).map((id) => [id, spellSelections[`${entry.spellEffectId}:${id}`] ?? {}])),
           }), scaling: entry.scaling ?? "fixed" });
           return (selectedTargetGroups[aoeGroupId] ?? []).map((targetId: number) => ({ ...structuredEffect(
@@ -812,8 +824,8 @@ async function resolveSpell(
               ...spellEffectSourceMetadata(entry),
               targetGroupId: aoeGroupId,
               targetGroupKind: "aoe",
-              ...(spellSkill && entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}),
-              application: spellSkill && entry.definition.effect.kind === "health.damage" ? {} : isRecord(spellSelections[`${entry.spellEffectId}:${targetId}`])
+              ...(rolls && entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}),
+              application: rolls && entry.definition.effect.kind === "health.damage" ? {} : isRecord(spellSelections[`${entry.spellEffectId}:${targetId}`])
                 ? spellSelections[`${entry.spellEffectId}:${targetId}`] as Record<string, unknown>
                 : {},
             },
@@ -829,8 +841,8 @@ async function resolveSpell(
             ...spellEffectSourceMetadata(entry),
             targetGroupId: groupId,
             targetGroupKind: group?.kind,
-            ...(spellSkill && entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}),
-            application: spellSkill && entry.definition.effect.kind === "health.damage" ? {} : isRecord(spellSelections[`${entry.spellEffectId}:${targetId}`])
+            ...(rolls && entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}),
+            application: rolls && entry.definition.effect.kind === "health.damage" ? {} : isRecord(spellSelections[`${entry.spellEffectId}:${targetId}`])
               ? spellSelections[`${entry.spellEffectId}:${targetId}`] as Record<string, unknown>
               : {},
           },

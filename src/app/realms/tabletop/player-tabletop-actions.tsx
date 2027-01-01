@@ -6,7 +6,7 @@ import { Viewers } from "@/features/tabletop-multiplayer/panel";
 
 import { parsePhysicalPercentileInput } from "@/features/tabletop-operations/roll-runtime";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 
 import { ItemUseDialog } from "@/app/characters/item-use-dialog";
 import { SpellCastDialog } from "@/app/characters/spell-cast-dialog";
@@ -15,6 +15,7 @@ import type { PlayerTabletopOwnedItem } from "@/features/tabletop-operations/pla
 
 import { recordPlayerTabletopFreeRoll } from "./actions";
 import { executeTabletopItemUse, executeTabletopSpellUse, requestTabletopSourceUse } from "@/app/tabletop/source-use-actions";
+import type { ReadySpell } from "@/features/tabletop-spells/model";
 import { stableSourceUseJson, type TabletopSourceUse } from "@/features/tabletop-operations/source-use";
 import styles from "./player-tabletop.module.css";
 
@@ -143,25 +144,33 @@ export function PlayerTabletopItemUse({
   />{ruling.message ? <p role="status">{ruling.message}</p> : null}</>;
 }
 
+/** The Spell that the Spell calculator has ready. */
+export function PlayerReadySpellUse({ characterId, ready, sessionId }: { characterId: number; ready: ReadySpell; sessionId: number | null }) {
+  const source = useMemo(() => ({ kind: "table" as const, tableSpellId: ready.id }), [ready.id]);
+  return <PlayerTabletopSpellUse characterId={characterId} source={source} label={ready.spell.name} requiresGodRuling={ready.asks} sessionId={sessionId} className="st-button is-primary"/>;
+}
+
 export function PlayerTabletopSpellUse({
   characterId,
   source,
   label,
   requiresGodRuling,
   sessionId,
+  className,
 }: {
   characterId: number;
   source: SpellCastSourceRequest;
   label: string;
   requiresGodRuling: boolean;
   sessionId: number | null;
+  className?: string;
 }) {
   const sendLive=useIntent();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const ruling = useRulingRequest(sessionId);
   return <>
-    <button type="button" disabled={requiresGodRuling && sessionId === null} onClick={() => setOpen(true)}>{requiresGodRuling ? "Request" : "Use"} {label}</button>
+    <button type="button" className={className} disabled={requiresGodRuling && sessionId === null} onClick={() => setOpen(true)}>{requiresGodRuling ? "Request" : "Use"} {label}</button>
     {ruling.message ? <p role="status">{ruling.message}</p> : null}
     {open ? <SpellCastDialog
       casterCharacterId={characterId}

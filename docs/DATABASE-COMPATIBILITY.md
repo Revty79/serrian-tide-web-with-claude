@@ -2,7 +2,7 @@
 
 ## One history
 
-Every table is in the `public` schema, and `drizzle/0000_serrian_tide.sql` creates nearly all of it: 392 tables with their rules, functions, triggers and starting rows. Later changes are small numbered files after it, such as `0005_adventures.sql`, which adds four tables. There are 397 now. The ledger is `drizzle.__drizzle_migrations`.
+Every table is in the `public` schema, and `drizzle/0000_serrian_tide.sql` creates nearly all of it: 392 tables with their rules, functions, triggers and starting rows. Later changes are small numbered files after it, such as `0005_adventures.sql`, which adds four tables. There are 398 now. The ledger is `drizzle.__drizzle_migrations`.
 
 ```
 npm run db:generate -- --name <what-changed>   make a file from src/db

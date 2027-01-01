@@ -16,9 +16,12 @@ export function clamp(n:number, min:number, max:number) {
   return Math.max(Math.min(min,max),Math.min(max,n));
 }
 
-export function initialPlacement(index:number, tray=false): Placement {
-  return { x:24+index%5*36, y:18+index%5*36, width:tray ? 900 : 540, height:tray ? 420 : 475,
-    pinned:false, folded:false, opacity:96, dock:tray?"bottom":"free" };
+/** What doesn't fit in an ordinary window opens larger. */
+const sizes:Record<string,[width:number,height:number]> = {rolls:[900,420],"spell-calculator":[620,620]};
+export function initialPlacement(index:number, id=""): Placement {
+  const [width,height] = sizes[id] ?? [540,475];
+  return { x:24+index%5*36, y:18+index%5*36, width, height,
+    pinned:false, folded:false, opacity:96, dock:id==="rolls"?"bottom":"free" };
 }
 export function visibleBox(box:Placement, area:Bounds): Box {
   const w = Math.max(area.width,1), h = Math.max(area.height,1);
@@ -66,7 +69,7 @@ export function safeLayout(raw:unknown, role:"god"|"player", allowed:readonly st
 }
 
 export function raise(layout: Layout, id:string, expand=true): Layout {
-  const box = layout.boxes[id] ?? initialPlacement(layout.open.length,id === "rolls");
+  const box = layout.boxes[id] ?? initialPlacement(layout.open.length,id);
   return {...layout, open:[...layout.open.filter(item=>item!==id),id], minimized:layout.minimized.filter(item=>item!==id),
     boxes:{...layout.boxes,[id]:expand ? {...box, folded:false} : box}};
 }

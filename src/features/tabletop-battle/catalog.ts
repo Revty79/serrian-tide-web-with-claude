@@ -1,8 +1,8 @@
 import "server-only";
 import {createHash} from "node:crypto";
-import {and,eq,isNull} from "drizzle-orm";
+import {and,eq,isNull,sql} from "drizzle-orm";
 import {campaignSessionEncounterParticipant as participant} from "@/db/tabletop-operations-schema";
-import {campaignCharacter,campaignCharacterItem,campaignCharacterItemInstance,campaignCreatureNpcProfile,campaignCharacterSkillAllocation as allocation} from "@/db/realm-schema";
+import {campaignCharacter,campaignCharacterItem,campaignCharacterItemInstance,campaignCreatureNpcProfile,campaignCharacterSkillAllocation as allocation,campaignCharacterTableSpell as readied} from "@/db/realm-schema";
 import {item,itemPower,itemRuntimeProfile,weaponProfile} from "@/db/item-schema";
 import {skill,skillExtension} from "@/db/skill-schema";
 import {effectiveCreatureSnapshotInTransaction} from "@/features/forms/effective-form-service";
@@ -77,6 +77,10 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     .innerJoin(skill,eq(skill.id,allocation.skillId)).innerJoin(skillExtension,and(eq(skillExtension.skillId,skill.id),
       eq(skillExtension.extensionType,"spell-construction"))).where(eq(allocation.characterId,id));
   for(const s of learned)if(s.points>0)add({kind:"spell",name:s.name,ref:"catalog:"+s.id});
+  // What the tabletop Spell calculator has ready. Without a Skill of its own, the G.O.D. says what to roll.
+  const [made]=await tx.select({id:readied.id,skill:readied.allocationId,saved:readied.savedSpellId,name:sql<string>`${readied.documentJson}->>'name'`})
+    .from(readied).where(eq(readied.characterId,id));
+  if(made)add({kind:"spell",name:made.name+(made.skill||made.saved?" (changed)":" (new)"),ref:"table:"+made.id,missing:made.skill?undefined:{cost:false,check:"choice"}});
   const derived=await loadCharacterDerivedAbilitiesInTransaction(tx,id,user,false);
   for(const a of derived.catalog){
     const status=derived.resolution.statuses.find(s=>s.abilityId===a.id);

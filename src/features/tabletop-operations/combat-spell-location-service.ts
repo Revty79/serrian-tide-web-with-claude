@@ -19,7 +19,11 @@ export async function resolveSpellHitLocationsInTransaction(tx: Tx, encounterId:
   for (const effect of proposal.effects) {
     const authored = object(effect.authoredValue), instruction = object(authored.instruction);
     if (instruction.hitLocationMode !== "standard-roll" || effect.status === "declined") { effects.push(effect); continue; }
-    if (!roll) throw new Error("A damaging spell requires its original casting Roll to resolve the hit location.");
+    if (!roll) {
+      // The G.O.D. let it work without a roll, so they say where it hits too.
+      effects.push({ ...effect, applicationSupported: false, godReviewRequired: true, status: "requires-god-ruling" as const, amendmentReason: "Without a roll, the G.O.D. chooses the hit location." });
+      continue;
+    }
     const number = roll.resolution.resultTotal % 10;
     const [target] = await tx.select({ kind: member.participantKind, snapshot: member.creatureSnapshotJson, npcKind: campaignCharacter.npcKind }).from(member)
       .leftJoin(campaignCharacter, eq(campaignCharacter.id, member.characterId))

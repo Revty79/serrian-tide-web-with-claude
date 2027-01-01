@@ -23,11 +23,13 @@ import { buildPlayerTabletopAlerts, type PlayerTabletopEncounter } from "@/featu
 
 import {
   PlayerTabletopDice,
+  PlayerReadySpellUse,
   PlayerTabletopItemUse,
   PlayerTabletopSpellUse,
 } from "./player-tabletop-actions";
 import styles from "./player-tabletop.module.css";
 import { PlayerShopVisit } from "./player-shop-visit";
+import { SpellCalculator } from "@/features/tabletop-spells/calculator";
 import { PlayerAlerts } from "./player-tabletop-tabs";
 import { PlayerTabletopCampaign } from "./player-tabletop-campaign";
 import { PlayerTabletopEquipment } from "./player-tabletop-equipment";
@@ -225,6 +227,9 @@ export function PlayerTabletopWorkspace({
         </article>)}</div> : <p className={styles.emptyCopy}>No known or personal Spells are recorded for this Character.</p>}
       </Section>
     </>},
+    {id:"spell-calculator",label:"Spell calculator",onDemand:true,body:<SpellCalculator people={[{id:characterId,name:characterName}]}
+      watch={[view.presence.noncombatSourceUseAllowed,...view.mana.pools.map(pool=>pool.currentMana)].join()}
+      cast={ready=>view.presence.noncombatSourceUseAllowed&&<PlayerReadySpellUse characterId={characterId} ready={ready} sessionId={sourceSessionId}/>}/>},
     {id:"abilities",label:"Abilities",body:<>
       {specialAbilityMechanics && <Section id="tabletop-special-abilities" eyebrow="SAVED CHARACTER REFERENCE" title="Special Abilities"><CharacterSpecialAbilityReference view={specialAbilityMechanics} /></Section>}
       <Section id="tabletop-abilities" eyebrow="DERIVED ABILITIES" title="Possessed abilities">

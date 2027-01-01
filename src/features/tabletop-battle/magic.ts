@@ -50,9 +50,10 @@ async function itemGroups(tx:Tx,power:number):Promise<Spec>{
 
 export async function groups(tx:Tx,id:number,user:string,ref:string):Promise<Spec>{
   if(/^item-power:\d+$/.test(ref))return itemGroups(tx,Number(ref.slice(11)));
-  ensure(/^catalog:\d+$/.test(ref));
+  ensure(/^(catalog|table):\d+$/.test(ref));
+  const [kind,key]=ref.split(":");
   const result=await prepareCharacterSpellCastInTransaction(tx,{
-    casterCharacterId:id,source:{kind:"catalog",allocationId:Number(ref.slice(8))},
+    casterCharacterId:id,source:kind==="table"?{kind,tableSpellId:Number(key)}:{kind:"catalog",allocationId:Number(key)},
     selections:{targetGroups:{},applications:{}}
   },user,true);
   return {groups:result.authoredTargetGroups.map(describe),reach:result.plan.reach};

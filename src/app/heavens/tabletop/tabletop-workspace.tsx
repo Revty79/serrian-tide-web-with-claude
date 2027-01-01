@@ -2,6 +2,8 @@
 import {Hazards} from "@/features/tabletop-environment/hazard-controls";
 import {MapLibrary,WorldMapPanel,type MapLaunch} from "@/features/tabletop-map/prepare";
 import { LiveControls } from "@/features/tabletop-multiplayer/panel";
+import { SpellCalculator } from "@/features/tabletop-spells/calculator";
+import { CastReadySpell } from "@/features/tabletop-spells/cast";
 
 import Link from "next/link";
 import { getCampaignSettingsHref } from "@/features/campaigns/campaign-workflow";
@@ -644,6 +646,8 @@ export function TabletopWorkspace({
     body:<CalledCheckWorkspace key={selectedSession.id} view={initialCalledChecks} sceneId={scene?.id ?? null} encounterId={null}/>});
   if (initialData.canOperate) tools.push({id:"requests",label:"Requests",count:initialSourceUses.filter(item => item.status === "pending").length,
     body:<SourceUseQueue requests={initialSourceUses} role="god"/>});
+  if (initialData.canOperate) tools.push({id:"spell-calculator",label:"Spell calculator",onDemand:true,body:<SpellCalculator people={direction.present}
+    cast={(ready,caster,after)=><CastReadySpell ready={ready} characterId={caster} after={after}/>}/>});
   if (initialSessionCloseout) tools.push({id:"closeout",label:"Session Closeout",count:initialSessionCloseout.blockers.length,
     body:<SessionCloseout canOperate={initialData.canOperate} data={initialSessionCloseout} onOpenScenes={() => select("scenes")} onOpenRolls={openRollWorkspace} onOpenCalledChecks={openCalledChecks}/>});
   return <PlayTable role="god" scope={scope} maps={direction.maps} party={direction.present} account={account} title="Run Active" context={context} live={live} notice={notices} actions={links}

@@ -42,6 +42,7 @@
 | Pausing the table, a Scene or one Character | `src/features/tabletop-multiplayer/holds.ts` | tabletop | Verified | |
 | Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | Whole fights, groups of Creatures, close. All [50 rulings](rules/owner-rulings-status-2026-12-31.md) of December 31: areas aimed on the map, poison, casting while defending, dragging, who sees a roll. [What isn't built yet](rules/rules-check-2026-12-31.md) |
 | Bonuses, penalties and conditions in a fight: from Spells, or given by the G.O.D. | `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-battle/lasting.ts` | realm, tabletop-operations | Verified | New. The original wrote them down and counted only Initiative, Soak and weapon damage. [Ruling](rules/owner-rulings-added-2026-12-31.md#bonuses-and-penalties-in-a-fight) |
+| The Spell calculator at the table: change a known Spell for one casting, or make one up | `src/features/tabletop-spells`, `src/features/spell-construction/at-the-table.ts` | realm | Verified | New. For players and the G.O.D. [Ruling](rules/owner-rulings-added-2026-12-31.md#the-spell-calculator-at-the-table) |
 | Session shop visits, awards, history | `src/features/tabletop-operations` | tabletop-shop-visit, tabletop-closeout-award | Working | |
 
 ## Worlds

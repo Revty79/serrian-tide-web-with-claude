@@ -13,6 +13,7 @@ import {
   campaignCharacter,
   campaignCharacterSkillAllocation,
   campaignCharacterSpellDocument,
+  campaignCharacterTableSpell,
 } from "@/db/realm-schema";
 import { skill, skillExtension } from "@/db/skill-schema";
 import { campaignSession, campaignSessionRoster, campaignSessionScene, campaignSessionSceneMember } from "@/db/tabletop-operations-schema";
@@ -30,7 +31,7 @@ import {
   spendActiveManaInTransaction,
 } from "@/features/active-state/active-mana-service";
 import { requireActiveManaPool } from "@/features/active-state/active-mana";
-import { RAW_CASTING_CIRCUMSTANCE_BY_ID } from "@/features/spell-construction/data/rawCastingRules";
+import { RAW_CASTING_CIRCUMSTANCE_BY_ID, type RawCastingCircumstanceId } from "@/features/spell-construction/data/rawCastingRules";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import type {
   SpellCastingSystem,
@@ -118,6 +119,10 @@ function validateSource(source: SpellCastSourceRequest): SpellCastSourceRequest 
     requirePositiveInteger(source.savedSpellId, "Known personal casting requires a saved Spell.");
     return source;
   }
+  if (source.kind === "table") {
+    requirePositiveInteger(source.tableSpellId, "Choose the Spell that is ready at the table.");
+    return source;
+  }
   if (source.kind === "raw-saved") {
     requirePositiveInteger(source.savedSpellId, "Raw casting requires a saved Spell identity.");
     if (!RAW_CASTING_CIRCUMSTANCE_BY_ID.has(source.circumstance)) {
@@ -178,7 +183,7 @@ function validateRequest(input: SpellCastRequest): SpellCastRequest {
   return input;
 }
 
-async function loadAccessEntity(
+export async function loadAccessEntity(
   tx: ActiveHealthTransaction,
   characterId: number,
   userId: string,
@@ -227,7 +232,7 @@ async function loadAccessEntity(
   };
 }
 
-async function loadSpellTree(
+export async function loadSpellTree(
   tx: ActiveHealthTransaction,
   characterId: number,
 ): Promise<SpellTree> {
@@ -311,7 +316,7 @@ async function loadSavedSpell(
   return row;
 }
 
-async function loadCastSource(
+export async function loadCastSource(
   tx: ActiveHealthTransaction,
   characterId: number,
   source: SpellCastSourceRequest,
@@ -339,6 +344,24 @@ async function loadCastSource(
       label: "Known Catalog Spell",
       spell,
       circumstance: "have-spell",
+      allocationId: source.allocationId,
+    };
+  }
+
+  if (source.kind === "table") {
+    const query = tx.select().from(campaignCharacterTableSpell)
+      .where(and(eq(campaignCharacterTableSpell.id, source.tableSpellId), eq(campaignCharacterTableSpell.characterId, characterId))).limit(1);
+    const [row] = lock ? await query.for("update") : await query;
+    if (!row) throw new Error("Another Spell is ready now, or none. Open the Spell calculator again.");
+    const from = row.allocationId ? await loadCastSource(tx, characterId, { kind: "catalog", allocationId: row.allocationId }, tree, lock)
+      : row.savedSpellId ? await loadCastSource(tx, characterId, { kind: "personal", savedSpellId: row.savedSpellId }, tree, lock) : null;
+    return {
+      kind: source.kind,
+      identity: `table:${row.id}`,
+      label: from ? "Known Spell, changed for now" : "New Spell",
+      spell: parseSpellDocument(row.documentJson),
+      circumstance: row.circumstance as RawCastingCircumstanceId,
+      ...(from ? { known: from.spell, ...(from.allocationId ? { allocationId: from.allocationId } : {}) } : {}),
     };
   }
 
@@ -394,15 +417,14 @@ function allowedSystemsFor(spell: SpellDocument): SpellCastingSystem[] {
       : ["Spellcraft", "Talismanism", "Faith"];
 }
 
-function resolveCastingSystem(
-  source: LoadedSpellCastSource,
+export function resolveCastingSystem(
+  source: Pick<LoadedSpellCastSource, "spell" | "allocationId">,
   tree: SpellTree,
   availableSystems: readonly SpellCastingSystem[],
 ): SpellCastingSystem | null {
   const allowed = allowedSystemsFor(source.spell);
-  if (source.kind === "catalog") {
-    const allocationId = Number(source.identity.split(":")[1]);
-    const exact = getCastingSystemForAllocation(tree, allocationId);
+  if (source.allocationId) {
+    const exact = getCastingSystemForAllocation(tree, source.allocationId);
     return exact && allowed.includes(exact) && availableSystems.includes(exact)
       ? exact
       : null;
@@ -432,12 +454,12 @@ function resolveCastingSystem(
 }
 
 /** A Spell that is a Skill rolls its own percentage. For any other Spell the G.O.D. says what to roll. */
-async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastRequest, spell: SpellDocument): Promise<CastingCheck> {
+async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastRequest, { spell, allocationId }: LoadedSpellCastSource): Promise<CastingCheck> {
   const cast = (original: number | null, source: RollGoverningSourceRequest | null, modifiers: PercentileTargetModifier[]): CastingCheck =>
     ({ label: spell.name, target: original === null ? null : calculateFinalPercentileTarget(original, modifiers), fromGod: !source, source, original, modifiers });
-  if (request.source.kind !== "catalog") return cast(request.target ?? null, null, []);
+  if (!allocationId) return cast(request.target ?? null, null, []);
   const skill = resolveCharacterSkillLineageSelection(await loadCharacterSkillLineageInputInTransaction(tx, request.casterCharacterId),
-    { kind: "skill", allocationId: request.source.allocationId });
+    { kind: "skill", allocationId });
   if (!skill) throw new Error("This Spell has no usable percentage. Check its Skill on the character sheet.");
   return cast(skill.source.originalTarget, skill.rollGoverningSource, await readRollModifiersInTransaction(tx, request.casterCharacterId,
     { kind: "other", skillIds: governingSkillIds(skill.rollGoverningSourceSnapshot) }));
@@ -525,7 +547,7 @@ async function loadAuthoritativePlan(
     practitionerLevel: mana.spellAccessLevel,
     mana,
   };
-  const check = await castingCheck(tx, request, source.spell);
+  const check = await castingCheck(tx, request, source);
   const shown: SpellCastCheck = { label: check.label, target: check.target, fromGod: check.fromGod };
   const preliminary = planSpellCast({
     source,
@@ -609,7 +631,7 @@ async function listTargetOptions(
   }));
 }
 
-async function loadSubject(
+export async function loadSubject(
   tx: ActiveHealthTransaction,
   userId: string,
 ): Promise<SpellCastAccessSubject> {

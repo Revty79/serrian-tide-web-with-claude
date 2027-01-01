@@ -1,0 +1,37 @@
+.calculator { display: grid; gap: .7rem; container-type: inline-size }
+.calculator form { display: grid; gap: .7rem }
+.calculator ul { list-style: none; margin: 0; padding: 0 }
+.calculator h3 { margin: .2rem 0 }
+.calculator p { margin: .2rem 0 }
+.ready { border: 1px solid var(--st-primary-border); background: var(--st-primary-soft); border-radius: .7rem; padding: .6rem .8rem }
+.ready > :global(.ct-actions) { margin-top: .4rem }
+.price { position: sticky; top: -.85rem; z-index: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem 1rem; padding: .5rem .8rem; border: 1px solid var(--st-border-strong); border-radius: .7rem; background: var(--st-surface-raised) }
+.price strong { font-size: 1.1rem }
+.price small { flex-basis: 100% }
+.short, .problem { color: var(--st-danger-text, var(--st-warning)) }
+.about, .frame, .add { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end }
+.about > label, .frame > label { flex: 1 1 10rem; min-width: 0 }
+.about > .tick { flex: 0 1 auto; display: flex; gap: .4rem; align-items: center; padding-bottom: .55rem; font-size: .86rem }
+.frame > .out { margin-left: auto }
+.container { min-width: 0; display: grid; gap: .5rem; margin: 0; padding: .3rem .7rem .7rem; border: 1px solid var(--st-border-strong); border-radius: .7rem }
+.container > legend { padding: 0 .35rem; font-weight: 700; color: var(--st-secondary-soft-text) }
+.row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 2.2rem auto; gap: .2rem .5rem; align-items: center; padding: .35rem 0; border-top: 1px solid var(--st-border) }
+.row > strong { font-size: .9rem; overflow-wrap: anywhere }
+.row > div { display: flex; flex-wrap: wrap; gap: .35rem }
+.row > div:empty { display: none }
+.row > div > select { width: auto; flex: 0 1 auto; min-width: 0; max-width: 100%; padding-block: .3rem }
+.row > b { text-align: right; color: var(--st-mana) }
+.row > button { min-width: 2.1rem; padding: .2rem }
+.row > small { grid-column: 1 / -1; overflow-wrap: anywhere }
+.size { display: inline-flex; gap: .2rem; align-items: center }
+.size > button { min-width: 2.1rem; padding: .2rem }
+.size > input { width: 3.2rem; text-align: center; padding: .3rem }
+.adds { width: auto; max-width: 100%; justify-self: start }
+.changes li { display: flex; gap: .5rem; padding: .25rem 0; border-top: 1px solid var(--st-border); font-size: .9rem }
+.changes span { color: var(--st-muted); min-width: 4.6rem }
+.changes b { margin-left: auto; white-space: nowrap }
+.end { align-items: center }
+@container (max-width: 42rem) {
+  .row { grid-template-columns: minmax(0, 1fr) 2.2rem auto }
+  .row > div { grid-column: 1 / -1; grid-row: 2 }
+}

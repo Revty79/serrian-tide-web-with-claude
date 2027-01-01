@@ -15,6 +15,7 @@ import {
   type MechanicalEffectApplication,
   type MechanicalEffectPlan,
 } from "@/features/mechanical-effects";
+import { tablePrice } from "@/features/spell-construction/at-the-table";
 import type { RawCastingCircumstanceId } from "@/features/spell-construction/data/rawCastingRules";
 import { calculateCastingCircumstance } from "@/features/spell-construction/engine/calculateCastingCircumstance";
 import { calculatePractitioner } from "@/features/spell-construction/engine/calculatePractitioner";
@@ -40,6 +41,8 @@ import type {
 export type SpellCastSourceRequest =
   | { kind: "catalog"; allocationId: number }
   | { kind: "personal"; savedSpellId: number }
+  /** Made up during play, or a known one changed for the moment, with the tabletop Spell calculator. */
+  | { kind: "table"; tableSpellId: number }
   | {
       kind: "raw-saved";
       savedSpellId: number;
@@ -57,6 +60,10 @@ export type LoadedSpellCastSource = {
   label: string;
   spell: SpellDocument;
   circumstance: RawCastingCircumstanceId;
+  /** The Skill that is rolled: a Catalog Spell's own, also when it was changed for this casting. */
+  allocationId?: number;
+  /** The known Spell this one was changed from. The changes count from its price. */
+  known?: SpellDocument;
 };
 
 export type SpellCastRuntimeSelections = {
@@ -176,7 +183,7 @@ export type SpellCastTargetResult = {
 export type SpellCastPlan = {
   status: SpellCastPlanStatus;
   ready: boolean;
-  source: Omit<LoadedSpellCastSource, "spell">;
+  source: Omit<LoadedSpellCastSource, "spell" | "allocationId" | "known">;
   spell: { id: string; name: string; tradition: string };
   caster: Omit<SpellCasterContext, "mana">;
   castingCircumstance: RawCastingCircumstanceId;
@@ -358,8 +365,9 @@ export function planSpellCast(input: {
   const validationCalculation = progressive?.resolvedConstructionCalculation
     ?? calculateSpell(effectiveSpell);
   const validation = validateSpell(effectiveSpell, undefined, validationCalculation);
+  const { known } = input.source;
   const practitioner = calculatePractitioner(
-    castingCalculation,
+    known ? tablePrice(effectiveSpell, known, effectiveSpell.practitionerLevel ?? input.caster.practitionerLevel) : castingCalculation,
     input.caster.practitionerLevel,
   ).calculation;
   const finalCast = calculateCastingCircumstance(

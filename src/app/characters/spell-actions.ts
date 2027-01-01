@@ -4,16 +4,12 @@ import {
   and,
   asc,
   eq,
-  inArray,
-  isNull,
 } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { getCharacter } from "./actions";
 import { db } from "@/db";
 import { campaignCharacterSpellDocument } from "@/db/realm-schema";
-import { skill, skillRelationship } from "@/db/skill-schema";
-import { SPELL_IDENTITY_BY_TRADITION } from "@/features/spell-construction/data/spellIdentity";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import type {
   SpellCastingSystem,
@@ -27,6 +23,7 @@ import {
   withCalculationSnapshot,
 } from "@/features/spell-construction/utilities/spellFactory";
 import { createStableId } from "@/features/spell-construction/utilities/ids";
+import { spellFrameworkSkills } from "@/features/characters/spell-framework-skills";
 import { getCharacterManaProfiles } from "@/features/characters/character-rules";
 import { lockSpellFrameworkSkillReferenceInTransaction } from "@/features/skills/skill-framework-reference-service";
 
@@ -263,38 +260,5 @@ export async function listPlayerSpellFrameworkSkills(
   tradition: Tradition,
 ): Promise<PlayerSpellFrameworkSkill[]> {
   await getCharacter(characterId, false);
-  const identity = SPELL_IDENTITY_BY_TRADITION[tradition];
-  const parentRows = await db
-    .select({ id: skill.id })
-    .from(skill)
-    .where(and(
-      inArray(skill.name, [...identity.parentSkillNames]),
-      isNull(skill.archivedAt),
-    ));
-  const parentIds = parentRows.map(({ id }) => id);
-  if (!parentIds.length) return [];
-
-  const childRows = await db
-    .select({ childId: skillRelationship.skillId })
-    .from(skillRelationship)
-    .where(and(
-      inArray(skillRelationship.relatedSkillId, parentIds),
-      eq(skillRelationship.relationshipType, "parent"),
-    ));
-  const childIds = [...new Set(childRows.map(({ childId }) => childId))];
-  if (!childIds.length) return [];
-
-  const conditions = [
-    inArray(skill.id, childIds),
-    isNull(skill.archivedAt),
-  ];
-  if (identity.tier !== undefined) {
-    conditions.push(eq(skill.tier, identity.tier));
-  }
-
-  return db
-    .select({ id: skill.id, name: skill.name, classification: skill.classification, tier: skill.tier })
-    .from(skill)
-    .where(and(...conditions))
-    .orderBy(asc(skill.name), asc(skill.id));
+  return spellFrameworkSkills(db, tradition);
 }

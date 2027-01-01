@@ -171,6 +171,24 @@ Two new modifiers for Spells. The owner: **Exclude Target** "leaves someone out 
 
 Code: `data/spellRules.ts` and `spell-target-groups.ts` in `src/features/spell-construction`, `src/features/tabletop-battle/magic.ts`, `landing.ts`. Proof: `tests/rules/weapons-and-magic.test.ts`, `tests/rules/areas.test.ts`, `tests/platform/rulings.test.mts`.
 
+## The Spell calculator at the table
+
+The owner: "A popup window like the other tabletop tools: pick a Spell, it opens, and you change it during play. Only for creating a Spell on the fly or altering one the character already knows, never for casting any Spell in the game. It uses the Spell creator's prices. Taking a part out lowers the cost by what that part cost. Concentration keeps working as it does in the creator now."
+
+**Tools → Spell calculator**, for a player with their own Character and for the G.O.D. with anyone in the Scene.
+
+- **What can be picked:** the Spells this Character knows, from their Skills or their Spellbook, and **New Spell**. The server refuses anything else.
+- **Price of a changed Spell:** what it costs now, plus what its new parts cost, less what the parts taken out did. The Mana, the Initiative and every difference show while it is changed. Level and Mana reductions count as always.
+- **A Spell that grows** opens as it is at the caster's level.
+- **What a part does follows its size.** A Buff of 2 that gives +10% gives +15% at 3. When that doesn't come out even, the G.O.D. says what it gives. Nobody can send an effect that the price doesn't pay for.
+- **Ready this Spell** keeps it for casting. Each Character has one ready at a time, and it stays until they make another or put it away. The Spell on their sheet never changes.
+- **Casting it:** outside a fight with the button in the window. In a fight it is under **Weapons, items & powers**, marked (changed) or (new). One that has begun goes on as it was, whatever is made ready after it.
+- **The roll:** a changed Spell rolls its own Skill. A new one has no Skill, so the G.O.D. says what to roll. From then on it works like any Spell: successes count, and the last digit of the roll says where it hits.
+
+**What limits a new Spell** are the rules the site already had for casting a Spell that one doesn't have: +25% Mana with its Sphere, Discipline or Resonance, +50% without, and +75% without an open slot for it. There is no rule for how many slots someone has, so that is a box to tick. Nothing limits the level of a Spell made on the fly. Its price rises with it. Both are questions for the owner.
+
+Code: `src/features/spell-construction/at-the-table.ts`, `src/features/tabletop-spells`. Proof: `at-the-table.test.ts`, `tests/platform/table-spells.test.mts`, `tests/journeys/play.mjs`.
+
 ## Who some Spells reach
 
 Ten Spells were left alone at first. The owner: **Maelstrom Vortex** affects everyone in it. **Terror Pulse** does what it says and affects all. **Chrono-Stasis Field** does what it says. The others follow their own text as well.

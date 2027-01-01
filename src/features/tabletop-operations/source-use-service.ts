@@ -32,7 +32,7 @@ function boundedText(value: unknown, label: string, maximum: number): string {
 function sourceCharacterId(source: TabletopSourceUse): number {
   if (!source || !source.request || !["spell", "item"].includes(source.kind)) throw new Error("Choose an owned Spell or Item.");
   if (source.kind === "spell") {
-    if (!source.request.source || !["catalog", "personal"].includes(source.request.source.kind)) throw new Error("Choose an owned catalog or personal Spell.");
+    if (!source.request.source || !["catalog", "personal", "table"].includes(source.request.source.kind)) throw new Error("Choose a Spell of this Character.");
     return positiveId(source.request.casterCharacterId);
   }
   return positiveId(source.request.sourceCharacterId);

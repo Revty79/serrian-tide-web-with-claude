@@ -13,7 +13,9 @@ import { Percentile, Recent, type Receipt } from "./percentile";
 import { ToolWindow } from "./tool-window";
 import { Calculator, Preferences, Reference } from "./utilities";
 
-export type Tool = {id:string; label:string; body:ReactNode; count?:number};
+export type Tool = {id:string; label:string; body:ReactNode; count?:number;
+  /** Starts when it is opened, for something that loads by itself. */
+  onDemand?:boolean};
 type TableProps = {
   favorites?:Choice[];
   scope:AtTable;maps?:MapChoice[];party?:{id:number;name:string;npc:boolean}[];
@@ -120,7 +122,7 @@ export function PlayTable({favorites,partyList,scope,maps,party,role,account,tit
     ...owner&&favorites?[{id:"shortcuts",label:"Character favorites",body:<FavoriteOptions owner={owner} options={favorites}/>}]:[],
     {id:"ledger", label:"Roll history", body:<Recent rolls={rolls} motion={layout.motion}/>},
     {id:"reference", label:"Rules reference", body:<Reference/>},
-    {id:"chat", label:"Campaign Chat", body:<>
+    {id:"chat", label:"Campaign Chat", onDemand:true, body:<>
       <a className="st-button" href={`/convergence/communication?campaign=${campaign}`}>Open full Campaign Communication</a>
       <iframe title="Campaign chat" className="ct-chat" src={`/convergence/communication?campaign=${campaign}`}/>
     </>},
@@ -163,8 +165,8 @@ export function PlayTable({favorites,partyList,scope,maps,party,role,account,tit
           const {id,label,body} = tool;
           const index = visible.indexOf(id);
           const box = layout.boxes[id] ?? initialPlacement(0);
-          // Keep editors mounted when tucked away. Chat connects on demand.
-          if (id==="chat" && !layout.open.includes(id)) return null;
+          // Keep editors mounted when tucked away.
+          if (tool.onDemand && !layout.open.includes(id)) return null;
           return <ToolWindow key={id} id={id} label={label} area={bounds} box={box}
             level={index+2} hidden={index<0 || (narrow && top!==id)}
             activate={()=>{if(top!==id) set(old=>raise(old,id,false));}}

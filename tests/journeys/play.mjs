@@ -241,6 +241,56 @@ step("a private percentile check reaches one player, who rolls it, and the G.O.D
   const roll = await one("select * from campaign_session_roll where session_id=$1 order by id desc limit 1", [state.session]);
   assert.ok(roll, "the roll was saved");
 });
+async function calculator(page) {
+  await button(page, "Tools").click(); await button(page.getByRole("group", { name: "All tools" }), "Spell calculator").click();
+  const tool = page.locator(".ct-tool").filter({ hasText: "Spell calculator" });
+  return { tool, choice: name => tool.getByRole("combobox", { name, exact: true }), ready: tool.getByRole("region", { name: "Ready to cast" }) };
+}
+step("a player changes a Spell they know during play and casts it, and makes up a new one", async () => {
+  const wren = await person("wren"), id = state.characters.wren;
+  // A Master of Spellcraft with the Fire Sphere, whatever the random Character got.
+  await pool.query("update campaign_character_profile set base_magic_steps=4 where character_id=$1", [id]);
+  const give = async (name, points, parent = null) => {
+    const { skill } = await one("select id skill from skill where name=$1 and created_by_user_id is null", [name]);
+    return (await one("update campaign_character_skill_allocation set points=$3 where character_id=$1 and skill_id=$2 and parent_allocation_id is not distinct from $4::int returning id", [id, skill, points, parent])
+      ?? await one("insert into campaign_character_skill_allocation (character_id, skill_id, points, parent_allocation_id) values ($1,$2,$3,$4) returning id", [id, skill, points, parent])).id;
+  };
+  await give("Channeling", 20); await give("Scorching Ray", 25, await give("Fire", 25, await give("Spellcraft", 25)));
+  await visit(wren, plays("wren"));
+  const { tool, choice, ready } = await calculator(wren), spell = choice("Spell");
+  await spell.selectOption({ label: "Scorching Ray" });
+  await button(tool, "More: Damage points").click(); await button(tool, "More: Damage points").click();
+  await tool.getByLabel("Add a modifier").selectOption("concentration");
+  await tool.getByRole("region", { name: "What is different" }).getByText(/Concentration/).waitFor();
+  await shot(wren, "play-spell-change");
+  await button(tool, "Ready this Spell").click();
+  await button(ready, "Use Scorching Ray").waitFor();
+  // Changed once more: now it heals, so nobody is hurt before the fight.
+  await button(ready, "Change it").click();
+  await button(tool, "Take out Damage").click(); await tool.getByLabel("Add a part").selectOption("effect healing"); await choice("Healing Application").selectOption("full-body");
+  await button(tool, "Ready this Spell").click(); await tool.getByText("What is different").waitFor({ state: "detached" });
+  const cost = Number(/(\d+) Mana/.exec(await ready.innerText())[1]);
+  await button(ready, "Use Scorching Ray").click();
+  const cast = wren.getByRole("dialog", { name: "Scorching Ray" });
+  await cast.getByRole("checkbox").first().check();
+  await shot(wren, "play-spell-cast");
+  if (await button(cast, "Refresh Preview").isEnabled()) await button(cast, "Refresh Preview").click();
+  await cast.getByRole("button", { name: `Roll · Spend ${cost} Mana` }).click();
+  await cast.getByText(/^Rolled \d+, needed/).waitFor();
+  await button(cast, "Done").click();
+  const { spent } = await one("select mana_spent::float spent from campaign_character_active_mana where character_id=$1 order by mana_spent desc limit 1", [id]);
+  assert.equal(spent, cost, "the changed Spell costs what the calculator said");
+
+  await spell.selectOption({ label: "New Spell" });
+  await tool.getByLabel("Name", { exact: true }).fill("Lantern Ward"); await choice("Sphere").selectOption({ label: "Fire" });
+  await choice("Range").selectOption("self"); await tool.getByLabel("Add a part").selectOption("effect buff"); await tool.getByLabel("Add a part").selectOption("duration combat-round");
+  await tool.getByLabel("What this Buff changes").selectOption({ label: "Defense rolls" });
+  await shot(wren, "play-spell-new");
+  await button(tool, "Ready this Spell").click();
+  await ready.getByText("Ready: Lantern Ward").waitFor();
+  await shot(wren, "play-spell-ready");
+  await button(ready, "Put it away").click(); await ready.waitFor({ state: "detached" });
+});
 const panel = page => page.locator(".tb-panel");
 async function live(page, url) {
   await visit(page, url);
@@ -507,6 +557,16 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await fight.getByLabel("Feet per square").fill("3");
   await fight.locator("[name=why]").last().fill("Three feet to a square.");
   await shot(god, "play-group-setup");
+  const wren = await person("wren");
+  await onMap(wren, plays("wren"));
+  const { tool, choice, ready } = await calculator(wren);
+  await choice("Spell").selectOption({ label: "New Spell" });
+  await tool.getByLabel("Name", { exact: true }).fill("Ring of Embers"); await choice("Sphere").selectOption({ label: "Fire" });
+  await button(tool, "Take out this container").click(); await tool.getByLabel("Add a container").selectOption("aoe");
+  await choice("Range").selectOption("self"); await choice("Shape").selectOption("radius"); await tool.getByLabel("Add a part").selectOption("effect damage");
+  await tool.getByLabel("Add a modifier").selectOption("exclude-target");
+  await button(tool, "Ready this Spell").click(); await ready.waitFor();
+  const { unhurt } = await one("select coalesce(sum(total_damage), 0)::float unhurt from campaign_character_active_health where character_id=$1", [state.characters.wren]);
   await button(fight, "Start combat").click();
   await fight.getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
   const { n } = await one("select count(*)::int n from campaign_session_encounter_participant p join campaign_session_encounter e on e.id=p.encounter_id where e.session_id=$1 and e.status='active' and p.creature_id is not null", [state.session]);
@@ -514,6 +574,35 @@ step("a prepared group and several of one Creature join a fight, each on its own
   // Each stands on the map as its own figure, without anyone choosing one.
   await god.locator('.tt-token[data-actor^="-"][data-painted]').nth(2).waitFor({ timeout: 60000 });
   await shot(god, "play-group-fight");
+  // The player's new Spell needs a number from the G.O.D. Then it reaches everyone around them, except whoever they leave out.
+  await onMap(wren, plays("wren"));
+  const pick = name => fight.getByRole("button", { name: new RegExp(name) }).first();
+  await pick(who.wren).click();
+  const manage = fight.locator("details").filter({ has: god.locator("summary", { hasText: "Manage participant" }) }).first(), change = manage.getByRole("combobox", { name: "Change", exact: true });
+  await manage.locator("summary").first().click(); await change.selectOption("balance");
+  await manage.locator("[name=value]").fill("60"); await manage.locator("[name=reason]").fill("First to act."); await button(manage, "Record change").click();
+  await manage.locator("[name=value]").waitFor({ state: "detached" });
+  await change.selectOption("sourceRule"); await button(manage, "Check equipment and abilities").click();
+  await manage.getByRole("combobox", { name: "What needs a ruling?" }).selectOption({ label: "Ring of Embers (new)" });
+  await manage.getByRole("combobox", { name: "How is this resolved?" }).selectOption("target");
+  await manage.locator("[name=target]").fill("2"); await manage.locator("[name=reason]").fill("An easy Spell."); await shot(god, "play-spell-number");
+  await button(manage, "Record ruling").click(); await manage.locator("[name=target]").waitFor({ state: "detached" });
+  // News from the table starts the choice over, so it may take a second click.
+  const offered = button(panel(wren), "Weapons, items & powers"), source = panel(wren).getByRole("combobox", { name: "Action source" });
+  for (let i = 0; i < 20 && !await source.count(); i++) { if (await offered.count()) await offered.click(); await wren.waitForTimeout(700); }
+  await source.selectOption({ label: "Ring of Embers (new)" });
+  await panel(wren).getByRole("group", { name: /^Exclude Target/ }).getByRole("checkbox", { name: who.wren }).check();
+  await shot(wren, "play-spell-leave-out");
+  await button(panel(wren), "Review action").click(); await panel(wren).getByText("Left out · " + who.wren).waitFor(); await shot(wren, "play-spell-review");
+  await button(panel(wren), "Commit action").click(); await panel(wren).getByText("Locked. Waiting for the other choices.").waitFor();
+  for (const wolf of ["Wolf 1", "Wolf 2", "Wolf 3"]) {
+    await pick(wolf).click(); await button(fight, "Hold").click(); await button(fight, "Confirm Hold").click(); await button(fight, "Hold").waitFor({ state: "detached" });
+  }
+  await button(fight, "Advance Initiative").click();
+  await fight.getByText(`Left out by the caster: ${who.wren}.`).waitFor(); await shot(god, "play-spell-lands");
+  await button(fight, "Resolve actions").click(); await fight.getByRole("button", { name: new RegExp("▶ " + who.wren) }).waitFor();
+  const { hurt } = await one("select coalesce(sum(total_damage), 0)::float hurt from campaign_character_active_health where character_id=$1", [state.characters.wren]);
+  assert.equal(hurt, unhurt, "the Spell passes over whoever was left out");
   await closing(god, "End encounter", "End combat");
   await closing(god, "Reconcile and return to exploration", "Resume exploration");
   await button(god, "Start a fight").first().waitFor({ timeout: 60000 });
