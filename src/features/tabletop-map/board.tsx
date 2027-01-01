@@ -2,6 +2,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import Image from "next/image";
 import {namePositions} from "./labels";
+import {middle,span} from "./sprite-token";
 import {MapCanvas} from "@/features/map-rendering/map-surface";
 import type {MapCamera,MapRenderReader,MapSurface} from "@/features/map-rendering/model";
 import {usePlanner,type Planner} from "@/features/tabletop-battle/planner";
@@ -174,8 +175,8 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
       visible={v.personal} columns={v.width} wrap={v.wrap} follow={scope.player||data.camera==="follow"?follow:undefined}
       failed={()=>fallback(true)}/>
     {data.tokens.map((t,i)=><div className="tt-token" data-loading={!!t.art&&!noStage} data-actor={t.id} key={t.id} title={t.name} data-own={t.mine}
-      style={{left:`calc(50% + ${(t.x+.5-camera.x)*cell}px)`,top:`calc(50% + ${(t.y+.5-camera.y)*cell}px)`,
-      width:Math.min(108,cell*.95),height:Math.min(108,cell*.95)}}>
+      style={{left:`calc(50% + ${(middle(t).x+.5-camera.x)*cell}px)`,top:`calc(50% + ${(middle(t).y+.5-camera.y)*cell}px)`,
+      width:Math.min(108,cell*.95)*span(t),height:Math.min(108,cell*.95)*span(t)}}>
       <b>{t.name.slice(0,1)}</b><span style={{transform:`translate(${labels[i].left}px,${labels[i].top}px)`}}>{t.name}</span>
     </div>)}</>}
     {mode==="walk"&&choices.map(t=>t.x!==undefined&&t.y!==undefined&&

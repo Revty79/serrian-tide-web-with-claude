@@ -9,7 +9,7 @@ import {personal} from "@/features/tabletop-environment/model";
 import { activity } from "@/features/tabletop-interaction/projection";
 import {canSee,cells} from "@/features/tabletop-interaction/model";
 import {doors as runtimeDoors,defaultEntrance} from "@/features/tabletop-interaction/access";
-import {costume,renderPose} from "./costume";
+import {castCostumes,costume,renderPose} from "./costume";
 import {db} from "@/db";
 import {and,eq,gt} from "drizzle-orm";
 import {session as authSession} from "@/db/auth-schema";
@@ -88,23 +88,29 @@ async function read(tx:Tx,user:string,login:string,input:Scope,image?:ImageReque
     const p=positions[m.id];
     return p&&p.map===map&&p.owner===m.owner&&current.has(index(p,area.width));
   });
+  const fight=()=>viewBattle(tx,battleScope,viewer,{map,width:area.width,visible:current},fighting);
+  // Who else stands on the part of the map that this person sees.
+  const fighters=(battle:Awaited<ReturnType<typeof fight>>)=>battle?.kind==="battle"?battle.participants.flatMap(p=>
+    p.at&&!p.player&&p.state!=="Away"&&p.state!=="Arriving"&&current.has(index(p.at,area.width))?[{...p,at:p.at}]:[]):[];
   if(image){
-    const actor=visible.find(m=>image.resource.startsWith("pose-"+m.id+"-"));
+    const wanted=(m:{id:number})=>image.resource.startsWith("pose-"+m.id+"-");
+    const actor=visible.find(wanted)??fighters(await fight()).find(wanted);
     ensure(actor&&image.edge===null);
-    const pose=await costume(tx,actor.id,positions[actor.id],scopeKey);
+    const pose=visible.some(wanted)?await costume(tx,actor.id,positions[actor.id],scopeKey):(await castCostumes(tx,c.campaign,[actor.id],scopeKey)).get(actor.id);
     ensure(pose&&image.resource==="pose-"+actor.id+"-"+pose.key);
     return {kind:"pose" as const,pose,id:actor.id};
   }
+  const artOf=(id:number,pose:Awaited<ReturnType<typeof costume>>|undefined)=>({denied:pose===false||undefined,
+    art:pose?{key:pose.key,identity:pose.identity,bundled:pose.bundled,sheet:pose.sheet,
+      url:"/api/tabletop/atlas?"+query+"&proof="+result.digest+"&resource=pose-"+id+"-"+pose.key}:undefined});
   const tokens:TableToken[]=[];
   for(const m of visible){
     const p=positions[m.id];
     const pose=await costume(tx,m.id,p,scopeKey);
-    tokens.push({id:m.id,name:m.name,x:p.x,y:p.y,facing:p.facing,mine:viewer===m.id,denied:pose===false||undefined,
-      path:journey(p,m.id,scopeKey,pin.revision,area.width,!!source.document.wrapEastWest,who,current,at=>area.cell(at).clear),
-      art:pose?{key:pose.key,identity:pose.identity,bundled:pose.bundled,sheet:pose.sheet,
-        url:"/api/tabletop/atlas?"+query+"&proof="+result.digest+"&resource=pose-"+m.id+"-"+pose.key}:undefined});
+    tokens.push({id:m.id,name:m.name,x:p.x,y:p.y,facing:p.facing,mine:viewer===m.id,...artOf(m.id,pose),
+      path:journey(p,m.id,scopeKey,pin.revision,area.width,!!source.document.wrapEastWest,who,current,at=>area.cell(at).clear)});
   }
-  const battle=await viewBattle(tx,battleScope,viewer,{map,width:area.width,visible:current},fighting);
+  const battle=await fight();
   const readable=explore();
   const lastSeen=who&&sight?.settings.markers&&memory?Object.entries(memory.last).flatMap(([id,m])=>{
     const k=index(m,area.width);
@@ -135,10 +141,11 @@ async function read(tx:Tx,user:string,login:string,input:Scope,image?:ImageReque
   }
   const pause=await pauseState(tx,scope.session,viewer);
   const play={...pause,paused:pause.paused||await combatLocked(tx,scope.session)};
-  if(battle?.kind==="battle")for(const person of battle.participants){
-    if(!person.at||person.player||person.state==="Away"||person.state==="Arriving"||!current.has(index(person.at,area.width)))continue;
-    tokens.push({id:person.id,name:person.name,...person.at,mine:false,facing:"south"});
-  }
+  // The G.O.D. can give anyone in a fight more than one square.
+  const size=({width,height}:{width:number;height:number})=>width>1||height>1?{width,height}:undefined;
+  if(battle?.kind==="battle")for(const t of tokens){const p=battle.participants.find(p=>p.id===t.id);if(p)t.footprint=size(p);}
+  const others=fighters(battle),looks=await castCostumes(tx,c.campaign,others.map(p=>p.id),scopeKey);
+  for(const p of others)tokens.push({id:p.id,name:p.name,...p.at,mine:false,facing:"south",footprint:size(p),...artOf(p.id,looks.get(p.id))});
   return {kind:"map" as const,battle,selection,play,center,aligned:aligned(source.document),step:pos?.step,revision:viewer?undefined:state.revision,
     title:pin.data.label,atlasRevision:pin.data.revision,camera:viewer?pin.data.camera:"explore" as const,
     terrain:result.publicView,tokens,doors,lastSeen,

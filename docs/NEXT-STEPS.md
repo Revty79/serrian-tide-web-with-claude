@@ -13,7 +13,7 @@ Decisions only the owner can make:
 
 Work:
 
-1. **The character wardrobe:** new bodies, hair, clothes and gear that can be dyed. Step 1, the foundation, is done. Next come the art command with a realistic picture for the character sheet, the new screen, and new bodies for each Race when the art is there.
+1. **The new artwork and the character wardrobe.** Items, Creatures and Race forms are done. Next, in this order: new bodies, hair and clothes for Characters, worn and held gear, a figure of the Character on the sheet, and the old artwork goes. Then a list of everything that has no picture, and the wardrobe screen. 77 of the 90 Creatures in the starter library have no picture yet.
 2. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow. An adventure already has fixed versions to sell from. See the [Shop directions](rules/shop-directions-2026-12-30.md).
 3. **Review the [handoff through 11B](HANDOFF-11B.md)**, then walk through a whole Session with real players. 11C has not been started.
 4. Connect the chosen payment company and repeat the Shop tests in its test mode.

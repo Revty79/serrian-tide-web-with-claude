@@ -1,5 +1,5 @@
 import { CanvasRenderer, Container, ImageSource, Rectangle, Sprite, Texture } from "pixi.js";
-import type { TableToken } from "./sprite-token";
+import { middle, span, type TableToken } from "./sprite-token";
 import { idle, position, reconcile, type Gait, type Position } from "./stride";
 
 export type SpriteView = {
@@ -60,7 +60,7 @@ export async function createScene(canvas: HTMLCanvasElement): Promise<SpriteScen
     if (!view||closed) return;
     const { camera } = view;
     const cell = camera.zoom * 64;
-    const size = Math.min(108, cell * .95);
+    const square = Math.min(108, cell * .95);
     const now = performance.now();
     let active = false, wake = Infinity;
     for (const a of actors.values()) {
@@ -74,8 +74,9 @@ export async function createScene(canvas: HTMLCanvasElement): Promise<SpriteScen
       a.label.style.translate = x + "px " + y + "px";
       const body = a.body;
       if (!body) continue;
-      const cx = renderer.width / 2 + (p.x + .5 - camera.x) * cell;
-      const cy = renderer.height / 2 + (p.y + .5 - camera.y) * cell;
+      const { footprint } = a.token, size = square * span(a.token), at = middle({ x: p.x, y: p.y, footprint });
+      const cx = renderer.width / 2 + (at.x + .5 - camera.x) * cell;
+      const cy = renderer.height / 2 + (at.y + .5 - camera.y) * cell;
       body.visible=cx>=-size*2&&cy>=-size*2&&cx<renderer.width+size*2&&cy<renderer.height+size*2;
       if(!body.visible)continue;
       body.position.set(Math.round(cx),Math.round(cy+size*.375));

@@ -24,6 +24,7 @@
 11. **The wardrobe, Step 1 of 4: the foundation.** A figure can wear a shirt, trousers, boots, gloves, a belt, a cloak and a hat at once, each in its own colour, with equipped gear at the right depth. One body build fits several Races. Every look saved before is drawn exactly as it was. There is no new artwork yet, so nothing looks different on the site.
 12. **The owner's 50 rulings.** [Some were settled further](rules/owner-rulings-added-2026-12-31.md): Evolutions, carrying too much, armor layers, Dodge, and Spells that grow. All are built and tested: bodies and healing, waking up, holds, carrying, casting, poison, armor layers, Fate Points, who sees a roll, and areas that hurt enemies while they help friends. No group has played with them yet. [What the site does with each](rules/owner-rulings-status-2026-12-31.md).
 13. **The main site's work through 11B.** A G.O.D. keeps private adventures and prepares Sessions from them. On the map, Assisted is the normal setting: a trap or a chest waits for the G.O.D. People can search, sense danger, and be paused one by one, by Scene or all together. [What was brought over and what proves it](HANDOFF-11B.md).
+14. **New artwork, Steps 1 and 2 of 6.** Every Item, Creature and Race form of the owner's library has its own picture, and Creatures stand on the battle map as themselves instead of as a letter. [How it works](VISUAL-DESIGN.md#artwork-that-comes-with-the-site). People still wear the old artwork.
 
 ## Continuing the work
 

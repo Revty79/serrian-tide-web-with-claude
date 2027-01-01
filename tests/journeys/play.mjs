@@ -288,9 +288,13 @@ const mapControls = page => page.getByRole("navigation", { name: "Map controls" 
 async function onMap(page, url) {
   await visit(page, url);
   // Tool windows stay where someone left them, over the map too, and may cover one another.
-  for (const close = page.locator(".ct-tool:visible").getByRole("button", { name: /^Close / }); await close.count();) await close.last().dispatchEvent("click");
+  const close = page.locator(".ct-tool:visible").getByRole("button", { name: /^Close / });
+  const clear = async () => { while (await close.count()) await close.last().dispatchEvent("click"); };
+  await clear();
   await button(page, "Map").first().click();
   await page.locator(".tt-map").waitFor();
+  // On a slow site they only come back once the map is there.
+  await clear();
 }
 step("the G.O.D. adds the World's map, and the party walks onto it as their own figures", async () => {
   const god = await person("god");
@@ -497,6 +501,8 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await fight.getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
   const { n } = await one("select count(*)::int n from campaign_session_encounter_participant p join campaign_session_encounter e on e.id=p.encounter_id where e.session_id=$1 and e.status='active' and p.creature_id is not null", [state.session]);
   assert.equal(n, 3, "three separate Creatures of " + creature);
+  // Each stands on the map as its own figure, without anyone choosing one.
+  await god.locator('.tt-token[data-actor^="-"][data-painted]').nth(2).waitFor({ timeout: 60000 });
   await shot(god, "play-group-fight");
   await closing(god, "End encounter", "End combat");
   await closing(god, "Reconcile and return to exploration", "Resume exploration");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {namePositions} from "./labels";
+import {middle,span} from "./sprite-token";
 
 test("a party standing on three sides of the guard leaves the center of every token clear",()=>{
   const tokens=[{x:4,y:3,name:"Rowan"},{x:5,y:3,name:"Second Voyager"},{x:4,y:4,name:"Wayfarer 3"},
@@ -14,4 +15,12 @@ test("a party standing on three sides of the guard leaves the center of every to
         ||Math.abs((t.y-p.y)*cell+top)>=11,t.name+" covered "+p.name);
     }
   }
+});
+
+test("a Creature that stands on several squares is drawn over all of them, with its name outside",()=>{
+  const dragon={x:4,y:3,name:"Dragon",footprint:{width:3,height:2}},cell=42;
+  assert.deepEqual([middle(dragon),span(dragon)],[{x:5,y:3.5},3]);
+  assert.deepEqual([middle({x:4,y:3}),span({})],[{x:4,y:3},1]);
+  const [{left,top}]=namePositions([dragon],cell);
+  assert.ok(Math.abs(left)>=cell*1.4||Math.abs(top)>=cell*1.4,`${left}, ${top}`);
 });
