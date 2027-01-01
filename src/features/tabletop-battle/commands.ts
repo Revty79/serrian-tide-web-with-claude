@@ -30,6 +30,7 @@ import {ruleCondition,ruleWake,reviewHealth,wake} from "./conditions";
 import {ruleSource} from "./source-ruling";
 import {choose} from "./declare";
 import {settlePaths} from "./path-service";
+import {newPools} from "./modes";
 import {advance} from "./flow";
 import {withBattleRules} from "./authority";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
@@ -153,6 +154,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     case "stop":return [interrupt(b,o.actor,o.reason)];
     case "award":return [...await settlePaths(tx,c,b,o),...await settleContests(tx,c,b)];
     case "round":
+      await newPools(tx,c,b);
       boundary(b);
       return [{summary:"Began Round "+b.engine.runtime.roundNumber,actors:[],evidence:b.engine.participants},...await roundWeather(tx,c,b)];
     case "join":{

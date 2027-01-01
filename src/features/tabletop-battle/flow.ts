@@ -4,6 +4,8 @@ import {actor,checkpoints,nextEvent,initiative,ordinary,ready,requireRule,settle
 
 /** What it costs to break free from someone who is paralyzed. */
 export const FREE_ESCAPE=1;
+/** What it costs to change between walking, flying and so on (owner's ruling of January 1, 2027). */
+export const MODE_CHANGE=5;
 
 export function choices(b:Battle,id:number){
   const p=initiative(b,id);
@@ -15,6 +17,7 @@ export function choices(b:Battle,id:number){
   const limp=!!held&&!!actor(b,held).frozen;
   const contests=held?limp?["Strength"]:["Strength","Grappling"]:["Grapple"];
   return [{source:"hold",label:"Hold",cost:0},pass,...b.field&&!held?[{source:"move",label:"Move",cost:0}]:[],
+    ...!held&&!actor(b,id).ruling?[{source:"mode",label:"Change movement",cost:MODE_CHANGE}]:[],
     ...contests.map(source=>({source,label:limp?"Break free":held?"Escape · "+source:source,cost:limp?FREE_ESCAPE:0})),...b.offers.filter(o=>o.actor===id)
     .map(o=>({source:o.id,label:o.label,cost:o.cost}))];
 }
@@ -28,6 +31,8 @@ export function verify(b:Battle,d:Locked){
     requireRule(d.pick.path&&d.route,"Plan the move on the map.");
     a.cost=d.route.cost;
   }else requireRule(!d.pick.path,"Unexpected movement.");
+  requireRule((a.source==="mode")===!!d.mode,"Choose another way to move.");
+  if(d.mode)a.label="Change to "+d.mode.movementMode;
   const issue=initiativeAffordabilityIssue(a.cost,initiative(b,d.actor).currentInitiative);
   requireRule(!issue,issue??"Insufficient Initiative.");
   return a;
@@ -53,7 +58,7 @@ export function seal(b:Battle,d:Locked):Entry[]{
 export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof verify>}[],ids?:number[],alongside:number[]=[]):Entry[]{
   const started=[...alongside];
   const results:Entry[]=[];
-  for(const {request:{actor:id,route,contest},choice} of orders){
+  for(const {request:{actor:id,route,contest,mode},choice} of orders){
     const actorName=actor(b,id).name;
     const before=initiative(b,id).currentInitiative;
     if(choice.source==="hold")b.engine=clock.holdInitiative(b.engine,id,started);
@@ -62,11 +67,11 @@ export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof v
       const action=ids?ids.shift():b.work.length+1;
       requireRule(action,"Missing action identity.");
       const option=b.offers.find(o=>o.id===choice.source);
-      requireRule(option||route||contest,"An adjudicated action requires a current ruling.");
+      requireRule(option||route||contest||mode,"An adjudicated action requires a current ruling.");
       b.engine=clock.startInitiativeAction(b.engine,{actorCharacterId:id,id:action,label:choice.label,
-        actionKind:route?"tactical-move":contest?"contest":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,alongside:started});
+        actionKind:route?"tactical-move":contest?"contest":mode?"movement-mode":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,alongside:started});
       started.push(action);
-      b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest});
+      b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest,mode});
       b.offers=b.offers.filter(o=>o!==option);
     }
     results.push({summary:actorName+" · "+choice.label,actors:[id],evidence:{before,cost:choice.cost,projected:before-choice.cost}});
@@ -86,7 +91,14 @@ export function advance(b:Battle):Entry[]{
   for(const span of b.engine.pendingActions){
     const prior=current.pendingActions.find(p=>p.id===span.id);
     if(b.work.some(w=>w.id===span.id&&w.declaration)||span.actionKind==="tactical-move"||span.actionKind==="contest"||!prior||prior.status!=="active"||span.status!=="completed")continue;
-    const id=span.actorCharacterId;
+    const id=span.actorCharacterId,mode=b.work.find(w=>w.id===span.id)?.mode;
+    if(mode){
+      // They move the new way at once. The Initiative that goes with it waits for the next Round.
+      const a=actor(b,id);
+      a.capacity={...mode,normalTotalInitiative:a.capacity.normalTotalInitiative};
+      a.newPool=true;
+      b.engine={...b.engine,participants:b.engine.participants.map(p=>p.characterId===id?{...p,movementMode:mode.movementMode}:p)};
+    }
     results.push({summary:actor(b,id).name+" finished "+span.label,actors:[id],evidence:{span,after:initiative(b,id).currentInitiative}});
   }
   return results;

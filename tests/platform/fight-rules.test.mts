@@ -1,10 +1,11 @@
 // The owner's fight rules of January 1, 2027: called shots and what followed. See docs/rules/owner-rulings-2027-01-01.md.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { horse, openTable, who } from "../fixtures/table.mjs";
+import { horse, human, initiative, openTable, who } from "../fixtures/table.mjs";
 
 const table = await openTable("fight_rules"), { battle, campaign, character, db, health, insert, land, open, order, pool, rows, seen, start } = table;
 const { inspectSource, list } = await import("@/features/tabletop-battle/source");
+type Battle = Awaited<ReturnType<typeof battle>>;
 type Use = Parameters<typeof inspectSource>[4];
 after(() => pool.end());
 
@@ -137,3 +138,39 @@ test("M6: what was already on its way to someone who gives up still lands", asyn
   assert.equal((await hurt(guard)).length, 1);
   assert.ok((await battle()).actors.find(a => a.id === guard)!.yielded);
 });
+
+test("M2: changing from walking to flying costs 5 Initiative, and the new Initiative begins next Round", async () => {
+  const id = await character("Winged", "ann"), friend = await character("Walker", "bob");
+  await rows("insert into race_movement_modes (race_id, movement_mode, base_value, sort_order) values ($1, 'Fly', 6, 9)", [human]);
+  const { resolveInitiativeCapacityOptionsInTransaction } = await import("@/features/tabletop-operations/initiative-capacity-service");
+  const { movementModes } = await db.transaction(tx => resolveInitiativeCapacityOptionsInTransaction(tx, id, campaign));
+  const [land, fly] = ["Land", "Fly"].map(name => movementModes.find(({ movementMode }) => movementMode === name)!);
+  assert.ok(land && fly.normalTotalInitiative > land.normalTotalInitiative && fly.baseMovement > land.baseMovement);
+  await open(id, friend); await start(id, friend);
+  await order({ op: "balance", actor: id, value: 60, reason: "First" });
+  const me = async () => { const view = (await table.views())[1]; return view?.kind === "battle" ? view.participants.find(p => p.id === id)! : undefined; };
+  assert.deepEqual((await me())!.detail!.modes.map(({ movementMode }) => movementMode), ["Fly"]);
+  for (const mode of ["Land", "Swim", undefined]) await assert.rejects(order({ op: "choose", actor: id, pick: { source: "mode", mode } }, { id, user: "ann" }));
+  await order({ op: "choose", actor: id, pick: { source: "mode", mode: "Fly" } }, { id, user: "ann" });
+  await until(async b => b.engine.pendingActions.some(a => a.actorCharacterId === id && a.status === "completed"), friend, "bob");
+  const changed = initiative(await battle(), id);
+  assert.deepEqual([changed.currentInitiative, changed.movementMode, changed.normalTotalInitiative], [55, "Fly", land.normalTotalInitiative]);
+  const seen = (await me())!.detail!;
+  assert.deepEqual([seen.movement, seen.speed, seen.newPool, seen.allocation], ["Fly", fly.baseMovement, true, land.normalTotalInitiative]);
+  // Everyone passes, and the next Round brings the Initiative for flying.
+  await order({ op: "choose", actor: id, pick: { source: "pass" } }, { id, user: "ann" });
+  await until(async () => { const view = (await table.views())[0]; return view?.kind === "battle" && view.next === "Round"; }, friend, "bob");
+  await order({ op: "round" });
+  const then = initiative(await battle(), id);
+  assert.deepEqual([then.currentInitiative, then.normalTotalInitiative], [55 + fly.normalTotalInitiative, fly.normalTotalInitiative]);
+});
+/** Lets time pass. Someone who isn't what this is about passes whenever they are asked. */
+async function until(done: (b: Battle) => Promise<boolean>, other: number, user?: string) {
+  const { ordinary } = await import("@/features/tabletop-battle/state");
+  for (let i = 0; i < 60; i++) {
+    const b = await battle();
+    if (await done(b)) return;
+    if (ordinary(b).includes(other)) await order({ op: "choose", actor: other, pick: { source: "pass" } }, user ? { id: other, user } : undefined); else await order({ op: "step" });
+  }
+  assert.fail("It never happens.");
+}

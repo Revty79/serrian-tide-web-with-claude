@@ -15,6 +15,7 @@ import {handle} from "./inventory";
 import {prepareSources} from "./source";
 import {prepareContests} from "./grapple";
 import {planRoutes} from "./path-service";
+import {planModes} from "./modes";
 import {pendingId,persistClock,runtime} from "./clock";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 
@@ -54,6 +55,7 @@ export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>
 // and their own live membership. Preparing the draft spends nothing.
 async function prepareChoices(tx:Tx,c:Context,b:Battle,group:Locked[]){
   await planRoutes(tx,c,b,group);
+  await planModes(tx,c,b,group);
   await prepareContests(tx,c,b,group);
   return prepareSources(tx,c,{...b,sealed:[]},group);
 }

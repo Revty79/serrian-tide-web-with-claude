@@ -33,3 +33,14 @@ The G.O.D. reads about everyone who is knocked out, dies or loses the use of a l
 - It stays until **Mark as read**, in that browser window only. Reading it changes nothing about the person.
 
 Code: `src/features/tabletop-battle/falls.tsx` and `read.ts`.
+
+## Walking and flying
+
+"switching modes will cost let's say 5 initiative, and they do not get the different initiative pool until the next round."
+
+- **Change movement** is a choice for everyone who can move in more than one way. It is an action that takes 5 Initiative. Someone who is held can't.
+- When it is done, they move the new way at once, at its speed. They keep the Initiative they have. From the next Round on, they get the Initiative that goes with the new way.
+- This replaces [§24 of the Initiative contract](initiative-runtime-contract.md), which changed the Initiative at once.
+- It isn't offered to someone whose numbers the G.O.D. set for this fight.
+
+Code: `src/features/tabletop-battle/modes.ts` and `flow.ts`.

@@ -588,6 +588,8 @@ if the entire Initiative pool is devoted to movement.
 
 # 24. Movement Mode Changes
 
+> Newer: [January 1](fight-rules-2027-01-01.md#walking-and-flying). It costs 5 Initiative, and the other pool begins next Round.
+
 Changing movement modes changes Total Initiative.
 
 Apply the normal Initiative-capacity difference rule.

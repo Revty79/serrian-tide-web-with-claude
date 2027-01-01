@@ -17,6 +17,7 @@ import {readLasting,type Lasting} from "./lasting";
 import {readActiveManaInTransaction} from "@/features/active-state/active-mana-service";
 import {blank} from "./policy";
 import {choices} from "./flow";
+import {otherModes} from "./modes";
 
 async function setup(tx:Tx,c:Context){
   const creatures=(await listCreatureCatalogInTransaction(tx,c.user,c.campaign)).map(({id,name,size})=>({id,name,size}));
@@ -63,7 +64,7 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
       hidden:viewer?undefined:a.hidden,player:!!a.player,initiative:b.responding?.prior[a.id]??row?.currentInitiative,
       current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:(controls||!viewer&&rawMagic(b,a.id))&&!!a.disposition,
       options:controls&&row?choices(b,a.id):[],
-      detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
+      detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,modes:[] as Awaited<ReturnType<typeof otherModes>>,newPool:!!a.newPool,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
         locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost,
           life:b.work.find(w=>w.id===span.id)?.review?.life?.hitPoints,raw:!!a.player&&rawMagic(b,a.id)}:undefined}:undefined};
   });
@@ -121,6 +122,11 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
         if(!(error instanceof Error)||!error.message.includes("Movement mode"))throw error;
         p.options=p.options.filter(o=>o.source!=="move");
       }
+    }
+    if(p.detail&&p.options.some(o=>o.source==="mode")){
+      try{p.detail.modes=await otherModes(tx,c,b,p.id);}
+      catch(error){if(!(error instanceof Error)||!error.message.includes("Movement mode"))throw error;}
+      if(!p.detail.modes.length)p.options=p.options.filter(o=>o.source!=="mode");
     }
     if(p.detail&&p.id>0)p.detail.magic=(await readActiveManaInTransaction(tx,p.id)).pools.length>0;
     injuries[p.id]=await readTimingLimbsInTransaction(tx,b.encounter,p.id);

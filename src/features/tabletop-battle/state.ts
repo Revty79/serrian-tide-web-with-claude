@@ -17,6 +17,8 @@ export type Actor={
   mayWake?:boolean;
   /** An NPC who gave up. They stay where they are and do nothing more until the G.O.D. says they fight again. */
   yielded?:boolean;
+  /** They changed how they move. The Initiative that goes with it begins next Round. */
+  newPool?:boolean;
   frozen?:{reason:string;aware:boolean;action?:number};
   disposition?:number;
   heldBy?:number;
@@ -50,9 +52,9 @@ export type Review=Picked&{position?:string;areas?:Area[];
   /** The part of the body this is aimed at. */
   called?:string;
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};
-export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review};
+export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review;mode?:ResolvedInitiativeCapacity};
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};
-export type Work={id:number;actor:number;source:string;label:string;reason?:string;route?:Route;contest?:Contest;settled?:boolean;declaration?:number;review?:Review;cell?:Point;gear?:boolean;equipment?:number;shot?:number;portion?:boolean;aim?:boolean;suspended?:boolean;contact?:number|null;defense?:number[];plan?:number;
+export type Work={id:number;actor:number;source:string;label:string;reason?:string;route?:Route;contest?:Contest;mode?:ResolvedInitiativeCapacity;settled?:boolean;declaration?:number;review?:Review;cell?:Point;gear?:boolean;equipment?:number;shot?:number;portion?:boolean;aim?:boolean;suspended?:boolean;contact?:number|null;defense?:number[];plan?:number;
   /** Targets who left before it finished. The G.O.D. rules whether it still reaches each one. */
   away?:{id:number;lands?:boolean;reason?:string}[]};
 export type Battle={

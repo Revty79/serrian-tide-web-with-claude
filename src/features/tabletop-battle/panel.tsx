@@ -141,6 +141,7 @@ function Movement({ctx,p,plan}:{ctx:Controls;p:Person;plan:Planner}){
 function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   const [pick,select]=useState("");
   const [target,aim]=useState(0);
+  const [mode,change]=useState("");
   const options=b.paused?[]:p.options;
   const selected=options.find(o=>o.source===pick);
   // Raw magic that takes its caster's life is for the G.O.D. to stop, and not for the Player.
@@ -148,7 +149,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   if(plan.actor===p.id&&!b.paused)return <Movement ctx={ctx} p={p} plan={plan}/>;
   return <div className="tb-inspect">
     <h3>{p.name} · {p.state}{p.held?" · Grappled":""}</h3>
-    {p.detail&&<p>{p.detail.movement} · {Number(p.detail.speed.toFixed(3))} ft per point · +{p.detail.allocation} per Round</p>}
+    {p.detail&&<p>{p.detail.movement} · {Number(p.detail.speed.toFixed(3))} ft per point · +{p.detail.allocation} per Round{p.detail.newPool?", and the Initiative for "+p.detail.movement+" from the next Round on":""}</p>}
     {p.detail?.load&&(p.detail.load.percent<100||p.detail.load.note)&&<p>{p.detail.load.unknown?"Cannot move yet. ":p.detail.load.percent<100?"Movement "+p.detail.load.percent+"% · ":""}{p.detail.load.note}{p.detail.load.unknown?" The G.O.D. sets it under Manage participant.":""}</p>}
     {p.detail?.poisons.map(poison=><p key={poison.id}>Poisoned · {poison.name}{poison.about&&" · "+poison.about}</p>)}
     {p.detail?.lasting.map(e=><p key={e.key}>{lastingLine(e)}</p>)}
@@ -160,7 +161,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
     {p.mayWake&&b.setup&&<Wake ctx={ctx} p={p}/>}
     {p.detail?.locked&&<p>Locked. Waiting for the other choices.</p>}
     {p.decide&&!b.paused&&<div className="tb-line">{(raw&&!stops?[true]:[true,false]).map(resume=><Action key={String(resume)} ctx={ctx} label={resume?"Continue":"Abandon"} order={{op:"disposition",actor:p.id,resume}}/>)}</div>}
-    {!selected?<div className="tb-line">{options.map(o=><button className="st-button" key={o.source} disabled={o.cost<0} onClick={()=>{aim(0);if(o.source==="move")plan.start(p.id);else select(o.source);}}>{o.label}</button>)}</div>:
+    {!selected?<div className="tb-line">{options.map(o=><button className="st-button" key={o.source} disabled={o.cost<0} onClick={()=>{aim(0);change("");if(o.source==="move")plan.start(p.id);else select(o.source);}}>{o.label}</button>)}</div>:
       <div><strong>{selected.label}</strong><p>{selected.cost} Initiative · {(p.initiative??0)-selected.cost} left</p>
         {selected.source==="Grapple"&&<>
           <label className="st-field">Choose a target<select className="st-control" value={target} onChange={e=>aim(+e.target.value)}>
@@ -168,10 +169,15 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
             {b.participants.filter(a=>a.id!==p.id&&a.state&&!["Away","Arriving"].includes(a.state)).map(a=>
               <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <small>The G.O.D. checks contact and resolves the hold at the table.</small></>}
+        {selected.source==="mode"&&<>
+          <label className="st-field">How they move from then on<select className="st-control" value={mode} onChange={e=>change(e.target.value)}>
+            <option value="">Choose</option>
+            {p.detail?.modes.map(m=><option key={m.movementMode} value={m.movementMode}>{m.movementMode} · {Number(m.baseMovement.toFixed(3))} ft per point · +{m.normalTotalInitiative} per Round</option>)}</select></label>
+          <small>They move the new way as soon as this is done. The Initiative that goes with it begins next Round.</small></>}
         {["Strength","Grappling"].includes(selected.source)&&<p>{selected.label==="Break free"?"The one holding on is paralyzed. No roll is needed.":<>Opposed {selected.source} · a failed escape still costs Initiative.</>}</p>}
         {selected.source==="hold"&&<p>Keep your balance and stay ready to intervene.</p>}
         {selected.source==="pass"&&<p>Finish your choices for this Round. Keep unused Initiative.</p>}
-        <div className="tb-line"><Action ctx={{...ctx,refresh:()=>{select("");ctx.refresh();}}} order={{op:"choose",actor:p.id,pick:{source:selected.source,target:selected.source==="Grapple"?target:undefined}}} disabled={selected.cost<0||selected.cost>(p.initiative??0)||selected.source==="Grapple"&&!target} label={"Confirm "+selected.label}/>
+        <div className="tb-line"><Action ctx={{...ctx,refresh:()=>{select("");ctx.refresh();}}} order={{op:"choose",actor:p.id,pick:{source:selected.source,target:selected.source==="Grapple"?target:undefined,mode:selected.source==="mode"?mode:undefined}}} disabled={selected.cost<0||selected.cost>(p.initiative??0)||selected.source==="Grapple"&&!target||selected.source==="mode"&&!mode} label={"Confirm "+selected.label}/>
           <button className="st-button" onClick={()=>select("")}>Cancel</button></div></div>}
     {!selected&&options.some(o=>o.source==="hold")&&<ActionPicker key={b.token} plan={plan} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
     {!selected&&p.id>0&&options.some(o=>o.source==="hold")&&<Gear key={b.token+"-gear"} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}

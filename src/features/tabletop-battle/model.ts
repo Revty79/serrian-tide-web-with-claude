@@ -31,7 +31,9 @@ export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),ta
   // Short of Mana, and casting anyway. If the Spell works it takes hit points.
   risk:z.literal(true).optional()});
 export type Selection=z.infer<typeof selection>;
-export const pick=z.strictObject({source:label,target:id.optional(),use:selection.extend({review:z.string().regex(/^[a-f0-9]{64}$/)}).optional(),path:z.array(point).min(1).max(128).optional()});
+export const pick=z.strictObject({source:label,target:id.optional(),use:selection.extend({review:z.string().regex(/^[a-f0-9]{64}$/)}).optional(),path:z.array(point).min(1).max(128).optional(),
+  // Walking, flying and so on, as it is written on them.
+  mode:label.optional()});
 export type PickAction=z.infer<typeof pick>;
 const change={actor:id,reason};
 const amount=z.number().nonnegative().max(1e9);
