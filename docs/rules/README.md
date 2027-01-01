@@ -4,7 +4,7 @@ What the owner has decided about the game and the site. Never guess a rule: if t
 
 The newest ruling wins. In order:
 
-1. [The rulings of January 1, 2027](owner-rulings-2027-01-01.md): bonuses and penalties, Spells at the table, life for Mana, Attributes past the maximum, Max Spheres, and what a G.O.D. owns
+1. [The rulings of January 1, 2027](owner-rulings-2027-01-01.md): bonuses and penalties, Spells at the table, life for Mana, Attributes past the maximum, Max Spheres, and what a G.O.D. owns. With them come [the fight rules of that day](fight-rules-2027-01-01.md) and [what a live fight could not do yet](live-fight-gaps-2027-01-01.md)
 2. [The rulings added to the 50](owner-rulings-added-2026-12-31.md): Evolutions, carrying too much, armor layers, Dodge, Spells that grow, and who some Spells reach. Then [the 50 rulings, December 31, 2026](owner-rulings-2026-12-31.md), and [what the site does with each](owner-rulings-status-2026-12-31.md)
 3. [Tabletop directions, December 29, 2026](tabletop-directions-2026-12-29.md), in the owner's own words, and the short version in [Tabletop continuation](tabletop-continuation.md)
 4. [Combat rulings](combat-rulings.md), the confirmed list

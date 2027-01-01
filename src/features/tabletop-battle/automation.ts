@@ -155,6 +155,8 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
     if(due.some(w=>w.review?.targets))requires.push("magic");
     const rolls=(await openRolls(tx,c,b)).filter(r=>due.some(w=>w.id===r.work)),choosing=rolls.find(r=>r.second);
     if(choosing)return wait(choosing.name+" is choosing between two rolls.");
+    const typed=rolls.find(r=>r.typed);
+    if(typed)return wait("Confirm the roll that "+typed.name+" made with their own dice.");
     const again=rolls.find(r=>r.player&&!r.first.succeeded&&r.quintessence>=1);
     return propose({requires,summary:"Resolve "+due.map(w=>w.label).join(", "),order:{op:"resolve"},holds:again&&again.name+" failed a roll and can still roll again"});
   }

@@ -70,6 +70,8 @@ export type Work={id:number;actor:number;source:string;label:string;reason?:stri
   away?:{id:number;lands?:boolean;reason?:string}[];
   /** It acts each Round while it lasts: how often it has so far, and the areas in which it does. */
   again?:EachRound&{done:number;groups:string[]};
+  /** What its actor threw with their own dice, for a roll that is made later. */
+  dice?:number;
   /** How many Rounds the G.O.D. said it lasts, where its own text leaves that open. */
   rounds?:number;
   /** What the G.O.D. said the surroundings do to it. It holds for the later Rounds too. */
@@ -89,6 +91,8 @@ export type Battle={
   interventions?:Record<number,{actor:number;input:import("@/features/tabletop-operations/defense-intervention-service").DefenseDeclarationInput}>;
   /** Sizes the G.O.D. gave this fight for areas the rules leave open, by form and step. */
   sizes?:Record<string,number>;
+  /** Rolls that players threw with their own dice, and that the G.O.D. hasn't confirmed yet. */
+  dice?:number[];
   /** The Combat Casting roll, for a response that is still open. */
   casting?:Record<number,number>;
   responding?:{remaining:number[];prior:Record<number,number>;events:Entry[];

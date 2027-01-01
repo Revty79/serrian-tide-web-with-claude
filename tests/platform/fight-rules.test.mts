@@ -197,7 +197,8 @@ async function until(done: (b: Battle) => Promise<boolean>, other: number, user?
 }
 
 /** A Horse next to someone kicks at them, and it's their turn to answer. They stand at 10, 10, and the Horse at 9, 10. */
-async function kicked(id: number, ...others: Parameters<typeof start>) {
+const kicked = (id: number, ...others: Parameters<typeof start>) => kicks(id, false, others);
+async function kicks(id: number, typed: boolean, others: Parameters<typeof start> = []) {
   await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
   await start({ character: id, side: "ally" }, { creature: horse, side: "enemy", at: { x: 9, y: 10 } }, ...others);
   const beast = who(await battle(), "Horse").id;
@@ -206,9 +207,11 @@ async function kicked(id: number, ...others: Parameters<typeof start>) {
   if (!ordinary(await battle()).includes(beast)) await order({ op: "step" });
   // The kick hits with nothing to spare, so the Dodge alone decides.
   const { dice } = await import("../fixtures/table.mjs"), strike = await table.strike(beast, id);
-  dice.push(Math.ceil((await review(beast, id)).review.targetNumber!));
-  await order(strike);
-  return { beast, answering: await asked(id) };
+  const enough = Math.ceil((await review(beast, id)).review.targetNumber!);
+  if (!typed) dice.push(enough);
+  assert.ok(strike.op === "choose");
+  await order({ ...strike, pick: { ...strike.pick, dice: typed ? enough : undefined } });
+  return { beast, enough, answering: await asked(id) };
 }
 /** The answer someone is asked for next. Everyone else passes. */
 async function asked(id: number) {
@@ -455,7 +458,7 @@ const second = (action: { kind: "reroll"; roll: number; revision: number } | { k
 const gives = (id: number, amount: number) => rows("update campaign_character_profile set quintessence=$2 where character_id=$1", [id, amount]);
 const quintessence = async (id: number) => (await rows<{ quintessence: number }>("select quintessence from campaign_character_profile where character_id=$1", [id]))[0].quintessence;
 /** Someone with a Dagger in hand that does 3 damage, next to an NPC they attack. */
-async function stabs(name: string, rolled: number, owner = "ann") {
+async function stabs(name: string, rolled: number, owner = "ann", typed?: number) {
   const { dice } = await import("../fixtures/table.mjs"), { readyOwnedWeaponInTransaction } = await import("@/features/items/equipment-state-service"), knife = await item("Dagger");
   const [profile] = await rows<{ id: number }>("update weapon_profiles set initiative_cost=3, damage='3' where item_id=$1 returning id", [knife]);
   const id = await character(name, owner, {}, owner === "god"), rival = await character("Rival", "god", {}, true);
@@ -465,8 +468,9 @@ async function stabs(name: string, rolled: number, owner = "ann") {
   await gives(id, 2);
   await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
   await order({ op: "balance", actor: id, value: 60, reason: "First" });
-  dice.length = 0; dice.push(rolled);
-  const { review: { targetNumber } } = await attack(id, rival, "Dagger", {}, owner === "god" ? undefined : owner);
+  dice.length = 0; if (!typed) dice.push(rolled);
+  const { review: { targetNumber }, use } = await review(id, rival, "Dagger");
+  await order({ op: "choose", actor: id, pick: { source: "authored", use, dice: typed } }, owner === "god" ? undefined : { id, user: owner });
   // Both choose at the same moment, so nothing is thrown until the other has chosen too.
   assert.deepEqual(await again(owner === "god" ? undefined : { id, user: owner }), []);
   await order({ op: "choose", actor: rival, pick: { source: "hold" } });
@@ -478,7 +482,7 @@ async function completed(id: number, rival: number) {
   await until(async b => {
     const [window] = await seen((tx, c, b) => windows(tx, b, c));
     if (window) await order({ op: "respond", actor: rival, opportunity: window.id, choice: "decline" });
-    return b.engine.pendingActions.some(a => a.actorCharacterId === id && a.status === "completed") && !window;
+    return b.engine.pendingActions.some(a => a.actorCharacterId === id && a.status === "completed" && !b.work.find(w => w.id === a.id)?.settled) && !window;
   }, rival);
 }
 
@@ -592,6 +596,112 @@ test("Second roll: Combat Casting can be thrown again while the attack still wai
   await assert.rejects(answer("decline"), new RegExp("Choose which roll to keep first")); assert.equal(label, "Combat Casting");
   await second({ kind: "keepRoll", roll, revision: 1, keep: "second" }, ann);
   assert.deepEqual(await choices(), ["decline", "dodge"]);
+});
+
+/** The rolls that don't count yet, as the G.O.D. or a player sees them. */
+const unsettled = async (player?: { id: number; user: string }) => {
+  const c = await db.transaction(tx => authorize(tx, { ...table.at(), user: player?.user ?? "god", player: player?.id }, player ? "player" : "owner")), { fightRolls } = await import("@/features/tabletop-battle/dice");
+  return seen((tx, _, b) => fightRolls(tx, c, b, player?.id));
+};
+/** Whether players may throw their own dice in this Session, and whether the G.O.D. confirms them. */
+const physical = async (mode: "allow" | "confirm" | "website") => {
+  const [{ n }] = await rows<{ n: number }>("select coalesce(max(revision),0)::int n from tabletop_live_decision where session_id=$1 and kind='physical' and subject='table'", [table.session]);
+  await executeCommand("god", { ...table.at(), request: crypto.randomUUID(), action: { kind: "physical", mode, revision: n } });
+};
+const typedRolls = async (id: number) => (await rows<{ result_total: number; method: string }>("select result_total, method from campaign_session_roll where roller_character_id=$1 and session_id=$2 order by id", [id, table.session])).map(({ result_total, method }) => [result_total, method]);
+
+test("Own dice: what a player threw counts like any roll, and only the G.O.D. can put it right", async () => {
+  for (const right of [undefined, 91]) {
+    const { id, rival, needed, ann } = await stabs("Thrower", 0, "ann", 81);
+    assert.deepEqual(await typedRolls(id), [[81, "entered"]]);
+    const [found] = await unsettled();
+    assert.deepEqual([found.name, found.total, found.needed, found.waits], ["Thrower", 81, needed, false]);
+    // Nothing of theirs waits, so there is nothing for them to read, and they can't change it.
+    assert.deepEqual(await unsettled(ann), []);
+    await assert.rejects(order({ op: "roll", roll: found.roll, total: 100, reason: "Mine" }, ann));
+    await assert.rejects(order({ op: "roll", roll: found.roll }), /Type in a different number/);
+    await assert.rejects(order({ op: "roll", roll: found.roll, total: 91 }), /Say why/);
+    if (right) await order({ op: "roll", roll: found.roll, total: right, reason: "The die said 91" });
+    await completed(id, rival); await land(id, rival);
+    assert.deepEqual((await hurt(rival)).map(([, damage]) => damage), [3 + Math.floor(((right ?? 81) - needed) / 10)]);
+    await assert.rejects(order({ op: "roll", roll: found.roll, total: 100, reason: "Too late" }), /already counts/);
+    assert.equal((await log()).some(line => /^G\.O\.D\. corrected a roll of Thrower: Dagger - attack · 81 → 91\.$/.test(line)), !!right, JSON.stringify(await log()));
+  }
+});
+
+test("Own dice: where the G.O.D. confirms them nothing counts until then, and the helper waits too", async () => {
+  const { proposal } = await import("@/features/tabletop-battle/automation"), { blank } = await import("@/features/tabletop-battle/policy");
+  const helper = () => seen((tx, c, b) => { b.control = { ...blank(), settings: { preset: "automatic", overrides: {} } }; return proposal(tx, c, b, 1); });
+  for (const right of [undefined, 91]) {
+    const begun = await stabs("Careful", 0, "ann", 81).then(async found => { await physical("confirm"); return found; });
+    // They chose before the G.O.D. asked for it, so this one counts.
+    assert.deepEqual((await unsettled()).map(({ waits }) => waits), [false]);
+    await completed(begun.id, begun.rival); await land(begun.id, begun.rival);
+    // The next one waits.
+    await order({ op: "balance", actor: begun.id, value: 60, reason: "Again" });
+    const { use, review: { targetNumber } } = await review(begun.id, begun.rival, "Dagger");
+    await order({ op: "choose", actor: begun.id, pick: { source: "authored", use, dice: 81 } }, begun.ann);
+    const { ordinary } = await import("@/features/tabletop-battle/state");
+    if (ordinary(await battle()).includes(begun.rival)) await order({ op: "choose", actor: begun.rival, pick: { source: "hold" } });
+    const [found] = await unsettled();
+    assert.deepEqual([found.waits, (await unsettled(begun.ann)).map(({ total, waits }) => [total, waits])], [true, [[81, true]]]);
+    await completed(begun.id, begun.rival);
+    await assert.rejects(order({ op: "resolve" }), /Confirm the roll that Careful made with their own dice first/);
+    const meanwhile = await helper();
+    assert.deepEqual([meanwhile.kind, meanwhile.kind === "wait" && meanwhile.reason], ["wait", "Confirm the roll that Careful made with their own dice."]);
+    await assert.rejects(order({ op: "roll", roll: found.roll }, begun.ann));
+    const before = (await hurt(begun.rival)).reduce((sum, [, damage]) => sum + Number(damage), 0);
+    await order({ op: "roll", roll: found.roll, total: right, reason: right ? "Misread" : undefined });
+    assert.deepEqual([(await unsettled()).map(({ waits }) => waits), await unsettled(begun.ann), (await helper()).kind], [[false], [], "ready"]);
+    await land(begun.id, begun.rival);
+    assert.equal((await hurt(begun.rival)).reduce((sum, [, damage]) => sum + Number(damage), 0) - before, 3 + Math.floor(((right ?? 81) - targetNumber!) / 10));
+  }
+});
+
+test("Own dice: where the site throws, nobody types a number in, and the G.O.D. always may", async () => {
+  const id = await character("Honest", "ann"), ann = { id, user: "ann" };
+  await open(id); await table.map({ [id]: { x: 10, y: 10 } }); await physical("website");
+  const { enough, answering } = await kicks(id, true), found = (await unsettled()).find(({ name }) => name === "Horse 1")!;
+  assert.ok(found, JSON.stringify(await unsettled())); assert.equal(found.total, enough);
+  await assert.rejects(order({ op: "respond", actor: id, opportunity: answering, choice: "dodge", dice: 90 }, ann), /the site throws the dice/);
+  // A Creature has no Quintessence to roll again with, and its roll can be put right all the same.
+  assert.deepEqual(await again(), []);
+  await order({ op: "roll", roll: found.roll, total: 1, reason: "It was a 01" });
+  const now = (await unsettled()).find(({ name }) => name === "Horse 1")!;
+  assert.deepEqual([now.total, now.how], [1, "Critical failure"]);
+});
+
+test("Own dice: a Dodge, a Combat Casting and a second roll", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), { windows } = await import("@/features/tabletop-battle/response");
+  const id = await character("Swift", "ann"), ann = { id, user: "ann" };
+  await gives(id, 1); await open(id); await table.map({ [id]: { x: 10, y: 10 } }); await physical("confirm");
+  const { beast, answering } = await kicked(id);
+  await assert.rejects(order({ op: "respond", actor: id, opportunity: answering, choice: "decline", dice: 90 }, ann), /Nothing is rolled for that/);
+  await order({ op: "respond", actor: id, opportunity: answering, choice: "dodge", dice: 2 }, ann);
+  const [mine] = await unsettled(ann);
+  assert.deepEqual([mine.total, mine.how], [2, "Failed"]);
+  // They pay for another throw before the first was confirmed. The G.O.D. confirms the one they keep.
+  await executeCommand("ann", { ...table.at(), player: id, request: crypto.randomUUID(), action: { kind: "reroll", roll: mine.roll, revision: 0, dice: 99 } });
+  await assert.rejects(order({ op: "roll", roll: mine.roll }), /choosing between two rolls/);
+  await second({ kind: "keepRoll", roll: mine.roll, revision: 1, keep: "second" }, ann);
+  assert.deepEqual((await unsettled(ann)).map(({ total }) => total), [99]);
+  await until(async b => b.engine.pendingActions.some(a => a.actorCharacterId === beast && a.status === "completed"), id, "ann");
+  await assert.rejects(order({ op: "resolve" }), /Confirm the roll that Swift made/);
+  await order({ op: "roll", roll: mine.roll }); await land(beast, id);
+  assert.deepEqual(await hurt(id), []);
+
+  const mage = await caster("Steady", { channeling: 10, combatCasting: 30 }), by = { id: mage, user: "ann" };
+  await open(mage); await physical("confirm"); await start({ character: mage, side: "ally" }, { creature: horse, side: "enemy" });
+  const horseAgain = who(await battle(), "Horse").id;
+  for (const actor of [mage, horseAgain]) await order({ op: "balance", actor, value: 30, reason: "Same moment" });
+  await order({ op: "step" });
+  await cast(mage, "Scorching Ray", horseAgain); await order(await table.strike(horseAgain, mage));
+  const window = async () => (await seen((tx, c, b) => windows(tx, b, c))).find(w => w.responder === mage)!.id;
+  dice.length = 0;
+  await order({ op: "respond", actor: mage, opportunity: await window(), choice: "combat-casting", dice: 99 }, by);
+  await assert.rejects(order({ op: "respond", actor: mage, opportunity: await window(), choice: "dodge" }, by), /The G\.O\.D\. confirms the Combat Casting roll first/);
+  await order({ op: "roll", roll: (await unsettled(by)).find(({ label }) => label === "Combat Casting")!.roll });
+  await order({ op: "respond", actor: mage, opportunity: await window(), choice: "dodge", dice: 90 }, by);
 });
 
 test("Second roll: a check the G.O.D. asked for can be thrown again until they rule on it or ask for the next", async () => {

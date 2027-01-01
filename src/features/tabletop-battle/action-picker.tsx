@@ -12,6 +12,7 @@ import {reviewAction} from "./actions";
 import type {CastingTerms} from "@/features/spell-construction/casting-terms";
 import type {AimPoint} from "@/features/tabletop-operations/called-shot";
 import {LastingFields,lastingFrom} from "./lasting-form";
+import {DiceField,useDice} from "@/features/tabletop-multiplayer/dice-field";
 
 type Table=Extract<BattleView,{kind:"battle"}>;
 type Result=Awaited<ReturnType<typeof reviewAction>>;
@@ -103,7 +104,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
   const [firing,changeFiring]=useState(0);
   const [pending,wait]=useState(false);
   const [review,preview]=useState<{choice:Selection;facts:Review;aimable:AimPoint[];healable:string[]}>();
-  const nonce=useRef(0);
+  const nonce=useRef(0),dice=useDice();
   function clear(){plan.settle();measure(undefined);nonce.current++;wait(false);warn("");show(undefined);preview(undefined);select(undefined);}
   async function inspect(choice?:Selection,spellKey?:string){
     const request=++nonce.current;
@@ -220,8 +221,9 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {facts.effects.length>0&&<span>Effects · {facts.effects.join(", ")}</span>}
         {facts.life&&<p role={facts.life.risked?undefined:"alert"}>{facts.life.missingMana} Mana short. {facts.life.risked?"If":"They can cast it anyway. If"} the Spell works, it takes {points(facts.life.hitPoints)}{facts.life.hitPointsLeft===null?"":" of the "+points(facts.life.hitPointsLeft)+" left"}{facts.life.hitPointsLeft===null||facts.life.hitPoints<facts.life.hitPointsLeft?"":facts.life.hitPoints>facts.life.hitPointsLeft?", and it kills the caster":", and the caster falls unconscious"}. If it fails, only the Mana is gone.{facts.life.raw&&" This is raw magic: once it begins, only the G.O.D. can stop it."}</p>}
         {facts.life&&!facts.life.risked&&<button className="st-button" disabled={pending} onClick={()=>void inspect({...review.choice,risk:true})}>Cast anyway and risk {points(facts.life.hitPoints)}</button>}
-        <Task scope={scope} submit="Commit action" disabled={facts.cost>(actor.initiative??0)||!!facts.life&&!facts.life.risked} after={()=>{clear();refresh();}}
-          action={{kind:"battle",token:table.token,order:{op:"choose",actor:actor.id,pick:{source:"authored",use:{...review.choice,review:facts.review}}}}}/>
+        {facts.targetNumber!==null&&<DiceField dice={dice}/>}
+        <Task scope={scope} submit="Commit action" disabled={facts.cost>(actor.initiative??0)||!!facts.life&&!facts.life.risked||facts.targetNumber!==null&&dice.missing} after={()=>{clear();refresh();}}
+          action={{kind:"battle",token:table.token,order:{op:"choose",actor:actor.id,pick:{source:"authored",use:{...review.choice,review:facts.review},dice:facts.targetNumber!==null?dice.dice:undefined}}}}/>
       </>}
     {pending&&<small role="status">Checking the current Character…</small>}
     {error&&<span role="alert">{error}</span>}
@@ -242,6 +244,7 @@ export function Response({table,scope,refresh,plan,request:r}:Controls&{plan:Pla
   const [found,set]=useState<Extract<Result,{kind:"responses"}>>();
   const [chosen,choose]=useState<Reaction>();
   const [error,warn]=useState("");
+  const dice=useDice();
   const reach=chosen?.key==="dodge"?found?.reach:undefined,square=plan.grid?.feet;
   const path=plan.dodging?.answer===r.id?plan.path:[];
   const room=!!reach&&!!square&&square<=reach.feet+1e-6;
@@ -265,9 +268,10 @@ export function Response({table,scope,refresh,plan,request:r}:Controls&{plan:Pla
           <span role="alert">{far?"That is "+feet(plan.preview!.feet)+". They can move up to "+feet(reach.feet)+".":"Choose clear, visible squares that fit the whole token."}</span>)}
         {!!path.length&&<button type="button" className="st-button" onClick={plan.undo}>Undo step</button>}
       </>)}
+      {chosen.rolls&&<DiceField dice={dice}/>}
       <div className="tb-line">
-      <Task scope={scope} after={()=>{plan.cancel();refresh();}} disabled={!!path.length&&(!plan.preview||far)} submit={"Confirm "+chosen.label} action={{kind:"battle",token:table.token,
-        order:{op:"respond",actor:r.actor,opportunity:r.id,choice:chosen.key,path:path.length?path:undefined}}}/>
+      <Task scope={scope} after={()=>{plan.cancel();refresh();}} disabled={!!path.length&&(!plan.preview||far)||chosen.rolls&&dice.missing} submit={"Confirm "+chosen.label} action={{kind:"battle",token:table.token,
+        order:{op:"respond",actor:r.actor,opportunity:r.id,choice:chosen.key,path:path.length?path:undefined,dice:chosen.rolls?dice.dice:undefined}}}/>
       <button className="st-button" onClick={()=>pick()}>Back</button></div></>:
       found?<>{found.choices.map(o=><button key={o.key} className="st-button" onClick={()=>pick(o)}>{o.label} · {o.cost} Initiative</button>)}
         <small>Only currently available responses are shown. Ask the G.O.D. about exceptions.</small></>:

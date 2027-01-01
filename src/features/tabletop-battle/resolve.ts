@@ -25,6 +25,8 @@ import {sizeKey,stance} from "./landing";
 import {ruleCondition,syncConditions} from "./conditions";
 import {actor,landingAreas,mayHaveEnded,ready,release,unresolved,waits,type Battle,type Entry,type Work} from "./state";
 import {describeDelay,reached} from "./delay";
+import {throwing} from "@/features/tabletop-multiplayer/dice";
+import {hold} from "./dice";
 import type {Order} from "./model";
 
 async function effects(tx:Tx,b:Battle,plan:number){
@@ -273,8 +275,9 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       logs.push({summary:actor(b,w.actor).name+" · "+w.label+" · The surroundings "+(said.percent===100?"change nothing":said.percent?"make it "+said.percent+"% as strong":"stop it")+(said.reason?". "+said.reason:"."),
         actors:[w.actor],evidence:{surroundings:said,about:w.review?.terms?.surroundings?.about}});
     }
-    const choosing=(await openRolls(tx,c,b)).find(r=>r.second&&due.some(w=>w.id===r.work));
+    const open=(await openRolls(tx,c,b)).filter(r=>due.some(w=>w.id===r.work)),choosing=open.find(r=>r.second),typed=open.find(r=>r.typed);
     ensure(!choosing,choosing?.name+" is choosing between two rolls.");
+    ensure(!typed,"Confirm the roll that "+typed?.name+" made with their own dice first.");
     for(const w of due){
       if(w.plan||w.defense?.length||w.aim||w.again||w.stage)continue;
       if(w.gear||w.equipment){
@@ -340,12 +343,13 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       for(const w of due.filter(w=>w.shot&&w.aim)){
         const a=actor(b,w.actor);
         const next=await commitFirearmAttackTriggerInTransaction(tx,ctx,controller(a,ctx.ownerUserId),w.shot!,
-          {method:"random",visibility:await rollVisibility(tx,c.session!,a)});
+          await throwing(tx,c,a,w.dice));
+        await hold(tx,c,b,a,w.dice,{action:next});
         const [declaration]=await rows<{id:number}>(tx,sql`select id from campaign_session_encounter_action_declaration
           where pending_action_id=${next} and encounter_id=${b.encounter}`);
         ensure(declaration&&w.review);
         w.settled=true;
-        b.work.push({...w,settled:false,id:next,aim:false,away:w.away?.map(({id})=>({id})),label:w.review.name,declaration:declaration.id});
+        b.work.push({...w,dice:undefined,settled:false,id:next,aim:false,away:w.away?.map(({id})=>({id})),label:w.review.name,declaration:declaration.id});
         logs.push({summary:a.name+" finished aiming.",actors:[w.actor],evidence:{shot:w.shot,next}});
       }
     }

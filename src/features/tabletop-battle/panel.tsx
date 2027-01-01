@@ -17,6 +17,8 @@ import {SourceRules} from "./source-rules";
 import {ActionPicker,Arrows,Going,Response,Outcomes,Distances,points} from "./action-picker";
 import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
 import {Falls,useFalls} from "./falls";
+import {FightRolls} from "./fight-rolls";
+import {DiceField,useDice} from "@/features/tabletop-multiplayer/dice-field";
 import {SecondRolls} from "@/features/tabletop-multiplayer/second-rolls";
 import type {Planner} from "./planner";
 import type {BattleView} from "./read";
@@ -143,8 +145,9 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   const [pick,select]=useState("");
   const [target,aim]=useState(0);
   const [mode,change]=useState("");
+  const dice=useDice(false);
   const options=b.paused?[]:p.options;
-  const selected=options.find(o=>o.source===pick);
+  const selected=options.find(o=>o.source===pick),rolls=!!selected&&["Strength","Grappling"].includes(selected.source)&&selected.label!=="Break free";
   const acting=p.acts&&!b.paused;
   // Raw magic that takes its caster's life is for the G.O.D. to stop, and not for the Player.
   const raw=p.detail?.pending?.raw,stops=raw?!p.controls:p.controls;
@@ -178,9 +181,10 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
             {p.detail?.modes.map(m=><option key={m.movementMode} value={m.movementMode}>{m.movementMode} · {Number(m.baseMovement.toFixed(3))} ft per point · +{m.normalTotalInitiative} per Round</option>)}</select></label>
           <small>They move the new way as soon as this is done. The Initiative that goes with it begins next Round.</small></>}
         {["Strength","Grappling"].includes(selected.source)&&<p>{selected.label==="Break free"?"The one holding on is paralyzed. No roll is needed.":<>Opposed {selected.source} · a failed escape still costs Initiative.</>}</p>}
+        {rolls&&<DiceField dice={dice}/>}
         {selected.source==="hold"&&<p>Keep your balance and stay ready to intervene.</p>}
         {selected.source==="pass"&&<p>Finish your choices for this Round. Keep unused Initiative.</p>}
-        <div className="tb-line"><Action ctx={{...ctx,refresh:()=>{select("");ctx.refresh();}}} order={{op:"choose",actor:p.id,pick:{source:selected.source,target:selected.source==="Grapple"?target:undefined,mode:selected.source==="mode"?mode:undefined}}} disabled={selected.cost<0||selected.cost>(p.initiative??0)||selected.source==="Grapple"&&!target||selected.source==="mode"&&!mode} label={"Confirm "+selected.label}/>
+        <div className="tb-line"><Action ctx={{...ctx,refresh:()=>{select("");ctx.refresh();}}} order={{op:"choose",actor:p.id,pick:{source:selected.source,target:selected.source==="Grapple"?target:undefined,mode:selected.source==="mode"?mode:undefined,dice:rolls?dice.dice:undefined}}} disabled={rolls&&dice.missing||selected.cost<0||selected.cost>(p.initiative??0)||selected.source==="Grapple"&&!target||selected.source==="mode"&&!mode} label={"Confirm "+selected.label}/>
           <button className="st-button" onClick={()=>select("")}>Cancel</button></div></div>}
     {!selected&&acting&&<ActionPicker key={b.token} plan={plan} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
     {!selected&&p.id>0&&acting&&<Gear key={b.token+"-gear"} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
@@ -323,6 +327,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
           <p>To play another Scene first. Initiative, unfinished actions, wounds and poisons all wait, and so does everyone in this Scene. Another Scene can have its own fight meanwhile.</p>
           <div className="tb-line"><Action ctx={ctx} order={{op:"setAside"}} label="Set it aside"/></div></details>}
         <Falls falls={falls} own={b.participants.find(a=>a.own)?.id} preview={preview} show={id=>{plan.cancel();inspect(id);}}/>
+        {!preview&&!!b.rolls.length&&<FightRolls scope={scope} table={b} refresh={refresh}/>}
         {!preview&&!b.paused&&<SecondRolls scope={scope} refresh={refresh}/>}
         <div className="tb-list">{b.participants.map(a=><button className="st-button" key={a.id} onClick={()=>{plan.cancel();inspect(a.id);}} aria-pressed={p?.id===a.id}>
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>

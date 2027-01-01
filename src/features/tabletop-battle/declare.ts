@@ -17,7 +17,8 @@ import {prepareContests} from "./grapple";
 import {answered,planRoutes} from "./path-service";
 import {planModes} from "./modes";
 import {pendingId,persistClock,runtime} from "./clock";
-import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
+import {ownDice,throwing} from "@/features/tabletop-multiplayer/dice";
+import {hold} from "./dice";
 
 export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>{
   const remaining=ordinary(b);
@@ -27,10 +28,14 @@ export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>
     return seal(b,d);
   }
   ensure(!held||stepsIn(b,d.actor),"That option is no longer available.");
+  // Nothing of an escape waits for the G.O.D., so nobody could confirm its roll.
+  if(d.pick.dice)await ownDice(tx,c,actor(b,d.actor),!!d.pick.use);
   // Whoever steps in after a Hold doesn't wait for the others. Theirs comes first.
   const group=[...b.sealed,d];
   const pending=!held&&remaining.length>1;
   const queue=await prepareChoices(tx,c,b,pending?[d]:group);
+  const mine=queue.find(q=>q.id===d.actor);
+  ensure(!d.pick.dice||!mine||(mine.draft||mine.shot)&&mine.review.targetNumber!==null,"Nothing is rolled for that.");
   const immediate=queue.find(q=>q.handling&&q.review.cost===0);
   if(immediate?.handling){
     ensure(d.actor===immediate.id&&!b.responding);
@@ -75,6 +80,7 @@ async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[
   b.sealed=[];
   // Check the choices this module starts itself before the authored ones move
   // the clock: they were all made at the same point.
+  const dice=(id:number)=>group.find(s=>s.actor===id)?.pick.dice;
   const local=group.filter(s=>!s.review).map(request=>({request,choice:verify(b,request)}));
   const earlier=b.engine.pendingActions.map(p=>p.id);
   const drafts=[];
@@ -103,18 +109,20 @@ async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[
   for(const {shot,context,who,id,review} of queue){
     if(!shot)continue;
     const {attackId,status}=await declareFirearmAttackInTransaction(tx,context,who,{...shot,idempotencyKey:randomUUID(),
-      roll:{method:"random",visibility:await rollVisibility(tx,c.session!,actor(b,id))}});
+      roll:await throwing(tx,c,actor(b,id),dice(id))});
     const row=await one<{action:number;declaration:number}>(tx,sql`select coalesce(aim_pending_action_id,trigger_pending_action_id) as action,
       coalesce(aim_declaration_id,trigger_declaration_id) as declaration from campaign_session_encounter_firearm_attack
       where encounter_id=${b.encounter} and id=${attackId} and actor_participant_id=${id}`);
     ensure(row.action&&row.declaration);
     const aim=status==="aiming",label=(aim?"Aim · ":"")+review.name;
-    b.work.push({id:row.action,actor:id,source:"authored",label,shot:attackId,aim,review,declaration:row.declaration});
+    // While they aim nothing is rolled yet. Their own dice count once they fire.
+    if(!aim)await hold(tx,c,b,actor(b,id),dice(id),{action:row.action});
+    b.work.push({id:row.action,actor:id,source:"authored",label,shot:attackId,aim,review,declaration:row.declaration,...aim&&dice(id)?{dice:dice(id)}:{}});
     result.push({summary:actor(b,id).name+" began "+label,actors:[id],evidence:{review,attackId,...row}});
   }
   for(const {key,context,who,id,review,draft} of drafts){
-    const action=await commitActionDeclarationInTransaction(tx,context,who,key,
-      {method:"random",visibility:await rollVisibility(tx,c.session!,actor(b,id))});
+    const action=await commitActionDeclarationInTransaction(tx,context,who,key,await throwing(tx,c,actor(b,id),dice(id)));
+    await hold(tx,c,b,actor(b,id),dice(id),{action});
     if(review.approval&&draft.sourceKind==="weapon")await linkPlayerCombatRulingOutcomeInTransaction(tx,context,context.ownerUserId,review.approval,{declarationId:key});
     b.work.push({id:action,actor:id,label:review.name,source:"authored",review,declaration:key,cell:review.melee?actor(b,review.target).at:undefined});
     result.push({summary:actor(b,id).name+" began "+review.name,actors:[id],evidence:{review,action,key}});

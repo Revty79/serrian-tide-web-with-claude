@@ -12,6 +12,8 @@ const reason=z.string().trim().min(1).max(600);
 const label=z.string().trim().min(1).max(120);
 const size=z.int().min(1).max(32);
 const fact=z.number().positive().max(1e9);
+/** What someone threw with their own dice. 00 is 100. */
+const dice=z.int().min(1).max(100).optional();
 const delay=z.strictObject({round:positive,at:z.number().nonnegative().max(1e6).optional()}) satisfies z.ZodType<Delay>;
 export const entrant=z.strictObject({
   character:id.optional(),creature:positive.optional(),side:z.enum(["ally","enemy","neutral"]),hidden:z.boolean(),
@@ -41,7 +43,7 @@ export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),ta
 export type Selection=z.infer<typeof selection>;
 export const pick=z.strictObject({source:label,target:id.optional(),use:selection.extend({review:z.string().regex(/^[a-f0-9]{64}$/)}).optional(),path:z.array(point).min(1).max(128).optional(),
   // Walking, flying and so on, as it is written on them.
-  mode:label.optional()});
+  mode:label.optional(),dice});
 export type PickAction=z.infer<typeof pick>;
 const change={actor:id,reason};
 const amount=z.number().nonnegative().max(1e9);
@@ -130,7 +132,9 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("permit"),opportunity:positive,mode:z.enum(["tackle","intervention"]),label,reason,
     cost:fact.optional(),target:z.number().min(-100000).max(100000).optional()}),
   z.strictObject({op:z.literal("awareness"),opportunity:positive,allow:z.boolean(),reason}),
-  z.strictObject({op:z.literal("respond"),actor:id,opportunity:positive,choice:z.string().min(1).max(160),path:z.array(point).min(1).max(128).optional()}),
+  z.strictObject({op:z.literal("respond"),actor:id,opportunity:positive,choice:z.string().min(1).max(160),path:z.array(point).min(1).max(128).optional(),dice}),
+  // The G.O.D. confirms what a player threw with their own dice, or corrects a roll that doesn't count yet.
+  z.strictObject({op:z.literal("roll"),roll:positive,total:dice,reason:reason.optional()}),
   z.strictObject({op:z.literal("step")}),
   z.strictObject({op:z.literal("round")}),
   z.strictObject({op:z.literal("pause"),paused:z.boolean()}),

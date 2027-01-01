@@ -13,8 +13,9 @@ import {governingSkillIds} from "@/features/tabletop-operations/roll-mechanical-
 import {readEffectiveRollSnapshotInTransaction,recordRollInTransaction} from "@/features/tabletop-operations/roll-runtime-service";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority";
-import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {endWork} from "./contact";
+import {throwing} from "@/features/tabletop-multiplayer/dice";
+import {hold} from "./dice";
 import {giveLifeForManaInTransaction,readLifeToGiveInTransaction} from "@/features/active-state/active-mana-service";
 import type {Order} from "./model";
 import {actor,type Battle,type Entry} from "./state";
@@ -51,7 +52,7 @@ export async function giveLife(tx:Tx,b:Battle,o:Extract<Order,{op:"giveLife"}>):
 }
 
 /** Gives up the Spell, or rolls Combat Casting to keep it going. The defense itself is chosen afterwards. */
-export async function interruptedCaster(tx:Tx,c:Context,b:Battle,id:number,opportunity:number,choice:"stop-casting"|"combat-casting"):Promise<Entry[]>{
+export async function interruptedCaster(tx:Tx,c:Context,b:Battle,id:number,opportunity:number,choice:"stop-casting"|"combat-casting",dice?:number):Promise<Entry[]>{
   const spell=await casting(tx,c,b,id,opportunity),a=actor(b,id);
   ensure(spell,"That Spell has already ended.");
   if(choice==="stop-casting"){
@@ -62,10 +63,11 @@ export async function interruptedCaster(tx:Tx,c:Context,b:Battle,id:number,oppor
   }
   ensure(spell.canRoll&&spell.skill&&spell.target!==null);
   const roll=await recordRollInTransaction(tx,{campaignId:c.campaign,userId:c.user,readAs:a.player?"player":"god-owner",canRecordGodOnly:!a.player,characterId:a.player?id:null},
-    {sessionId:c.session!,sceneId:b.scene,encounterId:b.encounter,rollerCharacterId:id,method:"random",purposeKind:"ability",
-      visibility:await rollVisibility(tx,c.session!,a),label:"Combat Casting",mechanical:{governingSource:spell.skill.rollGoverningSource,modifiers:spell.modifiers}});
+    {sessionId:c.session!,sceneId:b.scene,encounterId:b.encounter,rollerCharacterId:id,purposeKind:"ability",
+      ...await throwing(tx,c,a,dice),label:"Combat Casting",mechanical:{governingSource:spell.skill.rollGoverningSource,modifiers:spell.modifiers}});
   const {outcome}=resolvePercentileCheck({originalTarget:spell.target,resultTotal:roll.resultTotal});
   (b.casting??={})[opportunity]=roll.id;
+  await hold(tx,c,b,a,dice,{roll:roll.id});
   return [{summary:a.name+" rolled "+roll.resultTotal+" for Combat Casting. "+(outcome==="success"?"They can defend and keep casting.":"It didn't help this time."),
     actors:[id],evidence:{roll:roll.id,target:spell.target,outcome}}];
 }

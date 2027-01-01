@@ -8,7 +8,6 @@ import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/
 import {tooBusyToRespond} from "@/features/tabletop-operations/initiative-runtime";
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
-import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {openRolls} from "@/features/tabletop-multiplayer/reroll";
 import {recognized,actor,initiative,rawMagic,ready,type Battle,type Entry} from "./state";
 import {runtime} from "./clock";
@@ -16,6 +15,8 @@ import {index} from "@/features/tabletop-map/model";
 import {site} from "./admission";
 import {controller} from "./source";
 import {casting,interruptedCaster} from "./casting";
+import {ownDice,throwing} from "@/features/tabletop-multiplayer/dice";
+import {hold} from "./dice";
 import {answered,dodgeReach,planDodge} from "./path-service";
 import type {Order} from "./model";
 
@@ -103,12 +104,12 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
   }
   for(const item of candidates){
     if(!item.input){
-      choices.push({...item,cost:0});
+      choices.push({...item,cost:0,rolls:item.key==="combat-casting"});
       continue;
     }
     try{
       const checked=await previewDefenseInterventionInTransaction(tx,context,who,item.input);
-      choices.push({...item,cost:checked.initiativeCost});
+      choices.push({...item,cost:checked.initiativeCost,rolls:checked.rollRequired});
     }catch(error){
       if(item.key==="decline"||!(error instanceof Error)||"query" in error)throw error;
       // An incomplete or unavailable defense is never a free roll.
@@ -130,7 +131,9 @@ export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract
     return [{summary:a.name+(o.allow?" can respond.":" is ineligible to respond."),actors:[a.id],evidence:o,private:true}];
   }
   ensure(a.id===o.actor&&!window.requiresReview&&(a.player?c.player===a.id&&a.player===c.user:!c.player));
-  ensure(!b.casting?.[window.id]||!(await openRolls(tx,c,b)).some(r=>r.window===window.id&&r.second),"Choose which roll to keep first.");
+  const earlier=b.casting?.[window.id]?(await openRolls(tx,c,b)).find(r=>r.window===window.id):undefined;
+  ensure(!earlier?.second,"Choose which roll to keep first.");
+  ensure(!earlier?.typed,"The G.O.D. confirms the Combat Casting roll first.");
   const {context,who,choices}=await prepareResponses(tx,c,b,window);
   const choice=choices.find(item=>item.key===o.choice);
   ensure(choice,"That response is no longer available.");
@@ -138,10 +141,12 @@ export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract
     ensure(choice.key==="dodge","Only a Dodge lets them move.");
     await planDodge(tx,c,b,a.id,o.path);
   }
-  if(!choice.input)return interruptedCaster(tx,c,b,a.id,window.id,choice.key as "stop-casting"|"combat-casting");
+  ensure(!o.dice||choice.rolls,"Nothing is rolled for that.");
+  if(o.dice)await ownDice(tx,c,a);
+  if(!choice.input)return interruptedCaster(tx,c,b,a.id,window.id,choice.key as "stop-casting"|"combat-casting",o.dice);
   const before=initiative(b,a.id).currentInitiative;
-  const reaction=await declareDefenseInterventionInTransaction(tx,context,who,choice.input,
-    {method:"random",visibility:await rollVisibility(tx,c.session!,a)});
+  const reaction=await declareDefenseInterventionInTransaction(tx,context,who,choice.input,await throwing(tx,c,a,o.dice));
+  await hold(tx,c,b,a,o.dice,{reaction});
   b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   if(choice.input.reactionType==="tackle"){
     ensure(window.partner,"A Tackle needs an open response for the target.");

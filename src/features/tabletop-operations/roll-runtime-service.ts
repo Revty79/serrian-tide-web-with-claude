@@ -852,12 +852,12 @@ export async function rollAgainInTransaction(
   tx: RollRuntimeTransaction,
   scope: SecondRollScope,
   rollId: number,
-  randomSource: RollRandomSource = secureRandomSource,
+  thrown: Readonly<{ method: RollMethod; enteredTotal?: number }> = { method: "random" },
 ): Promise<number> {
   const { locked, amendments } = await lockRollWithAmendments(tx, scope.campaignId, scope.sessionId, rollId);
   const first = parseRollMechanicalSnapshot(amendments.findLast(({ kind }) => kind === "correction")?.mechanicalSnapshot ?? locked.mechanicalSnapshot);
   if (!first) throw new Error("This roll has no number to reach, so it can't be rolled again.");
-  const { resultTotal } = generateRandomRoll(randomSource);
+  const resultTotal = thrown.enteredTotal ?? generateRandomRoll(secureRandomSource).resultTotal;
   const mechanicalSnapshot = buildRollMechanicalSnapshot(first.governingSource, resultTotal, first.resolution.modifiers, "original-roll");
   const [created] = await tx.insert(campaignSessionRoll).values({
     campaignId: locked.campaignId,
@@ -867,7 +867,7 @@ export async function rollAgainInTransaction(
     rollerCharacterId: locked.rollerCharacterId,
     targetCharacterId: locked.targetCharacterId,
     recordedByUserId: scope.userId,
-    method: "random",
+    method: thrown.method,
     visibility: locked.visibility,
     purposeKind: locked.purposeKind,
     label: `Second roll · ${locked.label}`.slice(0, 200),
@@ -898,6 +898,18 @@ export async function keepSecondRollInTransaction(
     await recordActionRollStateInTransaction(tx, locked.pendingActionId, scope.userId, locked.id, thrown.resolution.requiresGodRuling);
   }
   return mechanicalSnapshot;
+}
+
+/** The G.O.D. puts a roll right that hasn't counted yet. What was thrown stays in the record. The caller checks who may do this. */
+export async function settleRollInTransaction(tx: RollRuntimeTransaction, scope: SecondRollScope, rollId: number, resultTotal: number, reason: string): Promise<void> {
+  const { locked, amendments } = await lockRollWithAmendments(tx, scope.campaignId, scope.sessionId, rollId);
+  const first = parseRollMechanicalSnapshot(amendments.findLast(({ kind }) => kind === "correction")?.mechanicalSnapshot ?? locked.mechanicalSnapshot);
+  if (!first) throw new Error("This roll has no number to reach.");
+  const mechanicalSnapshot = buildRollMechanicalSnapshot(first.governingSource, resultTotal, first.resolution.modifiers, "corrected-result");
+  await insertRollAmendment(tx, scope, locked, amendments.at(-1)?.id ?? null, { kind: "correction", reason, mechanicalSnapshot });
+  if (locked.pendingActionId !== null) {
+    await recordActionRollStateInTransaction(tx, locked.pendingActionId, scope.userId, locked.id, mechanicalSnapshot.resolution.requiresGodRuling);
+  }
 }
 
 export async function recordRollRulingInTransaction(

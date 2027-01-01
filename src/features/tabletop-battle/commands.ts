@@ -31,6 +31,7 @@ import {cure,poison} from "./poison";
 import {ruleCondition,ruleWake,reviewHealth,wake} from "./conditions";
 import {ruleSource} from "./source-ruling";
 import {choose} from "./declare";
+import {ruleRoll} from "./dice";
 import {settlePaths} from "./path-service";
 import {newPools} from "./modes";
 import {advance} from "./flow";
@@ -44,7 +45,7 @@ const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award
 
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
-  "release","stop","cure","giveBack","affect","unaffect","side","reveal"]);
+  "release","stop","cure","giveBack","affect","unaffect","side","reveal","roll"]);
 const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range","delay"]);
 
 /** Everyone shares one clock, so a paused Scene, a paused fighter or an undecided trap holds the fight.
@@ -99,6 +100,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   // Cover, a shove or a Spell's own effect counts before the others answer or the results are in.
   if(o.op==="affect")return affect(tx,c,b,o);
   if(o.op==="unaffect")return unaffect(tx,c,b,o);
+  if(o.op==="roll")return ruleRoll(tx,c,b,o);
   if(o.op==="endSpell")return endSpell(b,o);
   const pending=await windows(tx,b,c);
   if(o.op==="permit")return permit(tx,c,b,pending,o);

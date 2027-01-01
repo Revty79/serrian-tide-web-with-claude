@@ -32,6 +32,7 @@ export function verify(b:Battle,d:Locked){
     a.cost=d.route.cost;
   }else requireRule(!d.pick.path,"Unexpected movement.");
   requireRule((a.source==="mode")===!!d.mode,"Choose another way to move.");
+  requireRule(!d.pick.dice||d.contest?.attempt!==undefined,"Nothing is rolled for that.");
   if(d.mode)a.label="Change to "+d.mode.movementMode;
   const issue=initiativeAffordabilityIssue(a.cost,initiative(b,d.actor).currentInitiative);
   requireRule(!issue,issue??"Insufficient Initiative.");
@@ -58,7 +59,7 @@ export function seal(b:Battle,d:Locked):Entry[]{
 export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof verify>}[],ids?:number[],alongside:number[]=[]):Entry[]{
   const started=[...alongside];
   const results:Entry[]=[];
-  for(const {request:{actor:id,route,contest,mode},choice} of orders){
+  for(const {request:{actor:id,pick:{dice},route,contest,mode},choice} of orders){
     const actorName=actor(b,id).name;
     const before=initiative(b,id).currentInitiative;
     if(choice.source==="hold")b.engine=clock.holdInitiative(b.engine,id,started);
@@ -72,7 +73,7 @@ export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof v
         actionKind:route?"tactical-move":contest?"contest":mode?"movement-mode":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,
         heldIntervention:initiative(b,id).participationStatus==="holding",alongside:started});
       started.push(action);
-      b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest,mode});
+      b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest,mode,...contest&&dice?{dice}:{}});
       b.offers=b.offers.filter(o=>o!==option);
     }
     results.push({summary:actorName+" · "+choice.label,actors:[id],evidence:{before,cost:choice.cost,projected:before-choice.cost}});

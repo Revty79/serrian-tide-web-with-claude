@@ -123,8 +123,8 @@ export async function settleContests(tx:Tx,c:Context,b:Battle){
       continue;
     }
     const checks=[];
-    for(const [id,target,modifiers] of [[a.id,test.attempt,test.successes?.[0]],[other.id,test.resistance,test.successes?.[1]]] as const){
-      const record=await roll(tx,c,b,id,"Opposed "+test.kind,target);
+    for(const [id,target,modifiers,dice] of [[a.id,test.attempt,test.successes?.[0],w.dice],[other.id,test.resistance,test.successes?.[1],undefined]] as const){
+      const record=await roll(tx,c,b,id,"Opposed "+test.kind,target,dice);
       const result=resolvePercentileCheck({originalTarget:target,resultTotal:record.resultTotal,modifiers});
       checks.push(result);
       logs.push({actors:[id],summary:actor(b,id).name+" rolled "+result.resultTotal+" for "+test.kind+".",evidence:{record,result}});

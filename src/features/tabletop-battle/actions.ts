@@ -49,7 +49,7 @@ export async function reviewAction(input:unknown){
         const response=pending.find(w=>w.id===opportunity&&w.responder===id&&!w.requiresReview);
         ensure(response&&!b.paused);
         const {choices,reach}=await withBattleRules(tx,c,b,()=>prepareResponses(tx,c,b,response));
-        return {kind:"responses" as const,reach,choices:choices.map(({key,label,cost})=>({key,label,cost}))};
+        return {kind:"responses" as const,reach,choices:choices.map(({key,label,cost,rolls})=>({key,label,cost,rolls}))};
       }
       ensure(!b.ended&&!pending.length);
       if(gear||choice?.gear){

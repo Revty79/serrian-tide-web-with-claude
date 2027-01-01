@@ -26,7 +26,7 @@ export const command = z.discriminatedUnion("kind",[
   z.object({kind:z.literal("sheetPolicy"),enabled:z.boolean(),revision:amount}),
   z.object({kind:z.literal("sheetAccess"),characters:ids,revision:amount,policy:amount,review:z.string().regex(/^[a-f0-9]{64}$/),
     parts:z.array(z.enum(sheetParts)).max(sheetParts.length).refine(v=>new Set(v).size===v.length),confirmed}),
-  z.object({kind:z.literal("reroll"),roll:id,revision:amount}),
+  z.object({kind:z.literal("reroll"),roll:id,revision:amount,dice:integer(1,100).optional()}),
   z.object({kind:z.literal("keepRoll"),roll:id,revision:amount,keep:z.enum(["first","second"])}),
   z.object({kind:z.literal("result"),roll:id,characters:ids,revision:amount,confirmed}),
   z.object({kind:z.literal("rollPolicy"),mode:z.enum(rollPolicies),revision:amount}),
