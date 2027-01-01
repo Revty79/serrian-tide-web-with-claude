@@ -141,6 +141,25 @@ test("M6: what was already on its way to someone who gives up still lands", asyn
   assert.ok((await battle()).actors.find(a => a.id === guard)!.yielded);
 });
 
+test("M6: someone who gave up can still be reached, and fights on after they left and came back", async () => {
+  const id = await character("Avenger", "ann"), guard = await character("Turncoat", "god", {}, true);
+  await open(id, guard); await start({ character: id, side: "ally" }, { character: guard, side: "enemy" }, { creature: horse, side: "ally" });
+  const beast = who(await battle(), "Horse").id, { npcRewardEvidence } = await import("@/features/tabletop-operations/combat-xp"), { combatParticipationState } = await import("@/features/tabletop-operations/combat-participation-service");
+  const stored = async () => (await rows<{ local: unknown }>("select local_state_json local from campaign_session_encounter_participant where character_id=$1", [guard]))[0].local;
+  const strike = async () => { await order({ op: "balance", actor: beast, value: 60, reason: "First" }); await attack(beast, guard); await land(beast, guard); };
+  await order({ op: "yield", actor: guard, reason: "Drops the spear" });
+  await strike();
+  const first = (await health(guard)).state.totalDamage;
+  assert.ok(first > 0);
+  // They go, and the record that they gave up goes with them. Coming back ends it.
+  await order({ op: "leave", actor: guard, reason: "Led away" });
+  assert.ok(npcRewardEvidence(await stored()));
+  await order({ op: "return", actor: guard, reason: "Breaks free" });
+  assert.deepEqual([combatParticipationState(await stored()).departed, !!npcRewardEvidence(await stored())], [false, false]);
+  await strike();
+  assert.ok((await health(guard)).state.totalDamage > first);
+});
+
 test("M2: changing from walking to flying costs 5 Initiative, and the new Initiative begins next Round", async () => {
   const id = await character("Winged", "ann"), friend = await character("Walker", "bob");
   await rows("insert into race_movement_modes (race_id, movement_mode, base_value, sort_order) values ($1, 'Fly', 6, 9)", [human]);

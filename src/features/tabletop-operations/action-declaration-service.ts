@@ -294,7 +294,11 @@ async function assertParticipants(
   const { assertCombatantCanChooseInTransaction } = await import("./combat-condition-service");
   if (characterIds.length) await assertCombatantCanChooseInTransaction(tx, context.encounterId, characterIds[0]);
   const { combatParticipationState } = await import("./combat-participation-service");
-  if (rows.some(({ localState }) => combatParticipationState(localState).departed)) throw new Error("A selected combatant has left active combat. The G.O.D. must confirm its return before new declarations or targeting.");
+  // Someone who gave up stays where they are: they can still be reached, but they don't act.
+  if (rows.some(({ characterId, localState }) => {
+    const { departed, departureKind } = combatParticipationState(localState);
+    return departed && (departureKind !== "surrender" || characterId === characterIds[0]);
+  })) throw new Error("A selected combatant has left active combat. The G.O.D. must confirm its return before new declarations or targeting.");
 }
 
 async function lockDeclaration(

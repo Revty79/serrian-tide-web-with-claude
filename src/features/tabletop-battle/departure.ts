@@ -32,18 +32,22 @@ export async function giveUp(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"giveU
 }
 
 // The award an NPC leaves behind when they give up needs this record. It ends when they fight again.
-async function surrender(tx:Tx,c:Context,b:Battle,id:number,operation:"surrender"|"arrive",reason:string){
+async function participation(tx:Tx,b:Battle,id:number){
   const [member]=await rows<{local:unknown}>(tx,sql`select local_state_json as local from campaign_session_encounter_participant
     where encounter_id=${b.encounter} and character_id=${id}`);
+  return combatParticipationState(member?.local);
+}
+async function surrender(tx:Tx,c:Context,b:Battle,id:number,operation:"surrender"|"arrive",reason:string){
   await changeCombatParticipationInTransaction(tx,b.encounter,{authority:"god-owner",userId:c.user},
-    {participantId:id,operation,reason,requestKey:randomUUID(),expectedRevision:combatParticipationState(member?.local).revision});
+    {participantId:id,operation,reason,requestKey:randomUUID(),expectedRevision:(await participation(tx,b,id)).revision});
 }
 
 /** Someone comes back, or an NPC who gave up fights again. */
 export async function comeBack(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"return"}>):Promise<Entry[]>{
   const a=actor(b,o.actor);
   ensure(!c.player);
-  if(!a.yielded)return [adjust(b,o)];
+  // Whoever gave up first and left afterwards still has that record.
+  if(!(await participation(tx,b,a.id)).departed)return [adjust(b,o)];
   ensure(!a.unable,"Only a capable departed participant may return.");
   await surrender(tx,c,b,a.id,"arrive",o.reason);
   b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
