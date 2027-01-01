@@ -364,13 +364,17 @@ test("Area Healing changes only the selected actual Pool, and Total by the same 
   assert.equal(after.tracks.find(({ key }) => key === "torso")?.damage, 6);
 });
 
-test("legacy Healing stays Manual while Manual-only Spells remain ready", () => {
-  const spell = spellWith(container("root", [effect("legacy-heal", "healing", 7)]));
-  const plan = planSpellCast({ source: source(spell), caster: caster() });
-  assert.equal(plan.status, "ready");
-  assert.equal(plan.automaticApplications.length, 0);
-  assert.equal(plan.manualEffects.length, 1);
-  assert.match(plan.manualEffects[0]!.description, /Healing amount: 7/);
+test("healing that isn't for the whole body heals by itself: one part, and what is left moves on", () => {
+  const hurt = target(2, "Target", { totalDamage: 9, pools: [{ poolKey: "head", poolNameSnapshot: "Head", damage: 3 }, { poolKey: "torso", poolNameSnapshot: "Torso", damage: 6 }] });
+  const healed = (applications: SpellCastRuntimeSelections["applications"] = {}) => {
+    const plan = planSpellCast({ source: source(spellWith(container("root", [effect("mend", "healing", 7)]))), caster: caster(), targets: [hurt], selections: selections({ root: [2] }, applications) });
+    assert.deepEqual([plan.status, plan.manualEffects], ["ready", []]);
+    const { after } = plan.automaticApplications[0]!.plan.healthResult!;
+    return [after.totalDamage, ...["head", "torso"].map((key) => after.tracks.find((track) => track.key === key)?.damage)];
+  };
+  // Nobody has to choose. It starts at the Head, which has the smaller share of its Health left.
+  assert.deepEqual(healed(), [2, 0, 2]);
+  assert.deepEqual(healed({ [getSpellCastApplicationKey("mend", 2)]: { poolKey: "torso" } }), [2, 2, 0]);
 });
 
 test("mixed automatic and Manual consequences remain distinct and ordered", () => {

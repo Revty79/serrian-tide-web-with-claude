@@ -1246,6 +1246,7 @@ function localApplication(value: unknown): Record<string, unknown> {
 /** An attack always names the part it hit. An effect that goes through the whole body has nothing to do with it. */
 function repeatsWhere(effect: HealthDamageEffect | HealthHealEffect, place: { poolKey?: unknown; hitLocationNumber?: unknown }) {
   const application = effect.kind === "health.heal" ? effect.scope : effect.application;
+  if (application === "moves-on") throw new Error("Healing over time is for the whole body or for one part.");
   return application === "full-body" ? { application } : { application, poolKey: place.poolKey as string | null | undefined, hitLocationNumber: place.hitLocationNumber as number | null | undefined };
 }
 
@@ -1293,6 +1294,7 @@ async function applyDirectCreatureEffect(
     return applyDirectCreatureHealthInTransaction(tx, {
       encounterId: context.encounterId, sceneId: context.sceneId, sessionId: context.sessionId, campaignId: context.campaignId,
       participantId: effectRow.targetParticipantId, effectKind: final.effect.kind, amount: final.effect.amount,
+      ...(final.effect.kind === "health.heal" && final.effect.first ? { first: final.effect.first } : {}),
       application: final.effect.kind === "health.heal" ? final.effect.scope : final.effect.application === "full-body" ? "full-body" : "area",
       poolKey: application.poolKey as string | null | undefined, hitLocationNumber: application.hitLocationNumber as number | null | undefined,
       partAmounts: final.application.partAmounts,

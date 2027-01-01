@@ -354,12 +354,21 @@ async function resolveFirearmActor(
 }
 
 /** The parts of someone in this fight that can be aimed at. */
-export async function readAimPointsInTransaction(tx: FirearmAttackTransaction, encounterId: number, participantId: number) {
+async function bodyInTransaction(tx: FirearmAttackTransaction, encounterId: number, participantId: number) {
   const [target] = await tx.select({ id: campaignSessionEncounterParticipant.characterId, participantKind: campaignSessionEncounterParticipant.participantKind,
     creatureSnapshot: campaignSessionEncounterParticipant.creatureSnapshotJson, npcKind: campaignCharacter.npcKind }).from(campaignSessionEncounterParticipant)
     .leftJoin(campaignCharacter, eq(campaignCharacter.id, campaignSessionEncounterParticipant.characterId))
     .where(and(eq(campaignSessionEncounterParticipant.encounterId, encounterId), eq(campaignSessionEncounterParticipant.characterId, participantId))).limit(1);
-  return aimPoints((target && await targetAnatomy(tx, target))?.hitLocations ?? []);
+  return target ? targetAnatomy(tx, target) : null;
+}
+export async function readAimPointsInTransaction(tx: FirearmAttackTransaction, encounterId: number, participantId: number) {
+  return aimPoints((await bodyInTransaction(tx, encounterId, participantId))?.hitLocations ?? []);
+}
+/** The names of the parts that these people have, each once. */
+export async function readBodyPartsInTransaction(tx: FirearmAttackTransaction, encounterId: number, participantIds: readonly number[]): Promise<string[]> {
+  const names = new Set<string>();
+  for (const id of participantIds) for (const { name } of (await bodyInTransaction(tx, encounterId, id))?.pools ?? []) if (name.trim()) names.add(name.trim());
+  return [...names];
 }
 
 async function targetAnatomy(

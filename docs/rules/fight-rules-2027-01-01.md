@@ -204,3 +204,21 @@ Code: `src/features/spell-construction/backlash.ts` and `action-effect-plan-serv
 - On the sheet, outside a fight, the caster is told to ask the G.O.D. before they cast.
 
 Code: `inSurroundings` in `action-effect-plan-service.ts` and `surroundings` in `src/features/tabletop-battle/resolve.ts`. The test is named "M11: … surroundings".
+
+## Healing Spells
+
+"Can we automate healing Spells? We automated damage causing Spells." "If it does not declare whole body healing, then it can be directed at any 1 body part, and moved to another if the effect is greater than the one part needs."
+
+- **A Spell for the whole body** gives its amount to every injured part, as [ruling 8](owner-rulings-2026-12-31.md) says. In the Spell creator that is **Healing Application: The whole body, every injured part**.
+- **Every other healing Spell starts with one part, and what that part doesn't need moves on** to the next, until it is used up or nothing is injured. No part gets more than it lost.
+- **The caster may choose the first part** under **Heal first**, in a fight and on the sheet.
+- It works by itself in a fight, on the sheet, for Creatures, over an area and in each Round that the Spell lasts.
+
+What the owner left to us:
+
+- Without a choice it starts where it is needed most: a Head or Neck with nothing left, then the part with the smallest share of its Health left. What is left over moves on in the same order. Damage that belongs to no part comes last.
+- Everyone a Spell reaches gets the whole amount, and the same first part. Someone who hasn't got that part is healed where they need it most.
+- A Spell that heals each Round starts with the same part each time.
+- Salves, potions and abilities keep what they say: one part, or the whole body. Only a Spell moves on, in an Item too.
+
+Code: `applyMovingHealing` in `src/features/active-state/health-rules.ts`. The tests are named "A healing Spell …" and "Healing over an area …".

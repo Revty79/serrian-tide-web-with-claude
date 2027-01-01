@@ -60,6 +60,8 @@ export type Review=Picked&{position?:string;areas?:Area[];
   life?:{missingMana:number;hitPoints:number;hitPointsLeft:number|null;risked:boolean;raw?:true};
   /** The part of the body this is aimed at. */
   called?:string;
+  /** The part that its healing starts with. */
+  heals?:string;
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};
 export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review;mode?:ResolvedInitiativeCapacity};
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};

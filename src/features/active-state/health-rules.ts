@@ -7,6 +7,7 @@ import type {
   LocalizedDamageInput,
   ResolvedLocalizedDamage,
 } from "./models";
+import { isVitalName } from "../tabletop-operations/body-parts";
 
 const EPSILON = 0.000001;
 
@@ -169,6 +170,49 @@ export function applyAreaHealing(
     ...state,
     totalDamage: Math.max(0, state.totalDamage - healed),
     pools: setPoolDamage(state.pools, pool.key, pool.name, currentDamage - healed),
+  };
+}
+
+/** The injured parts of a body, the one that needs it most first: a Head or Neck that has nothing left,
+ * then wherever the smallest share of its Health is left. */
+function injuredParts(state: ActiveHealthState, anatomy: ActiveHealthAnatomy) {
+  const body = anatomy.pools.map(({ key, name, maximumHp }) => ({ key, name, maximumHp }));
+  const known = new Set(body.map(({ key }) => key));
+  const gone = state.pools.filter(({ poolKey }) => !known.has(poolKey)).map(({ poolKey, poolNameSnapshot }) => ({ key: poolKey, name: poolNameSnapshot, maximumHp: null }));
+  const damage = poolDamageMap(state.pools);
+  return [...body, ...gone].flatMap(({ key, name, maximumHp }) => {
+    const lost = damage.get(key)?.damage ?? 0;
+    if (lost <= 0) return [];
+    const left = maximumHp === null || maximumHp <= 0 ? 0 : (maximumHp - lost) / maximumHp;
+    return [{ key, name, lost, left, first: isVitalName(name) && left <= 0 }];
+  }).sort((a, b) => Number(b.first) - Number(a.first) || a.left - b.left);
+}
+
+/** Healing that isn't for the whole body starts with one part. What that part doesn't need goes on to the
+ * next, until it is used up or nothing is injured (owner's ruling of January 1, 2027). `first` is the part
+ * the caster chose, by its key or its name. Without it, or when this body has no such part, it starts where
+ * it is needed most. Damage that belongs to no part heals last. The total gets back exactly what was healed. */
+export function applyMovingHealing(
+  state: ActiveHealthState,
+  anatomy: ActiveHealthAnatomy,
+  amountInput: number,
+  first?: string | null,
+): ActiveHealthState {
+  let rest = requirePositiveAmount(amountInput, "Healing");
+  const wanted = first?.trim().toLowerCase(), parts = injuredParts(state, anatomy);
+  const chosen = wanted ? parts.filter(({ key, name }) => key.toLowerCase() === wanted || name.trim().toLowerCase() === wanted) : [];
+  const healed = new Map<string, number>();
+  for (const { key, lost } of [...chosen, ...parts.filter((part) => !chosen.includes(part))]) {
+    healed.set(key, Math.min(lost, rest));
+    rest -= healed.get(key)!;
+  }
+  const inParts = state.pools.reduce((sum, { damage }) => sum + damage, 0);
+  const elsewhere = Math.min(rest, Math.max(0, state.totalDamage - inParts));
+  const total = [...healed.values()].reduce((sum, amount) => sum + amount, elsewhere);
+  return {
+    ...state,
+    totalDamage: Math.max(0, state.totalDamage - total),
+    pools: state.pools.map((pool) => ({ ...pool, damage: pool.damage - (healed.get(pool.poolKey) ?? 0) })),
   };
 }
 

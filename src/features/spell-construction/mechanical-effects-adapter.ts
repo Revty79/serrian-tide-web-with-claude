@@ -183,21 +183,8 @@ function mechanicalEffectFor(located: LocatedSpellEffect): MechanicalEffect {
     return { kind: "health.damage", amount: effect.quantity, application: "localized" };
   }
   if (effect.ruleId === "healing") {
-    if (effect.healingScope) {
-      return { kind: "health.heal", amount: effect.quantity, scope: effect.healingScope };
-    }
-    return {
-      kind: "manual",
-      title: "Healing — Application Unspecified",
-      description: [
-        `Healing amount: ${effect.quantity}.`,
-        "Healing Application has not been defined as Full Body or Area.",
-        "Spell configuration or manual G.O.D. resolution is required.",
-        effect.description?.trim()
-          ? `Authored effect description (not mechanically interpreted): ${effect.description.trim()}`
-          : null,
-      ].filter((line): line is string => Boolean(line)).join("\n"),
-    };
+    // Unless it says that it heals the whole body, it starts with one part and moves on.
+    return { kind: "health.heal", amount: effect.quantity, scope: effect.healingScope === "full-body" ? "full-body" : "moves-on" };
   }
   return manualEffectFor(effect, rule);
 }

@@ -410,8 +410,8 @@ test("M5: a Cycle of Rebirth lasts for its Rounds, nobody dies of their wounds m
   await assert.rejects(revive(), /how many Rounds/);
   await revive({ rounds: 2 });
   await order({ op: "ruleEffect", work: spell.work, decision: "record", reason: "The rest by hand" });
-  // They stand with 5 Health and the wound that killed them.
-  assert.deepEqual([await unable(...all), await left(worse), await hurt(worse)], [["able", "able", "able", "able"], 5, [["Head", 60]]]);
+  // They stand with 5 Health and the wound that killed them, less the 5 and the 3 that the Spell heals by itself.
+  assert.deepEqual([await unable(...all), await left(worse), await hurt(worse)], [["able", "able", "able", "able"], 5, [["Head", 52]]]);
   // What would kill anyone else only knocks them out.
   await order({ op: "poison", actor: struck, name: "More", amount: 20, every: "combat-rounds", times: 1, first: "immediate", location: 1, checked: true, reason: "A second bite" });
   assert.deepEqual([await unable(struck), await left(struck)], [["incapacitated"], -15]);
@@ -425,7 +425,7 @@ test("M5: a Cycle of Rebirth lasts for its Rounds, nobody dies of their wounds m
   assert.deepEqual([due.label, due.again?.rounds, due.again?.more], ["Cycle of Rebirth", 2, undefined]);
   await order({ op: "resolve", areas: [{ work: due.id, groups: landingAreas(await battle(), due).map(() => [worse]) }] });
   const [{ effects }] = await seen((tx, _, b) => decisions(tx, b));
-  assert.deepEqual(effects.map(e => e.manual?.notes.at(-1)), ["Each Round: allies in the area", "Each Round: enemies in the area"]);
+  assert.deepEqual(effects.map(e => e.manual?.notes.at(-1)), [undefined, "Each Round: enemies in the area"]);
   await order({ op: "ruleEffect", work: due.id, decision: "record", reason: "The rest by hand" });
   await nextRound();
   assert.deepEqual(await unable(...all), ["dead", "able", "dead", "dead"], JSON.stringify((await log()).slice(-12)));
@@ -719,6 +719,72 @@ test("M10: a Creature's ability works as often as it says, in a fight, and the G
   await assert.rejects(order({ op: "giveBack", actor: beast, use: curl!.id, reason: "Twice" }), /no such use/);
   await use(names[0]);
   await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
+});
+
+/** A healing Spell, made stronger for one test. */
+const heals = async (spell: string, quantity: number) => {
+  const [{ id, data }] = await rows<{ id: number; data: string }>("select s.id, e.data_json data from skill s join skill_extension e on e.skill_id=s.id where s.name=$1 and s.created_by_user_id is null and e.extension_type='spell-construction'", [spell]);
+  const document = JSON.parse(data) as { containers: { effects: { quantity: number }[] }[] };
+  document.containers[0].effects[0].quantity = quantity;
+  await rows("update skill_extension set data_json=$2 where skill_id=$1 and extension_type='spell-construction'", [id, JSON.stringify(document)]);
+};
+const wound = async (id: number, parts: Record<string, number>) => {
+  const { inspectRecords } = await import("@/features/tabletop-battle/corrections"), { pools } = (await health(id)).anatomy;
+  for (const [name, value] of Object.entries(parts)) {
+    const { review } = await seen((tx, c, b) => inspectRecords(tx, c, b, id));
+    await order({ op: "correct", actor: id, review, correction: { kind: "damage", key: pools.find(pool => pool.name === name)!.key, value, includeTotal: true }, reason: "An old wound" });
+  }
+};
+
+test("A healing Spell heals the part its caster chose, and what that part doesn't need moves on", async () => {
+  await heals("Soothing Stream", 6);
+  const begin = async () => {
+    const healer = await caster("Healer", { sphere: "Water", spell: "Soothing Stream" }), friend = await character("Friend", "bob");
+    await open(healer, friend); await start({ character: healer, side: "ally" }, { character: friend, side: "ally" });
+    await order({ op: "balance", actor: healer, value: 90, reason: "First" });
+    await wound(friend, { Head: 4, "Left Arm": 5, Torso: 2 });
+    return { healer, friend, total: await lost(friend) };
+  };
+  const first = await begin();
+  await assert.rejects(cast(first.healer, "Soothing Stream", first.friend, { heal: "Tail" }), /no such part/);
+  const shown = await cast(first.healer, "Soothing Stream", first.friend, { heal: "Left Arm" });
+  assert.deepEqual([shown.effects, shown.heals], [["Base healing 6 in one part, and what is left moves on"], "Left Arm"]);
+  await land(first.healer, first.friend);
+  // The arm needed 5. The last point goes to the Head, which has the smaller share of its Health left.
+  assert.deepEqual([Object.fromEntries(await hurt(first.friend)), await lost(first.friend)], [{ Head: 3, Torso: 2 }, [first.total[0] - 6]]);
+
+  // Without a choice it starts where it is needed most.
+  const second = await begin();
+  assert.equal((await cast(second.healer, "Soothing Stream", second.friend)).heals, undefined);
+  await land(second.healer, second.friend);
+  assert.deepEqual([Object.fromEntries(await hurt(second.friend)), await lost(second.friend)], [{ "Left Arm": 3, Torso: 2 }, [second.total[0] - 6]]);
+});
+
+test("Healing over an area gives each person the whole amount, Creatures too, and starts with the same part each Round", async () => {
+  await rewrite([{ ruleId: "healing", damageType: undefined, quantity: 3, description: "Each Round: everyone in the area" }], "2 Combat Rounds");
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob");
+  await open(mage, friend); await start({ character: mage, side: "ally" }, { character: friend, side: "ally" }, { creature: horse, side: "ally" });
+  const beast = who(await battle(), "Horse").id, reached = [friend, beast];
+  const body = async () => (await battle()).actors.find(({ id }) => id === beast)!;
+  await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+  await wound(friend, { "Left Arm": 5, Head: 4 });
+  await order({ op: "poison", actor: beast, name: "Thorns", amount: 5, every: "combat-rounds", times: 1, first: "immediate", location: 1, checked: true, reason: "It ran through them" });
+  const damaged = async () => (await rows<{ total: number }>("select (local_state_json->'health'->>'totalDamage')::float total from campaign_session_encounter_participant where encounter_id=$1 and character_id=$2", [(await battle()).encounter, beast]))[0].total;
+  assert.equal(await damaged(), 5, JSON.stringify(await body()));
+  await cast(mage, "Cinder Burst", friend, { heal: "Left Arm" });
+  // Without a map the G.O.D. says once that it reaches them.
+  const reach = async (work: number) => { await order({ op: "resolve", areas: [{ work, groups: [reached] }] }); if ((await battle()).work.some(w => w.id === work && w.plan && !w.settled)) await order({ op: "ruleEffect", work, decision: "approve", reason: "They stand close enough" }); };
+  const { ordinary } = await import("@/features/tabletop-battle/state");
+  for (let i = 0; i < 20; i++) {
+    const b = await battle(), idle = ordinary(b)[0], due = b.work.find(w => !w.settled && landingAreas(b, w).length && b.engine.pendingActions.some(a => a.id === w.id && a.status === "completed"));
+    if (due) { await reach(due.id); break; }
+    if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }, idle === friend ? { id: idle, user: "bob" } : undefined); else await order({ op: "step" });
+  }
+  assert.deepEqual([Object.fromEntries(await hurt(friend)), await damaged()], [{ Head: 4, "Left Arm": 2 }, 2]);
+  await nextRound();
+  await reach((await dueAgain())!.id);
+  // The arm again, and then the Head. The Horse has nothing left to heal after 2.
+  assert.deepEqual([Object.fromEntries(await hurt(friend)), await damaged()], [{ Head: 3 }, 0]);
 });
 
 /** Cinder Burst, rewritten for one test. Everything in it reaches whoever stands in its area. */

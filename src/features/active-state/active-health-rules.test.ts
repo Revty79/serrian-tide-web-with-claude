@@ -9,6 +9,7 @@ import {
   applyAreaHealing,
   applyFullBodyHealing,
   applyLocalizedDamage,
+  applyMovingHealing,
   createEmptyActiveHealthState,
   resolveActiveHealthView,
   resolveLocalizedDamageTarget,
@@ -201,6 +202,38 @@ test("humanoid anatomy maps locations 3 and 4 to the shared Right Leg Pool", () 
   assert.equal(anatomy.hitLocations.find(({ result }) => result === 3)?.poolKey, "rightLeg");
   assert.equal(anatomy.hitLocations.find(({ result }) => result === 4)?.poolKey, "rightLeg");
   assert.equal(anatomy.pools.filter(({ key }) => key === "rightLeg").length, 1);
+});
+
+// The owner's ruling of January 1, 2027: "it can be directed at any 1 body part, and moved to another if the effect is greater than the one part needs."
+test("healing that moves on fills one part, then the next, until it is used up or nothing is injured", () => {
+  const anatomy = simpleAnatomy(), names = { head: "Head", rightArm: "Right Arm", leftArm: "Left Arm", rightLeg: "Right Leg" };
+  const hurt = (damage: Partial<Record<keyof typeof names, number>>, unplaced = 0): ActiveHealthState => ({
+    characterId: 10, injuries: [], totalDamage: Object.values(damage).reduce((sum, value) => sum + value, unplaced),
+    pools: Object.entries(damage).map(([key, value]) => ({ poolKey: key, poolNameSnapshot: names[key as keyof typeof names], damage: value })),
+  });
+  const after = (state: ActiveHealthState, amount: number, first?: string) => {
+    const healed = applyMovingHealing(state, anatomy, amount, first);
+    return [healed.totalDamage, Object.fromEntries(healed.pools.map(({ poolKey, damage }) => [poolKey, damage]))];
+  };
+  const wounded = hurt({ rightArm: 4, leftArm: 6, rightLeg: 2 });
+  // Where the smallest share is left comes first: the Left Arm has 2 of 8, the Right Arm 4 of 8, the Right Leg 6 of 8.
+  assert.deepEqual(after(wounded, 5), [7, { rightArm: 4, leftArm: 1, rightLeg: 2 }]);
+  assert.deepEqual(after(wounded, 9), [3, { rightArm: 1, leftArm: 0, rightLeg: 2 }]);
+  // The caster's own choice goes first, by its name or its key. Then it goes where it is needed.
+  for (const first of ["Right Leg", " right leg ", "rightLeg"]) assert.deepEqual(after(wounded, 5, first), [7, { rightArm: 4, leftArm: 3, rightLeg: 0 }]);
+  // A part this body hasn't got, or that isn't hurt, loses nothing.
+  for (const first of ["Tail", "Head"]) assert.deepEqual(after(wounded, 5, first), after(wounded, 5));
+  // No part goes past its maximum, and what nobody needs is gone.
+  assert.deepEqual(after(wounded, 50), [0, { rightArm: 0, leftArm: 0, rightLeg: 0 }]);
+  // A Head with nothing left comes before an arm that is worse off. A Head that holds on waits its turn.
+  assert.deepEqual(after(hurt({ head: 5, leftArm: 16 }), 3), [18, { head: 2, leftArm: 16 }]);
+  assert.deepEqual(after(hurt({ head: 3, leftArm: 16 }), 3), [16, { head: 3, leftArm: 13 }]);
+  // Damage that belongs to no part heals last, and a part that is gone from the body heals too.
+  assert.deepEqual(after(hurt({ rightArm: 4 }, 3), 5), [2, { rightArm: 0 }]);
+  const lost = { ...hurt({ rightArm: 4 }), totalDamage: 7, pools: [...hurt({ rightArm: 4 }).pools, { poolKey: "tail", poolNameSnapshot: "Tail", damage: 3 }] };
+  assert.deepEqual(after(lost, 7), [0, { rightArm: 0, tail: 0 }]);
+  assert.deepEqual(after(createEmptyActiveHealthState(10), 4), [0, {}]);
+  assert.throws(() => applyMovingHealing(wounded, anatomy, 0), /Healing/);
 });
 
 test("Creature anatomy uses current non-humanoid Pool IDs and exact locations", () => {

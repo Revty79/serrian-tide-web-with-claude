@@ -22,7 +22,7 @@ export function modifierChange({ channel, targetKey, amount }: Pick<ModifierAppl
 export function formatMechanicalEffectSummary(effect: MechanicalEffect): string {
   switch (effect.kind) {
     case "health.heal":
-      return `${effect.scope === "full-body" ? `Heal ${formatAmount(effect.amount)} · Full Body` : `Heal ${formatAmount(effect.amount)} · Area Applied`}${effect.timing?.mode === "over-time" ? ` · ${effect.timing.applications}× ${effect.timing.frequency}` : ""}`;
+      return `${`Heal ${formatAmount(effect.amount)} · ${effect.scope === "full-body" ? "Full Body" : effect.scope === "area" ? "Area Applied" : `${effect.first ? `${effect.first} first` : "One part first"}, the rest moves on`}`}${effect.timing?.mode === "over-time" ? ` · ${effect.timing.applications}× ${effect.timing.frequency}` : ""}`;
     case "health.damage":
       return `Deal ${formatAmount(effect.amount)}${effect.damageType ? ` ${effect.damageType}` : ""} Damage · ${effect.application === "localized" ? "Localized" : effect.application === "area" ? "Area Applied" : "Full Body"}${effect.timing?.mode === "over-time" ? ` · ${effect.timing.applications}× ${effect.timing.frequency}` : ""}`;
     case "condition.apply":

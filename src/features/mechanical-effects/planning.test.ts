@@ -129,6 +129,8 @@ test("manual effects are valid plans, retain source metadata, and never mutate h
 test("one formatter produces shared summaries for every initial effect kind", () => {
   assert.equal(formatMechanicalEffectSummary(fullBodyHeal), "Heal 5 · Full Body");
   assert.equal(formatMechanicalEffectSummary({ ...areaHeal, amount: 8 }), "Heal 8 · Area Applied");
+  assert.equal(formatMechanicalEffectSummary({ kind: "health.heal", amount: 8, scope: "moves-on" }), "Heal 8 · One part first, the rest moves on");
+  assert.equal(formatMechanicalEffectSummary({ kind: "health.heal", amount: 8, scope: "moves-on", first: "Head" }), "Heal 8 · Head first, the rest moves on");
   assert.equal(formatMechanicalEffectSummary({ ...localizedDamage, amount: 9 }), "Deal 9 Damage · Localized");
   assert.equal(formatMechanicalEffectSummary(areaDamage), "Deal 5 Damage · Area Applied");
   assert.equal(formatMechanicalEffectSummary(fullBodyDamage), "Deal 5 Damage · Full Body");

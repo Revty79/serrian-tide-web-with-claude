@@ -2,7 +2,7 @@ import "server-only";
 import {manualPart} from "@/features/mechanical-effects/manual";
 import type {SpellCastPlan} from "@/features/characters/character-spell-runtime";
 import {createHash} from "node:crypto";
-import {previewFirearmAttackInTransaction,readAimPointsInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
+import {previewFirearmAttackInTransaction,readAimPointsInTransaction,readBodyPartsInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {choiceDraft,firearmCommand,type CombatChoice} from "@/features/tabletop-operations/authored-choice";
 import {assertActionChoiceAuthority,previewCombatDeclarationInTransaction,type ActionDeclarationActor} from "@/features/tabletop-operations/action-declaration-service";
 import {calculateFinalPercentileTarget,signedModifier,targetModifier} from "@/features/tabletop-operations/percentile-resolution";
@@ -75,6 +75,7 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   ensure(selection.components===undefined||source.kind==="spell");
   ensure(targeted||!selection.delay);
   choice.components=selection.components;
+  choice.healFirst=selection.heal;
   let placed:ReturnType<typeof aim>|undefined;
   let picked:ReturnType<typeof pickPeople>={};
   if(targeted){
@@ -166,7 +167,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
       resources:[{name:v.firearm.ammunitionName+" ("+v.firearm.roundsLoaded+" loaded)",amount:v.delivery.declaredRounds}],
       effects:[v.range.label,"Aim "+v.timing.aimInitiativeCost+" · Fire "+v.timing.firingInitiativeCost,...v.rulingReasons],targetNumber:v.finalTarget};
     const review:Review={...data,review:createHash("sha256").update(JSON.stringify([b.token,id,data,v.firearm,shot])).digest("hex")};
-    return {context,who,shot,review,aimable};
+    return {context,who,shot,review,aimable,healable:[] as string[]};
   }
   const draft={...choiceDraft(choice),...(source.position?{godNotes:selection.position!}:{})};
   const snap=await previewCombatDeclarationInTransaction(tx,context,who,draft);
@@ -179,9 +180,12 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     .map(g=>placed?.areas.find(p=>p.id===g.id)??g);
   const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
     ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
+  // Healing for the whole body needs no part, and neither does an attack.
+  const healable=parts.some(({effect})=>effect?.kind==="health.heal"&&effect.scope==="moves-on")?await readBodyPartsInTransaction(tx,b.encounter,choice.targetIds.length?choice.targetIds:[a.id]):[];
+  ensure(!selection.heal||healable.includes(selection.heal),"They have no such part to heal first.");
   const {life,castingCircumstance,terms,componentsUsed}=(frozen.authoredData.casting??{}) as Partial<SpellCastPlan>;
   const backlash=Array.isArray(frozen.authoredData.backlash)?{backlash:(frozen.authoredData.backlash as typeof frozen.effects).flatMap(({effect})=>effect?.kind==="health.damage"?effect.amount:[])}:{};
-  const data={...picked,...backlash,...(selection.delay?{delay:selection.delay}:{}),...(terms&&Object.values(terms).some(Boolean)?{terms:{...terms,...(terms.components?{used:componentsUsed}:{})}}:{}),...(called?{called}:{}),...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
+  const data={...picked,...backlash,...(selection.delay?{delay:selection.delay}:{}),...(terms&&Object.values(terms).some(Boolean)?{terms:{...terms,...(terms.components?{used:componentsUsed}:{})}}:{}),...(called?{called}:{}),...(selection.heal?{heals:selection.heal}:{}),...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="life"?"Hit points, if it works":r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),
@@ -191,7 +195,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
         case "condition.apply":return "Apply "+effect.name+side;
         case "modifier.apply":return effect.label+side;
         case "health.damage":return "Base damage "+effect.amount+side;
-        case "health.heal":return "Base healing "+effect.amount+side;
+        case "health.heal":return "Base healing "+effect.amount+(effect.scope==="full-body"?" in every injured part":effect.scope==="moves-on"?" in one part, and what is left moves on":"")+side;
         case "manual":return manualPart(effect.title).name+side+" (by the G.O.D.)";
         default:return instruction.revival?"Back to life (by the G.O.D.)":"G.O.D. review";
       }
@@ -199,7 +203,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     targetNumber:targetNumber==null?null:calculateFinalPercentileTarget(targetNumber,modifiers.map(targetModifier)),
   };
   const review:Review={...data,review:createHash("sha256").update(JSON.stringify([b.token,a.id,data,frozen.identity,frozen.liveRevision,choice.spellSelections,choice.itemTargetIds])).digest("hex")};
-  return {context,who,draft,review,aimable};
+  return {context,who,draft,review,aimable,healable};
 }
 
 export type Planned={id:number}&Awaited<ReturnType<typeof inspectSource>>;

@@ -76,8 +76,8 @@ export async function reviewAction(input:unknown){
           const record=measure&&matching(b,measure);
           if(measure&&!record?.accepted)return {kind:"measure" as const,measure,waiting:!!record&&record.accepted===undefined,rejection:record?.reason};
         }
-        const {review,aimable}=await withBattleRules(tx,c,b,()=>inspectSource(tx,c,b,id,choice));
-        return {kind:"review" as const,review,aimable};
+        const {review,aimable,healable}=await withBattleRules(tx,c,b,()=>inspectSource(tx,c,b,id,choice));
+        return {kind:"review" as const,review,aimable,healable};
       }
       const {options}=await list(tx,c,b,id);
       return {kind:"options" as const,options:options.map(({key,kind,ref,position,name,instanceId,rangeMode,modes,distanceUnit,handedness,unavailable,preparation,uses})=>

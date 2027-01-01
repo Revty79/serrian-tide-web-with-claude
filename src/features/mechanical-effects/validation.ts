@@ -107,12 +107,18 @@ export function validateMechanicalEffect(input: unknown): MechanicalEffectValida
   switch (input.kind) {
     case "health.heal":
       issues.push(...validateAmount(input.amount));
-      if (input.scope !== "full-body" && input.scope !== "area") {
+      if (input.scope !== "full-body" && input.scope !== "area" && input.scope !== "moves-on") {
         issues.push(invalid(
           "unsupported-scope",
           "scope",
-          "Healing scope must be full-body or area.",
+          "Healing scope must be full-body, area or moves-on.",
         ));
+      }
+      if (input.scope === "moves-on" && (input.timing as { mode?: unknown } | undefined)?.mode === "over-time") {
+        issues.push(invalid("unsupported-scope", "timing", "Healing over time is for the whole body or for one part."));
+      }
+      if (input.first !== undefined && (input.scope !== "moves-on" || typeof input.first !== "string" || !input.first.trim())) {
+        issues.push(invalid("unsupported-scope", "first", "Only healing that moves on starts with a part, by its name."));
       }
       break;
     case "health.damage":
@@ -185,7 +191,8 @@ export function validateMechanicalEffect(input: unknown): MechanicalEffectValida
       effect = {
         kind: input.kind,
         amount: input.amount as number,
-        scope: input.scope as "full-body" | "area",
+        scope: input.scope as "full-body" | "area" | "moves-on",
+        ...(input.first ? { first: (input.first as string).trim() } : {}),
         ...(input.timing ? { timing: input.timing as import("./models").HealthEffectTiming } : {}),
       };
       break;

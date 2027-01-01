@@ -157,7 +157,7 @@ test("40: an area on the map reaches everyone in it, hurts enemies and heals all
   await assert.rejects(aimAt(), /where this lands/);
   await assert.rejects(aimAt([{ at: { x: 30, y: 5 } }]), /Out of range/);
   const { pick, review } = await aimAt([{ at: { x: 11, y: 5 } }]);
-  assert.deepEqual(review.effects, ["Base damage 2 for enemies", "Base healing 2 for allies"]);
+  assert.deepEqual(review.effects, ["Base damage 2 for enemies", "Base healing 2 in every injured part for allies"]);
   await order({ op: "choose", actor: mage, pick: { source: "authored", use: { ...pick, review: review.review } } }, { id: mage, user: "ann" });
   const b = await land(mage);
   // Nobody ticks a name. The G.O.D. only confirms that the Spell lands.

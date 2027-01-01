@@ -4,6 +4,7 @@ import {
   applyFullBodyDamage,
   applyFullBodyHealing,
   applyLocalizedDamage,
+  applyMovingHealing,
   resolveActiveHealthView,
 } from "../active-state/health-rules";
 import type { ActiveHealthAnatomy, ActiveHealthState } from "../active-state/models";
@@ -52,6 +53,8 @@ export function resolveHealthMechanicalEffect(
   if (effect.kind === "health.heal") {
     if (effect.scope === "full-body") {
       nextState = applyFullBodyHealing(state, effect.amount);
+    } else if (effect.scope === "moves-on") {
+      nextState = applyMovingHealing(state, anatomy, effect.amount, application.poolKey?.trim() || effect.first);
     } else {
       nextState = applyAreaHealing(state, anatomy, application.poolKey?.trim() ?? "", effect.amount);
     }

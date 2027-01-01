@@ -1256,7 +1256,17 @@ async function resolveLockedActionSourceBaseInTransaction(
   return descriptive;
 }
 
+/** Healing that moves on starts with the part its caster chose. */
+function healingFirst(snapshot: FrozenActionSourceSnapshot, part: unknown): FrozenActionSourceSnapshot {
+  if (typeof part !== "string" || !part.trim()) return snapshot;
+  const chosen = (entries: readonly FrozenActionAuthoredEffect[]) => entries.map((entry) => entry.effect?.kind === "health.heal" && entry.effect.scope === "moves-on"
+    ? { ...entry, effect: { ...entry.effect, first: part.trim() } } : entry);
+  const { areaEffectTemplates } = snapshot.authoredData;
+  return { ...snapshot, effects: chosen(snapshot.effects),
+    authoredData: { ...snapshot.authoredData, ...(Array.isArray(areaEffectTemplates) ? { areaEffectTemplates: chosen(areaEffectTemplates as FrozenActionAuthoredEffect[]) } : {}) } };
+}
+
 export async function resolveLockedActionSourceInTransaction(...args: Parameters<typeof resolveLockedActionSourceBaseInTransaction>): Promise<ResolvedLockedActionSource> {
   const resolved = await resolveLockedActionSourceBaseInTransaction(...args);
-  return { ...resolved, snapshot: await freezeIncomingSourceFactsInTransaction(args[0], resolved.snapshot) };
+  return { ...resolved, snapshot: await freezeIncomingSourceFactsInTransaction(args[0], healingFirst(resolved.snapshot, sourcePayload(args[4]).healFirst)) };
 }

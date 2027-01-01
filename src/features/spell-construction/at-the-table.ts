@@ -119,7 +119,7 @@ const sizes = (spell: SpellDocument) => new Map<string, string>([...everyContain
   ] : [],
 ]));
 const notes = (spell: SpellDocument) => new Map(everyPart(spell).map(part => [part.id, [part.damageType, part.affects && `${part.affects} only`,
-  part.healingScope === "full-body" ? "the whole body" : part.healingScope === "area" ? "one part of the body" : "", changesFor(part.ruleId).find(({ key }) => key === changeOf(part))?.label].filter(Boolean).join(", ")]));
+  part.ruleId !== "healing" ? "" : part.healingScope === "full-body" ? "the whole body" : "one part, and what is left moves on", changesFor(part.ruleId).find(({ key }) => key === changeOf(part))?.label].filter(Boolean).join(", ")]));
 
 /** Everything that is different, each with what it adds to the cost or takes off. */
 export function changesAtTable(from: SpellDocument, to: SpellDocument): TableChange[] {

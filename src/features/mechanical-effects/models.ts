@@ -55,7 +55,10 @@ export function firstModifierTarget(channel: TemporaryModifierChannel): string {
 export type HealthHealEffect = {
   kind: "health.heal";
   amount: number;
-  scope: "full-body" | "area";
+  /** "area" heals one part and the rest is lost. "moves-on" starts with one part and goes on to the next. */
+  scope: "full-body" | "area" | "moves-on";
+  /** The name of the part that healing which moves on starts with. Without one, it starts where it is needed most. */
+  first?: string;
   timing?: HealthEffectTiming;
 };
 

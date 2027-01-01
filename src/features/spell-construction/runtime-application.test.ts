@@ -22,7 +22,7 @@ for (const rule of serrianTideRules.effects) test(`${rule.name}: explicit family
   const original = calculateSpell(spell);
   const native = adaptSpellToMechanicalEffects(spell);
   assert.equal(native.valid, true);
-  assert.equal(native.effects[0].definition.effect.kind, rule.id === 'damage' ? 'health.damage' : 'manual');
+  assert.equal(native.effects[0].definition.effect.kind, rule.id === 'damage' ? 'health.damage' : rule.id === 'healing' ? 'health.heal' : 'manual');
   spell.containers[0].effects[0].runtimeApplication = structuredClone(runtime);
   const adapted = adaptSpellToMechanicalEffects(spell);
   if (STRUCTURED_RUNTIME_FAMILIES.includes(rule.id)) {
@@ -51,7 +51,7 @@ for (const duration of ['instantaneous', 'absent', 'ambiguous']) test(`${duratio
 });
 test('native Healing application is retained; a duration alone never invents periodic ticks', () => {
   const spell = document('healing'); spell.containers[0].effects[0].healingScope = 'area';
-  assert.deepEqual(adaptSpellToMechanicalEffects(spell).effects[0].definition.effect, { kind: 'health.heal', scope: 'area', amount: 1 });
+  assert.deepEqual(adaptSpellToMechanicalEffects(spell).effects[0].definition.effect, { kind: 'health.heal', scope: 'moves-on', amount: 1 });
 });
 test('progressive runtime replacement is deeply frozen and active Concentration changes original-base costs', () => {
   const spell = document('damage'); spell.containers[0].effects[0].quantity = 5;

@@ -77,30 +77,19 @@ test("Damage quantities 1 and 7 map directly to separate localized health.damage
   );
 });
 
-test("Healing quantity 7 maps to Full Body or Area only when the structured choice exists", () => {
+// The owner's ruling of January 1, 2027: only a Spell that declares whole-body healing heals the whole body.
+test("healing is for one part and moves on, unless the Spell says that it heals the whole body", () => {
   const result = requireValid(adaptSpellToMechanicalEffects(spellWith(container("root", [
     effect("heal-full", "healing", 7, { healingScope: "full-body" }),
     effect("heal-area", "healing", 7, { healingScope: "area" }),
+    effect("heal-unsaid", "healing", 7),
   ]))));
 
   assert.deepEqual(result.effects.map(({ definition }) => definition.effect), [
     { kind: "health.heal", amount: 7, scope: "full-body" },
-    { kind: "health.heal", amount: 7, scope: "area" },
+    { kind: "health.heal", amount: 7, scope: "moves-on" },
+    { kind: "health.heal", amount: 7, scope: "moves-on" },
   ]);
-});
-
-test("unconfigured legacy Healing remains Manual and keeps its authoritative amount", () => {
-  const result = requireValid(adaptSpellToMechanicalEffects(spellWith(container("root", [
-    effect("legacy-heal", "healing", 7),
-  ]))));
-  const translated = result.effects[0]!.definition.effect;
-
-  assert.equal(translated.kind, "manual");
-  if (translated.kind !== "manual") assert.fail("Expected unresolved Healing to remain Manual.");
-  assert.match(translated.title, /Healing.*Unspecified/i);
-  assert.match(translated.description, /Healing amount: 7/);
-  assert.match(translated.description, /Full Body or Area/);
-  assert.match(translated.description, /G\.O\.D\./);
 });
 
 test("known Buff, Knockdown, and Teleportation rules become descriptive Manual effects", () => {
@@ -219,7 +208,7 @@ test("schema-v6 Healing decodes to v7 without inventing an application", () => {
   assert.equal(parsed.schemaVersion, 7);
   assert.equal(parsed.containers[0]!.effects[0]!.healingScope, undefined);
   const result = requireValid(adaptSpellToMechanicalEffects(parsed));
-  assert.equal(result.effects[0]!.definition.effect.kind, "manual");
+  assert.deepEqual(result.effects[0]!.definition.effect, { kind: "health.heal", amount: 5, scope: "moves-on" });
 });
 
 test("progressive change serialization preserves Healing Application", () => {
@@ -291,9 +280,8 @@ test("authoring and preview expose Healing Application only as structured Spell 
   const preview = readFileSync("src/app/heavens/skills/spell-preview.tsx", "utf8");
   assert.match(editor, /effect\.ruleId === "healing"/);
   assert.match(editor, /Healing Application/);
-  assert.match(editor, /Unspecified \/ Manual Resolution/);
-  assert.match(editor, /Full Body/);
-  assert.match(editor, /Area/);
+  assert.match(editor, /One part, and what is left moves on/);
+  assert.match(editor, /The whole body, every injured part/);
   assert.match(preview, /selection\.healingScope/);
   assert.match(preview, /Application:/);
 });

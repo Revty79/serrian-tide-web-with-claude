@@ -12,6 +12,8 @@ test("validation accepts every initial supported effect shape", () => {
   const effects = [
     { kind: "health.heal", amount: 5, scope: "full-body" },
     { kind: "health.heal", amount: 5, scope: "area" },
+    { kind: "health.heal", amount: 5, scope: "moves-on" },
+    { kind: "health.heal", amount: 5, scope: "moves-on", first: "Head" },
     { kind: "health.damage", amount: 7, application: "localized" },
     { kind: "health.damage", amount: 7, application: "area" },
     { kind: "health.damage", amount: 7, application: "full-body" },
@@ -48,6 +50,10 @@ test("validation preserves fractional Active Health amounts", () => {
 
 test("validation rejects unsupported mechanics rather than coercing them", () => {
   const badScope = validateMechanicalEffect({ kind: "health.heal", amount: 5, scope: "limb" });
+  // Only healing that moves on starts somewhere, and it happens at once.
+  for (const wrong of [{ scope: "area", first: "Head" }, { scope: "moves-on", first: " " }, { scope: "moves-on", timing: { mode: "over-time", frequency: "combat-rounds", applications: 2, firstApplication: "immediate" } }]) {
+    assert.equal(validateMechanicalEffect({ kind: "health.heal", amount: 5, ...wrong }).valid, false);
+  }
   const badApplication = validateMechanicalEffect({
     kind: "health.damage",
     amount: 7,

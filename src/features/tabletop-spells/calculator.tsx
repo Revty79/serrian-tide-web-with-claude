@@ -212,8 +212,8 @@ function Part({ part, tools, set }: { part: EffectSelection; tools: Tools; set: 
     {other && <label className={styles.tick}><input type="checkbox" checked={successes} onChange={() => set(withChange(part, other, tools.name))}/> Successes instead of percent, for twice the Mana</label>}
     {part.ruleId === "damage" && <select className="st-control" aria-label="Damage Type" value={part.damageType ?? ""} onChange={event => set({ ...part, damageType: event.target.value || undefined })}>
       <option value="">No Damage Type</option>{types.map(type => <option key={type}>{type}</option>)}</select>}
-    {part.ruleId === "healing" && <select className="st-control" aria-label="Healing Application" value={part.healingScope ?? ""} onChange={event => set({ ...part, healingScope: (event.target.value || undefined) as EffectSelection["healingScope"] })}>
-      <option value="">G.O.D. says where</option><option value="full-body">Full Body</option><option value="area">One part of the body</option></select>}
+    {part.ruleId === "healing" && <select className="st-control" aria-label="Healing Application" value={part.healingScope === "full-body" ? "full-body" : ""} onChange={event => set({ ...part, healingScope: (event.target.value || undefined) as EffectSelection["healingScope"] })}>
+      <option value="">One part, and what is left moves on</option><option value="full-body">The whole body, every injured part</option></select>}
     <select className="st-control" aria-label={`Who this ${name} is for`} value={part.affects ?? ""} onChange={event => set({ ...part, affects: (event.target.value || undefined) as EffectSelection["affects"] })}>
       <option value="">Everyone</option><option value="allies">Allies only</option><option value="enemies">Enemies only</option></select>
   </Row>;

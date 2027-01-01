@@ -30,6 +30,8 @@ export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),ta
   hands:z.union([z.literal(1),z.literal(2)]).optional(),
   // The Hit Location they aim at.
   called:z.int().min(0).max(9).optional(),
+  // The part that healing starts with, by its name. What that part doesn't need moves on.
+  heal:label.optional(),
   // How many of its components the caster uses. Each one takes Mana off.
   components:z.int().min(0).max(100).optional(),
   // When a Spell goes off that was made to wait.

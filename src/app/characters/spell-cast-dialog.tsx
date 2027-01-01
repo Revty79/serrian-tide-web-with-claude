@@ -392,22 +392,23 @@ export function SpellCastDialog({
                         : "";
                     const needsLocation = application.plan.requirements.includes("hit-location-or-hp-pool");
                     const needsPool = application.plan.requirements.includes("hp-pool");
+                    const movesOn = application.plan.effect?.kind === "health.heal" && application.plan.effect.scope === "moves-on";
                     return (
                       <li key={application.applicationKey}>
                         <div><strong>{application.targetName}</strong><span>{application.plan.summary}</span></div>
                         {application.awaitsRoll ? <small>The casting roll picks the part that is hit. More successes do more.</small> : null}
-                        {reached && !application.awaitsRoll && (needsLocation || needsPool) ? (
+                        {reached && !application.awaitsRoll && (needsLocation || needsPool || movesOn) ? (
                           <label>
-                            <span>{needsLocation ? "Exact hit location or HP Pool" : "HP Pool"}</span>
+                            <span>{movesOn ? "Heal first" : needsLocation ? "Exact hit location or HP Pool" : "HP Pool"}</span>
                             <select value={value} onChange={(event) => setApplicationSelection(application.applicationKey, event.target.value)}>
-                              <option value="">Choose a part of {application.targetName}&apos;s body</option>
+                              <option value="">{movesOn ? "Where it is needed most" : `Choose a part of ${application.targetName}'s body`}</option>
                               {needsLocation ? reached.anatomy.hitLocations.map((location) => (
                                 <option key={`hit:${location.result}`} value={`hit:${location.result}`}>
                                   Roll {location.result}: {location.name} → {location.poolName}
                                 </option>
                               )) : null}
                               {reached.anatomy.pools.map((pool) => (
-                                <option key={`pool:${pool.key}`} value={`pool:${pool.key}`}>HP Pool: {pool.name}</option>
+                                <option key={`pool:${pool.key}`} value={`pool:${pool.key}`}>{movesOn ? pool.name : `HP Pool: ${pool.name}`}</option>
                               ))}
                             </select>
                           </label>

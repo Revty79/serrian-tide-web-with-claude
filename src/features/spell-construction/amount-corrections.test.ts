@@ -122,7 +122,7 @@ test("what a bonus or penalty does in a fight is what its text says (owner's rul
     const after = parseSpellDocument(JSON.stringify(correctAmounts(spell, entry))), adapted = adaptSpellToMechanicalEffects(after);
     assert.equal(amountState(after, entry), "done", entry.name); assert.ok(adapted.valid, entry.name);
     assert.deepEqual(validateSpell(after).issues.filter(({ severity }) => severity === "ERROR"), [], entry.name);
-    for (const { part, now } of entry.parts) for (const { definition: { effect } } of adapted.effects.filter(({ spellEffectId }) => spellEffectId.split("/")[0] === part)) assert.equal(effect.kind === "manual", !now!.runtimeApplication, `${entry.name}: ${now!.description}`);
+    for (const { part, now } of entry.parts) for (const { definition: { effect } } of adapted.effects.filter(({ spellEffectId }) => spellEffectId.split("/")[0] === part)) assert.equal(effect.kind === "manual", !now!.runtimeApplication && now!.ruleId !== "healing", `${entry.name}: ${now!.description}`);
   }
 });
 

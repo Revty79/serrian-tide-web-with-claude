@@ -95,10 +95,8 @@ function ContainerPreview({
       : undefined;
     const healingDetail = selection.ruleId === "healing"
       ? `Application: ${selection.healingScope === "full-body"
-        ? "Full Body"
-        : selection.healingScope === "area"
-          ? "Area"
-          : "Unspecified / Manual Resolution"}`
+        ? "the whole body, every injured part"
+        : "one part, and what is left moves on"}`
       : undefined;
     const damageDetail = selection.damageApplication === "weapon-hits"
       ? "Added to each hit with a weapon"

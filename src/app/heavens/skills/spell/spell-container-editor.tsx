@@ -136,17 +136,14 @@ function EffectSelectionEditor({
         <label>
           <span>Healing Application</span>
           <select
-            value={effect.healingScope ?? ""}
+            value={effect.healingScope === "full-body" ? "full-body" : ""}
             onChange={(event) => onChange({
               ...effect,
-              healingScope: event.target.value === "full-body" || event.target.value === "area"
-                ? event.target.value
-                : undefined,
+              healingScope: event.target.value === "full-body" ? "full-body" : undefined,
             })}
           >
-            <option value="">Unspecified / Manual Resolution</option>
-            <option value="full-body">Full Body</option>
-            <option value="area">Area</option>
+            <option value="">One part, and what is left moves on</option>
+            <option value="full-body">The whole body, every injured part</option>
           </select>
         </label>
       ) : null}
