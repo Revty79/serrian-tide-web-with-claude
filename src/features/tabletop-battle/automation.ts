@@ -4,7 +4,7 @@ import {ensure,authorize,type Context,type Tx} from "@/features/tabletop-session
 import {index} from "@/features/tabletop-map/model";
 import {stepVector} from "@/features/tabletop-map/travel";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
-import {actor,initiative,landingAreas,mayHaveEnded,nextEvent,ordinary,ready,stepsIn,unresolved,type Battle,type Actor,type Entry,type Locked} from "./state";
+import {actor,initiative,landingAreas,mayHaveEnded,nextEvent,ordinary,ready,stepsIn,unresolved,waits,type Battle,type Actor,type Entry,type Locked} from "./state";
 import {choices} from "./flow";
 import {site} from "./admission";
 import {sizeKey} from "./landing";
@@ -149,6 +149,8 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
     const unsure=due.find(w=>!w.plan&&mayHaveEnded(b,w));
     if(unsure)return wait(unsure.label+" may have ended. Resolve it if it still acts this Round, or end it.");
     if(due.some(w=>w.plan||w.defense?.length||w.away?.length||landingAreas(b,w).some(g=>!g.spot||g.shape?.missing&&!b.sizes?.[sizeKey(g)])))return wait("Review outstanding effects, defenses, areas or targets who left.");
+    const place=due.find(w=>w.review?.terms?.surroundings&&!w.around&&!waits(b,w));
+    if(place)return wait("Say what the surroundings do to "+place.label+".");
     const requires:FunctionKey[]=["attack","defense","damage","armor","conditions","forced"];
     if(due.some(w=>w.review?.targets))requires.push("magic");
     const rolls=(await openRolls(tx,c,b)).filter(r=>due.some(w=>w.id===r.work)),choosing=rolls.find(r=>r.second);

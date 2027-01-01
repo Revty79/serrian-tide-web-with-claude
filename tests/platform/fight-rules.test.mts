@@ -1098,3 +1098,59 @@ test("M11: when a Spell without damage strikes back, the G.O.D. says what it doe
   assert.deepEqual([pools.map(p => p.currentMana), fallen.unable, (await battle()).work.find(w => w.id === work)!.settled], [[0], "incapacitated", true]);
   assert.ok((await log()).includes("Mage · Backlash: their Mana is gone, they pass out, Their hair turns white."));
 });
+
+test("M11: the G.O.D. decides what the surroundings do to a Spell, and it is logged", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), { proposal } = await import("@/features/tabletop-battle/automation"), { unresolved, ordinary, landingAreas } = await import("@/features/tabletop-battle/state");
+  const begin = async (fails = false) => {
+    const mage = await caster("Mage", { spell: "Cinder Burst" }), foe = await character("Foe", "god", { CON: 60 }, true);
+    await open(mage, foe); await start({ character: mage, side: "ally" }, { character: foe, side: "enemy" });
+    await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+    if (fails) { await order({ op: "affect", actor: mage, name: "Dazzled", what: "next:attack", amount: -50, lasts: "scene", reason: "Dust" }); dice.length = 0; dice.push(15); }
+    const review = await cast(mage, "Cinder Burst", foe);
+    for (let i = 0; i < 30 && !unresolved(await battle()).length; i++) {
+      const idle = ordinary(await battle())[0];
+      if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }); else await order({ op: "step" });
+    }
+    const work = unresolved(await battle())[0];
+    const resolve = async (said?: { percent: number; reason: string }) => {
+      await order({ op: "resolve", areas: [{ work: work.id, groups: landingAreas(await battle(), work).map(() => [foe]) }], ...said && { surroundings: [{ work: work.id, ...said }] } });
+      const { plan, settled } = (await battle()).work.find(w => w.id === work.id)!;
+      if (plan && !settled) await order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "Close enough" });
+    };
+    const spent = async () => (await rows<{ spent: number }>("select mana_spent spent from campaign_character_active_mana where character_id=$1", [mage]))[0].spent;
+    return { mage, foe, review, resolve, spent, asks: async () => (await seen((tx, _, b) => decisions(tx, b)))[0].surroundings };
+  };
+  await rewrite([{ quantity: 10, description: "Each Round: everyone in the area" }], "2 Combat Rounds", 0, [{ ruleId: "environmental-dependency", description: "Weaker in water" }]);
+  const wet = await begin();
+  assert.deepEqual([wet.review.terms, await wet.asks()], [{ surroundings: { about: "Weaker in water" } }, { about: "Weaker in water", now: undefined, asks: true }]);
+  const { revision } = (await db.transaction(async tx => (await import("@/features/tabletop-battle/records")).current(tx, { ...table.at(), user: "god" })))!;
+  await seen(async (_tx, _c, b) => { for (const w of b.work) for (const g of w.review?.areas ?? []) g.spot = { at: { x: 1, y: 1 } }; assert.match(JSON.stringify(await proposal(_tx, _c, b, revision)), /Say what the surroundings do/); });
+  await assert.rejects(wet.resolve(), /Say what the surroundings do to Cinder Burst first/);
+  await assert.rejects(wet.resolve({ percent: 50, reason: "" }), /Say what in the surroundings changes/);
+  await wet.resolve({ percent: 50, reason: "They stand in the river" });
+  const [half] = await lost(wet.foe);
+  assert.ok((await log()).includes("Mage · Cinder Burst · The surroundings make it 50% as strong. They stand in the river"));
+  // In its next Round they still do.
+  await nextRound();
+  assert.deepEqual(await wet.asks(), { about: "Weaker in water", now: { percent: 50, reason: "They stand in the river" }, asks: false });
+  await wet.resolve();
+  assert.deepEqual(await lost(wet.foe), [half * 2]);
+
+  // Any other Spell can be changed by the place too, and nothing gives the Mana back.
+  await rewrite([{ quantity: 10 }], "Combat Round");
+  const plain = await begin();
+  assert.deepEqual(await plain.asks(), { about: undefined, now: undefined, asks: false });
+  await plain.resolve();
+  const [full] = await lost(plain.foe);
+  assert.equal(half, Math.round(full / 2));
+  const stopped = await begin();
+  await stopped.resolve({ percent: 0, reason: "No fire burns down here" });
+  assert.deepEqual([await lost(stopped.foe), await stopped.spent() > 0], [[0], true]);
+
+  // One that failed has nothing for the place to change.
+  await rewrite([{ quantity: 10 }], "Combat Round", 0, [{ ruleId: "environmental-dependency", description: "Weaker in water" }]);
+  const missed = await begin(true);
+  assert.equal(await missed.asks(), undefined);
+  await missed.resolve();
+  assert.deepEqual(await lost(missed.foe), [0]);
+});

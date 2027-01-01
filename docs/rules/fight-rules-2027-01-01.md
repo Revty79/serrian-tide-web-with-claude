@@ -190,3 +190,17 @@ Code: `delay.ts`, `state.ts` (`release`) and `resolve.ts` (`setDelay`) in `src/f
 - Having Backlash Risk more than once takes more Mana off and adds nothing else. That, and that armor counts, are our reading.
 
 Code: `src/features/spell-construction/backlash.ts` and `action-effect-plan-service.ts`. The tests are named "M11: … Backlash" and "M11: … strikes back".
+
+## Surroundings that affect a Spell
+
+"The G.O.D. will decide."
+
+- **Environmental Dependency** in the Spell creator takes 3 Mana off, as before. Its words say what in the surroundings weakens or stops the Spell.
+- **When such a Spell lands, the G.O.D. says what the surroundings do to it** before it is resolved: nothing, it does nothing here, or it is weaker or stronger, in percent. Nothing goes on by itself until they have.
+- **For every other Spell they can say the same,** in the closed line **the surroundings** under **Resolve actions**.
+- The percent changes damage, healing, bonuses and penalties, rounded to whole numbers, before armor and resistances count. What the G.O.D. carries out by hand, they change by hand.
+- The Mana is spent either way. A Spell that failed has nothing to change, and Backlash isn't changed.
+- The decision and its reason are in the log. For a Spell that acts each Round it holds until the G.O.D. says something else.
+- On the sheet, outside a fight, the caster is told to ask the G.O.D. before they cast.
+
+Code: `inSurroundings` in `action-effect-plan-service.ts` and `surroundings` in `src/features/tabletop-battle/resolve.ts`. The test is named "M11: … surroundings".

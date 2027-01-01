@@ -8,9 +8,10 @@ import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {openRolls} from "@/features/tabletop-multiplayer/reroll";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {resolveDeclaredDefensesIfReadyInTransaction,ruleOnDefenseInterventionInTransaction} from "@/features/tabletop-operations/defense-intervention-service";
-import {castFailedInTransaction,generateActionEffectPlanInTransaction,readEachRoundInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
+import {generateActionEffectPlanInTransaction,readEachRoundInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
   ruleIncomingActionEffectInTransaction,confirmActionEffectRulingInTransaction,declineActionEffectPlanInTransaction,withholdActionEffectsInTransaction,resolveManualActionEffectInTransaction} from "@/features/tabletop-operations/action-effect-plan-service";
 import {commitFirearmAttackTriggerInTransaction,fireFirearmAttackInTransaction,finalizeFirearmAttackConsequencesInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
+import {actionWasStopped} from "@/features/tabletop-operations/action-effect-bridge";
 import {reviveInTransaction} from "@/features/tabletop-operations/combat-spell-recovery-service";
 import {readActiveManaInTransaction,spendActiveManaInTransaction} from "@/features/active-state/active-mana-service";
 import type {Revival} from "@/features/tabletop-operations/combat-recovery-spells";
@@ -51,13 +52,31 @@ async function effects(tx:Tx,b:Battle,plan:number){
     locations:locations?.filter(l=>!!l.poolKey).map(({number,name})=>({number,name}))??null}));
 }
 export const openRulings=(w:Work)=>w.plan?[]:w.away?.filter(t=>t.lands===undefined)??[];
+/** Whether the casting of a Spell failed, or someone stopped it. One of several targets who defends doesn't stop it for the others. */
+async function failed(tx:Tx,b:Battle,w:Work){
+  const [cast]=await rows<{missed:boolean;defense:Record<string,unknown>|null}>(tx,sql`select d.defense_resolution_json as defense,exists(select 1 from campaign_session_roll r
+      left join lateral (select mechanical_snapshot from campaign_session_roll_amendment a where a.roll_id=r.id and a.kind='correction' order by a.id desc limit 1) m on true
+      where r.encounter_id=d.encounter_id and r.pending_action_id=d.pending_action_id and r.reaction_id is null and r.status='recorded'
+        and not exists(select 1 from campaign_session_roll_amendment a where a.roll_id=r.id and a.kind='void')
+        and coalesce(m.mechanical_snapshot,r.mechanical_snapshot)#>>'{resolution,succeeded}'='false') as missed
+    from campaign_session_encounter_action_declaration d where d.id=${w.declaration} and d.encounter_id=${b.encounter}`);
+  ensure(cast);
+  return cast.missed||actionWasStopped(cast.defense)&&(w.review?.targets?.length??0)<2;
+}
+/** Spells land somewhere. Whether and how the surroundings change one is the G.O.D.'s decision (owner's ruling of January 1, 2027).
+ * One with Environmental Dependency asks for it. What was said holds for its later Rounds. */
+async function surroundings(tx:Tx,b:Battle,w:Work){
+  if(w.plan||w.aim||!w.review?.targets||waits(b,w)||await failed(tx,b,w))return undefined;
+  const about=w.review.terms?.surroundings;
+  return {about:about?.about,now:w.around,asks:!!about&&!w.around};
+}
 export async function decisions(tx:Tx,b:Battle){
   const results=[];
   for(const w of unresolved(b)){
     const plan=w.plan;
     const areas=landingAreas(b,w);
     results.push({work:w.id,label:actor(b,w.actor).name+" · "+w.label+(w.again?" · Round "+(w.again.done+1)+" of the Spell":""),defense:w.defense,
-      away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:!areas.length?undefined:areas.map(g=>({...g,size:g.shape?.missing?b.sizes?.[sizeKey(g)]:undefined})),caster:w.actor,leaveOut:w.review?.leaveOut,add:w.review?.add,plan,effects:plan?await effects(tx,b,plan):[]});
+      away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:!areas.length?undefined:areas.map(g=>({...g,size:g.shape?.missing?b.sizes?.[sizeKey(g)]:undefined})),caster:w.actor,leaveOut:w.review?.leaveOut,add:w.review?.add,surroundings:await surroundings(tx,b,w),plan,effects:plan?await effects(tx,b,plan):[]});
   }
   return results;
 }
@@ -243,6 +262,17 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     ensure(selected.size===(order.areas?.length??0)&&[...selected.keys()].every(id=>due.some(w=>w.id===id&&!w.plan&&landingAreas(b,w).length)));
     ensure(due.some(w=>!w.plan&&!w.defense?.length),"Resolve the outstanding rulings first.");
     ensure(!due.some(w=>openRulings(w).length),"Rule on the targets who left first.");
+    const around=new Map(order.surroundings?.map(({work,...s})=>[work,s]));
+    ensure(around.size===(order.surroundings?.length??0));
+    for(const w of due){
+      const place=around.has(w.id)||w.review?.terms?.surroundings?await surroundings(tx,b,w):undefined,said=around.get(w.id);
+      ensure(!said||place&&(said.percent===100||said.reason),"Say what in the surroundings changes "+w.label+".");
+      ensure(said||!place?.asks,"Say what the surroundings do to "+w.label+" first.");
+      if(!said||(w.around?said.percent===w.around.percent&&said.reason===w.around.reason:said.percent===100&&!place!.asks))continue;
+      w.around=said;
+      logs.push({summary:actor(b,w.actor).name+" · "+w.label+" · The surroundings "+(said.percent===100?"change nothing":said.percent?"make it "+said.percent+"% as strong":"stop it")+(said.reason?". "+said.reason:"."),
+        actors:[w.actor],evidence:{surroundings:said,about:w.review?.terms?.surroundings?.about}});
+    }
     const choosing=(await openRolls(tx,c,b)).find(r=>r.second&&due.some(w=>w.id===r.work));
     ensure(!choosing,choosing?.name+" is choosing between two rolls.");
     for(const w of due){
@@ -284,7 +314,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
           logs.push({summary:w.label+" · "+result.roundsConsumed+" fired",actors:[w.actor],evidence:result});
         }else{
           const later=waits(b,w);
-          if(later&&!await castFailedInTransaction(tx,ctx,god,w.declaration!)){
+          if(later&&!await failed(tx,b,w)){
             w.stage="storing";
             w.until=w.review!.delay;
           }
@@ -293,7 +323,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
           const inside=later?w.stage?{}:Object.fromEntries((w.review?.areas??[]).map(g=>[g.id,[]])):
             areas(b,w.actor,zones,selected.get(w.id)??zones.map(()=>({})),grid,w.review);
           w.plan=await generateActionEffectPlanInTransaction(tx,ctx,god,w.declaration!,undefined,inside,
-            {stance:stance(b,w.actor,w.review),measured:w.review?.measured??{}},
+            {stance:stance(b,w.actor,w.review),measured:w.review?.measured??{},surroundings:w.around},
             w.stage==="storing"?{portion:0,part:"stored"}:w.again?{portion:(w.stage?1:0)+w.again.done,part:"again"}:w.stage?{portion:1,part:"released"}:undefined);
           if(zones.length)logs.push({summary:w.label+" reaches "+([...new Set(Object.values(inside).flat())].map(id=>actor(b,id).name).join(", ")||"nobody")+".",
             actors:[w.actor],private:true,evidence:{areas:zones,inside}});

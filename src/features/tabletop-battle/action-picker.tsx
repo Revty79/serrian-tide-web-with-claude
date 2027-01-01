@@ -202,6 +202,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value>0?"+":""}{m.value}{m.successes?m.value===1||m.value===-1?" success":" successes":"%"}</span>)}
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}
         {facts.terms?.components&&<span>{facts.terms.used?"Components used · "+facts.terms.used+" of "+facts.terms.components.count:"Without its component"+(facts.terms.components.count===1?"":"s")}</span>}
+        {facts.terms?.surroundings&&<span>Surroundings{facts.terms.surroundings.about?" · "+facts.terms.surroundings.about:""} · the G.O.D. decides what they do to it.</span>}
         {facts.backlash&&<p role="alert">{facts.backlash.length?"Backlash · if it fails, its "+facts.backlash.join(" and ")+" damage hits the caster.":"Backlash · if it fails, the G.O.D. decides what it does to the caster."}</p>}
         {facts.delay&&<><span>Goes off · {describeDelay(facts.delay,table.round)}</span>
           <small>Until then you can change that moment or withdraw the Spell. Its Mana is spent when it is cast. If they are still casting when the moment comes, it goes off as soon as it is cast.</small></>}
@@ -361,6 +362,23 @@ function Landing({table,outcome:o,index:i,grid}:{table:Table;outcome:Outcome;ind
     </>}
   </fieldset>;
 }
+/** What the place does to a Spell that lands. It stays closed unless the Spell depends on its surroundings. */
+function Place({outcome:{work,label,surroundings:s}}:{outcome:Outcome}){
+  const [what,choose]=useState(s!.now?s!.now.percent===100?"100":s!.now.percent?"some":"0":"");
+  const needed=s!.asks||!!s!.about;
+  return <details open={needed}><summary>{label} · the surroundings{s!.about?": "+s!.about:""}</summary>
+    <label className="st-field">What do they do to it?<select className="st-control" name={"place"+work} value={what} required={s!.asks} onChange={e=>choose(e.target.value)}>
+      {(s!.asks||!s!.now)&&<option value="">{s!.asks?"Choose":"Nothing was said"}</option>}
+      <option value="100">They change nothing</option><option value="some">It is weaker or stronger here</option><option value="0">It does nothing here</option></select></label>
+    {what==="some"&&<label className="st-field">How strong is it here, in percent?<input className="st-control" type="number" name={"strength"+work} min={1} max={1000} step={1} required defaultValue={s!.now?.percent||50}/>
+      <small>50 is half as strong, 150 is half as strong again. Damage, healing, bonuses and penalties change with it.</small></label>}
+    {(what==="some"||what==="0")&&<label className="st-field">What in the surroundings does that?<input className="st-control" name={"why"+work} required maxLength={300} defaultValue={s!.now?.reason}/></label>}
+  </details>;
+}
+const placeFrom=(data:FormData,work:number)=>{
+  const what=data.get("place"+work);
+  return what?[{work,percent:what==="some"?Number(data.get("strength"+work)):Number(what),reason:String(data.get("why"+work)??"")}]:[];
+};
 /** Who a Spell brings back to life. Nobody is a choice too. */
 function Revive({scope,refresh,table,work,effect}:Controls&{work:number;effect:Table["outcomes"][number]["effects"][number]}){
   const {borrowed,health,limit}=effect.revival!;
@@ -434,9 +452,10 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
   return <div ref={results}>
     {!!pending.length&&!waiting&&<Task scope={scope} submit="Resolve actions" after={refresh}
       action={f=>({kind:"battle",token:table.token,order:{op:"resolve",areas:pending.flatMap(o=>o.areas?[{work:o.work,
-        groups:o.areas.map((_,i)=>JSON.parse(String(f.get("area"+o.work+"-"+i))))}]:[])}})}>
+        groups:o.areas.map((_,i)=>JSON.parse(String(f.get("area"+o.work+"-"+i))))}]:[]),surroundings:pending.flatMap(o=>placeFrom(f,o.work))}})}>
       {pending.map(o=>o.areas?.map((_,i)=><Landing key={o.work+"-"+i} table={table} outcome={o} index={i} grid={grid}/>))}
       <p>{pending.map(o=>o.label).join(", ")}</p>
+      {pending.map(o=>o.surroundings&&<Place key={"place"+o.work} outcome={o}/>)}
       <small>Check defenses, then apply confirmed costs and supported effects together.</small>
     </Task>}
     {table.outcomes.map(o=><div key={o.work}>

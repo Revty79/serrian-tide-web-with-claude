@@ -227,7 +227,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 | M8 | An unfinished fight in another Scene | Part of the message | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M9 | Spell range on the map | The distance and the range check | How far Touch and Melee Reach go |
 | M10 | Uses of Creature abilities, Special Abilities | The stored limits | Answered: ruling 28. The uses are [built here](fight-rules-2027-01-01.md) |
-| M11 | Delayed release, backlash, components, surroundings | The options and their cost | **Yes, except delayed release in part** |
+| M11 | Delayed release, backlash, components, surroundings | The options and their cost | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 
 ### M1. Called shots
 
@@ -305,3 +305,4 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Now:** `release-delayed`, `backlash-risk`, `component-requirement` and `environmental-dependency` in `spellRules.ts` change the cost and nothing else.
 - **Where:** `tabletop-battle/magic.ts` and `resolve.ts`, and `duration-lifecycle-service.ts` for the wait.
 - **Missing:** how the delay is chosen, what a backlash does, and which components count. Backlash has to stay a G.O.D. decision.
+- **Answered since, and built here:** [components](fight-rules-2027-01-01.md#components-of-a-spell), [delayed release](fight-rules-2027-01-01.md#a-spell-that-waits-release-delayed), [Backlash](fight-rules-2027-01-01.md#backlash) and [surroundings](fight-rules-2027-01-01.md#surroundings-that-affect-a-spell). A failed damage Spell now hits its caster by itself. This wins over §47.

@@ -70,6 +70,8 @@ export type Work={id:number;actor:number;source:string;label:string;reason?:stri
   again?:EachRound&{done:number;groups:string[]};
   /** How many Rounds the G.O.D. said it lasts, where its own text leaves that open. */
   rounds?:number;
+  /** What the G.O.D. said the surroundings do to it. It holds for the later Rounds too. */
+  around?:{percent:number;reason:string};
   /** A delayed Spell: cast and being paid for, waiting for its moment, or going off. */
   stage?:"storing"|"waiting"|"released";until?:Delay};
 export type Battle={

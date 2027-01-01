@@ -111,7 +111,6 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
 The game doesn't pretend these work. The G.O.D. handles them by hand. The main site's live fight doesn't have them either. Its older combat screen has some of them. What was built since is on [the page of fight rules](fight-rules-2027-01-01.md).
 
 - Anything a Special Ability does besides its number.
-- Delayed release, backlash, components and surroundings for Spells. They change the cost only.
 
 ## Checked and right
 

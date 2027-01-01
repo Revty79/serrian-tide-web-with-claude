@@ -107,7 +107,9 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("reset"),reason}),
   z.strictObject({op:z.literal("resolve"),areas:z.array(z.strictObject({work:positive,
     // Everyone standing there, with the size when the rules leave it open, or exactly these participants.
-    groups:z.array(z.union([z.array(id).max(100),z.strictObject({size:z.number().positive().max(100000).optional()})])).max(100)})).max(100).optional()}),
+    groups:z.array(z.union([z.array(id).max(100),z.strictObject({size:z.number().positive().max(100000).optional()})])).max(100)})).max(100).optional(),
+    // What the surroundings do to a Spell: how strong it is here, in percent. 100 changes nothing.
+    surroundings:z.array(z.strictObject({work:positive,percent:z.number().min(0).max(1000),reason:z.string().trim().max(300)})).max(100).optional()}),
   z.strictObject({op:z.literal("ruleDefense"),work:positive,reaction:positive,success:z.boolean(),reason}),
   z.strictObject({op:z.literal("ruleAway"),work:positive,target:id,lands:z.boolean(),reason}),
   z.strictObject({op:z.literal("incoming"),work:positive,effect:positive,reason,

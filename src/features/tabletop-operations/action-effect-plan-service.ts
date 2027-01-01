@@ -49,6 +49,8 @@ import {
   actionWasStopped,
   assertFrozenActionSourceSnapshot,
   buildActionEffectPlanProposal,
+  type ActionEffectPlanProposal,
+  type ActionEffectProposal,
   frozenAoeSelections,
   onlyAffected,
   type Stance,
@@ -86,11 +88,28 @@ import { storedIncomingResolution, recalculateFrozenIncoming, proposalFromEffect
 import { applyDirectCreatureHealthInTransaction } from "./direct-creature-health-service";
 import { availableWeaponHitSource, unavailableWeaponHitPowers } from "./weapon-hit-resource-service";
 
-/** What the table itself knows: who is on which side, and the distances the map measured. */
-export type TableFacts = { stance: Stance; measured: Readonly<Record<string, number>> };
+/** What the surroundings do to a Spell: how strong it is here, in percent. The G.O.D. decides (owner's ruling of January 1, 2027). */
+export type Surroundings = Readonly<{ percent: number; reason: string }>;
+/** What the table itself knows: who is on which side, the distances the map measured, and what the surroundings do. */
+export type TableFacts = { stance: Stance; measured: Readonly<Record<string, number>>; surroundings?: Surroundings };
 function atTable(source: FrozenActionSourceSnapshot, facts?: TableFacts): FrozenActionSourceSnapshot {
   const reached = onlyAffected(source, facts?.stance);
   return facts ? { ...reached, effects: confirmMeasuredRanges(reached.effects, facts.measured) } : reached;
+}
+
+/** Damage, healing, bonuses and penalties grow or shrink before armor counts. At 0 percent the Spell does nothing, but it is still paid for. */
+function inSurroundings(proposal: ActionEffectPlanProposal, { percent, reason }: Surroundings = { percent: 100, reason: "" }): ActionEffectPlanProposal {
+  if (percent === 100) return proposal;
+  const amendmentReason = `Surroundings · ${percent} percent. ${reason}`;
+  const effects = proposal.effects.map((entry): ActionEffectProposal => {
+    const { effectType, status, finalValue, authoredValue } = entry;
+    if (status === "declined" || effectType.startsWith("resource.") || isRecord(authoredValue) && isRecord(authoredValue.instruction) && authoredValue.instruction.backlash) return entry;
+    const effect = isRecord(finalValue) && isRecord(finalValue.effect) ? finalValue.effect : {}, before = Number(effect.amount), amounts = ["health.damage", "health.heal", "modifier.apply"].includes(effectType);
+    const amount = amounts ? Math.sign(before) * Math.round(Math.abs(before) * percent / 100) : undefined;
+    if (!percent || amount === 0) return { ...entry, calculatedValue: null, finalValue: null, applicationSupported: false, godReviewRequired: false, status: "declined", amendmentReason };
+    return amount === undefined ? { ...entry, amendmentReason } : { ...entry, calculatedValue: amount, finalValue: { ...finalValue as object, effect: { ...effect, amount } }, amendmentReason };
+  });
+  return { ...proposal, effects, status: effects.some(({ status }) => status === "requires-god-ruling") ? "requires-god-ruling" : "calculated" };
 }
 
 export type ActionEffectPlanTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -373,15 +392,6 @@ function landingOnly(source: FrozenActionSourceSnapshot, part: Landing["part"]):
     targetGroups: Array.isArray(targetGroups) ? targetGroups.filter((group) => isRecord(group) && group.kind !== "aoe") : targetGroups } };
 }
 
-/** Whether the casting of a Spell failed, or someone stopped it. One of several targets who defends doesn't stop it for the others. */
-export async function castFailedInTransaction(tx: ActionEffectPlanTransaction, context: OwnedEncounterRuntimeContext, actor: GodActionEffectActor, declarationId: number): Promise<boolean> {
-  const [cast] = await tx.select({ pending: campaignSessionEncounterActionDeclaration.pendingActionId, defense: campaignSessionEncounterActionDeclaration.defenseResolutionJson, locked: campaignSessionEncounterActionDeclaration.lockedSnapshotJson })
-    .from(campaignSessionEncounterActionDeclaration).where(and(eq(campaignSessionEncounterActionDeclaration.id, declarationId), eq(campaignSessionEncounterActionDeclaration.encounterId, context.encounterId)));
-  if (!cast?.pending) throw new Error("That Action declaration does not belong to the selected Encounter.");
-  return (await effectiveActionRoll(tx, context, actor, cast.pending))?.resolution.succeeded === false
-    || isRecord(cast.defense) && actionWasStopped(cast.defense) && parseLockedActionDeclarationSnapshot(cast.locked).targetCharacterIds.length < 2;
-}
-
 /** How long a Spell that has landed goes on by itself, and the areas in which it does. Nothing when it failed or was stopped. */
 export async function readEachRoundInTransaction(tx: ActionEffectPlanTransaction, planId: number): Promise<(EachRound & { groups: string[] }) | undefined> {
   const [plan] = await tx.select({ source: campaignSessionEncounterEffectPlan.sourceSnapshotJson, roll: campaignSessionEncounterEffectPlan.governingRollSnapshotJson,
@@ -519,7 +529,7 @@ async function generateActionEffectPlanInternal(
     defenseResolution,
     initiativeComplete: true,
   });
-  const locatedProposal = await resolveSpellHitLocationsInTransaction(tx, context.encounterId, source, governingRoll, initialProposal);
+  const locatedProposal = await resolveSpellHitLocationsInTransaction(tx, context.encounterId, source, governingRoll, inSurroundings(initialProposal, facts?.surroundings));
   const proposal = await resolveIncomingEffectPlanInTransaction(tx, context, source, locatedProposal);
   const divergence = landing ? null : await currentSourceDivergence(
     tx,
@@ -750,7 +760,7 @@ export async function ruleIncomingActionEffectInTransaction(tx: ActionEffectPlan
   }
   if (input.ordinaryRuling) application.ordinaryAttack = { ...(isRecord(application.ordinaryAttack) ? application.ordinaryAttack : {}), ruling: input.ordinaryRuling };
   let proposed = { ...proposalFromEffectRow(row), status: "calculated" as const, applicationSupported: true, godReviewRequired: false,
-    finalValue: { effect: original, application }, authoredValue: row.authoredValueJson } as import("./action-effect-bridge").ActionEffectProposal;
+    finalValue: { effect: original, application }, authoredValue: row.authoredValueJson } as ActionEffectProposal;
   if (input.disposition === "location") {
     proposed = resolveIncomingEffectProposal({ ...proposed, authoredValue: { ...row.authoredValueJson, incomingEffectResolution: undefined } },
       { ...assertFrozenActionSourceSnapshot(plan.sourceSnapshotJson), incomingSourceFacts: resolution.input.source }, resolution.input.target);
@@ -1716,7 +1726,7 @@ export async function ruleOrdinaryAttackConsequenceInTransaction(tx: ActionEffec
       const final = isRecord(entry.finalValueJson) ? entry.finalValueJson : {};
       const application = isRecord(final.application) ? final.application : {};
       let next = { ...proposalFromEffectRow(entry), status: "calculated" as const, godReviewRequired: false,
-        finalValue: entry.effectType.startsWith("resource.") ? entry.finalValueJson : { ...final, application: { ...application, hitLocationNumber: ruling.hitLocationNumber, poolKey: location?.poolKey } } } as import("./action-effect-bridge").ActionEffectProposal;
+        finalValue: entry.effectType.startsWith("resource.") ? entry.finalValueJson : { ...final, application: { ...application, hitLocationNumber: ruling.hitLocationNumber, poolKey: location?.poolKey } } } as ActionEffectProposal;
       if (resolution && isRecord(entry.authoredValueJson)) {
         next = resolveIncomingEffectProposal({ ...next, authoredValue: { ...entry.authoredValueJson, incomingEffectResolution: undefined },
           finalValue: { effect: entry.authoredValueJson.incomingOriginalEffect, application: { ...application, hitLocationNumber: ruling.hitLocationNumber, poolKey: location?.poolKey } } },

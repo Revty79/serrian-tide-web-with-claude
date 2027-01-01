@@ -283,6 +283,7 @@ export function SpellCastDialog({
               </div>
             ) : null}
             {plan.backlash ? <div className="spell-cast-dialog__section is-warning"><h3>Backlash</h3><p>{plan.backlash.length ? `If it fails, its damage hits ${plan.caster.name}: ${plan.backlash.join(", ")}.` : `If it fails, your G.O.D. decides what it does to ${plan.caster.name}.`}</p></div> : null}
+            {plan.terms.surroundings ? <div className="spell-cast-dialog__section"><p>The surroundings can change this Spell{plan.terms.surroundings.about ? `: ${plan.terms.surroundings.about}` : ""}. Ask your G.O.D. what they do to it before you cast.</p></div> : null}
             {plan.terms.delayed ? <div className="spell-cast-dialog__section"><p>This Spell can wait before it goes off. Outside a fight nothing counts down, so cast it here at the moment it goes off.</p></div> : null}
             {plan.life ? (
               <div className="spell-cast-dialog__section is-warning">
