@@ -355,6 +355,22 @@
   white-space: nowrap;
 }
 
+.skill-library__results.has-pictures .skill-library__row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.skill-library__results.has-pictures .skill-library__row > * {
+  grid-column: 2;
+}
+
+.skill-library__results.has-pictures .skill-library__row-picture {
+  grid-column: 1;
+  grid-row: 1 / span 6;
+  align-self: center;
+}
+
 .skill-library__row-status {
   display: inline-block;
   width: fit-content;

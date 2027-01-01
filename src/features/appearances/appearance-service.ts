@@ -28,6 +28,7 @@ import type { WorldConnection, WorldTransaction } from "@/features/worlds/world-
 import { reviewedRaceFormFamilies, reviewedRaceScalePalette, reviewedRaceSpriteFoundation, type AppearanceTarget } from "./appearance-target";
 import { resolveSpriteArtwork, resolveSpritePiece } from "./sprite-library-service";
 import { bundledSpriteAsset, bundledSpriteReference, installedBundledSprites } from "./bundled-sprite-artwork";
+import { siteItemPicture } from "./site-art";
 import type { SpriteDye } from "./sprite-dyes";
 import { drawPoses, smallSpritePixels, spriteSheet } from "./sprite-render";
 import { chosenDye, equipmentSpriteAppearance, fitsRace, illustrationOnly, raceSpriteFoundation, raceStartingSprite, resolveSpriteComposition, spriteAppearanceReferences, spriteAppearanceSet, spriteFrame, spriteReferenceKey, type EquipmentSpriteAppearance, type IllustrationOnly, type RaceSpriteFoundation, type SpriteAppearance, type SpriteAppearanceSet, type SpriteReference, type ResolvedSpriteArtwork } from "./sprite-appearance";
@@ -92,7 +93,8 @@ async function resolveIllustration(tx: WorldConnection, userId: string, subject:
   return { ref, name: asset.data.name, ...illustrationDimensions(asset.data.width, asset.data.height) };
 }
 
-/** Buying or carrying an item does not grant access to an artist's private file. */
+/** An Item's own picture, or else the one that ships with the site. Buying or carrying an item does not grant access to an
+ * artist's private file. */
 export async function itemIllustrations(userId: string, ids: readonly number[], campaignId?: number) {
   const actor = await currentWorldUsageActor(db,userId);
   if (!ids.length) return [];
@@ -101,18 +103,19 @@ export async function itemIllustrations(userId: string, ids: readonly number[], 
   const campaignItems = access && (access.owner === userId || access.player === userId || actor.roles.includes("admin"))
     ? db.select({id:campaignInventoryItem.itemId}).from(campaignInventoryItem).where(eq(campaignInventoryItem.campaignId,campaignId!)) : null;
   const visibility = catalogReadWhere(item,actor);
-  const records = await db.select({ target:item.id, document:spriteAppearanceVersion.document })
-    .from(item).innerJoin(spriteAppearanceTarget,eq(spriteAppearanceTarget.itemId,item.id))
-    .innerJoin(spriteAppearanceVersion,and(eq(spriteAppearanceVersion.targetId,spriteAppearanceTarget.id),eq(spriteAppearanceVersion.revision,spriteAppearanceTarget.revision)))
-    .where(and(inArray(item.id,ids),sql`${spriteAppearanceVersion.document}->'illustration' is not null`,
+  const records = await db.select({ target:item.id, canonicalId:item.canonicalId, name:item.name, isSystemCanon:item.isSystemCanon, createdByUserId:item.createdByUserId, document:spriteAppearanceVersion.document })
+    .from(item).leftJoin(spriteAppearanceTarget,eq(spriteAppearanceTarget.itemId,item.id))
+    .leftJoin(spriteAppearanceVersion,and(eq(spriteAppearanceVersion.targetId,spriteAppearanceTarget.id),eq(spriteAppearanceVersion.revision,spriteAppearanceTarget.revision)))
+    .where(and(inArray(item.id,ids),
       visibility && campaignItems ? sql`(${visibility} or ${item.id} in (${campaignItems}))` : visibility));
   const images = await Promise.all(records.map(async record=>{
-    const ref=record.document?.illustration;
-    if(!ref)return null;
+    const ref=record.document?.illustration, picture=siteItemPicture(record);
+    const standard=picture && { id:record.target, ref:null, ...picture };
+    if(!ref)return standard;
     try {
-      return { id:record.target,...await resolveIllustration(db,userId,{kind:"item",id:record.target},ref,"view") };
+      return { id:record.target, src:null, ...await resolveIllustration(db,userId,{kind:"item",id:record.target},ref,"view") };
     } catch (error) {
-      if(error instanceof WorldError&&[404,409].includes(error.status))return null;
+      if(error instanceof WorldError&&[404,409].includes(error.status))return standard;
       throw error;
     }
   }));

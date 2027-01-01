@@ -37,8 +37,27 @@ export function useItemIllustrations(ids: readonly number[], campaignId?:number)
 }
 
 export function ItemIllustrationImage({image}:{image?:ItemIllustration}) {
-  return image ? <Image unoptimized width={image.width} height={image.height} src={libraryImage(image.ref)}
-    className="mb-2 h-16 w-16 shrink-0 rounded object-contain" alt={image.name}/> : null;
+  return image ? <Picture image={image} size={64} className="mb-2 h-16 w-16 shrink-0 rounded object-contain"/> : null;
+}
+
+/** The site's own pictures are made small by Next.js. Uploaded ones come from the artwork library as they are. */
+function Picture({image,size,className}:{image:ItemIllustration;size:number;className:string}) {
+  return image.ref ? <Image unoptimized width={image.width} height={image.height} src={libraryImage(image.ref)} className={className} alt={image.name}/>
+    : <Image width={size} height={size} src={image.src} className={className} alt={image.name}/>;
+}
+
+/** A small picture at the start of a library row. The row says the name already. */
+export function ItemRowPicture({image}:{image?:ItemIllustration}) {
+  return image ? <span className="skill-library__row-picture"><Picture image={{...image,name:""}} size={40} className="h-10 w-10 object-contain"/></span> : null;
+}
+
+/** What an Item shows as long as nobody gave it a picture of its own. */
+export function StandardItemPicture({itemId}:{itemId:number}) {
+  const image=useItemIllustrations([itemId]).get(itemId);
+  return image && !image.ref ? <>
+    <Picture image={image} size={224} className="h-56 w-56 max-w-full object-contain"/>
+    <p>This picture comes with Serrian Tide. Upload one to use your own instead.</p>
+  </> : null;
 }
 
 export function CatalogItemIllustration({itemId}:{itemId:number}) {

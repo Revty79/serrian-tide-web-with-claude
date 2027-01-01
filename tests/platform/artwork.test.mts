@@ -57,6 +57,15 @@ test("a full plan refuses new pictures, says why, and still lets the member tidy
   await membership.grantAllowance("owner", "painter", "storage", 5_000_000_000, "Bought five more", null); await upload("painter", "Now It Fits");
 });
 
+test("an Item shows its own picture, or else the one that comes with the site", async () => {
+  const { itemIllustrations } = await import("@/features/appearances/appearance-service");
+  const [{ id: starter }] = await rows<{ id: number }>("select id from items where name='Backpack' and created_by_user_id is null");
+  const [{ id: mine }] = await rows<{ id: number }>("insert into items (canonical_id, name, catalog_scope, record_type, family, category, price_basis, created_by_user_id) select 'ITEM-T1', name, catalog_scope, record_type, family, category, price_basis, 'painter' from items where id=$1 returning id", [starter]);
+  const pictures = await as("painter", () => itemIllustrations("painter", [starter, mine]));
+  // One that somebody made has the same name and gets nothing by itself.
+  assert.deepEqual(pictures.map(({ id, src }) => [id, src]), [[starter, "/art/items/ITEM-0001.webp"]]);
+});
+
 test("official artwork belongs to the site, and the Website Owner has no limit", async () => {
   await upload("admin", "Official Lantern", true); assert.equal(await used("admin"), 0); await upload("admin", "My Own Lantern"); assert.ok(await used("admin") > 0);
   await earlier("owner", 3, 90_000_000_000); await upload("owner", "Still Fits");

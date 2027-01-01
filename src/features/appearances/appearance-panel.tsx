@@ -18,6 +18,7 @@ import { fitsRace, matchingDyes, raceStartingSprite, resolveSpriteComposition, s
 import { SpritePicture, SpritePreview } from "./sprite-preview";
 import { LibraryChooser, libraryImage, type LibraryAsset } from "./sprite-library-chooser";
 import { BodyMatchedUpload } from "./context-sprite-upload";
+import { StandardItemPicture } from "./item-illustrations";
 
 type Resource = Awaited<ReturnType<typeof readAppearance>>;
 const empty: SpriteAppearanceSet = { version: 1, primary: null, forms: [] };
@@ -226,6 +227,7 @@ export function EquipmentAppearancePanel({ actorId, itemId, name, equipment, inv
   return <CardPanel className="grid gap-3">
     <h3 className="text-lg font-semibold">Inventory image</h3>
     {data?.illustration && <Illustration art={data.illustration} src={savedImage(subject,data.revision,data.illustration.ref)}/>}
+    {data && !data.illustration && <StandardItemPicture itemId={itemId}/>}
     {data?.canEdit && !disabled && <ContextArtworkUpload actorId={actorId} action={data.illustration?"Replace inventory image":"Upload inventory image"} destination={name ?? "This item"}
       purpose={{kind:"portrait",subject:"item"}} allowOfficial={data.canPublish} onUploaded={({ref})=>save(variants,ref,true)}/>}
     {enabled && data?.illustration && <button type="button" className="st-button is-secondary" onClick={()=>void save(variants,null)}>Remove inventory image</button>}
