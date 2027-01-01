@@ -12,6 +12,8 @@
 /* The map bar around it keeps its own lists narrow. */
 .tt-map .tb-panel .st-field>select.st-control{width:100%;margin-inline-start:0}
 .tb-panel .stt-form{margin:0}
+.tb-panel .tb-falls{display:grid;gap:.55rem;padding:.6rem;border:1px solid var(--st-border);border-left:3px solid var(--st-danger);border-radius:.6rem}
+.tb-panel .tb-falls p{margin:0 0 .35rem}
 .tb-panel .tb-roster,.tb-panel .tb-list{display:grid;max-height:15rem;overflow:auto;padding:.25rem;gap:.25rem}
 .tb-panel .tb-list button{display:flex;gap:.35rem;justify-content:space-between}
 .tb-panel button[aria-pressed=true]{outline:2px solid var(--st-primary)}

@@ -83,6 +83,9 @@ test("M1: a player aims a gun by the same numbers without asking, and the shot a
   assert.deepEqual(three.hurt, [["Left Arm", 3 * 2 + dexterity + (three.more + 1 - 3)]]);
 });
 
+/** What the G.O.D. and then each player reads about who fell. */
+const read = async () => (await table.views()).map(view => view?.kind === "battle" ? view.falls.map(({ name, title }) => `${name} · ${title}`) : []);
+
 test("M6: an NPC who gives up stays where they are, stops acting, and their award can be given", async () => {
   const id = await character("Captor", "ann"), guard = await character("Guard", "god", {}, true);
   await open(id, guard); await start({ character: id, side: "ally" }, { character: guard, side: "enemy" }, { creature: horse, side: "enemy" });
@@ -107,6 +110,20 @@ test("M6: an NPC who gives up stays where they are, stops acting, and their awar
   await order({ op: "finish", reason: "Over" });
   await order({ op: "grant", reason: "A fair fight", reward: { kind: "npc", defeatedParticipantId: guard, recipientCharacterIds: [id], amountPerCharacter: 4, famePerCharacter: 1 } });
   await order({ op: "reconcile", reason: "Over" });
+});
+
+test("M7: the G.O.D. reads about everyone who falls, and a player only about their own Character", async () => {
+  const id = await character("Anna", "ann"), other = await character("Bo", "bob");
+  await open(id, other); await start(id, other, { creature: horse, side: "enemy" });
+  const beast = who(await battle(), "Horse").id;
+  assert.deepEqual(await read(), [[], [], []]);
+  const { anatomy } = await health(id), arm = anatomy.hitLocations.find(({ name }) => name === "Left Arm")!, pool = anatomy.pools.find(({ key }) => key === arm.poolKey)!;
+  await order({ op: "poison", actor: id, name: "Acid", amount: pool.maximumHp!, every: "combat-rounds", times: 1, first: "immediate", location: arm.result, checked: true, reason: "A splash" });
+  await order({ op: "condition", actor: other, status: "incapacitated", treatment: "zero", reason: "Knocked out cold" });
+  await order({ op: "condition", actor: beast, status: "dead", reason: "An arrow" });
+  const [god, ann, bob] = await read();
+  assert.deepEqual(god.sort(), ["Anna · Left Arm incapacitated", "Bo · Incapacitated", "Horse 1 · Death"]);
+  assert.deepEqual([ann, bob], [["Anna · Left Arm incapacitated"], ["Bo · Incapacitated"]]);
 });
 
 test("M6: what was already on its way to someone who gives up still lands", async () => {

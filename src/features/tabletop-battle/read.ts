@@ -10,6 +10,7 @@ import {grappleCost} from "@/features/tabletop-operations/round-continuity";
 import {recognized,actor,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle} from "./state";
 import {decisions} from "./resolve";
 import {windows} from "./response";
+import {combatConditionAlerts} from "@/features/tabletop-operations/combat-condition-alerts";
 import {readActivePoisons} from "@/features/poison/poison-service";
 import {pace,type Burden} from "./load";
 import {readLasting,type Lasting} from "./lasting";
@@ -32,6 +33,15 @@ async function setup(tx:Tx,c:Context){
       and kind='group' and (scene_id is null or scene_id=${c.scene}) and details->>'creature' is not null
     order by id desc`);
   return {people,creatures,prepared,groups:groups.filter(g=>creatures.some(p=>p.id===g.creature))};
+}
+
+/** Who fell in this fight, or lost the use of a limb. The G.O.D. reads everyone's, and a Player only their own. */
+async function falls(tx:Tx,b:Battle,viewer?:number){
+  const members=await rows<{id:number;local:unknown}>(tx,sql`select character_id as id,jsonb_build_object('combatCondition',local_state_json->'combatCondition',
+    'defeat',local_state_json->'defeat','limbConditions',local_state_json->'limbConditions') as local
+    from campaign_session_encounter_participant where encounter_id=${b.encounter} and (${viewer??null}::int is null or character_id=${viewer??null})`);
+  return combatConditionAlerts(members.flatMap(({id,local})=>{const a=b.actors.find(p=>p.id===id);return a?[{participantId:id,name:a.name,local}]:[];}),
+    viewer?{authority:"player",characterId:viewer}:{authority:"god-owner"}).map(({id,participantId,actorName,title,detail})=>({id:b.encounter+":"+id,actor:participantId,name:actorName,title,detail}));
 }
 
 export type Sight={map:string;width:number;visible:Set<number>};
@@ -135,6 +145,6 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   const standing=mine?.owner===c.user?{ordinary:mine.ordinary,reaction:mine.reaction}:undefined;
   const automation=viewer?undefined:{revision:saved!.revision,settings:control.settings,actors:control.actors,
     permissions:Object.entries(control.standing).map(([id,s])=>({id:Number(id),ordinary:s.ordinary,reaction:s.reaction}))};
-  return {kind:"battle" as const,token:b.token,standing,automation,costs,distances,injuries,responses,outcomes,setup:viewer?undefined:await setup(tx,c),events,...active};
+  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),standing,automation,costs,distances,injuries,responses,outcomes,setup:viewer?undefined:await setup(tx,c),events,...active};
 }
 export type BattleView=Awaited<ReturnType<typeof viewBattle>>;

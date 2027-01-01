@@ -15,6 +15,7 @@ import {Corrections} from "./correct-panel";
 import {SourceRules} from "./source-rules";
 import {ActionPicker,Response,Outcomes,Distances,points} from "./action-picker";
 import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
+import {Falls,useFalls} from "./falls";
 import type {Planner} from "./planner";
 import type {BattleView} from "./read";
 import type {Entrant,Order} from "./model";
@@ -263,8 +264,8 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
       {option==="load"&&<label className="st-field">Movement left, in percent<input name="movement" type="number" min={0} max={100} step="any" className="st-control" placeholder="Leave empty to use what is recorded"/></label>}
       {option==="grappling"&&<label className="st-field">Grappling roll target<input name="value" type="number" step="any" className="st-control" required/></label>}
       {option==="balance"&&<label className="st-field">New balance<input className="st-control" name="value" type="number" step="any" required/></label>}
-      {option==="freeze"&&<label><input type="checkbox" name="aware"/> Conscious and aware</label>}
       {option==="yield"&&<small>They stay where they are, and you can still give their award. What they were doing ends. What is already on its way to them still lands.</small>}
+      {option==="freeze"&&<label><input type="checkbox" name="aware"/> Conscious and aware</label>}
       {option==="recover"&&<><small>In the Round it began, they go on with the Initiative they had left. Paralyzed since before this Round, they get half their normal Initiative.</small>
         <label><input type="checkbox" name="stop"/> Physically able to stop</label></>}
       <Explanation/>
@@ -277,6 +278,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
   const [opened,open]=useState<boolean>();
   const [focus,inspect]=useState<number>();
   const b=data.battle;
+  const falls=useFalls(b?.kind==="battle"?b.falls:[]);
   if(!b)return !preview&&scope.player?<Archive scope={scope}/>:null;
   if(b.kind==="waiting"){
     if(scope.player||preview)return <small>Exploration is on hold. Your place is saved.</small>;
@@ -289,13 +291,14 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
   const expanded=opened??b.kind==="battle";
   return <>
     {b.kind==="setup"&&!expanded&&!preview&&<Archive scope={scope}/>}
-    <button className="st-button" aria-expanded={expanded} onClick={()=>open(!expanded)}>{b.kind==="setup"?"Start a fight":"Combat · Round "+b.round}</button>
+    <button className="st-button" aria-expanded={expanded} onClick={()=>open(!expanded)}>{b.kind==="setup"?"Start a fight":"Combat · Round "+b.round+(falls.length?" · "+falls.length+(falls.length===1?" message":" messages"):"")}</button>
     {expanded&&<CardPanel className="tb-panel" data-aiming={plan.aiming||undefined} aria-label="Combat controls" onKeyDown={e=>{if(e.key==="Escape")open(false);}}>
       <div className="tb-line"><strong>{b.kind==="setup"?"New encounter":b.title}</strong>
         <button className="st-button" onClick={()=>open(false)}>Minimize</button></div>
       {b.kind==="setup"?<Roster data={data} ctx={ctx} setup={b.setup}/>:<>
         <div className="tb-line"><strong>Round {b.round} · Initiative {b.point}</strong>{b.paused&&<b>Paused</b>}
           {b.setup&&<Action ctx={ctx} order={{op:"pause",paused:!b.paused}} label={b.paused?"Resume fight":"Pause fight"}/>}</div>
+        <Falls falls={falls} own={b.participants.find(a=>a.own)?.id} preview={preview} show={id=>{plan.cancel();inspect(id);}}/>
         <div className="tb-list">{b.participants.map(a=><button className="st-button" key={a.id} onClick={()=>{plan.cancel();inspect(a.id);}} aria-pressed={p?.id===a.id}>
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>
         {!preview&&!b.ended&&<Automation table={b} refresh={refresh} scope={scope}/>}

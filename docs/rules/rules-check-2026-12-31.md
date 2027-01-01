@@ -113,7 +113,6 @@ The game doesn't pretend these work. The G.O.D. handles them by hand. The main s
 - Moving as part of a Dodge, and changing between walking and flying in the middle of a fight.
 - Starting your own action later after a Hold. A Hold can only answer someone else's.
 - Bringing someone back from the dead with the right Spell during a fight.
-- A message to the G.O.D. and the Player when someone is knocked out, killed or loses a limb. What a trap, poison or gas does is in the combat log. After an attack it is only in the record of that attack and in the person's state.
 - Going back to an unfinished fight in another Scene.
 - Counting the uses of a Creature's abilities, and anything a Special Ability does besides its number.
 - Delayed release, backlash, components and surroundings for Spells. They change the cost only.

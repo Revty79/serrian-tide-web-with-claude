@@ -223,7 +223,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 | M4 | Dragging someone held | Nothing | Answered: ruling 14 |
 | M5 | Raising the dead by Spell | The recovery services | One saving roll |
 | M6 | An NPC giving up | The operation and the award | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
-| M7 | A message when someone falls | The alerts | No |
+| M7 | A message when someone falls | The alerts | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M8 | An unfinished fight in another Scene | Part of the message | Whether a fight may be set aside |
 | M9 | Spell range on the map | The distance and the range check | How far Touch and Melee Reach go |
 | M10 | Uses of Creature abilities, Special Abilities | The stored limits | Answered: ruling 28 |

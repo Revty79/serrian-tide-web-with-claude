@@ -24,3 +24,12 @@ NPCs may yield, and the G.O.D. chooses the award ([older ruling](combat-rulings.
 - **Fights again** ends it, and the award with it.
 
 Code: `src/features/tabletop-battle/departure.ts`.
+
+## A message when someone falls
+
+The G.O.D. reads about everyone who is knocked out, dies or loses the use of a limb. A player reads only about their own Character ([older ruling](combat-limb-and-body-health-clarification-2026-09-09.md)).
+
+- The message is at the top of the fight window. When the window is closed, its button says how many there are.
+- It stays until **Mark as read**, in that browser window only. Reading it changes nothing about the person.
+
+Code: `src/features/tabletop-battle/falls.tsx` and `read.ts`.
