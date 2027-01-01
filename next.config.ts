@@ -6,9 +6,13 @@ const nextConfig: NextConfig = {
   // npm run build checks types itself, straight after compiling, because doing both at once runs out of memory.
   typescript: { ignoreBuildErrors: process.env.SERRIAN_BUILD_SEQUENTIAL_CHECKS === "1" },
   // The disposable test site skips the compiler's disk cache. Writing it briefly needs several GB of memory.
-  experimental: process.env.SERRIAN_TEST_NEXT_DIST_DIR ? { turbopackFileSystemCacheForDev: false } : undefined,
+  experimental: {
+    ...(process.env.SERRIAN_TEST_NEXT_DIST_DIR ? { turbopackFileSystemCacheForDev: false } : {}),
+    // It would add its own section to AGENTS.md.
+    agentUpgrade: false,
+  },
   turbopack: process.env.SERRIAN_TEST_NEXT_DIST_DIR ? { root: process.cwd() } : undefined,
-  // CLAUDE.md is maintained by hand, so the development server must not write to it.
+  // AGENTS.md and CLAUDE.md are maintained by hand, so the development server must not write to them.
   agentRules: false,
 };
 
