@@ -87,7 +87,7 @@ export function Preparation({ direction,active, select, session, other, scenes, 
           {current === "events" && <CardPanel className="ct-card"><h3>Session schedule</h3><p>{session?.plannedFor || "No date chosen"}</p>
             <p>Use Scenes and Encounters to plan events. Automatic triggers are unavailable.</p>{action("record","Set planned date")} {action("scenes","View Scenes")}</CardPanel>}
           {current === "automation" && <CardPanel className="ct-card"><h3>Run manually</h3>
-            <p>Choose Website or physical entry and the audience when rolling. Set permitted methods for each Called Check. Review proposed shop terms in the visit. The Session has no global automation or pause switch.</p>{action("notes","Open Notes")}</CardPanel>}
+            <p>Choose Website or physical entry and the audience when rolling. Set permitted methods for each Called Check. Review proposed shop terms in the visit. During play, pause everyone, one Scene or one person in Run Active, and choose there whether traps and chests wait for you.</p>{action("notes","Open Notes")}</CardPanel>}
         </div>
         {current !== "overview" && current !== "adventures" && session && <aside className="ct-glass ct-inspect">
           <span className="ct-kicker">Session {session.sequenceNumber} · {session.status}</span><h3>{session.title}</h3>

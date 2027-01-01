@@ -101,16 +101,14 @@ Checked against the owner's own libraries: 42 Races, 169 Creatures, 1,421 Skills
 - **Two parts wait for the owner.** Pale Harvest also has 1 damage that its text doesn't mention. The game has no way to share damage between allies, so the G.O.D. does that for Chain of Vitality.
 - **Mana follows the parts**, so it changed for most of them. Whether the sheet's mana should win is question 2.
 - **A damage part can be added to a weapon's hits, or come later.** Both are left to the G.O.D., with the amount and the condition written out.
-- **Damage each Round** is still dealt once when the Spell is cast. The part says when it repeats.
+- **Damage each Round** comes again every Round while the Spell lasts, since January 1. [How](fight-rules-2027-01-01.md).
 - **Bonuses in percent** are written as a bonus. What 5% or 10% of a small amount is stays a question.
 - **Types** are set only where the text names one the game has. Lightning, water, necrotic, psychic, sonic and resonant are in the description.
 - **Numbers of targets** are untouched. Titan's Grasp and Chain of Vitality reach two, and their texts say four and three.
 
 ## In the rulings, but not in the live fight yet
 
-The game doesn't pretend these work. The G.O.D. handles them by hand. The main site's live fight doesn't have them either. Its older combat screen has some of them. What was built since is on [the page of fight rules](fight-rules-2027-01-01.md).
-
-- Anything a Special Ability does besides its number.
+Anything a Special Ability does besides its number is left to the G.O.D. Everything else that stood here is built: [the page of fight rules](fight-rules-2027-01-01.md).
 
 ## Checked and right
 

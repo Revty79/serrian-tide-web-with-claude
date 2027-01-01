@@ -17,7 +17,7 @@ Code: `src/features/tabletop-operations/called-shot.ts`, `firearm-attack-service
 
 ## An NPC gives up
 
-NPCs may yield, and the G.O.D. chooses the award ([older ruling](combat-rulings.md)). Creatures don't.
+NPCs may yield, and the G.O.D. chooses the award ([older ruling](combat-rulings.md)). A Creature can only if it was saved as somebody of its own.
 
 - **Gives up** is under **Manage participant** for an NPC who can still act. They stay where they are, can still be reached, and do nothing more. What they were doing ends. What is already on its way to them lands.
 - After the fight, their award is in the list with the fallen.
