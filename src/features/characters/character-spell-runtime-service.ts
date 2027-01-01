@@ -462,7 +462,7 @@ async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastReque
     { kind: "skill", allocationId });
   if (!skill) throw new Error("This Spell has no usable percentage. Check its Skill on the character sheet.");
   return cast(skill.source.originalTarget, skill.rollGoverningSource, await readRollModifiersInTransaction(tx, request.casterCharacterId,
-    { kind: "other", skillIds: governingSkillIds(skill.rollGoverningSourceSnapshot) }));
+    { kind: "attack", skillIds: governingSkillIds(skill.rollGoverningSourceSnapshot) }));
 }
 
 async function loadSelectedTargets(

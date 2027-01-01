@@ -147,6 +147,8 @@ test("a Spell raises allies and weakens enemies by itself, for its Round and the
   await start({ character: mage, side: "ally" }, { character: friend, side: "ally" }, { creature: horse, side: "enemy", at: { x: 13, y: 7 } }, { character: bystander, side: "neutral", at: { x: 11, y: 6 } });
   const beast = who(await battle(), "Horse").id;
   await order({ op: "balance", actor: beast, value: initiative(await battle(), mage).currentInitiative, reason: "Same moment" }); await order({ op: "step" });
+  // Less accuracy makes a Spell harder to land as well (owner's ruling).
+  await affect(mage, "next:attack", -10, "scene", undefined, "Dazzled");
   const use = await seen(async (tx, c, b) => {
     const source = (await list(tx, c, b, mage)).options.find(o => o.kind === "spell")!, pick = { key: source.key, target: mage, spell: [], areas: [{ at: { x: 11, y: 5 } }] } as Parameters<typeof inspectSource>[4];
     return { ...pick, review: (await inspectSource(tx, c, b, mage, pick)).review.review };
@@ -161,6 +163,8 @@ test("a Spell raises allies and weakens enemies by itself, for its Round and the
   // The G.O.D. says that it lands. Nobody has to write anything down.
   assert.deepEqual(await seen((tx, _, b) => decisions(tx, b)), []);
   assert.equal((await battle()).work.find(w => w.actor === mage)!.settled, true);
+  const [harder] = await rows<{ by: number; used: string[] }>("select (mechanical_snapshot->'resolution'->>'finalTarget')::float - (mechanical_snapshot->'resolution'->>'originalTarget')::float by, jsonb_path_query_array(mechanical_snapshot, '$.resolution.modifiers[*].label') used from campaign_session_roll where roller_character_id=$1", [mage]);
+  assert.deepEqual(harder, { by: 10, used: ["Dazzled"] });
   assert.deepEqual(await on(friend), ["+10% · defense rolls, 1 more Round, then 2 more steps"]);
   assert.deepEqual(await on(beast), ["−10% · attack rolls, 1 more Round, then 2 more steps", "−2 Soak, 1 more Round, then 2 more steps"]);
   assert.deepEqual([await on(mage), await on(bystander)], [[], []]);
@@ -171,4 +175,22 @@ test("a Spell raises allies and weakens enemies by itself, for its Round and the
   assert.deepEqual([await on(friend), await on(beast)], [["+10% · defense rolls, 1 more step"], ["−10% · attack rolls, 1 more step", "−2 Soak, 1 more step"]]);
   await nextRound();
   assert.deepEqual([await on(friend), await on(beast)], [[], []]);
+});
+
+test("outside a fight, less accuracy makes a Spell harder to land too", async () => {
+  const { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
+  const mage = await caster(), friend = await character("Friend", "bob");
+  await open(mage, friend);
+  const [{ allocation }] = await rows<{ allocation: number }>("select a.id allocation from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name='Cinder Burst'", [mage]);
+  const request = (groups: Record<string, number[]>) => ({ casterCharacterId: mage, source: { kind: "catalog" as const, allocationId: allocation }, selections: { targetGroups: groups, applications: {} } });
+  const look = (groups: Record<string, number[]> = {}) => db.transaction(tx => prepareCharacterSpellCastInTransaction(tx, request(groups), "god"));
+  const { plan } = await look(), groups = Object.fromEntries(plan.targetGroups.map(({ id }) => [id, [friend]])), needs = async () => (await look(groups)).plan.check!.target!, plain = await needs();
+  await start({ character: mage, side: "ally" }, { character: friend, side: "ally" }, { creature: horse, side: "enemy" });
+  await affect(mage, "next:attack", -10, "scene", undefined, "Dazzled"); await affect(mage, "defense", 30);
+  await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
+  assert.equal(await needs(), plain + 10);
+  const spent = await db.transaction(tx => executeCharacterSpellCastInCallerTransaction(tx, request(groups), "god", true));
+  assert.equal(spent.roll.finalTarget, plain + 10);
+  // It was for one roll.
+  assert.equal(await needs(), plain);
 });

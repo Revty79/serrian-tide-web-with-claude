@@ -41,8 +41,9 @@ export async function readTemporaryAttributesInTransaction<T extends Partial<Rec
 /** "+5% to the next roll" ends with the roll that used it. */
 export async function spendNextRollModifiersInTransaction(tx: ActiveHealthTransaction, participantId: number, purpose: string, used: readonly PercentileTargetModifier[]): Promise<void> {
   if (!used.length) return;
-  const kind = purpose === "attack" || purpose === "defense" ? purpose : "other";
-  const spent = (entry: RollModifierSource) => isForNextRoll(entry) && rollModifiersFor([entry], { kind }).some(one => used.some(({ label, kind, magnitude }) => label === one.label && kind === one.kind && magnitude === one.magnitude));
+  // Outside a fight a Spell is recorded as a Skill, and it uses what counts for the next attack roll.
+  const kinds: readonly RollUse["kind"][] = purpose === "attack" || purpose === "defense" ? [purpose] : ["other", "attack"];
+  const spent = (entry: RollModifierSource) => isForNextRoll(entry) && kinds.flatMap(kind => rollModifiersFor([entry], { kind })).some(one => used.some(({ label, kind, magnitude }) => label === one.label && kind === one.kind && magnitude === one.magnitude));
   if (participantId > 0) {
     const ids = (await current(tx, participantId, ["roll"])).filter(spent).map(({ id }) => id!);
     if (!ids.length) return;

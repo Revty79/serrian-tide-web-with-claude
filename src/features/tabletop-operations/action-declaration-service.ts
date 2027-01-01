@@ -604,7 +604,7 @@ async function buildAuthoritativeSnapshot(
   if (governing && !firearmPreparation && !["firearm-trigger", "firearm-sustained"].includes(draft.windowKind)) {
     // Spells and other effects on this person count now. What changes later doesn't reach a choice that is already locked.
     const active = await readRollModifiersInTransaction(tx, draft.actorCharacterId, {
-      kind: ["weapon", ...BODY_ATTACKS].includes(draft.sourceKind) ? "attack" : "other", skillIds: governingSkillIds(resolvedSource.snapshot.governingSnapshot) });
+      kind: ["weapon", ...BODY_ATTACKS, "spell"].includes(draft.sourceKind) ? "attack" : "other", skillIds: governingSkillIds(resolvedSource.snapshot.governingSnapshot) });
     draft = { ...draft, explicitModifiers: [...draft.explicitModifiers, ...active.map(signedModifier)] };
     // A weapon reads its own damage bonuses. A claw or a fist only has what is on the person.
     const activeDamage = BODY_ATTACKS.includes(draft.sourceKind) ? await readDamageModifiersInTransaction(tx, draft.actorCharacterId) : [];

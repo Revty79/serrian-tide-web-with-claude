@@ -1,7 +1,8 @@
 import { inSuccesses } from "@/features/mechanical-effects/models";
 import type { PercentileTargetModifier } from "@/features/tabletop-operations/percentile-resolution";
 
-/** What is being rolled. A modifier for every roll counts for each of them. */
+/** What is being rolled. A modifier for every roll counts for each of them. Casting a Spell is an attack roll: −10% accuracy
+ * makes Spells harder to land (the owner, January 1, 2027). */
 export type RollUse = Readonly<{ kind: "attack" | "defense" | "other"; skillIds?: readonly number[] }>;
 export type RollModifierSource = Readonly<{ channel: string; targetKey: string; amount: number; label: string; from?: string }>;
 
