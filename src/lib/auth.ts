@@ -28,6 +28,9 @@ export const auth = betterAuth({
     schema,
   }),
 
+  // Better Auth no longer writes the issuer itself. Ours is required, and password recovery looks for it.
+  account: { additionalFields: { issuer: { type: "string", required: true, input: false, returned: false } } },
+
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
@@ -47,6 +50,12 @@ export const auth = betterAuth({
   },
 
   databaseHooks: {
+    account: {
+      create: {
+        // Only a username and password sign someone in here. Another way to sign in must bring its own issuer first.
+        before: async (account) => account.providerId === "credential" && { data: { ...account, issuer: "local:credential" } },
+      },
+    },
     session: {
       create: {
         before: async (session) => {
