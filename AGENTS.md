@@ -43,11 +43,3 @@ These are the rules for everyone who works here, person or program. `CLAUDE.md` 
 ## Checks
 
 `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:platform`, `npm run build`, `npm run test:journeys` (needs `npm run dev:test -- --production` after a build). GitHub repeats the first four on every push. In PowerShell, npm keeps options after `--` for itself: use Git Bash, or call the file `package.json` names with `node`. Record the results in `docs/TEST-RESULTS.md`.
-
-<!-- BEGIN:nextjs-agent-upgrade -->
-
-## Next.js upgrade reminders
-
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
-
-<!-- END:nextjs-agent-upgrade -->
