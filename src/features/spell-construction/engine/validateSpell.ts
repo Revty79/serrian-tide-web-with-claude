@@ -296,6 +296,9 @@ function validateContainer(
     try { normalizeSpellRuntimeApplication(effect.ruleId, effect.runtimeApplication); }
     catch (error) { issues.push({ id: `effect-runtime:${effect.id}`, severity: 'ERROR', message: 'Invalid runtime application',
       explanation: error instanceof Error ? error.message : 'Correct the runtime application.', componentId: effect.id, path }); }
+    const does = effect.runtimeApplication;
+    if (does && [does.effect, ...does.also ?? []].filter(({ kind }) => kind === 'modifier.apply').length > 1) issues.push({ id: `effect-several-changes:${effect.id}`, severity: 'WARNING',
+      message: `This ${rule.name} changes more than one thing`, explanation: 'One part changes one thing. Give each of the others a part of its own, with its own price.', componentId: effect.id, path });
     if (!Number.isFinite(effect.quantity) || effect.quantity < 1) {
       issues.push({
         id: `effect-quantity:${effect.id}`,

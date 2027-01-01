@@ -50,6 +50,18 @@ test("shared analysis preserves ordinary capacity and multiple authored groups",
   ]);
 });
 
+test("a Target inside an area holds more parts for everyone there", () => {
+  const more = { ...createContainer("target"), id: "more", effects: [{ ...effect("slow", "decelerate-slow"), affects: "enemies" as const }, effect("one-of-them")] };
+  const area = { ...createContainer("aoe"), id: "area", shape: { id: "shape", ruleId: "radius", quantity: 0 }, effects: [effect("area-damage")], children: [more] };
+  const parts = (spell: SpellDocument) => groupsFor(spell).map(({ id, capacity, automaticEffectIds }) => [id, capacity, automaticEffectIds]);
+  assert.deepEqual(parts(spellWith(area)), [["area", null, ["area-damage", "slow"]], ["more", 1, ["one-of-them"]]]);
+  // With a range or targets of its own it is a choice of its own.
+  for (const own of [{ rangeRuleId: "long" }, { multiTarget: { ruleId: "multi-target", additionalTargets: 1 } }]) {
+    assert.deepEqual(parts(spellWith({ ...area, children: [{ ...more, ...own }] })).map(([id]) => id), ["area", "more"]);
+    assert.deepEqual(parts(spellWith({ ...area, children: [{ ...more, ...own }] }))[1][2], ["slow", "one-of-them"]);
+  }
+});
+
 test("nearest authored container owns nested Magic effects", () => {
   const nested = { ...createContainer("target"), id: "nested", effects: [effect("nested-effect")] };
   const outer = { ...createContainer("target"), id: "outer", effects: [effect("outer-effect")], children: [nested] };

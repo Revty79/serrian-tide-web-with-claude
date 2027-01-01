@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { calculateSpell } from "./engine/calculateSpell";
 import { resolveProgressiveSpellForLevel } from "./engine/progressiveSpell";
+import { fingerprint } from "./fingerprint";
 import { adaptSpellToMechanicalEffects } from "./mechanical-effects-adapter";
 import { PRACTITIONER_LEVELS } from "./models/rules";
 import { giveGrowth, growthState, spellGrowth } from "./spell-growth";
@@ -56,6 +57,8 @@ test("a Spell that got its levels from an earlier version of the list only gets 
   const without = <T>(value: T) => JSON.parse(JSON.stringify(value, (key, entry: unknown) => key === "runtimeApplication" ? undefined : entry)) as T;
   let changed = 0;
   for (const entry of spellGrowth) {
+    // These were put together in another way before. Their list says how it left them.
+    if (entry.earlier) continue;
     const earlier = giveGrowth(sided(entry.id), without(entry)), now = giveGrowth(sided(entry.id), entry);
     if (growthState(earlier, entry) === "done") continue;
     changed++;
@@ -66,6 +69,27 @@ test("a Spell that got its levels from an earlier version of the list only gets 
     for (const { effects } of own.containers) for (const effect of effects) if (effect.id === part) { effect.quantity += 1; assert.equal(growthState(own, entry), "changed", entry.name); }
   }
   assert.ok(changed > 15, String(changed));
+});
+
+test("a Spell exactly as an earlier version of the list left it goes on from there", () => {
+  const entry = growing("Revelry Unending"), before = sided(entry.id), beside = before.containers.find(({ containerRuleId }) => containerRuleId === "temporal-spatial")!;
+  // The bonuses stood beside the area, so they reached one person.
+  const base = entry.base!.flatMap(change => change.kind === "add-effect" ? [{ ...change, kind: "set-effect" as const, containerId: beside.id }] : []);
+  const left = parseSpellDocument(JSON.stringify(giveGrowth(before, { ...entry, base, tiers: [{ level: "Grand Master", changes: [{ kind: "set-effect", containerId: beside.id, effect: base.at(-1)!.effect }] }] })));
+  const list = { ...entry, earlier: [fingerprint(left)] }, same = (spell: typeof left) => JSON.parse(JSON.stringify([spell.containers, spell.progressive])) as unknown;
+  assert.deepEqual([{ ...entry, earlier: undefined }, list].map(each => growthState(left, each)), ["changed", "waiting"]);
+  assert.deepEqual(same(giveGrowth(left, list)), same(giveGrowth(before, entry))); assert.equal(growthState(giveGrowth(left, list), list), "done");
+  left.containers[0].id = "own"; assert.equal(growthState(left, list), "changed");
+});
+
+test("what is for the allies or the enemies in an area reaches all of them at every level", () => {
+  for (const name of ["Aria of Sacred Union", "Eternal Jubilee", "Revelry Unending", "Tempest Crown"]) {
+    const levels = PRACTITIONER_LEVELS.map(level => {
+      const { resolvedSpell } = resolveProgressiveSpellForLevel(grown(name), level), { effects } = adaptSpellToMechanicalEffects(resolvedSpell), { groups, groupByEffectId } = analyzeSpellTargetGroups(resolvedSpell, effects);
+      return effects.filter(({ affects, definition: { effect } }) => affects && effect.kind !== "manual").map(({ spellEffectId }) => groups.find(({ id }) => id === groupByEffectId.get(spellEffectId))?.capacity);
+    });
+    assert.ok(levels[4].length, name); assert.deepEqual(levels[4].filter(people => people !== null), [], name);
+  }
 });
 
 test("what a bonus does grows with the caster too", () => {

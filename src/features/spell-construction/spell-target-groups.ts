@@ -69,12 +69,18 @@ function locateContainers(containers: readonly SpellContainer[]): Map<string, Co
   return locations;
 }
 
+/** A container holds five parts at most. A Target inside an area, without a range or targets of its own, holds more parts
+ * of that area: what is for allies or for enemies there is for all of them, not for one. */
+const holdsPartsOfItsArea = ({ container: { containerRuleId, rangeRuleId, multiTarget }, path }: ContainerLocation, locations: ReadonlyMap<string, ContainerLocation>) =>
+  containerRuleId === "target" && !rangeRuleId && !multiTarget && path.slice(0, -1).some((id) => locations.get(id)?.container.containerRuleId === "aoe");
+
 function targetContainerFor(
   effect: AdaptedSpellMechanicalEffect,
   locations: ReadonlyMap<string, ContainerLocation>,
 ): ContainerLocation | null {
   for (const containerId of [...effect.containerPath].reverse()) {
     const location = locations.get(containerId);
+    if (effect.affects && location && holdsPartsOfItsArea(location, locations)) continue;
     if (location && (location.container.containerRuleId === "target" || location.container.containerRuleId === "aoe")) {
       return location;
     }

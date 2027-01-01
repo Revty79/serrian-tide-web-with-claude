@@ -7,8 +7,10 @@ import { calculateSpell } from "./engine/calculateSpell";
 import { resolveProgressiveSpellForLevel } from "./engine/progressiveSpell";
 import { validateSpell } from "./engine/validateSpell";
 import { PRACTITIONER_LEVELS } from "./models/rules";
+import { fingerprint } from "./fingerprint";
 import type { EffectSelection } from "./models/spell";
 import { spellGrowth } from "./spell-growth";
+import { giveSides, sidesState, spellSides } from "./spell-sides";
 import { adaptSpellToMechanicalEffects } from "./mechanical-effects-adapter";
 import { analyzeSpellTargetGroups } from "./spell-target-groups";
 import { parseSpellDocument } from "./spellDocumentCodec";
@@ -40,6 +42,9 @@ test("a Spell that someone has changed since is left alone", () => {
   Object.assign(effect, { quantity: 1, damageType: "Cold" });
   assert.equal(amountState(spell, correction), "changed");
   assert.equal(amountState({ ...imported(correction), id: "another" }, correction), "changed");
+  // A container that the list needs is gone.
+  const storm = imported(named("Storm Nexus")); storm.containers.at(-1)!.id = "own";
+  assert.equal(amountState(storm, named("Storm Nexus")), "changed");
 });
 
 test("the damage reaches the people in the text", () => {
@@ -71,7 +76,7 @@ const starter = (name: string) => starting(named(name).id);
 
 test("a bonus or penalty is what the text says: +5% gives 5%, not 25% (owner's ruling)", () => {
   // The import counted these five times or more.
-  const high = bonusCorrections.map(({ name, parts }) => ({ name, parts: parts.filter(({ was, now }) => was!.quantity > now!.quantity) })).filter(({ parts }) => parts.length);
+  const high = bonusCorrections.map(({ name, parts }) => ({ name, parts: parts.filter(({ was, now }) => was && was.quantity > now!.quantity) })).filter(({ parts }) => parts.length);
   assert.equal(high.length, 40);
   for (const { name, parts } of high) for (const { was, now } of parts) {
     const [, sign, number, percent] = /^([+−])(\d+)(%?)/.exec(now!.description)!;
@@ -89,6 +94,9 @@ test("what a bonus or penalty does in a fight is what its text says (owner's rul
   const signed = (amount: number) => `${amount > 0 ? "+" : "−"}${Math.abs(amount)}`;
   const check = (name: string, { ruleId, description, runtimeApplication: does }: Omit<EffectSelection, "id">) => {
     const bad = ["debuff", "decelerate-slow"].includes(ruleId), all = does ? [does.effect, ...does.also ?? []] : [];
+    if (!does) { assert.ok(!["buff", "debuff", "accelerate-hasten", "decelerate-slow"].includes(ruleId), name); return 0; }
+    // A bonus or penalty of its own for each thing that changes (owner's ruling).
+    assert.ok(all.filter(({ kind }) => kind === "modifier.apply").length <= 1, `${name}: ${description}`);
     assert.equal(does?.harmful, bad, name);
     for (const effect of all) {
       if (effect.kind === "condition.apply") { assert.equal(effect.name, name); assert.ok(effect.description, name); continue; }
@@ -108,12 +116,63 @@ test("what a bonus or penalty does in a fight is what its text says (owner's rul
   assert.ok(parts > 250, String(parts));
   // Every Spell on the list still reads, costs what the rules say and gives each thing to the table.
   for (const entry of bonusCorrections) {
-    const spell = starting(entry.id), state = amountState(spell, entry);
+    const spell = sided(entry.id), state = amountState(spell, entry);
     if (state !== "waiting") continue;
     const after = parseSpellDocument(JSON.stringify(correctAmounts(spell, entry))), adapted = adaptSpellToMechanicalEffects(after);
     assert.equal(amountState(after, entry), "done", entry.name); assert.ok(adapted.valid, entry.name);
+    assert.deepEqual(validateSpell(after).issues.filter(({ severity }) => severity === "ERROR"), [], entry.name);
     for (const { part, now } of entry.parts) for (const { definition: { effect } } of adapted.effects.filter(({ spellEffectId }) => spellEffectId.split("/")[0] === part)) assert.equal(effect.kind === "manual", !now!.runtimeApplication, `${entry.name}: ${now!.description}`);
   }
+});
+
+const sided = (id: string) => {
+  const spell = starting(id), entry = spellSides.find(side => side.id === id);
+  return entry && sidesState(spell, entry) === "waiting" ? giveSides(spell, entry) : spell;
+};
+const bonus = (name: string) => bonusCorrections.find(entry => entry.name === name)!;
+/** Each part of a Spell, with how many people it reaches: null for everyone in an area. */
+const reached = (spell: ReturnType<typeof imported>) => {
+  const { effects } = adaptSpellToMechanicalEffects(spell), { groups, groupByEffectId } = analyzeSpellTargetGroups(spell, effects);
+  return effects.map(({ spellEffectId, affects, definition: { effect } }) => ({ effect, affects, people: groups.find(({ id }) => id === groupByEffectId.get(spellEffectId))?.capacity }));
+};
+
+test("each Attribute that a Spell lowers is a debuff of its own, with its own price (owner's ruling)", () => {
+  const before = starting(bonus("Eternal Bloom").id), after = correctAmounts(before, bonus("Eternal Bloom"));
+  const lowered = after.containers.flatMap(({ effects }) => effects).filter(({ ruleId }) => ruleId === "debuff");
+  assert.deepEqual(lowered.map(({ quantity, description }) => [quantity, description]), [[2, "−2 Strength"], [2, "−2 Dexterity"]]);
+  const price = (spell: typeof after) => calculateSpell(spell).breakdown.filter(({ label }) => label === "Debuff").map(({ cost }) => cost);
+  assert.deepEqual(price(after), [3, 3]);
+  const weakened = reached(correctAmounts(sided(bonus("Genesis Dominion").id), bonus("Genesis Dominion"))).filter(({ effect }) => effect.kind === "modifier.apply");
+  assert.deepEqual(weakened.map(({ effect, affects, people }) => effect.kind === "modifier.apply" && [effect.targetKey, effect.amount, affects, people]), [["STR", -3, "enemies", null], ["DEX", -3, "enemies", null], ["CON", -3, "enemies", null]]);
+});
+
+test("Genesis Dominion lingers for 6 Rounds and Genesis Metamorphosis for 4 (owner's ruling)", () => {
+  for (const [name, rounds] of [["Genesis Dominion", 6], ["Genesis Metamorphosis", 4]] as const) {
+    const spell = correctAmounts(starting(bonus(name).id), bonus(name));
+    assert.deepEqual(spell.containers.flatMap(({ durations }) => durations).filter(({ ruleId }) => ruleId === "lingering").map(({ quantity }) => quantity), [rounds], name);
+    // The Round of the Spell itself, and then those.
+    for (const { effect } of reached(spell)) if (effect.kind === "modifier.apply") assert.deepEqual(effect.duration, { kind: "combat-rounds", value: 1 + rounds }, name);
+  }
+});
+
+test("a Spell gives what its text promises, to everyone the text names (owner's ruling)", () => {
+  const gives = (name: string) => reached(correctAmounts(sided(bonus(name).id), bonus(name))).flatMap(({ effect, affects, people }) => effect.kind === "modifier.apply" ? [[effect.channel, effect.targetKey, effect.amount, affects, people]] : effect.kind === "condition.apply" ? [[effect.description, affects, people]] : []);
+  assert.deepEqual(gives("False Idol"), [["+10% to morale checks", "allies", null], ["−10% morale and hesitation", "enemies", null]]);
+  assert.deepEqual(gives("Reality Bastion"), [["roll", "defense", 10, "allies", null]]);
+  assert.deepEqual(gives("Wrath Unleashed"), [["roll", "all", -10, "enemies", null], ["roll", "all", 15, "allies", null], ["damage", "self", 3, "allies", null], ["initiative", "self", 2, "allies", null], ["initiative", "self", -2, "enemies", null]]);
+  assert.deepEqual(correctAmounts(starting(bonus("Chrono-Stasis Field").id), bonus("Chrono-Stasis Field")).modifiers.filter(({ ruleId }) => ruleId === "exclude-target").map(({ quantity }) => quantity), [3]);
+});
+
+test("a Spell exactly as an earlier version of the list left it goes on from there", () => {
+  const entry = bonus("Eternal Bloom"), [first, second, ...rest] = entry.parts, before = starting(entry.id), does = first.now!.runtimeApplication!;
+  // Both Attributes in one debuff, for the price of one.
+  const older = { ...entry, earlier: undefined, parts: [{ ...first, now: { ...first.now!, description: "−2 Strength and Dexterity", runtimeApplication: { ...does, also: [second.now!.runtimeApplication!.effect] } } }, ...rest] };
+  const left = parseSpellDocument(JSON.stringify(correctAmounts(before, older))), list = { ...entry, earlier: [fingerprint(left)] };
+  assert.equal(amountState(left, { ...entry, earlier: undefined }), "changed"); assert.equal(amountState(left, list), "waiting");
+  const plain = (spell: typeof left) => JSON.parse(JSON.stringify(spell.containers)) as unknown, after = correctAmounts(left, list);
+  assert.deepEqual(plain(after), plain(correctAmounts(before, entry))); assert.equal(amountState(after, list), "done");
+  // Anything that someone changed since stays theirs.
+  left.containers[0].effects[0].quantity += 1; assert.equal(amountState(left, list), "changed");
 });
 
 test("a bonus that an earlier version of the list already made right only gets what it does", () => {

@@ -34,6 +34,8 @@ function say({ ruleId, quantity, description, damageType, damageApplication, run
   const amount = !words[ruleId] ? description ? "" : steps[ruleId]?.(quantity) ?? "" : `${damageApplication === "weapon-hits" ? "+" : ""}${quantity} ${damageType ? damageType + " " : ""}${words[ruleId]}`;
   return [amount, description, inFight(runtimeApplication)].filter(Boolean).join(". ");
 }
+const besides = (modifiers: AmountCorrection["modifiers"] = []) => modifiers.map(({ ruleId, quantity }) => `${rulesById.modifiers.get(ruleId)!.name}: ${quantity} ${quantity === 1 ? "person" : "people"}`);
+const lingers = (rounds?: number) => rounds ? [`Lingers ${rounds}`] : [];
 /** What each level of a Spell that grows gives. */
 const grows = ({ tiers = [] }: AmountCorrection) => tiers.map(({ level, changes }) => `${level}: ${changes.flatMap(change => change.kind === "set-effect" || change.kind === "add-effect" ? [say(change.effect)] : []).join(". ")}`);
 const partLabel = ({ ruleId, quantity, description }: EffectSelection) => {
@@ -70,8 +72,8 @@ async function compared(list: readonly AmountCorrection[], ready: (spell: SpellD
     const correction = list.find(({ id }) => id === spell.id);
     if (!correction) return [];
     const state = settled(spell) ? "done" : amountState(spell, correction);
-    return [{ skillId, name, state, before: [...correction.parts.flatMap(({ was }) => was ? [say(was)] : []), ...correction.text ? [`Text: ${correction.text.was}`] : []],
-      after: [...correction.parts.flatMap(({ now }) => now ? [say(now)] : []), ...grows(correction), ...correction.text ? [`Text: ${correction.text.now}`] : []],
+    return [{ skillId, name, state, before: [...correction.parts.flatMap(({ was }) => was ? [say(was)] : []), ...lingers(correction.lingering?.was), ...correction.text ? [`Text: ${correction.text.was}`] : []],
+      after: [...correction.parts.flatMap(({ now }) => now ? [say(now)] : []), ...besides(correction.modifiers), ...lingers(correction.lingering?.now), ...grows(correction), ...correction.text ? [`Text: ${correction.text.now}`] : []],
       mana: { before: mana(spell), after: state === "waiting" ? mana(correctAmounts(spell, correction)) : mana(spell), sheet: sheet.get(skillId)?.manaCost ?? null } }];
   }).sort((a, b) => a.name.localeCompare(b.name));
 }

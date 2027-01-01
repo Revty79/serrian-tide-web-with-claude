@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import list from "../../../data/spells/growth.json";
 import { applyProgressiveChanges, cloneProgressiveStructure, progressiveStructureFromSpell } from "./engine/progressiveSpell";
+import { fingerprint } from "./fingerprint";
 import { PRACTITIONER_LEVELS } from "./models/rules";
 import type { ProgressiveChange, ProgressiveSpellStructure, SpellContainer, SpellDocument } from "./models/spell";
 
@@ -11,21 +12,29 @@ const changes = z.array(z.custom<ProgressiveChange>());
 const growth = z.strictObject({ id: z.string(), name: z.string(),
   /** Every part the Spell must still have, so one that someone changed since is left alone. */
   was: z.array(z.strictObject({ part: z.string(), ruleId: z.string(), quantity: z.number(), affects: z.enum(["allies", "enemies"]).optional() })).min(1),
-  /** What the Spell itself needs first, such as a part that the import left out. It never touches the modifiers of the whole Spell. */
+  /** How an earlier version of this list left the Spell, where this one goes on. */
+  earlier: z.array(z.string()).optional(),
+  /** What the Spell itself needs first, such as a part that the import left out, or one that belongs in another container.
+   * It never touches the modifiers of the whole Spell. */
   base: changes.optional(),
   tiers: z.array(z.strictObject({ level: z.enum(PRACTITIONER_LEVELS), changes: changes.min(1) })).min(1) });
 export type SpellGrowth = z.infer<typeof growth>;
 export const spellGrowth = z.array(growth).parse(list);
 
-const everyEffect = (containers: readonly SpellContainer[]): SpellContainer["effects"] => containers.flatMap(entry => [...entry.effects, ...everyEffect(entry.children)]);
+const everyContainer = (containers: readonly SpellContainer[]): SpellContainer[] => containers.flatMap(entry => [entry, ...everyContainer(entry.children)]);
+const everyEffect = (containers: readonly SpellContainer[]): SpellContainer["effects"] => everyContainer(containers).flatMap(({ effects }) => effects);
 // Reading a saved Spell can add keys without a value.
 const plain = (value: unknown, without?: string) => JSON.parse(JSON.stringify(value ?? null, (key, entry: unknown) => key === without ? undefined : entry)) as unknown;
 
 /** The Spell as it is at its lowest level, and at each level after that. Null when a change no longer fits. */
 function steps(spell: SpellDocument, { base = [], tiers }: SpellGrowth): ProgressiveSpellStructure[] | null {
   let structure = progressiveStructureFromSpell(spell);
-  const found: ProgressiveSpellStructure[] = [], has = new Set(everyEffect(spell.containers).map(({ id }) => id));
-  const first = base.map(change => change.kind === "add-effect" && has.has(change.effect.id) ? { ...change, kind: "set-effect" as const } : change);
+  const found: ProgressiveSpellStructure[] = [];
+  const first = base.flatMap((change): ProgressiveChange[] => {
+    const at = change.kind === "add-effect" && everyContainer(spell.containers).find(({ effects }) => effects.some(({ id }) => id === change.effect.id))?.id;
+    if (change.kind !== "add-effect" || !at) return [change];
+    return at === change.containerId ? [{ ...change, kind: "set-effect" }] : [{ kind: "remove-effect", containerId: at, effectId: change.effect.id }, change];
+  });
   for (const [level, step] of [["Apprentice", first] as const, ...tiers.map(tier => [tier.level, tier.changes] as const)]) {
     const applied = applyProgressiveChanges(structure, step, level);
     if (applied.issues.length) return null;
@@ -37,6 +46,7 @@ function steps(spell: SpellDocument, { base = [], tiers }: SpellGrowth): Progres
 /** "waiting" can be given its levels, "done" has them, and "changed" is left alone. */
 export function growthState(spell: SpellDocument, entry: SpellGrowth): "waiting" | "done" | "changed" {
   if (spell.id !== entry.id) return "changed";
+  if (entry.earlier?.includes(fingerprint(spell))) return steps(spell, entry) ? "waiting" : "changed";
   const { milestones } = spell.progressive, saved = everyEffect(spell.containers), does = "runtimeApplication";
   const grown = (without?: string) => milestones.every(({ level, changes: has }) => isDeepStrictEqual(plain(has, without), plain(entry.tiers.find(tier => tier.level === level)?.changes ?? [], without)));
   const first = (entry.base ?? []).flatMap(change => "effect" in change ? [change.effect] : []), part = (id: string) => saved.find(effect => effect.id === id);
