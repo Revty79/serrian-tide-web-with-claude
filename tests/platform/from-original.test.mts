@@ -137,7 +137,7 @@ test("the Session goes on where it stopped: still held, still paused, with the s
   const { db } = await import("@/db"), { access } = await import("@/features/tabletop-interaction/records"), { checkCloseout, held, pauses } = await import("@/features/tabletop-multiplayer/holds");
   const { executeCommand } = await import("@/features/tabletop-session/service"), at = { campaign: ids.down, session: ids.session, scene: ids.pier };
   assert.deepEqual(await db.transaction(tx => access(tx, at)), { mode: "manual", passive: true, version: 6, policy: 7 });
-  assert.deepEqual(await db.transaction(tx => pauses(tx, ids.session)), { table: false, scenes: [ids.cellar], characters: [ids.oren], revision: 2 });
+  assert.deepEqual(await db.transaction(tx => pauses(tx, ids.session)), { table: false, scenes: [ids.cellar], characters: [ids.oren], aside: [], revision: 2 });
   const holding = () => db.transaction(tx => held(tx, ids.session, ids.oren));
   const god = async (action: Row) => executeCommand("g1", { ...at, playRevision: (await db.transaction(tx => pauses(tx, ids.session))).revision, request: randomUUID(), action });
   await god({ kind: "pause", paused: false, revision: 2, target: "character", character: ids.oren });
