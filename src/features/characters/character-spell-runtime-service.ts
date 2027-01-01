@@ -464,6 +464,14 @@ async function castingCheck(tx: ActiveHealthTransaction, request: SpellCastReque
     { kind: "attack", skillIds: governingSkillIds(skill.rollGoverningSourceSnapshot) }));
 }
 
+/** What someone rolls for a Spell from the tabletop calculator. Nothing when no Skill of theirs fits, and then the G.O.D. says
+ * what to roll. It only reads, so a list of choices can ask at any moment. */
+export async function readTableSpellRollInTransaction(tx: ActiveHealthTransaction, characterId: number, tableSpellId: number) {
+  const tree = await loadSpellTree(tx, characterId), { spell, allocationId } = await loadCastSource(tx, characterId, { kind: "table", tableSpellId }, tree, false);
+  const system = resolveCastingSystem({ spell, allocationId }, tree, (await readActiveManaInTransaction(tx, characterId)).pools.map(pool => pool.system));
+  return system && resolveSpellRoll(await loadCharacterSkillLineageInputInTransaction(tx, characterId), { allocationId, spell, system });
+}
+
 async function loadSelectedTargets(
   tx: ActiveHealthTransaction,
   subject: SpellCastAccessSubject,

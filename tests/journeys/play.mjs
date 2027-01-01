@@ -574,7 +574,7 @@ step("a prepared group and several of one Creature join a fight, each on its own
   // Each stands on the map as its own figure, without anyone choosing one.
   await god.locator('.tt-token[data-actor^="-"][data-painted]').nth(2).waitFor({ timeout: 60000 });
   await shot(god, "play-group-fight");
-  // The player's new Spell needs a number from the G.O.D. Then it reaches everyone around them, except whoever they leave out.
+  // The player's new Spell rolls its Sphere, so nobody has to give it a number. It reaches everyone around them, except whoever they leave out.
   await onMap(wren, plays("wren"));
   const pick = name => fight.getByRole("button", { name: new RegExp(name) }).first();
   await pick(who.wren).click();
@@ -583,10 +583,8 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await manage.locator("[name=value]").fill("60"); await manage.locator("[name=reason]").fill("First to act."); await button(manage, "Record change").click();
   await manage.locator("[name=value]").waitFor({ state: "detached" });
   await change.selectOption("sourceRule"); await button(manage, "Check equipment and abilities").click();
-  await manage.getByRole("combobox", { name: "What needs a ruling?" }).selectOption({ label: "Ring of Embers (new)" });
-  await manage.getByRole("combobox", { name: "How is this resolved?" }).selectOption("target");
-  await manage.locator("[name=target]").fill("2"); await manage.locator("[name=reason]").fill("An easy Spell."); await shot(god, "play-spell-number");
-  await button(manage, "Record ruling").click(); await manage.locator("[name=target]").waitFor({ state: "detached" });
+  await manage.getByText("What needs a ruling?").or(manage.getByText("No missing costs or checks here.")).waitFor(); assert.equal(await manage.getByRole("option", { name: "Ring of Embers (new)" }).count(), 0, "a Spell with a Sphere needs no ruling");
+  await change.selectOption("");
   // News from the table starts the choice over, so it may take a second click.
   const offered = button(panel(wren), "Weapons, items & powers"), source = panel(wren).getByRole("combobox", { name: "Action source" });
   for (let i = 0; i < 20 && !await source.count(); i++) { if (await offered.count()) await offered.click(); await wren.waitForTimeout(700); }

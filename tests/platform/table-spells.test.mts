@@ -13,6 +13,7 @@ const { list, inspectSource } = await import("@/features/tabletop-battle/source"
 const { ordinary } = await import("@/features/tabletop-battle/state");
 const { decisions } = await import("@/features/tabletop-battle/resolve");
 const { windows } = await import("@/features/tabletop-battle/response");
+const { optionsForRuling } = await import("@/features/tabletop-battle/source-ruling");
 after(() => pool.end());
 
 const skill = async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id;
@@ -163,7 +164,8 @@ test("in a fight, a changed Spell is cast as it was when it began, and a new one
   const dealt = (await table.health(rival)).state.totalDamage;
   assert.ok(dealt >= hurts(spell).quantity, String(dealt));
 
-  const fresher = (await offered("(new)"))!;
+  const fresher = (await offered("(new)"))!, asked = async () => (await seen((tx, c, b) => optionsForRuling(tx, c, b, id))).options.map(({ name }) => name);
+  assert.ok(!(await asked()).includes(fresher.name), "the G.O.D. isn't asked for a number it doesn't need");
   const turn = async () => { while (!ordinary(await battle()).includes(id)) { const idle = ordinary(await battle())[0]; if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }); else if (initiative(await battle(), id).currentInitiative <= 0) await order({ op: "round" }); else await order({ op: "step" }); } };
   await turn();
   await begin(fresher.key); await land();
@@ -175,6 +177,7 @@ test("in a fight, a changed Spell is cast as it was when it began, and a new one
   // With no Skill for it, the G.O.D. says what to roll first. Without a roll, they also say where it hits.
   await rows("update skill set primary_attribute='NA' where id=any($1)", [[await skill("Spellcraft"), fire]]);
   const third = await ready(id, null, { ...fresh(fire), name: "Sure Spark" }), sure = (await offered("Sure Spark (new)"))!;
+  assert.ok((await asked()).includes(sure.name));
   await order({ op: "sourceRule", actor: id, key: sure.key, method: "automatic", usable: false, reason: "It can't miss" });
   await rows("update skill set primary_attribute='INT' where id=any($1)", [[await skill("Spellcraft"), fire]]);
   await turn(); await begin(sure.key); await land();
