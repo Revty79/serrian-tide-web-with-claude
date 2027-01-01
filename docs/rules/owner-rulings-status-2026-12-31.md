@@ -64,7 +64,7 @@ Parts are found by their own ID, never by counting hit results, so nothing had t
 | 29 | None | One system for Creatures, Items, Spells and Abilities. An effect is a poison when its Damage Type says Poison. The G.O.D. can add a poison by hand and cure it. Rattlesnake Venom has nothing written down, so it always asks the G.O.D. | `poison/`, `tabletop-battle/poison.ts` | `poison.test.ts`, `rulings` 29 to 31 |
 | 30 | Right | CON 40 gives Poison Resistance as a fixed Derived Ability. Poison Immunity stays a Special Ability of its own | `poison/poison.ts` | `poison.test.ts`, `rulings` |
 | 31 | | **Flagged.** The description of Poison Resistance (`DA-CON-40-POISON-RESISTANCE`) is empty in the owner's library. The G.O.D. is told, and no number is made up | `poison/poison.ts` | `poison.test.ts` |
-| 32 | A Race Evolution changed the Attribute itself | A Race Evolution raises only the maximum. A Creature takes the evolved Creature's own numbers. [In full](owner-rulings-added-2026-12-31.md#32-evolution). Spells may go past a maximum | `races/race-evolution-transition.ts`, `evolutions/evolution-execution-service.ts` | `tests/platform/evolutions.test.mts`, `race-evolution-transition.test.ts` |
+| 32 | A Race Evolution changed the Attribute itself | A Race Evolution raises only the maximum. A Creature takes the evolved Creature's own numbers, but a companion keeps its own and gets new maximums. [In full](owner-rulings-added-2026-12-31.md#32-evolution). Spells may go past a maximum | `races/race-evolution-transition.ts`, `evolutions/evolution-execution-service.ts` | `tests/platform/evolutions.test.mts`, `race-evolution-transition.test.ts` |
 | 33 | A trap set off by the G.O.D. reached Players' Characters only. Someone walking in was hit alone | Everyone standing in it, once each: Characters, NPCs and Creatures, in a fight and outside one, whether someone walked in or the G.O.D. set it off | `tabletop-environment/danger.ts`, `hazards.ts` | `exploration`, `rulings` 33 |
 | 36, 37 | Any number of suits could be worn | An Item has an **Armor Layer**. Two pieces on one layer over the same part can't be worn together. Two copies of one piece on a named layer are refused too. Different layers add up: 2 and 6 give 8. Has nothing to do with what a picture shows | `items/armor-layers.ts` | `armor-layers.test.ts`, `rulings` 36 |
 | 38 | Corrected earlier | Spending 0.15 of 1 leaves 0.85 | `characters/currency-rules.ts` | `tests/platform/money.test.mts` |
@@ -126,7 +126,7 @@ Nothing was made up for these. The game does what the middle column says until t
 | 29: two poisons at once, and what a poison does after the fight | The G.O.D. decides about a second one. A poison ends with the fight |
 | 29: the Rattlesnake's effect, and how strong a poison is | The G.O.D. decides |
 | 31: what Poison Resistance does. Other Derived Abilities have no description either | The G.O.D. counts it in |
-| 32: an evolving Creature whose numbers the G.O.D. changed by hand | It gets the evolved Creature's numbers. The G.O.D. is warned first |
+| 32: how far the Attributes of a companion may advance before it evolves, and whether Size still multiplies them when it grows | No limit is shown. Size multiplies as for every Creature |
 | 35: does being overloaded also lower Initiative | No. Movement only |
 | 37: a part that armor covers only partly, in whole-body damage | The G.O.D. decides for that part |
 | 40: does the caster's own area hurt the caster | Yes, when they stand in a radius or zone that is for everyone |

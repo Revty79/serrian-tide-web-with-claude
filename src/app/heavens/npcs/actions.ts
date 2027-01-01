@@ -82,6 +82,7 @@ import {
 } from "@/features/npcs/npc-workflow";
 import { requireGodOrAdminAccessContext } from "@/lib/server-access";
 import { setCreatureOwnerInTransaction } from "@/features/creatures/creature-ownership-service";
+import { readCompanionMaximums } from "@/features/evolutions/evolution-execution-service";
 
 export type CreatureNpcDraft = {
   characterId: number;
@@ -102,6 +103,8 @@ export type CreatureNpcDraft = {
   hpAdjustment: number;
   baselineSnapshot: CreatureDraft;
   currentSnapshot: CreatureDraft;
+  /** Read-only: the highest each Attribute of an evolved companion may advance to. */
+  attributeMaximums?: Record<string, number | null>;
   items: Array<{ itemId: number; quantity: number; unitCostCredits: number }>;
   itemInstances: Array<DraftOwnedItemInstance & {
     currentCharges: number;
@@ -858,6 +861,7 @@ export async function getCreatureNpc(characterId: number): Promise<CreatureNpcDr
     hpAdjustment: profile.hpAdjustment,
     baselineSnapshot: parseSnapshot(profile.baselineSnapshotJson, "Baseline snapshot"),
     currentSnapshot: parseSnapshot(profile.currentSnapshotJson, "Current snapshot", profile.hpAdjustment),
+    attributeMaximums: core.ownerCharacterId === null ? undefined : await readCompanionMaximums(db, characterId),
     items: ownedItems.map(({ itemId, quantity, unitCostCredits }) => ({ itemId, quantity, unitCostCredits })),
     itemInstances: ownedItemInstances.map((entry) => ({
       draftId: entry.id,

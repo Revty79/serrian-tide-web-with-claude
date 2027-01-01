@@ -13,7 +13,7 @@ export type EvolutionReturnInput = {
   confirmHealthConsequences: boolean; confirmReplaceOverrides: boolean;
 };
 export type EvolutionDefinitionSummary = { attributes?: string[];
-  /** The highest each Attribute may advance to for a Race. Null means no limit; older events don't have them. */
+  /** The highest each Attribute may advance to for a Race or a companion. Null means no limit; older events don't have them. */
   maximums?: Record<string, number | null>;
   abilities?: string[]; hpMultiplierSteps?: number; baseMovementSteps?: number; baseMagicSteps?: number; size: string; baseMagic: number | null; movement: string[]; attacks: string[]; protections: string[]; skills: string[]; forms: string[]; interactionRules: string[] };
 export type EvolutionEncounterContext = {
@@ -23,6 +23,7 @@ export type EvolutionEncounterContext = {
   frozen: boolean; cleanBoundary: boolean; blockers: string[];
   operations: Array<{ kind: string; id: number; status: string; explanation: string }>;
 };
+type CompanionAttribute = { attributeKey: string; value: number | null };
 export type EvolutionExecutionPreview = {
   kind: EvolutionOwner; characterId: number; individualName: string; campaignId: number;
   sourceId: number; sourceName: string; destinationId: number; destinationName: string;
@@ -33,6 +34,8 @@ export type EvolutionExecutionPreview = {
   raceTransition?: { authored: RaceEvolutionTransition; before: RaceEvolutionIndividualMechanics; after: RaceEvolutionIndividualMechanics;
     /** Written by new executions; older immutable events retain their before/after evidence. */
     appliedAdjustments?: AppliedRaceEvolutionAdjustments };
+  /** Only for a Creature with an owner. It keeps its Attributes. */
+  companion?: { before: CompanionAttribute[]; after: CompanionAttribute[] };
   hasIndividualOverrides: boolean; warnings: string[]; blockers: string[];
   encounterContexts?: EvolutionEncounterContext[];
   returning?: {

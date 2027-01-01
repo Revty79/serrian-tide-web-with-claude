@@ -64,6 +64,12 @@ function meaningfulSnapshot(snapshot: ReturnType<typeof parseCreatureNpcSnapshot
     defenses: normalized.defenses, forms: normalized.forms ?? [] };
 }
 
+/** Whether someone changed mechanics by hand that a transition would replace. A companion's Attributes are never replaced. */
+function mechanicsDiffer(a: ReturnType<typeof parseCreatureNpcSnapshot>, b: ReturnType<typeof parseCreatureNpcSnapshot>, companion: boolean) {
+  const [left, right] = [a, b].map(snapshot => stableEvolutionJson(meaningfulSnapshot(companion ? { ...snapshot, attributes: [] } : snapshot)));
+  return left !== right;
+}
+
 function creatureDefinitionSummary(snapshot: ReturnType<typeof parseCreatureNpcSnapshot>) {
   return { size: snapshot.core.size, baseMagic: null, hpMultiplierSteps: snapshot.core.hpMultiplierSteps ?? 0,
     baseMovementSteps: snapshot.core.baseMovementSteps ?? 0, baseMagicSteps: snapshot.core.baseMagicSteps ?? 0,
@@ -74,6 +80,21 @@ function creatureDefinitionSummary(snapshot: ReturnType<typeof parseCreatureNpcS
     protections: snapshot.defenses.map(row => `${row.defenseType} / ${row.against}: ${row.value ?? "Unspecified"}`),
     skills: snapshot.skillLinks.map(row => `${row.skillName} (#${row.skillId}): ${row.rank}`),
     forms: snapshot.forms?.map(row => row.name) ?? [], interactionRules: snapshot.core.interactionRules?.rules.map(row => row.name) ?? [] };
+}
+
+type CreatureAttributes = ReturnType<typeof parseCreatureNpcSnapshot>["attributes"];
+const sameAttribute = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** A companion follows the rules for Characters (the owner, December 31, 2026): the evolved Creature never changes its Attributes, only how far they may advance. */
+function companionAttributes(evolved: CreatureAttributes, own: CreatureAttributes) {
+  return [...evolved.map(row => ({ ...row, value: own.find(mine => sameAttribute(mine.attributeKey, row.attributeKey))?.value ?? row.value })),
+    ...own.filter(mine => !evolved.some(row => sameAttribute(mine.attributeKey, row.attributeKey)))];
+}
+const attributeValues = (rows: CreatureAttributes) => rows.map(({ attributeKey, value }) => ({ attributeKey, value }));
+/** The highest each Attribute of a companion may advance to now: what its newest Evolution or Return recorded. Undefined for one that never evolved as a companion. */
+export async function readCompanionMaximums(source: Pick<typeof db, "select">, characterId: number) {
+  const [newest] = await source.select({ evidence: creatureEvolutionEvent.evidence }).from(creatureEvolutionEvent)
+    .where(eq(creatureEvolutionEvent.characterId, characterId)).orderBy(desc(creatureEvolutionEvent.id)).limit(1);
+  return newest?.evidence.definitionChanges?.after.maximums;
 }
 
 async function raceDefinitionEvidence(tx: Tx, root: typeof race.$inferSelect) {
@@ -112,7 +133,7 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
   let snapshots: EvolutionHistoryEntry["snapshots"];
   let definitionChanges: EvolutionExecutionPreview["definitionChanges"];
   let definitionEvidence: unknown;
-  let raceTransition: EvolutionExecutionPreview["raceTransition"];
+  let raceTransition: EvolutionExecutionPreview["raceTransition"], companion: EvolutionExecutionPreview["companion"];
   const notes: string[] = [];
   if (kind === "race") {
     // Match the Character sheet's Campaign Race authority, including the stricter PC list.
@@ -153,12 +174,23 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
     const baseline = parseCreatureNpcSnapshot(npc.baselineSnapshotJson, "Source baseline", 0);
     const current = parseCreatureNpcSnapshot(npc.currentSnapshotJson, "Source current", 0);
     if (baseline.id !== sourceId || current.id !== sourceId) throw new Error("The individual snapshots must match the exact source Creature.");
-    hasIndividualOverrides = stableEvolutionJson(meaningfulSnapshot(baseline)) !== stableEvolutionJson(meaningfulSnapshot(current));
+    const owned = character.ownerCharacterId !== null;
+    hasIndividualOverrides = mechanicsDiffer(baseline, current, owned);
     const template = await readCreatureNpcTemplateInTransaction(tx, destinationId, { lock: false });
     if (!template) throw new Error("The destination Creature is unavailable.");
     const destinationBaseline = buildCreatureNpcSnapshot(template);
-    const destinationCurrent = normalizeCreatureNpcSnapshot(structuredClone(destinationBaseline), npc.hpAdjustment);
+    const destinationCurrent = normalizeCreatureNpcSnapshot({ ...structuredClone(destinationBaseline),
+      ...owned && { attributes: companionAttributes(destinationBaseline.attributes, current.attributes) } }, npc.hpAdjustment);
     definitionChanges = { before: creatureDefinitionSummary(current), after: creatureDefinitionSummary(destinationCurrent) };
+    if (owned) {
+      const maximums = Object.fromEntries(destinationBaseline.attributes.map(row => [row.attributeKey, row.value]));
+      definitionChanges = { before: { ...definitionChanges.before, maximums: await readCompanionMaximums(tx, characterId) }, after: { ...definitionChanges.after, maximums } };
+      companion = { before: attributeValues(current.attributes), after: attributeValues(destinationCurrent.attributes) };
+      for (const { attributeKey, value } of companion.after) {
+        const maximum = maximums[attributeKey];
+        if (maximum != null && value !== null && value > maximum) notes.push(`${attributeKey} stays ${value}. It can't advance, because ${destination.canonicalName} allows ${maximum} at most.`);
+      }
+    }
     snapshots = { sourceBaseline: npc.baselineSnapshotJson, sourceCurrent: npc.currentSnapshotJson,
       destinationBaseline: JSON.stringify(destinationBaseline), destinationCurrent: JSON.stringify(destinationCurrent), hpAdjustment: npc.hpAdjustment };
     afterHealth = resolveActiveHealthView(resolveCreatureHealthAnatomy(destinationCurrent, npc.hpAdjustment), before.state);
@@ -168,10 +200,11 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
   const { blockers } = boundary;
   const warnings = [...evolutionHealthWarnings(before.view, afterHealth), ...notes];
   warnings.push("Equipment and custody remain unchanged. Review worn and wielded gear against the destination anatomy; Evolution does not reconcile equipment fit.");
-  if (hasIndividualOverrides) warnings.push("This Creature has individual mechanical edits. Evolution replaces those mechanics with the destination definition. The prior snapshots remain in Evolution history.");
+  if (hasIndividualOverrides && companion) warnings.push("This companion has individual edits besides its Attributes. Evolution replaces them with the evolved Creature's mechanics. Its Attributes stay. The prior snapshots remain in Evolution history.");
+  else if (hasIndividualOverrides) warnings.push("This Creature has individual mechanical edits. Evolution replaces those mechanics with the destination definition. The prior snapshots remain in Evolution history.");
   const preview: EvolutionExecutionPreview = { kind, characterId, campaignId: character.campaignId, individualName: character.name,
     sourceId, sourceName, destinationId, destinationName, pathId, pathName: path.name, pathVersion: evaluation.pathVersion,
-    evaluation, requirements, ...(definitionChanges ? { definitionChanges } : {}), ...(raceTransition ? { raceTransition } : {}), beforeHealth: before.view, afterHealth, hasIndividualOverrides, warnings, blockers,
+    evaluation, requirements, ...(definitionChanges ? { definitionChanges } : {}), ...(raceTransition ? { raceTransition } : {}), ...(companion ? { companion } : {}), beforeHealth: before.view, afterHealth, hasIndividualOverrides, warnings, blockers,
     ...(boundary.contexts.length ? { encounterContexts: boundary.contexts } : {}), reviewToken: "" };
   preview.reviewToken = digest({ preview, snapshots, definitionEvidence, ownerCharacterId: character.ownerCharacterId });
   return { preview, snapshots, authorized };
@@ -382,7 +415,7 @@ async function readReturnPreparation(tx: Tx, kind: EvolutionOwner, characterId: 
   const destinationId = "sourceRaceId" in original ? original.sourceRaceId : original.sourceCreatureId;
   const before = await readActiveHealthInTransaction(tx, characterId, character.npcKind);
   let afterHealth = before.view, hasIndividualOverrides = false, definitionEvidence: unknown;
-  let definitionChanges: EvolutionExecutionPreview["definitionChanges"], snapshots: EvolutionHistoryEntry["snapshots"];
+  let definitionChanges: EvolutionExecutionPreview["definitionChanges"], snapshots: EvolutionHistoryEntry["snapshots"], companion: EvolutionExecutionPreview["companion"];
   const returning: EvolutionReturnPreview["returning"] = { eventId: original.id, executedAt: original.executedAt.toISOString() };
   const warnings: string[] = [];
   if (kind === "race") {
@@ -421,14 +454,27 @@ async function readReturnPreparation(tx: Tx, kind: EvolutionOwner, characterId: 
     if (priorBaseline.id !== destinationId || priorCurrent.id !== destinationId || currentBaseline.id !== current.id || currentSnapshot.id !== current.id || recordedDestination.id !== current.id)
       throw new Error("Creature history and current snapshots must match the exact definitions before Return.");
     // HP Adjustment is deliberately excluded from the override comparison.
-    hasIndividualOverrides = stableEvolutionJson(meaningfulSnapshot(currentSnapshot)) !== stableEvolutionJson(meaningfulSnapshot(recordedDestination));
-    const restored = normalizeCreatureNpcSnapshot(structuredClone(priorCurrent), npc.hpAdjustment);
+    const owned = character.ownerCharacterId !== null;
+    hasIndividualOverrides = mechanicsDiffer(currentSnapshot, recordedDestination, owned);
+    // A companion keeps what it has now, less exactly what that Evolution gave. Since the ruling above, that is nothing.
+    const valueIn = ({ attributes }: { attributes: CreatureAttributes }, key: string) => attributes.find(row => sameAttribute(row.attributeKey, key))?.value ?? null;
+    const own = currentSnapshot.attributes.flatMap(row => {
+      const then = valueIn(priorCurrent, row.attributeKey), after = valueIn(recordedDestination, row.attributeKey);
+      return then === null && after !== null ? [] : [{ ...row, value: row.value === null ? null : row.value - ((after ?? 0) - (then ?? 0)) }];
+    });
+    const restored = normalizeCreatureNpcSnapshot({ ...structuredClone(priorCurrent), ...owned && { attributes: companionAttributes(priorCurrent.attributes, own) } }, npc.hpAdjustment);
     snapshots = { sourceBaseline: npc.baselineSnapshotJson, sourceCurrent: npc.currentSnapshotJson,
       destinationBaseline: original.sourceBaselineSnapshotJson, destinationCurrent: JSON.stringify(restored), hpAdjustment: npc.hpAdjustment };
     definitionChanges = { before: creatureDefinitionSummary(currentSnapshot), after: creatureDefinitionSummary(restored) };
+    if (owned) {
+      const recorded = original.evidence.definitionChanges;
+      companion = { before: attributeValues(currentSnapshot.attributes), after: attributeValues(restored.attributes) };
+      definitionChanges = { before: { ...definitionChanges.before, maximums: recorded?.after.maximums }, after: { ...definitionChanges.after, maximums: recorded?.before.maximums } };
+    }
     definitionEvidence = { originalId: original.id, snapshots, archivedAt: destination.archivedAt };
     afterHealth = resolveActiveHealthView(resolveCreatureHealthAnatomy(restored, npc.hpAdjustment), before.state);
-    if (hasIndividualOverrides) warnings.push("This Creature has individual mechanical edits made after Evolution. Returning will replace those definition-owned edits with its recorded prior Evolution state.");
+    if (hasIndividualOverrides) warnings.push(owned ? "This companion has individual edits besides its Attributes made after Evolution. Returning will replace them with its recorded prior Evolution state. Its Attributes stay."
+      : "This Creature has individual mechanical edits made after Evolution. Returning will replace those definition-owned edits with its recorded prior Evolution state.");
   }
   warnings.push(...evolutionHealthWarnings(before.view, afterHealth));
   warnings.push("Equipment, inventory and custody remain unchanged. Review worn and wielded gear against the restored anatomy; Return does not reconcile equipment fit.");
@@ -437,7 +483,7 @@ async function readReturnPreparation(tx: Tx, kind: EvolutionOwner, characterId: 
   const preview: EvolutionReturnPreview = { kind, characterId, campaignId: character.campaignId, individualName: character.name,
     sourceId: current.id, sourceName: current.name!, destinationId, destinationName: original.evidence.sourceName,
     pathId: original.pathId, pathName: original.evidence.pathName, pathVersion: original.pathVersion,
-    returning, definitionChanges, beforeHealth: before.view, afterHealth, hasIndividualOverrides, warnings,
+    returning, definitionChanges, ...(companion ? { companion } : {}), beforeHealth: before.view, afterHealth, hasIndividualOverrides, warnings,
     blockers: boundary.blockers, ...(boundary.contexts.length ? { encounterContexts: boundary.contexts } : {}), reviewToken: "",
     requirements: { mode: "unrestricted", requirements: [] },
     evaluation: { status: "eligible", explanation: "Return uses this individual's immutable Evolution history; it does not re-evaluate an authored path.", groups: [] } };

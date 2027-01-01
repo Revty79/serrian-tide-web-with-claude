@@ -1,11 +1,11 @@
-// Ruling 32, as the owner settled it on December 31, 2026: a Creature's Evolution raises the actual Attribute, a Race's only how far it may advance.
+// Ruling 32, as the owner settled it on December 31, 2026: a Creature's Evolution raises the actual Attribute. A Race's, and a companion's, raises only how far it may advance.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { horse, human, openTable, slime } from "../fixtures/table.mjs";
 
 const table = await openTable("evolutions"), { campaign, character, db, health, insert, pool, rows } = table;
-const { executePersistentEvolution, executePersistentEvolutionReturn, previewPersistentEvolution, previewPersistentEvolutionReturn, readEvolutionHistory } = await import("@/features/evolutions/evolution-execution-service");
+const { executePersistentEvolution, executePersistentEvolutionReturn, previewPersistentEvolution, previewPersistentEvolutionReturn, readCompanionMaximums, readEvolutionHistory } = await import("@/features/evolutions/evolution-execution-service");
 const { createCreatureNpcInTransaction, readCreatureNpcTemplateInTransaction } = await import("@/features/creatures/creature-npc-constructor-service");
 const { validateQuintessenceAttributeIncrease } = await import("@/features/characters/quintessence-rules");
 const { emptyRaceEvolutionTransition } = await import("@/features/races/race-evolution-transition");
@@ -111,6 +111,47 @@ test("a Creature takes the evolved Creature's own numbers, counted once", async 
   assert.deepEqual(await own(), values(grown));
   await goBack("creature", id);
   assert.deepEqual(await own(), values(small));
+});
+
+/** A Horse of its own, with a hand-changed Attribute, and what it reads now. Strength 55 and the rest come from the evolved Creature. */
+async function raised(name: string, owner: number | null, changes: Record<string, number>) {
+  const id = await db.transaction(async tx => createCreatureNpcInTransaction(tx, { campaignId: campaign, controllerUserId: "god", creatureId: horse, name, snapshot: (await readCreatureNpcTemplateInTransaction(tx, horse))! }));
+  await rows("update campaign_character set owner_character_id=$2 where id=$1", [id, owner]);
+  const saved = async () => JSON.parse((await rows<{ body: string }>("select current_snapshot_json body from campaign_creature_npc_profile where character_id=$1", [id]))[0].body);
+  const values = async (): Promise<Record<string, number>> => Object.fromEntries((await saved()).attributes.map((a: { attributeKey: string; value: number }) => [a.attributeKey, a.value]));
+  const change = async (to: Record<string, number>) => { const body = await saved(); for (const a of body.attributes) a.value = to[a.attributeKey] ?? a.value; await rows("update campaign_creature_npc_profile set current_snapshot_json=$2 where character_id=$1", [id, JSON.stringify(body)]); };
+  await change(changes);
+  return { id, values, change, saved };
+}
+
+test("a companion keeps its Attributes, and the evolved Creature's are the highest they may advance to", async () => {
+  const owner = await character("Keeper", "ann"), pathId = await creaturePath(), companion = await raised("Ember", owner, { Strength: 48, Dexterity: 90, Constitution: 95 }), before = await companion.values();
+  const { preview } = await evolve("creature", companion.id, pathId);
+  assert.deepEqual(await companion.values(), before);
+  const { before: from, after: to } = preview.definitionChanges!;
+  assert.equal(from.maximums, undefined); assert.equal(to.maximums!.Strength, 55); assert.deepEqual((await readCompanionMaximums(db, companion.id)), to.maximums);
+  assert.equal(preview.hasIndividualOverrides, false, "its own Attributes are kept, so nothing is replaced");
+  assert.ok(preview.warnings.some(w => /^Dexterity stays 90\. It can't advance/.test(w))); assert.ok(!preview.warnings.some(w => /^Strength stays/.test(w)));
+  // Everything else is the evolved Creature's, and Health counts its own Constitution.
+  const body = await companion.saved(), grown = (await db.transaction(tx => readCreatureNpcTemplateInTransaction(tx, slime)))!;
+  assert.deepEqual([body.id, body.core.size, body.attacks.length], [slime, grown.core.size, grown.attacks.length]);
+
+  // It advances, and going back takes nothing that it earned.
+  await companion.change({ Strength: 53 });
+  const back = await goBack("creature", companion.id);
+  assert.deepEqual(back.beforeHealth.total, preview.afterHealth.total); assert.ok(preview.afterHealth.total.maximumHp! > (await evolve("creature", (await raised("Plain", null, {})).id, pathId)).preview.afterHealth.total.maximumHp!);
+  assert.equal(back.hasIndividualOverrides, false); assert.deepEqual(await companion.values(), { ...before, Strength: 53 }); assert.equal((await companion.saved()).id, horse);
+  assert.equal(await readCompanionMaximums(db, companion.id), undefined);
+});
+
+test("any other Creature loses a change by hand, and a companion from before this ruling returns without what it got", async () => {
+  const wild = await raised("Cinder", null, { Strength: 48 }), { preview } = await evolve("creature", wild.id, await creaturePath());
+  assert.equal(preview.hasIndividualOverrides, true); assert.equal(preview.companion, undefined); assert.equal((await wild.values()).Strength, 55);
+  // It got 7 from that Evolution and becomes someone's companion. Then it earns 2, and returns with 50.
+  await rows("update campaign_character set owner_character_id=$2 where id=$1", [wild.id, await character("Finder", "ann")]);
+  await wild.change({ Strength: 57 });
+  await goBack("creature", wild.id);
+  assert.equal((await wild.values()).Strength, 50);
 });
 
 test("a Race never becomes a Creature this way, nor the other way around", async () => {

@@ -20,7 +20,7 @@
 | Random and guided Characters | `.../random/guided` | realm | Working | |
 | Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | Casting outside a fight rolls and is verified. Spells can have parts for allies and parts for enemies |
 | Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | New: armor layers, verified in a fight |
-| Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | Evolutions are verified. A Race's raises only the maximum of an Attribute. [Ruling](rules/owner-rulings-added-2026-12-31.md#32-evolution) |
+| Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | Evolutions are verified. A Race's raises only the maximum of an Attribute, and so does a companion's. [Ruling](rules/owner-rulings-added-2026-12-31.md#32-evolution) |
 | Appearances and sprites | `src/features/appearances` | sprite-appearance, wardrobe | Working | The wardrobe's layers, colours and shared builds work. New bodies, clothes and the new screen come next |
 | Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight, favorite tools |
 | Walking on a map | `src/features/tabletop-map` | tabletop | Verified | Characters walk as their own figures, on every screen at once. They can search, mark and sense danger, and wait when the G.O.D. has to decide |

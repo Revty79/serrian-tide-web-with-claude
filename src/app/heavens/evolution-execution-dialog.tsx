@@ -131,7 +131,7 @@ export function EvolutionExecutionDialog({ kind, sourceId, pathId, pathName, onC
         <p>HP multiplier steps: {preview.raceTransition.before.hpMultiplierSteps} → {preview.raceTransition.after.hpMultiplierSteps}</p>
         <p>Movement steps: {preview.raceTransition.before.baseMovementSteps} → {preview.raceTransition.after.baseMovementSteps}</p>
         <p>Magic steps: {preview.raceTransition.before.baseMagicSteps} → {preview.raceTransition.after.baseMagicSteps}</p>
-      </section> : !returning && kind === "creature" ? <p>The destination Creature&apos;s complete mechanics replace the current definition snapshot. HP Adjustment remains unchanged.</p> : null}
+      </section> : preview.companion ? <CompanionAttributes preview={preview} /> : !returning && kind === "creature" ? <p>The destination Creature&apos;s complete mechanics replace the current definition snapshot. HP Adjustment remains unchanged.</p> : null}
       <p>The destination supplies its anatomy, movement, attacks, protections, Skills, abilities and Forms through the existing definition rules. No Form activates. Inventory, equipment, ownership, purchased Skills, Experience, effects, stored damage and injuries remain unchanged.</p>
       <HealthSummary title={returning ? "Before Return" : "Before Evolution"} view={preview.beforeHealth} /><HealthSummary title={returning ? "After Return" : "After Evolution"} view={preview.afterHealth} />
       {preview.warnings.map(warning => <p key={warning}>{warning}</p>)}
@@ -179,6 +179,7 @@ export function EvolutionHistory({ entries }: { entries: EvolutionHistoryEntry[]
     {event.evidence.returning?.raceAdjustments ? <RaceReturnAdjustments preview={event.evidence} values={event.evidence.returning.raceAdjustments} /> : null}
     <p>Confirmed requirement keys: {event.evidence.confirmedRequirementKeys.join(", ") || "None required"}.</p>
     {event.evidence.confirmedEvaluation.groups.flatMap(group => group.requirements.map(row => <p key={row.key}>{row.explanation}</p>))}
+    {event.evidence.companion ? <CompanionAttributes preview={event.evidence} /> : null}
     {event.evidence.raceTransition ? <RaceAdjustmentHistory evidence={event.evidence} transition={event.evidence.raceTransition} /> : null}
     <HealthSummary title="Recorded result" view={event.evidence.afterHealth} />
     {event.snapshots ? <details><summary>Inspect recorded Creature mechanics</summary><p>Preserved HP Adjustment: {event.snapshots.hpAdjustment}</p>
@@ -220,8 +221,18 @@ function SnapshotSummary({ title, value }: { title: string; value: string }) {
 const attributeLabel = (key: string) => CHARACTER_ATTRIBUTE_LABELS[key as CharacterAttributeKey] ?? key;
 function maximumChange({ definitionChanges }: Pick<EvolutionExecutionPreview, "definitionChanges">, key: string) {
   const from = definitionChanges?.before.maximums?.[key], to = definitionChanges?.after.maximums?.[key];
-  if (from === undefined || to === undefined) return null;
-  return from === to ? `Maximum: ${to ?? "none"}.` : `Maximum: ${from ?? "none"} → ${to ?? "none"}.`;
+  if (to === undefined) return null;
+  return from === undefined || from === to ? `Maximum: ${to ?? "none"}.` : `Maximum: ${from ?? "none"} → ${to ?? "none"}.`;
+}
+function CompanionAttributes({ preview }: { preview: Pick<EvolutionExecutionPreview, "definitionChanges" | "companion"> }) {
+  const { before, after } = preview.companion!;
+  return <section className={styles.card} aria-label="Companion Attributes"><h4>Companion</h4>
+    <p>A companion follows the rules for Characters. Its Attributes stay as they are. Only the highest each one may advance to changes.</p>
+    {after.map(({ attributeKey, value }) => {
+      const had = before.find(row => row.attributeKey === attributeKey)?.value ?? null;
+      return <p key={attributeKey}>{attributeKey}: {had === value ? "stays" : `${had ?? "Unknown"} to`} {value ?? "Unknown"}. {maximumChange(preview, attributeKey)}</p>;
+    })}
+  </section>;
 }
 function RaceReturnAdjustments({ preview, values }: { preview: Pick<EvolutionExecutionPreview, "definitionChanges">; values: NonNullable<NonNullable<EvolutionExecutionPreview["returning"]>["raceAdjustments"]> }) {
   return <section className={styles.card} aria-label="Race Return adjustments"><h4>Remove the recorded Evolution contribution</h4>
