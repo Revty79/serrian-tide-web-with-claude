@@ -54,7 +54,8 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
       current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:controls&&!!a.disposition,
       options:controls&&row?choices(b,a.id):[],
       detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
-        locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost}:undefined}:undefined};
+        locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost,
+          life:b.work.find(w=>w.id===span.id)?.review?.life?.hitPoints}:undefined}:undefined};
   });
   const {timelineInitiative:point,roundNumber:round}=b.engine.runtime;
   return {title:b.title,round,point,paused:b.paused,ended:b.ended,participants,

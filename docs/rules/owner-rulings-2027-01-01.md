@@ -82,6 +82,13 @@ The site settled these, until the owner says otherwise:
 
 The site says how many hit points it takes and how many are left. The caster has to choose **Cast anyway** before it can be cast. In a fight the life is taken when the Spell works, whatever the target does about it. Nothing is left over from the last hit point.
 
+**Knowing the price.** "if they knowingly give up health they can stop it before the spell finalizes, if they unknowingly do, it just sucks it out of them"
+
+- **They know it:** a Spell they have learned, or one they put together themselves. The site asks before the Spell is cast. In a fight they can still give it up until it is finished (**Give up this action**). The Mana is gone then, and their life is safe. For raw magic this is how the site reads it, until the owner says otherwise.
+- **They don't:** a Spell they found, "like a scroll in an ancient library or something". "they have to study it to learn it... which usually means casting it a few times after reading it". Until then it takes what it needs without asking, and can kill them.
+- "god decides when it's learned."
+- **A spell scroll written with Talismanism** is something else. Its maker "stored the mana to cast the spell inside of it", so the reader doesn't pay. To learn that Spell, a mage casts it from the scroll without using the scroll up.
+
 ## Attributes past the maximum
 
 "you can double spend to go beyond your maxes whenever, so if your natural max is 50, 10 quin will get you to 51"
@@ -116,6 +123,7 @@ A point of an Attribute costs 5 Quintessence up to the maximum and 10 past it. T
 
 ## Still open
 
+- **Found Spells and spell scrolls:** not now, because they would "really overcomplicate things". The site has no way to hand a Character a Spell they haven't learned. The G.O.D. handles it at the table.
 - **The 31 Races that aren't official:** they stay, with their new pictures. The owner decides before launch.
 - **Armor layers** of leather, vests and suits. The owner looks at them in Admin → System → **Armor layers**.
 - These stay with the G.O.D., because nothing says how much they give. The owner looks up what they should do: Attune Item, Mental Suggestion, Metabolic Purge, Psychic Domination, Resize Trinket, Thread of Fate, Whisper of Tongues, Seal of the Eclipsed Gate, and the extra parts of Pale Harvest.

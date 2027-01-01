@@ -151,7 +151,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
     {p.detail?.lasting.map(e=><p key={e.key}>{lastingLine(e)}</p>)}
     {p.detail?.pending&&<p>{p.detail.pending.label} · {p.detail.pending.spent} spent · {p.detail.pending.left} left</p>}
     {p.detail?.pending&&p.controls&&p.state==="Committed"&&!b.paused&&!b.responses.length&&<details><summary>Give up this action</summary>
-      <p>This costs the {p.detail.pending.spent} Initiative already spent and nothing more. Mana and ammunition that are used up don&apos;t come back.{p.detail.pending.moving&&" You stay on the last square you reached."}</p>
+      <p>This costs the {p.detail.pending.spent} Initiative already spent and nothing more. Mana and ammunition that are used up don&apos;t come back.{p.detail.pending.moving&&" You stay on the last square you reached."}{!!p.detail.pending.life&&` The Spell then doesn't take the ${p.detail.pending.life===1?"hit point":p.detail.pending.life+" hit points"} it still needs.`}</p>
       <div className="tb-line"><Action ctx={ctx} label={"Give up "+p.detail.pending.label} order={{op:"giveUp",actor:p.id}}/></div></details>}
     {p.mayWake&&b.setup&&<Wake ctx={ctx} p={p}/>}
     {p.detail?.locked&&<p>Locked. Waiting for the other choices.</p>}

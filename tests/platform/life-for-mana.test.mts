@@ -128,6 +128,19 @@ test("in a fight, a Spell that fails takes the Mana and leaves its caster's life
   assert.deepEqual([(await mana(id)).currentMana, await burned(id), (await health(rival)).state.totalDamage], [0, 0, 0]);
 });
 
+test("in a fight, a caster who knows the price can give up the Spell before it is finished, and keeps their life", async () => {
+  const id = await mage("Careful"), rival = await character("Rival", "god", {}, true), ann = { id, user: "ann" };
+  await keep(id, 1);
+  await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
+  const { life } = await table.cast(id, "Scorching Ray", rival, { risk: true });
+  await order({ op: "choose", actor: rival, pick: { source: "hold" } });
+  const { windows } = await import("@/features/tabletop-battle/response"), [window] = await table.seen((tx, c, b) => windows(tx, b, c));
+  await order({ op: "respond", actor: rival, opportunity: window.id, choice: "decline" });
+  for (const view of await table.views()) assert.equal(view?.kind === "battle" && view.participants.find(p => p.id === id)?.detail?.pending?.life, life!.hitPoints);
+  await order({ op: "giveUp", actor: id }, ann);
+  assert.deepEqual([(await mana(id)).currentMana, await burned(id), (await health(rival)).state.totalDamage], [0, 0, 0]);
+});
+
 test("in a fight, the last hit points make the caster fall", async () => {
   const id = await mage("Doomed"), rival = await character("Rival", "god", {}, true), whole = (await health(id)).view.total.maximumHp!;
   await give(id, "hit-points", whole - 1); await keep(id, 0);
