@@ -65,7 +65,7 @@ test("new Campaign and Character choices cannot submit archived master roots", (
 
 test("specialized authoring selectors use active Skills while historical graphs remain readable", () => {
   const effects = source("src/features/active-state/active-effects-service.ts");
-  const spells = source("src/app/characters/spell-actions.ts");
+  const spells = source("src/features/characters/spell-framework-skills.ts");
   const weaponGovernance = source("src/features/items/weapon-skill-governance-service.ts");
   const dodge = source("src/platform/system/dodge-skills.ts");
   const derived = source("src/features/derived-abilities/character-derived-ability-service.ts");
