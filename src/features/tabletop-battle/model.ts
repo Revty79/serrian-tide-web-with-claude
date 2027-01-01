@@ -1,6 +1,7 @@
 import {z} from "zod";
 import {settings} from "./policy";
 import {point} from "@/features/tabletop-map/model";
+import {DAMAGE_TYPES} from "@/features/damage-types/damage-types";
 import {RUNTIME_DURATION_KINDS} from "@/features/mechanical-effects/models";
 import {CHARACTER_MAGIC_SYSTEMS} from "@/features/active-state/active-mana";
 import {lastingChanges} from "./lasting-changes";
@@ -99,6 +100,12 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("release"),...change}),
   z.strictObject({op:z.literal("poison"),...change,name:label,amount:fact,every:z.enum(["combat-rounds","combat-steps"]),times:positive.max(1000),
     first:z.enum(["immediate","next-interval"]),location:z.int().min(0).max(9).optional(),checked:z.boolean()}),
+  // Hurt or healed by the G.O.D., without an attack: a fall, a fire, or Health that was lost by mistake.
+  z.strictObject({op:z.literal("injure"),actor:id,name:label,amount:z.number().gt(0).max(1e9),type:z.enum(DAMAGE_TYPES).exclude(["Poison"]).optional(),location:z.int().min(0).max(9).optional(),protected:z.boolean(),
+    /** What reaches a part that their armor covers only in some places (ruling 37). */
+    partly:z.number().min(0).max(1e9).optional(),reason}),
+  // Without an amount, all their Health.
+  z.strictObject({op:z.literal("mend"),actor:id,amount:z.number().gt(0).max(1e9).optional(),way:z.enum(["full-body","part","moves-on"]),part:z.string().max(256).optional(),reason}),
   z.strictObject({op:z.literal("cure"),...change,poison:positive}),
   z.strictObject({op:z.literal("giveBack"),...change,use:positive}),
   z.strictObject({op:z.literal("affect"),...change,name:label,what:z.enum(lastingChanges),amount:z.int().min(-1000).max(1000).refine(x=>x!==0).optional(),

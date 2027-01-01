@@ -28,6 +28,7 @@ import {approved,configure} from "./automation";
 import {answer,permit,windows} from "./response";
 import {affect,unaffect} from "./lasting";
 import {cure,poison} from "./poison";
+import {injure,mend} from "./wounds";
 import {ruleCondition,ruleWake,reviewHealth,wake} from "./conditions";
 import {ruleSource} from "./source-ruling";
 import {choose} from "./declare";
@@ -41,11 +42,11 @@ import {persistClock} from "./clock";
 import {current,elsewhere,persist,recordEvents,saveGrants,shelve} from "./records";
 
 // Orders that bring someone into the fight, move the clock or land a blow.
-const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect","revive","backlash","unaffect","giveLife"]);
+const hurts=new Set<Order["op"]>(["start","poison","injure","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect","revive","backlash","unaffect","giveLife"]);
 
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
-  "release","stop","cure","giveBack","affect","unaffect","side","reveal","roll"]);
+  "release","stop","cure","mend","giveBack","affect","unaffect","side","reveal","roll"]);
 const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range","delay"]);
 
 /** Everyone shares one clock, so a paused Scene, a paused fighter or an undecided trap holds the fight.
@@ -135,6 +136,8 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     case "delay":return setDelay(b,o,!c.player);
     case "poison":return poison(tx,c,b,o);
     case "cure":return cure(tx,c,b,o);
+    case "injure":return injure(tx,c,b,o);
+    case "mend":return mend(tx,c,b,o);
     case "giveBack":{
       const ability=await restoreCreatureAbilityUseInTransaction(tx,b.encounter,o.actor,o.use,c.user,o.reason);
       return [{summary:actor(b,o.actor).name+" can use "+ability+" once more.",actors:[o.actor],private:true,evidence:o}];
@@ -259,7 +262,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
     });
     events=result.entries;
     o=result.order;
-    if(o.op==="correct"||o.op==="poison"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="backlash"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
+    if(o.op==="correct"||o.op==="poison"||o.op==="injure"||o.op==="mend"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="backlash"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
     // Other tied clients can commit against the same opportunity. Every
     // other state change invalidates outstanding forms in all windows.
     if(o.op!=="askCost"&&o.op!=="ruleCost"&&o.op!=="range"&&o.op!=="distance"&&(o.op!=="choose"||!b.sealed.length))b.token=randomUUID();

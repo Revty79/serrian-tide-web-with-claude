@@ -98,6 +98,9 @@ test("M6: an NPC who gives up stays where they are, stops acting, and their awar
   for (const actor of [beast, id]) await assert.rejects(order({ op: "yield", actor, reason: "Enough" }), /Only an NPC/);
   await assert.rejects(order({ op: "yield", actor: guard, reason: "Enough" }, { id, user: "ann" }));
   await order({ op: "yield", actor: guard, reason: "Drops the spear" });
+  // Whoever is in the fight can't be archived from under it.
+  const { archiveLifecycleEntityForActor } = await import("@/features/lifecycle/lifecycle-service");
+  await assert.rejects(archiveLifecycleEntityForActor({ entityKind: "race-npc", entityId: guard }, { userId: "god", roles: ["god", "player"] }, "Tidying up"), /Guard is in a fight/);
   const view = async () => (await table.views()).map(v => v?.kind === "battle" ? v.participants.find(p => p.id === guard)?.state : undefined);
   assert.deepEqual(await view(), ["Gave up", "Gave up"]);
   assert.deepEqual((await battle()).actors.find(a => a.id === guard)!.absent, undefined);
@@ -1354,4 +1357,60 @@ test("M11: the G.O.D. decides what the surroundings do to a Spell, and it is log
   assert.equal(await missed.asks(), undefined);
   await missed.resolve();
   assert.deepEqual(await lost(missed.foe), [0]);
+});
+
+test("Hurt without an attack: a fall and a fire take what their protection lets through, and Health that gives out counts", async () => {
+  const { setStackEquipmentStateInTransaction } = await import("@/features/items/equipment-state-service"), { readWounds } = await import("@/features/tabletop-battle/wounds");
+  const id = await character("Climber", "ann"), [{ id: vest }] = await rows<{ id: number }>("select i.id from items i join armor_profiles a on a.item_id=i.id where a.coverage='Torso' order by i.id limit 1");
+  await rows("delete from item_armor_damage_modifiers where item_id=$1", [vest]); await rows("update armor_profiles set base_soak=1 where item_id=$1", [vest]);
+  await insert("item_armor_damage_modifiers", { item_id: vest, damage_type: "Fire", modifier: 1, sort_order: 0 });
+  await insert("campaign_character_item", { character_id: id, item_id: vest, quantity: 1, unit_cost_credits: 1 });
+  await db.transaction(tx => setStackEquipmentStateInTransaction(tx, { characterId: id, itemId: vest, state: "worn", quantity: 1 }));
+  await open(id); await start({ character: id, side: "ally" }, { creature: horse, side: "enemy" });
+  const beast = who(await battle(), "Horse").id, wounds = (of: number) => seen((tx, c, b) => readWounds(tx, c, b, of));
+  const falls = { op: "injure" as const, actor: id, name: "Falls off the wall", amount: 3, type: "Blunt" as const, protected: true, reason: "The ladder broke" };
+  await assert.rejects(order(falls, { id, user: "ann" }));
+  await assert.rejects(order({ ...falls, type: undefined }), /Choose the kind first/);
+  // The armor leaves one place of the torso open, so the G.O.D. says what gets through there.
+  await assert.rejects(order(falls), /covers only some of this part of Climber: Torso\. Say how much gets through there/);
+  await order({ ...falls, partly: 2 });
+  assert.deepEqual(Object.fromEntries(await hurt(id)), { Head: 3, "Left Arm": 3, "Right Arm": 3, Torso: 2, "Left Leg": 3, "Right Leg": 3 });
+  assert.equal((await health(id)).state.totalDamage, 17);
+  // Against fire the armor is worth 1 more, and where nothing protects them they take it all.
+  const torso = (await wounds(id)).places.find(({ name }) => name !== "Head" && name === "Chest") ?? (await wounds(id)).places.find(({ name }) => /Torso|Chest|Stomach/.test(name))!;
+  await order({ ...falls, name: "Burns", type: "Fire", amount: 4, location: torso.number });
+  assert.equal(Object.fromEntries(await hurt(id)).Torso, 4);
+  await order({ ...falls, name: "Burns", type: "Fire", amount: 1, location: torso.number, protected: false });
+  assert.equal(Object.fromEntries(await hurt(id)).Torso, 5);
+  await order({ ...falls, name: "Burns", type: "Fire", amount: 2, location: torso.number });
+  assert.equal(Object.fromEntries(await hurt(id)).Torso, 5);
+  const said = await log();
+  assert.ok(said.includes("Climber · Burns · nothing gets through.") && said.some(line => line.startsWith("Climber · Falls off the wall · ") && line.includes("Torso 2")), JSON.stringify(said));
+  // A head with nothing left knocks them out, whatever did it.
+  const head = (await wounds(id)).places.find(({ name }) => name === "Head")!;
+  await order({ ...falls, name: "A beam comes down", amount: 2, location: head.number });
+  assert.deepEqual(await unable(id), ["incapacitated"]);
+
+  // The Horse has no sheet. Its Health is read and given back here, in any way the G.O.D. likes.
+  await order({ ...falls, actor: beast, amount: 5 });
+  const after = await wounds(beast), parts = after.parts.filter(({ damage }) => damage > 0);
+  assert.ok(parts.length > 1 && parts.every(({ damage }) => damage === 5) && after.damage === 5 * parts.length);
+  await order({ op: "mend", actor: beast, amount: 2, way: "full-body", reason: "Not so bad" });
+  assert.deepEqual((await wounds(beast)).parts.filter(({ damage }) => damage > 0).map(({ damage }) => damage), parts.map(() => 3));
+  await order({ op: "mend", actor: beast, amount: 3, way: "part", part: parts[1].key, reason: "Nor this" });
+  assert.equal((await wounds(beast)).damage, 3 * (parts.length - 1));
+  await order({ op: "mend", actor: beast, amount: 4, way: "moves-on", reason: "Nor these" });
+  assert.equal((await wounds(beast)).damage, 3 * (parts.length - 1) - 4);
+  await order({ op: "pause", paused: true });
+  await order({ op: "mend", actor: beast, way: "full-body", reason: "It never fell" });
+  assert.equal((await wounds(beast)).damage, 0);
+  await assert.rejects(order({ op: "mend", actor: beast, way: "full-body", reason: "Again" }), /isn't hurt/);
+  await order({ op: "pause", paused: false });
+  // Health doesn't bring anyone back from the dead.
+  await order({ ...falls, actor: beast, amount: 500 });
+  assert.deepEqual(await unable(beast), ["dead"]);
+  await assert.rejects(order({ ...falls, actor: beast }), /already dead/);
+  await order({ op: "mend", actor: beast, way: "full-body", reason: "For its skin" });
+  assert.deepEqual(await unable(beast), ["dead"]);
+  assert.ok((await log()).includes("Horse 1 · All their Health back. They are still dead."));
 });

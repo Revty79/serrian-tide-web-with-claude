@@ -553,7 +553,7 @@ export async function applyLocalizedDamageInTransaction(
 }
 
 /** Works out a change with the pure rules while the health row is locked, then saves it. */
-async function changeHealth(
+export async function changeHealthInTransaction(
   tx: ActiveHealthTransaction,
   characterId: number,
   npcKind: string,
@@ -603,7 +603,7 @@ export async function healFullBodyInTransaction(
   npcKind: string,
   amount: number,
 ): Promise<ActiveHealthView> {
-  return changeHealth(tx, characterId, npcKind, (state) => applyFullBodyHealing(state, amount));
+  return changeHealthInTransaction(tx, characterId, npcKind, (state) => applyFullBodyHealing(state, amount));
 }
 
 export async function healAreaInTransaction(
@@ -613,7 +613,7 @@ export async function healAreaInTransaction(
   poolKey: string,
   amount: number,
 ): Promise<ActiveHealthView> {
-  return changeHealth(tx, characterId, npcKind, (state, anatomy) => applyAreaHealing(state, anatomy, poolKey, amount));
+  return changeHealthInTransaction(tx, characterId, npcKind, (state, anatomy) => applyAreaHealing(state, anatomy, poolKey, amount));
 }
 
 export async function damageFullBodyInTransaction(
@@ -622,7 +622,7 @@ export async function damageFullBodyInTransaction(
   npcKind: string,
   amount: number,
 ): Promise<ActiveHealthView> {
-  return changeHealth(tx, characterId, npcKind, (state, anatomy) => applyFullBodyDamage(state, anatomy, amount));
+  return changeHealthInTransaction(tx, characterId, npcKind, (state, anatomy) => applyFullBodyDamage(state, anatomy, amount));
 }
 
 export async function damageAreaInTransaction(
@@ -632,7 +632,7 @@ export async function damageAreaInTransaction(
   poolKey: string,
   amount: number,
 ): Promise<ActiveHealthView> {
-  return changeHealth(tx, characterId, npcKind, (state, anatomy) => applyAreaDamage(state, anatomy, poolKey, amount));
+  return changeHealthInTransaction(tx, characterId, npcKind, (state, anatomy) => applyAreaDamage(state, anatomy, poolKey, amount));
 }
 
 export async function addInjuryInTransaction(
