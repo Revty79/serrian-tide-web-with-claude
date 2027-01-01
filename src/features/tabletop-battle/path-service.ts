@@ -3,6 +3,7 @@ import {warnBeforeEntry} from "@/features/tabletop-environment/adjudication";
 import {allowed,fighters,occupants} from "@/features/tabletop-environment/hazard-policy";
 import {enterHazards,type Arrival} from "@/features/tabletop-environment/danger";
 import {endPendingInitiativeAction} from "@/features/tabletop-operations/initiative-runtime";
+import {runtime} from "./clock";
 import {roll} from "./rolls";
 import {measurePath} from "@/features/tabletop-operations/tactical-path";
 import {readTimingLimbsInTransaction} from "@/features/tabletop-operations/combat-injury-timing-service";
@@ -10,13 +11,14 @@ import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority
 import {save} from "@/features/tabletop-interaction/records";
 import {canSee} from "@/features/tabletop-interaction/model";
 import {index,same,type Point} from "@/features/tabletop-map/model";
+import {movementInjuryTiming} from "@/features/tabletop-operations/combat-injury-timing";
 import {observe} from "@/features/tabletop-environment/memory";
 import {roster} from "@/features/tabletop-session/authority";
 import {store} from "@/features/tabletop-map/records";
 import {arrive} from "@/features/tabletop-map/motion-path";
 import {site,occupies,type Site} from "./admission";
 import {pace} from "./load";
-import {recognized,actor,type Actor,type Battle,type Entry,type Locked} from "./state";
+import {recognized,actor,type Actor,type Battle,type Entry,type Locked,type Work} from "./state";
 import {arrivals,competing,contest,land,overlaps} from "./travel";
 
 type Board=NonNullable<Site>;
@@ -64,13 +66,11 @@ export async function planRoutes(tx:Tx,c:Context,b:Battle,group:Locked[]){
 
 const captives=(b:Battle,a:Actor)=>b.actors.filter(p=>p.heldBy===a.id&&p.at&&!p.absent&&!p.waiting);
 
-export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number;reason:string}){
-  const due=arrivals(b);
-  const logs:Entry[]=[];
-  if(!due.length){ensure(!ruling);return logs;}
-  const s=await site(tx,c,b.field);
-  ensure(s);
-  const clear=due.filter(m=>{
+/** One square for one person. A Dodge has no action on the clock, so it has no work. */
+type Mover={id:number;step:{from:Point;to:Point;feet:number};box:Point&{width:number;height:number};work?:Work};
+/** Everyone whose next square is free when they get there. */
+function unhindered<T extends Mover>(s:Board,b:Battle,due:T[]){
+  return due.filter(m=>{
     const a=actor(b,m.id);
     if(!a.at||!same(m.step.from,a.at))return false;
     try{
@@ -85,6 +85,15 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
       return true;
     }catch{return false;}
   });
+}
+
+export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number;reason:string}){
+  const due=arrivals(b);
+  const logs:Entry[]=[];
+  if(!due.length){ensure(!ruling);return logs;}
+  const s=await site(tx,c,b.field);
+  ensure(s);
+  const clear=unhindered(s,b,due);
   const losers=new Set(due.filter(m=>!clear.includes(m)).map(m=>m.id));
   if(ruling){
     const previous=b.conflict;
@@ -107,10 +116,16 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
     if(tied.length)b.conflict={ids:[...losers],tied,rolls};
   }
   if(b.conflict)return logs;
+  await take(tx,c,b,s,due,losers,logs);
+  return logs;
+}
+
+/** Everyone takes their square, apart from the losers, who stay where they are. It gives back who was stopped by what they entered. */
+async function take(tx:Tx,c:Context,b:Battle,s:Board,due:Mover[],losers:Set<number>,logs:Entry[]){
   let changed=false,npcs=false,environment=false;
   const players=(await roster(tx,c,c.scene)).filter(m=>!m.npc);
   // Everyone lands before anything goes off, so a trap reaches all who stand in it, and only once.
-  const landed:(Arrival&{from:Point;a:Actor;walker:typeof due[number]})[]=[];
+  const landed:(Arrival&{from:Point;a:Actor;walker:Mover})[]=[];
   for(const m of due){
     const a=actor(b,m.id);
     if(!losers.has(m.id)&&a.player){
@@ -121,7 +136,8 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
       if(warning.stop)losers.add(m.id);
     }
     const move=!losers.has(m.id);
-    logs.push(land(b,m.work,move));
+    logs.push(m.work?land(b,m.work,move):{actors:[a.id],summary:a.name+(move?" moved "+Number(m.step.feet.toFixed(3))+" ft while dodging.":" found no room to move while dodging."),
+      evidence:{step:m.step}});
     if(!move)continue;
     const steps=[{a,from:m.step.from,to:m.step.to}];
     for(const p of captives(b,a)){
@@ -138,7 +154,7 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
   for(const {a,from,to,walker} of landed){
     if(entered.has(a.id))logs.push({actors:[a.id],summary:"Entered an environmental effect.",private:true,evidence:{at:to,stop:stopped.has(a.id)}});
     const {work}=walker;
-    if(stopped.has(a.id)&&work.route){
+    if(stopped.has(a.id)&&work?.route){
       if(b.engine.pendingActions.some(p=>p.id===work.id&&p.status==="active"))b.engine=endPendingInitiativeAction(b.engine,work.id);
       work.route.through=work.route.steps.length;
     }
@@ -155,5 +171,64 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
   if(changed||npcs)await observe(tx,c,s.table,s.scene,s,players);
   if(changed)await store(tx,c,"scene",s.revision,s.table);
   if(npcs||environment)await save(tx,c,s.interactionsRevision,s.scene);
+  return stopped;
+}
+
+/** How far someone may move while they dodge: what one Initiative covers, half of it with a disabled leg (owner's ruling of January 1, 2027). */
+export async function dodgeReach(tx:Tx,c:Context,b:Battle,id:number){
+  const a=actor(b,id);
+  if(!b.field||!a.at||a.heldBy)return;
+  try{
+    const {load,speed}=await pace(tx,c,b,a);
+    const limbs=await readTimingLimbsInTransaction(tx,b.encounter,a.id);
+    return load.unknown||speed<=0?undefined:{speed,limbs,feet:speed/movementInjuryTiming(1,limbs).initiativeCost};
+  }catch(error){
+    if(!(error instanceof Error)||"query" in error)throw error;
+  }
+}
+export async function planDodge(tx:Tx,c:Context,b:Battle,id:number,path:Point[]){
+  const a=actor(b,id),reach=await dodgeReach(tx,c,b,id),s=await site(tx,c,b.field);
+  ensure(a.at&&reach&&s,a.name+" can't move while dodging.");
+  let plan;
+  try{plan=measurePath(layout(s,b,a,true),[a.at,...path],reach.speed,reach.limbs);}
+  catch{ensure(false,"That path is unavailable. Choose nearby clear squares or ask the G.O.D. to review movement.");}
+  ensure(plan.feet<=reach.feet+1e-6,a.name+" can move up to "+Number(reach.feet.toFixed(3))+" ft while dodging.");
+}
+/** Everyone who moves while dodging does it at the same moment, square by square. Two who want the same square roll for it, and after a tie neither gets it. */
+async function moveDodgers(tx:Tx,c:Context,b:Battle,dodgers:NonNullable<NonNullable<Battle["responding"]>["dodgers"]>){
+  const logs:Entry[]=[];
+  let moving=dodgers.map(d=>({...d,path:[...d.path]}));
+  while(moving.length){
+    const s=await site(tx,c,b.field);
+    ensure(s);
+    const due=moving.map(({actor:id,path})=>{
+      const a=actor(b,id),to=path.shift()!,gap=Math.abs(to.x-a.at!.x),dx=s.wrap?Math.min(gap,s.area.width-gap):gap;
+      return {id,step:{from:a.at!,to,feet:s.field.feet*Math.hypot(dx,to.y-a.at!.y)},box:{...to,width:a.width,height:a.height}};
+    });
+    const clear=unhindered(s,b,due),losers=new Set(due.filter(m=>!clear.includes(m)).map(m=>m.id)),rolls=new Map<number,number>();
+    for(const m of competing(clear)){
+      const record=await roll(tx,c,b,m.id,"Contested space");
+      rolls.set(m.id,record.resultTotal);
+      logs.push({summary:actor(b,m.id).name+" rolled "+record.resultTotal+" for the contested space.",actors:[m.id],evidence:{roll:record,to:m.step.to}});
+    }
+    const {tied,lost}=contest(clear,id=>rolls.get(id)!);
+    for(const id of [...tied,...lost])losers.add(id);
+    const stopped=await take(tx,c,b,s,due,losers,logs);
+    moving=moving.filter(m=>m.path.length&&!losers.has(m.actor)&&!stopped.has(m.actor));
+  }
+  // Moving is no way out of a blow. It follows them, and only the Dodge itself avoids it.
+  for(const {actor:id,work} of dodgers){
+    const w=b.work.find(w=>w.id===work);
+    if(w?.cell)w.cell=actor(b,id).at;
+  }
   return logs;
+}
+/** Everyone at this point has answered. Whoever moves while dodging does so now. */
+export async function answered(tx:Tx,c:Context,b:Battle){
+  const {events=[],dodgers=[]}=b.responding??{};
+  delete b.responding;
+  if(!dodgers.length)return events;
+  // The last answer can be a Player's. The table moves everyone, and rolls for whoever needs it.
+  const {ownerUserId}=await runtime(tx,c,b.encounter);
+  return [...events,...await moveDodgers(tx,{...c,user:ownerUserId,player:undefined},b,dodgers)];
 }

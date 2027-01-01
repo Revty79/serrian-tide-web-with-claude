@@ -199,6 +199,8 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   const previous=before;
   let b:Battle,events:Entry[];
   const rolled=saved&&o.op!=="start"?await lastFightRoll(tx,saved.data.encounter):0;
+  // Whoever moves while dodging can end up in a trap.
+  const dodges=!!saved?.data.responding?.dodgers?.length||o.op==="respond"&&!!o.path;
   const asleep=o.op==="start"?[]:saved?.data.actors.filter(a=>a.unable==="incapacitated").map(a=>a.id)??[];
   if(o.op==="start"){
     ensure(!c.player&&(!saved||saved.data.reconciled));
@@ -232,7 +234,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   await persist(tx,c,saved?.revision??0,b);
   await withBattleRules(tx,c,b,async()=>{
     await persistClock(tx,c,b,before);
-    if(hurts.has(o.op))events.push(...await reviewHealth(tx,c,b));
+    if(hurts.has(o.op)||dodges&&!b.responding)events.push(...await reviewHealth(tx,c,b));
     const granted=b.grants.length;
     events.push(...await wake(tx,c,b,asleep));
     if(b.grants.length>granted)await saveGrants(tx,c,b);

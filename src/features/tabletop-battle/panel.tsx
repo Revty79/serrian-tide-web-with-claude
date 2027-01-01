@@ -13,7 +13,7 @@ import {Automation} from "./automation-panel";
 import {Gear,CostDecisions} from "./gear";
 import {Corrections} from "./correct-panel";
 import {SourceRules} from "./source-rules";
-import {ActionPicker,Response,Outcomes,Distances,points} from "./action-picker";
+import {ActionPicker,Arrows,Response,Outcomes,Distances,points} from "./action-picker";
 import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
 import {Falls,useFalls} from "./falls";
 import type {Planner} from "./planner";
@@ -122,8 +122,7 @@ function Movement({ctx,p,plan}:{ctx:Controls;p:Person;plan:Planner}){
   return <div className="tb-inspect">
     <strong>Move · {p.name}</strong>
     <span>Click the map to add steps, or use the arrows. The server checks terrain as you move.</span>
-    <div className="tb-line">{[[-1,0,"←"],[0,-1,"↑"],[0,1,"↓"],[1,0,"→"]].map(([x,y,label])=>
-      <button key={label} className="st-button" onClick={()=>plan.nudge(+x,+y)}>{label}</button>)}</div>
+    <Arrows plan={plan}/>
     {preview?<div role="status">{Number(preview.feet.toFixed(6))} ft · {preview.cost} Initiative · {left} left
       {preview.injury&&<p>{preview.injury} Each step rounds up.</p>}
       <details><summary>Review {path.length} {path.length===1?"step":"steps"}</summary>{preview.steps.map((s,i)=>
@@ -146,7 +145,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   const selected=options.find(o=>o.source===pick);
   // Raw magic that takes its caster's life is for the G.O.D. to stop, and not for the Player.
   const raw=p.detail?.pending?.raw,stops=raw?!p.controls:p.controls;
-  if(plan.actor===p.id&&!b.paused)return <Movement ctx={ctx} p={p} plan={plan}/>;
+  if(plan.actor===p.id&&!plan.dodging&&!b.paused)return <Movement ctx={ctx} p={p} plan={plan}/>;
   return <div className="tb-inspect">
     <h3>{p.name} · {p.state}{p.held?" · Grappled":""}</h3>
     {p.detail&&<p>{p.detail.movement} · {Number(p.detail.speed.toFixed(3))} ft per point · +{p.detail.allocation} per Round{p.detail.newPool?", and the Initiative for "+p.detail.movement+" from the next Round on":""}</p>}
@@ -308,7 +307,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         <div className="tb-list">{b.participants.map(a=><button className="st-button" key={a.id} onClick={()=>{plan.cancel();inspect(a.id);}} aria-pressed={p?.id===a.id}>
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>
         {!preview&&!b.ended&&<Automation table={b} refresh={refresh} scope={scope}/>}
-        {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} scope={scope} refresh={refresh}/>)}
+        {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Outcomes scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}

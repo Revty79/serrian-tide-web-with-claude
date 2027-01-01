@@ -636,6 +636,8 @@ The outcome of the reaction may later reconcile that cost.
 
 # 27. Dodge
 
+> Newer: [January 1](fight-rules-2027-01-01.md#moving-while-dodging). Whoever dodges may move even when the Dodge fails.
+
 Dodge costs:
 
 ```text

@@ -7,6 +7,7 @@ import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/
 import {runtime} from "./clock";
 import {endWork} from "./contact";
 import {reveal} from "./declare";
+import {answered} from "./path-service";
 import {abandonPendingInitiativeAction} from "@/features/tabletop-operations/initiative-runtime";
 import {actor,adjust,aimedAt,initiative,ordinary,ready,settleFreeParticipants,type Battle,type Entry} from "./state";
 import type {Order} from "./model";
@@ -86,7 +87,5 @@ export async function depart(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"leave
     if(b.responding.remaining.some(id=>!b.sealed.some(s=>s.actor===id)))return entries;
   }else if(!b.sealed.length||ordinary(b).length)return entries;
   if(b.sealed.length)return [...entries,...await reveal(tx,c,b)];
-  const events=b.responding?.events??[];
-  delete b.responding;
-  return [...entries,...events];
+  return [...entries,...await answered(tx,c,b)];
 }

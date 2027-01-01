@@ -112,7 +112,7 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("permit"),opportunity:positive,mode:z.enum(["tackle","intervention"]),label,reason,
     cost:fact.optional(),target:z.number().min(-100000).max(100000).optional()}),
   z.strictObject({op:z.literal("awareness"),opportunity:positive,allow:z.boolean(),reason}),
-  z.strictObject({op:z.literal("respond"),actor:id,opportunity:positive,choice:z.string().min(1).max(160)}),
+  z.strictObject({op:z.literal("respond"),actor:id,opportunity:positive,choice:z.string().min(1).max(160),path:z.array(point).min(1).max(128).optional()}),
   z.strictObject({op:z.literal("step")}),
   z.strictObject({op:z.literal("round")}),
   z.strictObject({op:z.literal("pause"),paused:z.boolean()}),

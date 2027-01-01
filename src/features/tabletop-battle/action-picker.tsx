@@ -197,12 +197,24 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
   </div>;
 }
 
+/** Adds one square at a time to the path on the map. */
+export function Arrows({plan}:{plan:Planner}){
+  return <div className="tb-line">{([[-1,0,"←"],[0,-1,"↑"],[0,1,"↓"],[1,0,"→"]] as const).map(([x,y,label])=>
+    <button key={label} type="button" className="st-button" onClick={()=>plan.nudge(x,y)}>{label}</button>)}</div>;
+}
+const feet=(n:number)=>Number(n.toFixed(3))+" ft";
+
 type Reaction=Extract<Result,{kind:"responses"}>["choices"][number];
 type Controls={scope:AtTable;refresh:()=>void;table:Table};
-export function Response({table,scope,refresh,request:r}:Controls&{request:Table["responses"][number]}){
+export function Response({table,scope,refresh,plan,request:r}:Controls&{plan:Planner;request:Table["responses"][number]}){
   const [found,set]=useState<Extract<Result,{kind:"responses"}>>();
   const [chosen,choose]=useState<Reaction>();
   const [error,warn]=useState("");
+  const reach=chosen?.key==="dodge"?found?.reach:undefined,square=plan.grid?.feet;
+  const path=plan.dodging?.answer===r.id?plan.path:[];
+  const room=!!reach&&!!square&&square<=reach.feet+1e-6;
+  const far=!!plan.preview&&!!reach&&plan.preview.feet>reach.feet+1e-6;
+  function pick(next?:Reaction){plan.cancel();choose(next);}
   async function inspect(){
     try{
       const result=await reviewAction({...scope,token:table.token,actor:r.actor,opportunity:r.id});
@@ -212,11 +224,20 @@ export function Response({table,scope,refresh,request:r}:Controls&{request:Table
   }
   return <div className="tb-inspect">
     <strong>{r.name} · {r.tackle?"Tackle · Choose No defense to cooperate":r.attacker?"Action by "+r.attacker:"Incoming action"}</strong>
-    {r.controls&&!r.review?chosen?<div className="tb-line">
-      <Task scope={scope} after={refresh} submit={"Confirm "+chosen.label} action={{kind:"battle",token:table.token,
-        order:{op:"respond",actor:r.actor,opportunity:r.id,choice:chosen.key}}}/>
-      <button className="st-button" onClick={()=>choose(undefined)}>Back</button></div>:
-      found?<>{found.choices.map(o=><button key={o.key} className="st-button" onClick={()=>choose(o)}>{o.label} · {o.cost} Initiative</button>)}
+    {r.controls&&!r.review?chosen?<>
+      {reach&&square&&(!room?<small>They can move {feet(reach.feet)} while dodging. A square here is {feet(square)}, so they stay where they are.</small>:
+        plan.dodging?.answer!==r.id?<button type="button" className="st-button" onClick={()=>plan.start(r.actor,{...reach,answer:r.id})}>Move while dodging</button>:<>
+        <span>Move up to {feet(reach.feet)}: click the map or use the arrows. The move happens even if the Dodge fails, and then the hit still lands.</span>
+        <Arrows plan={plan}/>
+        {!!path.length&&(plan.preview&&!far?<span role="status">Moves {feet(plan.preview.feet)}</span>:
+          <span role="alert">{far?"That is "+feet(plan.preview!.feet)+". They can move up to "+feet(reach.feet)+".":"Choose clear, visible squares that fit the whole token."}</span>)}
+        {!!path.length&&<button type="button" className="st-button" onClick={plan.undo}>Undo step</button>}
+      </>)}
+      <div className="tb-line">
+      <Task scope={scope} after={()=>{plan.cancel();refresh();}} disabled={!!path.length&&(!plan.preview||far)} submit={"Confirm "+chosen.label} action={{kind:"battle",token:table.token,
+        order:{op:"respond",actor:r.actor,opportunity:r.id,choice:chosen.key,path:path.length?path:undefined}}}/>
+      <button className="st-button" onClick={()=>pick()}>Back</button></div></>:
+      found?<>{found.choices.map(o=><button key={o.key} className="st-button" onClick={()=>pick(o)}>{o.label} · {o.cost} Initiative</button>)}
         <small>Only currently available responses are shown. Ask the G.O.D. about exceptions.</small></>:
         <button className="st-button" onClick={()=>void inspect()}>Review responses</button>:
       !r.review&&<p>Waiting for the Player.</p>}

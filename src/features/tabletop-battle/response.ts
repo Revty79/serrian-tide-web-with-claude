@@ -15,6 +15,7 @@ import {index} from "@/features/tabletop-map/model";
 import {site} from "./admission";
 import {controller} from "./source";
 import {casting,interruptedCaster} from "./casting";
+import {answered,dodgeReach,planDodge} from "./path-service";
 import type {Order} from "./model";
 
 type Opportunity={id:number;responder:number;work:number;confirmation:boolean;at:number};
@@ -112,7 +113,7 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
       // An incomplete or unavailable defense is never a free roll.
     }
   }
-  return {context,who,choices};
+  return {context,who,choices,reach:choices.some(({key})=>key==="dodge")?await dodgeReach(tx,c,b,response.responder):undefined};
 }
 
 export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract<Order,{op:"awareness"|"respond"}>):Promise<Entry[]>{
@@ -131,6 +132,10 @@ export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract
   const {context,who,choices}=await prepareResponses(tx,c,b,window);
   const choice=choices.find(item=>item.key===o.choice);
   ensure(choice,"That response is no longer available.");
+  if(o.path){
+    ensure(choice.key==="dodge","Only a Dodge lets them move.");
+    await planDodge(tx,c,b,a.id,o.path);
+  }
   if(!choice.input)return interruptedCaster(tx,c,b,a.id,window.id,choice.key as "stop-casting"|"combat-casting");
   const before=initiative(b,a.id).currentInitiative;
   const reaction=await declareDefenseInterventionInTransaction(tx,context,who,choice.input,
@@ -143,16 +148,17 @@ export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract
   if(b.casting)delete b.casting[window.id];
   if(b.oppose)delete b.oppose[window.id];
   if(b.interventions)delete b.interventions[window.id];
+  const dodgers=[...b.responding?.dodgers??[],...o.path?[{actor:a.id,work:window.work,path:o.path}]:[]];
   const events=[...b.responding?.events??[],{summary:a.name+" · "+choice.label,actors:[a.id],
     evidence:{reaction,before,after:initiative(b,a.id).currentInitiative,cost:choice.cost}}];
   const checkpoint=await readOpenDeclarationCheckpoint(tx,b.encounter);
   if(checkpoint){
     const remaining=checkpoint.participantIdsJson.filter(id=>!checkpoint.choicesJson.some(e=>e.participantId===id));
-    b.responding={remaining,events,prior:{...b.responding?.prior,[a.id]:before}};
+    b.responding={remaining,events,dodgers,prior:{...b.responding?.prior,[a.id]:before}};
     return [];
   }
-  delete b.responding;
-  return events;
+  b.responding={remaining:[],events,dodgers,prior:{}};
+  return answered(tx,c,b);
 }
 
 export async function permit(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract<Order,{op:"permit"}>):Promise<Entry[]>{

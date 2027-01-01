@@ -174,3 +174,106 @@ async function until(done: (b: Battle) => Promise<boolean>, other: number, user?
   }
   assert.fail("It never happens.");
 }
+
+/** A Horse next to someone kicks at them, and it's their turn to answer. They stand at 10, 10, and the Horse at 9, 10. */
+async function kicked(id: number, ...others: Parameters<typeof start>) {
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  await start({ character: id, side: "ally" }, { creature: horse, side: "enemy", at: { x: 9, y: 10 } }, ...others);
+  const beast = who(await battle(), "Horse").id;
+  await order({ op: "balance", actor: beast, value: initiative(await battle(), id).currentInitiative + 1, reason: "First" });
+  const { ordinary } = await import("@/features/tabletop-battle/state");
+  if (!ordinary(await battle()).includes(beast)) await order({ op: "step" });
+  // The kick hits with nothing to spare, so the Dodge alone decides.
+  const { dice } = await import("../fixtures/table.mjs"), strike = await table.strike(beast, id);
+  dice.push(Math.ceil((await review(beast, id)).review.targetNumber!));
+  await order(strike);
+  return { beast, answering: await asked(id) };
+}
+/** The answer someone is asked for next. Everyone else passes. */
+async function asked(id: number) {
+  const { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
+  for (let i = 0; i < 20; i++) {
+    const open = await seen((tx, c, b) => windows(tx, b, c)), window = open.find(({ responder, target }) => responder === id && target === id), idle = ordinary(await battle())[0];
+    const aside = open.find(({ responder, target }) => responder !== target);
+    if (aside) { await order({ op: "awareness", opportunity: aside.id, allow: false, reason: "Not theirs" }); continue; }
+    if (window) return window.id;
+    await order(idle ? { op: "choose", actor: idle, pick: { source: "hold" } } : { op: "step" });
+  }
+  assert.fail("Nobody asks them.");
+}
+const place = async (id: number) => (({ x, y }) => [x, y])((await battle()).actors.find(a => a.id === id)!.at!);
+
+test("M2: whoever dodges may move one Initiative's distance, and a failed Dodge is still hit", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
+  const dodge = async (name: string, rolled: number) => {
+    const id = await character(name, "ann");
+    await open(id); await table.map({ [id]: { x: 10, y: 10 } });
+    const { beast, answering } = await kicked(id), ann = { id, user: "ann" };
+    const { reach } = await seen(async (tx, c, b) => prepareResponses(tx, c, b, (await windows(tx, b, c))[0]));
+    assert.equal(reach!.feet, 3);
+    const answer = (choice: string, ...path: { x: number; y: number }[]) => order({ op: "respond", actor: id, opportunity: answering, choice, path }, ann);
+    await assert.rejects(answer("dodge", { x: 11, y: 10 }, { x: 12, y: 10 }), /up to 3 ft/);
+    await assert.rejects(answer("dodge", { x: 11, y: 11 }), /up to 3 ft/);
+    await assert.rejects(answer("dodge", { x: 9, y: 10 }), /unavailable/);
+    await assert.rejects(answer("decline", { x: 11, y: 10 }), /Only a Dodge/);
+    const before = initiative(await battle(), id).currentInitiative;
+    dice.push(rolled);
+    await answer("dodge", { x: 11, y: 10 });
+    assert.deepEqual([await place(id), initiative(await battle(), id).currentInitiative], [[11, 10], before - 1]);
+    assert.ok((await table.log()).includes(name + " moved 3 ft while dodging."));
+    await until(async b => b.engine.pendingActions.some(a => a.actorCharacterId === beast && a.status === "completed"), id, "ann");
+    await land(beast, id); dice.length = 0;
+    return (await hurt(id)).length;
+  };
+  assert.equal(await dodge("Quick", 99), 0);
+  assert.equal(await dodge("Slow", 2), 1);
+});
+
+test("M2: a blow that stopped halfway follows whoever dodged it, and misses whoever simply walked off", async () => {
+  const strike = async (name: string, moves: "dodging" | "walking") => {
+    const id = await character(name, "ann"), ann = { id, user: "ann" };
+    await open(id); await table.map({ [id]: { x: 10, y: 10 } });
+    const { dice } = await import("../fixtures/table.mjs"), { beast, answering } = await kicked(id);
+    dice.push(2);
+    await order({ op: "respond", actor: id, opportunity: answering, choice: moves === "dodging" ? "dodge" : "decline", path: moves === "dodging" ? [{ x: 11, y: 10 }] : undefined }, ann);
+    await order({ op: "freeze", actor: beast, aware: true, reason: "Venom" });
+    if (moves === "walking") {
+      await order({ op: "choose", actor: id, pick: { source: "move", path: [{ x: 11, y: 10 }] } }, ann);
+      await order({ op: "step" });
+    }
+    assert.deepEqual(await place(id), [11, 10]);
+    await order({ op: "recover", actor: beast, mayStop: false, reason: "Free again" });
+    for (let i = 0; i < 20 && !(await battle()).work.some(w => w.actor === beast && (w.settled || w.contact !== undefined)); i++) {
+      const { ordinary } = await import("@/features/tabletop-battle/state"), idle = ordinary(await battle())[0];
+      await order(idle ? { op: "choose", actor: idle, pick: { source: "hold" } } : { op: "step" }, idle === id ? ann : undefined);
+    }
+    const contact = (await battle()).work.find(w => w.actor === beast)!.contact; dice.length = 0;
+    return contact === id;
+  };
+  assert.equal(await strike("Ducker", "dodging"), true);
+  assert.equal(await strike("Stroller", "walking"), false);
+});
+
+test("M2: two who dodge at the same moment roll for the square they both want", async () => {
+  const id = await character("Left", "ann"), other = await character("Right", "bob"), { dice } = await import("../fixtures/table.mjs");
+  const both = async (...rolls: number[]) => {
+    await open(id, other); await table.map({ [id]: { x: 10, y: 10 }, [other]: { x: 12, y: 10 } });
+    await start({ character: id, side: "ally" }, { character: other, side: "ally" }, { creature: horse, side: "enemy", at: { x: 9, y: 10 } }, { creature: horse, side: "enemy", at: { x: 13, y: 10 } });
+    const beasts = (await battle()).actors.filter(({ id }) => id < 0).map(({ id }) => id), { ordinary } = await import("@/features/tabletop-battle/state");
+    for (const one of [id, other]) await order({ op: "balance", actor: one, value: 20, reason: "Same moment" });
+    for (const beast of beasts) await order({ op: "balance", actor: beast, value: 21, reason: "First" });
+    if (!ordinary(await battle()).includes(beasts[0])) await order({ op: "step" });
+    await order(await table.strike(beasts[0], id)); await order(await table.strike(beasts[1], other));
+    const answering = [await asked(id), await asked(other)], answer = (actor: number, opportunity: number, user: string) =>
+      order({ op: "respond", actor, opportunity, choice: "dodge", path: [{ x: 11, y: 10 }] }, { id: actor, user });
+    dice.length = 0; dice.push(2, 2, ...rolls);
+    await answer(id, answering[0], "ann");
+    // Nobody sees where the first one goes until the other has answered too.
+    assert.deepEqual(await place(id), [10, 10]);
+    await answer(other, answering[1], "bob");
+    dice.length = 0;
+    return [await place(id), await place(other)];
+  };
+  assert.deepEqual(await both(80, 30), [[11, 10], [12, 10]]);
+  assert.deepEqual(await both(50, 50), [[10, 10], [12, 10]]);
+});

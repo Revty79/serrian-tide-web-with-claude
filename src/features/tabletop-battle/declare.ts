@@ -14,7 +14,7 @@ import {begin,seal,verify} from "./flow";
 import {handle} from "./inventory";
 import {prepareSources} from "./source";
 import {prepareContests} from "./grapple";
-import {planRoutes} from "./path-service";
+import {answered,planRoutes} from "./path-service";
 import {planModes} from "./modes";
 import {pendingId,persistClock,runtime} from "./clock";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
@@ -68,7 +68,7 @@ export async function reveal(tx:Tx,c:Context,b:Battle){
 }
 
 async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[]):Promise<Entry[]>{
-  const result:Entry[]=[...b.responding?.events??[]];
+  const result:Entry[]=[];
   b.sealed=[];
   // Check the choices this module starts itself before the authored ones move
   // the clock: they were all made at the same point.
@@ -141,6 +141,5 @@ async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[
     ensure(!await readOpenDeclarationCheckpoint(tx,b.encounter),"Finish the simultaneous decisions first.");
     b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   }
-  delete b.responding;
-  return result;
+  return [...await answered(tx,c,b),...result];
 }

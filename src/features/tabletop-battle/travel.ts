@@ -36,9 +36,9 @@ export function arrivals(b:Battle){
     return [{id:a.id,step,work:w,box:{...step.to,width:a.width,height:a.height}}];
   });
 }
-type Arrivals=ReturnType<typeof arrivals>;
-export const competing=(moves:Arrivals)=>moves.filter(a=>moves.some(b=>a!==b&&overlaps(a.box,b.box)));
-export function contest(moves:Arrivals,roll:(id:number)=>number){
+type Arrival={id:number;box:Point&{width:number;height:number}};
+export const competing=<T extends Arrival>(moves:T[])=>moves.filter(a=>moves.some(b=>a!==b&&overlaps(a.box,b.box)));
+export function contest(moves:Arrival[],roll:(id:number)=>number){
   const rivals=competing(moves);
   const rolls:Record<number,number>={};
   const lost=new Set<number>(),ties=new Set<number>();

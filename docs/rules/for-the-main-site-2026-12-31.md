@@ -218,7 +218,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 | # | Rule | Already in both repositories | Needs an answer first |
 |---|---|---|---|
 | M1 | Called shots | The request, the ruling and the damage | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
-| M2 | Moving during a Dodge, walking and flying | The Initiative change | Whether a failed Dodge still moves |
+| M2 | Moving during a Dodge, walking and flying | The Initiative change | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M3 | Acting after a Hold | The timing, with tests | No |
 | M4 | Dragging someone held | Nothing | Answered: ruling 14 |
 | M5 | Raising the dead by Spell | The recovery services | One saving roll |
@@ -234,14 +234,14 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Ruling:** `combat-rulings.md`, "Firearms and magazines". A single-shot called shot adds the Dexterity modifier and additional successes, once.
 - **Now:** there is no way to choose one.
 - **Where:** a field in `tabletop-battle/model.ts` `selection`, passed on by `source.ts` `candidate` to `calledShot` in `tabletop-operations/authored-choice.ts`. `player-combat-ruling-service.ts` already has the `called-shot` request, where the G.O.D. gives the penalty. `firearm-attack-service.ts` already works out the damage.
-- **Missing:** no ruling gives a penalty, or says what a called shot without a firearm does.
+- **Answered since, and built here:** [called shots](fight-rules-2027-01-01.md#called-shots).
 
 ### M2. Moving during a Dodge, and changing how someone moves
 
 - **Ruling:** `initiative-runtime-contract.md` §27: a Dodge costs 1 and may move up to Base Movement. §24: changing between walking and flying changes Current Initiative by the difference between the two totals.
 - **Now:** a Dodge has no path. The way someone moves is chosen only when they enter the fight (`admission.ts` `enroll`).
 - **Where:** for the Dodge, a path on `respond` in `model.ts`, then `response.ts` `answer` and the checks in `path-service.ts`. For walking and flying, a new order that uses `resolveInitiativeCapacityInTransaction` and `changeNormalTotalInitiative` (`initiative-runtime.ts`), which already takes a movement mode.
-- **Missing:** §27 lists the movement under a successful Dodge and doesn't mention it under a failed one. No ruling says whether changing the mode is an action of its own.
+- **Answered since, and built here:** [moving while dodging](fight-rules-2027-01-01.md#moving-while-dodging), and [walking and flying](fight-rules-2027-01-01.md#walking-and-flying).
 
 ### M3. Your own action after a Hold
 

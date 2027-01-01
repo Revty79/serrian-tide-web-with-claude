@@ -44,3 +44,14 @@ Code: `src/features/tabletop-battle/falls.tsx` and `read.ts`.
 - It isn't offered to someone whose numbers the G.O.D. set for this fight.
 
 Code: `src/features/tabletop-battle/modes.ts` and `flow.ts`.
+
+## Moving while dodging
+
+"they move but still get hit if the dodge fails."
+
+- After choosing **Dodge**, they can press **Move while dodging** and pick where they end up. They get as far as one Initiative carries them, half as far on one leg. It costs nothing on top of the Dodge's own 1 Initiative.
+- They move whether the Dodge works or not. Distance doesn't save them: if the Dodge fails, the hit lands. Only the attack they dodge follows them like this.
+- Everyone who answers at the same moment moves at the same moment. Two who want the same square roll for it, and after a tie neither gets it.
+- On a map whose squares are longer than that distance, they stay where they are. Someone who is held can't move.
+
+Code: `src/features/tabletop-battle/path-service.ts` and `response.ts`.

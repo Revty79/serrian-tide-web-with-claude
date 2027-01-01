@@ -72,7 +72,9 @@ export type Battle={
   sizes?:Record<string,number>;
   /** How the Combat Casting roll went, for a response that is still open. */
   casting?:Record<number,"success"|"failure">;
-  responding?:{remaining:number[];prior:Record<number,number>;events:Entry[]};
+  responding?:{remaining:number[];prior:Record<number,number>;events:Entry[];
+    /** Who moves while dodging this action, once everyone at this point has answered. */
+    dodgers?:{actor:number;work:number;path:Point[]}[]};
   rulings?:{work:number;reason:string}[];
   conflict?:{ids:number[];tied:number[];rolls:Record<string,number>};
   allocated:number[];grants:Grant[];paused:boolean;ended:boolean;reconciled:boolean;
