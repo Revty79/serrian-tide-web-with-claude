@@ -1,0 +1,3 @@
+ALTER TABLE "tabletop_live_decision" DROP CONSTRAINT "live_decision_valid";--> statement-breakpoint
+ALTER TABLE "tabletop_live_decision" ADD CONSTRAINT "live_decision_valid" CHECK ("tabletop_live_decision"."kind" in ('pause','physical','submission','review','audience','reroll') and "tabletop_live_decision"."revision">0
+    and length("tabletop_live_decision"."subject") between 1 and 200 and jsonb_typeof("tabletop_live_decision"."details")='object');

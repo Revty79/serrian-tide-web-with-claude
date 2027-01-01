@@ -113,7 +113,7 @@ export const tabletopLiveDecision = pgTable("tabletop_live_decision", {
   foreignKey({name:"live_decision_session_fk",columns:[t.sessionId,t.campaignId],foreignColumns:[campaignSession.id,campaignSession.campaignId]}).onDelete("cascade"),
   uniqueIndex("live_decision_revision").on(t.sessionId,t.kind,t.subject,t.revision),
   index("live_decision_actor").on(t.sessionId,t.actor,t.kind),
-  check("live_decision_valid",sql`${t.kind} in ('pause','physical','submission','review','audience') and ${t.revision}>0
+  check("live_decision_valid",sql`${t.kind} in ('pause','physical','submission','review','audience','reroll') and ${t.revision}>0
     and length(${t.subject}) between 1 and 200 and jsonb_typeof(${t.details})='object'`),
 ]);
 

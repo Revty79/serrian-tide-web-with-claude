@@ -64,6 +64,13 @@
       "when": 1798798763866,
       "tag": "0008_life-for-mana",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798828353706,
+      "tag": "0009_second-rolls",
+      "breakpoints": true
     }
   ]
 }
