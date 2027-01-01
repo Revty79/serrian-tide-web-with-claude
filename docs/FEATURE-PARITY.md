@@ -21,7 +21,7 @@
 | Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | Casting outside a fight rolls and is verified. Spells can have parts for allies and parts for enemies, and a part can give several bonuses at once |
 | Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | New: armor layers, verified in a fight, and one list for all armor |
 | Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | Evolutions are verified. A Race's raises only the maximum of an Attribute, and so does a companion's. [Ruling](rules/owner-rulings-added-2026-12-31.md#32-evolution) |
-| Appearances and sprites | `src/features/appearances` | sprite-appearance, wardrobe | Working | The wardrobe's layers, colours and shared builds work. New bodies, clothes and the new screen come next |
+| Appearances and sprites | `src/features/appearances` | sprite-appearance, wardrobe, looks, play journey | Verified | New: a man and a woman of every Race, a screen for hair and clothes, equipped gear that shows by itself, and a figure on the character sheet and on paper. [How it works](VISUAL-DESIGN.md#artwork-that-comes-with-the-site) |
 | Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight, favorite tools |
 | Walking on a map | `src/features/tabletop-map` | tabletop | Verified | Characters walk as their own figures, on every screen at once. They can search, mark and sense danger, and wait when the G.O.D. has to decide |
 | Sharing a Character sheet | `src/features/tabletop-multiplayer` | tabletop | Verified | Private until the G.O.D. allows sharing and the player chooses who sees what |
@@ -79,7 +79,7 @@
 | Correct imported Spells from the owner's text, let them grow with the caster, and make their bonuses count | `src/platform/system/spell-amounts.ts`, `src/app/admin/system` | spell-amounts | Working | New. Shows every Spell before and after; one button, after a backup |
 | Which Spell parts reach allies or enemies, which Skills count for Dodge besides Evasion | `src/platform/system`, `src/app/admin/system` | skill, tabletop-operations | Verified | New. Each shows the list first; one button |
 | Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
-| Pictures of Items, Creatures and Race forms that come with the site, and Creatures as figures on the battle map | `public/art`, `src/features/appearances/site-art.ts` | artwork, site-art, play journey | Verified | New. [How it works](VISUAL-DESIGN.md#artwork-that-comes-with-the-site) |
+| Pictures of Items, Creatures, Races and forms that come with the site, and figures of them on the battle map | `public/art`, `src/features/appearances/site-art.ts` | artwork, site-art, play journey | Verified | New. [How it works](VISUAL-DESIGN.md#artwork-that-comes-with-the-site) |
 | Migration Center | `src/app/admin/transfer`, `tools/transfer.mjs` | transfer | Verified | New. Reads the original, never changes it |
 | Setup, backup, restore, update | `tools/` | | Working | Replaces the original's Ubuntu installer |
 | Docker and server publishing files | Original: `Dockerfile`, `ops/` | `serrian`, `Dockerfile`, `compose.yaml` | Replaced | One script installs, updates, backs up and replaces the old site. See [SERVER.md](SERVER.md) |
