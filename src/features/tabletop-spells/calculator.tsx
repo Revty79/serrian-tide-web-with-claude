@@ -15,12 +15,12 @@ import type { AddOnRule } from "@/features/spell-construction/models/rules";
 import type { EffectSelection, ModifierSelection, SpellCastingSystem, SpellContainer, SpellDocument } from "@/features/spell-construction/models/spell";
 import { createStableId } from "@/features/spell-construction/utilities/ids";
 import { createContainer, createEmptySpell, createModifierSelection } from "@/features/spell-construction/utilities/spellFactory";
-import { traditionOf, type KnownSpell, type ReadySpell, type SpellTable } from "./model";
+import { circumstanceOf, traditionOf, type KnownSpell, type ReadySpell, type SpellTable } from "./model";
 import styles from "./calculator.module.css";
 
 /** The button that casts it outside a fight. */
 type Cast = (ready: ReadySpell, characterId: number, after: () => void) => ReactNode;
-type Draft = { from: string | null; spell: SpellDocument; noOpenSlot: boolean };
+type Draft = { from: string | null; spell: SpellDocument };
 const signed = (mana: number) => mana > 0 ? `+${mana}` : mana < 0 ? `−${-mana}` : "0";
 const first = (rule: AddOnRule) => rule.quantitySemantics === "total-quantity" ? 1 : 0;
 const shared = ({ quantityMode, stacking }: { quantityMode: string; stacking: string }) => quantityMode !== "once" || stacking === "multiple";
@@ -59,7 +59,7 @@ function Desk({ id, watch, cast }: { id: number; watch: string; cast: Cast }) {
   const begin = (key: string) => {
     tell("");
     const spell = known.find(entry => entry.key === key);
-    edit(spell ? { from: key, spell: openAtTable(spell.spell, spell.level), noOpenSlot: false } : key === "new" ? { from: null, noOpenSlot: false,
+    edit(spell ? { from: key, spell: openAtTable(spell.spell, spell.level) } : key === "new" ? { from: null,
       spell: { ...createEmptySpell(), castingSystem: magic[0]!.system, tradition: traditionOf(magic[0]!.system), containers: [createContainer()] } } : undefined);
   };
   const act = (work: () => Promise<{ value: ReadySpell | void } | { problem: string }>) => start(async () => {
@@ -75,7 +75,7 @@ function Desk({ id, watch, cast }: { id: number; watch: string; cast: Cast }) {
       <p><strong>Ready: {ready.spell.name}</strong> ({ready.from ? "changed" : "new"}) · <b className="ct-mp">{ready.mana} Mana</b> · {ready.initiative} Initiative · {ready.rolls ? `Rolls ${ready.rolls}` : "The G.O.D. says what to roll"}</p>
       {table.fighting ? <p>In the fight, choose it under Weapons, items &amp; powers.</p> : null}
       <div className="ct-actions">{!table.fighting && cast(ready, id, () => next(turn + 1))}
-        <button type="button" className="st-button" onClick={() => { tell(""); edit({ from: ready.from, spell: ready.spell, noOpenSlot: ready.circumstance === "no-open-framework-slot" }); }}>Change it</button>
+        <button type="button" className="st-button" onClick={() => { tell(""); edit({ from: ready.from, spell: ready.spell }); }}>Change it</button>
         <button type="button" className="st-button" disabled={busy} onClick={() => act(async () => { const result = await putAwayTableSpell(id); return "problem" in result ? result : { value: undefined }; })}>Put it away</button></div>
     </section>}
     <label className="st-field">Spell<select className="st-control" value={draft ? draft.from ?? "new" : ""} onChange={event => begin(event.target.value)}>
@@ -86,7 +86,7 @@ function Desk({ id, watch, cast }: { id: number; watch: string; cast: Cast }) {
     {!draft && !ready && <p>Change a Spell for this moment, or make one up. The Spell on the sheet stays as it is.</p>}
     {problem && <p role="alert" className={styles.problem}>{problem}</p>}
     {draft && <Editor key={draft.from ?? "new"} table={table} draft={draft} edit={edit} busy={busy} known={known.find(({ key }) => key === draft.from)}
-      ready={spell => act(() => readyTableSpell({ characterId: id, from: draft.from, spell, noOpenSlot: draft.noOpenSlot }))} again={() => begin(draft.from ?? "new")}/>}
+      ready={spell => act(() => readyTableSpell({ characterId: id, from: draft.from, spell }))} again={() => begin(draft.from ?? "new")}/>}
   </>;
 }
 
@@ -94,8 +94,8 @@ function Editor({ table, draft, edit, known, ready, again, busy }: { table: Spel
   const opened = useMemo(() => known ? openAtTable(known.spell, known.level) : null, [known]);
   const spell = useMemo(() => settleAtTable(draft.spell, opened), [draft.spell, opened]);
   const system = known?.system ?? draft.spell.castingSystem, magic = table.magic.find(entry => entry.system === system) ?? table.magic[0]!;
-  const framework = magic.frameworks.find(({ id }) => id === draft.spell.frameworkSkillId), { label } = SPELL_IDENTITY_BY_TRADITION[traditionOf(magic.system)];
-  const circumstance: RawCastingCircumstanceId = known ? "have-spell" : framework?.has.includes(magic.system) ? "have-framework" : draft.noOpenSlot ? "no-open-framework-slot" : "no-framework";
+  const framework = magic.frameworks.find(({ id }) => id === draft.spell.frameworkSkillId), { label } = SPELL_IDENTITY_BY_TRADITION[traditionOf(magic.system)], learned = magic.frameworks.filter(({ has }) => has.length).length;
+  const circumstance: RawCastingCircumstanceId = known ? "have-spell" : framework ? circumstanceOf(magic, framework) : "no-framework";
   const price = tablePrice(spell, known?.spell ?? null, magic.level), now = castAtTable(spell, known?.spell ?? null, magic.level, circumstance);
   const before = known && opened && castAtTable(opened, known.spell, magic.level, circumstance), changes = opened ? changesAtTable(opened, spell) : [];
   const mana = new Map(calculateSpell(spell).breakdown.map(({ id, cost }) => [id, cost])), does = effectsOf(spell);
@@ -124,7 +124,7 @@ function Editor({ table, draft, edit, known, ready, again, busy }: { table: Spel
         <option value="">Choose a {label}</option>
         {[true, false].map(has => { const list = magic.frameworks.filter(entry => entry.has.includes(magic.system) === has); return list.length > 0 && <optgroup key={String(has)} label={has ? `${table.character.name} has` : `${table.character.name} doesn’t have`}>{list.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</optgroup>; })}
       </select></label>
-      {framework && circumstance !== "have-framework" && <label className={styles.tick}><input type="checkbox" checked={draft.noOpenSlot} onChange={event => edit({ ...draft, noOpenSlot: event.target.checked })}/> No open {label} slot</label>}
+      {magic.most !== null && <small>{table.character.name} has {learned} of at most {magic.most} {magic.most === 1 ? label : `${label}s`}</small>}
     </div>}
 
     {draft.spell.containers.map(entry => <Container key={entry.id} container={entry} tools={tools}/>)}

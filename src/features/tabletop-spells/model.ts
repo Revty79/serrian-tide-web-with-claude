@@ -8,7 +8,17 @@ export const traditionOf = (system: SpellCastingSystem): Tradition => system ===
 export type KnownSpell = { key: string; system: SpellCastingSystem; level: PractitionerLevel; spell: SpellDocument };
 /** A Sphere, Discipline or Resonance, and the systems in which this Character has it. */
 export type SpellFramework = { id: number; name: string; has: SpellCastingSystem[] };
-export type MagicOfCharacter = { system: SpellCastingSystem; level: PractitionerLevel; mana: number; maximum: number; frameworks: SpellFramework[] };
+export type MagicOfCharacter = {
+  system: SpellCastingSystem; level: PractitionerLevel; mana: number; maximum: number; frameworks: SpellFramework[];
+  /** The most Spheres someone can have, by their Intelligence (Max Spheres). Disciplines and Resonances count the same way,
+   * each kind by itself. Null when the rules give no number. */
+  most: number | null;
+};
+/** What a new Spell of this Sphere, Discipline or Resonance costs them more for. */
+export function circumstanceOf({ system, frameworks, most }: MagicOfCharacter, framework: SpellFramework): RawCastingCircumstanceId {
+  if (framework.has.includes(system)) return "have-framework";
+  return most !== null && frameworks.filter(({ has }) => has.length).length >= most ? "no-open-framework-slot" : "no-framework";
+}
 export type ReadySpell = {
   id: number; from: string | null; spell: SpellDocument; circumstance: RawCastingCircumstanceId;
   mana: number; initiative: number; seconds: number;
@@ -21,4 +31,4 @@ export type SpellTable = {
   character: { id: number; name: string }; fighting: boolean;
   magic: MagicOfCharacter[]; known: KnownSpell[]; ready: ReadySpell | null;
 };
-export type NewTableSpell = { characterId: number; from: string | null; spell: SpellDocument; noOpenSlot: boolean };
+export type NewTableSpell = { characterId: number; from: string | null; spell: SpellDocument };

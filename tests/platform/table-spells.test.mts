@@ -26,7 +26,7 @@ async function caster(name: string) {
   return id;
 }
 const look = (id: number, user = "ann") => db.transaction(tx => readSpellTableInTransaction(tx, user, id));
-const ready = (characterId: number, from: string | null, spell: SpellDocument, { user = "ann", noOpenSlot = false } = {}) => db.transaction(tx => readyTableSpellInTransaction(tx, user, { characterId, from, spell, noOpenSlot }));
+const ready = (characterId: number, from: string | null, spell: SpellDocument, { user = "ann" } = {}) => db.transaction(tx => readyTableSpellInTransaction(tx, user, { characterId, from, spell }));
 const hurts = (spell: SpellDocument) => spell.containers.flatMap(({ effects }) => effects).find(({ ruleId }) => ruleId === "damage")!;
 const request = (id: number, tableSpellId: number, groups: Record<string, number[]> = {}, target?: number) =>
   ({ casterCharacterId: id, source: { kind: "table" as const, tableSpellId }, selections: { targetGroups: groups, applications: {} }, target });
@@ -74,12 +74,16 @@ test("a new Spell costs more without its Sphere, and rolls like a tier 3 Skill t
   const id = await caster("Ann"), friend = await character("Patient", "ann"), spheres = (await look(id)).magic[0].frameworks;
   const fire = spheres.find(({ name }) => name === "Fire")!, other = spheres.find(({ has }) => !has.length)!;
   const costs: number[] = [];
-  for (const [sphere, noOpenSlot, rule] of [[fire, true, "have-framework"], [other, false, "no-framework"], [other, true, "no-open-framework-slot"]] as const) {
-    const spell = fresh(sphere.id), made = await ready(id, null, spell, { noOpenSlot });
+  // Intelligence 25 allows 8 Spheres, and 5 allows the one they have.
+  assert.equal((await look(id)).magic[0].most, 8);
+  for (const [sphere, intelligence, rule] of [[fire, 5, "have-framework"], [other, 25, "no-framework"], [other, 5, "no-open-framework-slot"]] as const) {
+    await rows("update campaign_character_attribute set value=$2 where character_id=$1 and attribute_key='INT'", [id, intelligence]);
+    const spell = fresh(sphere.id), made = await ready(id, null, spell);
     assert.deepEqual([made.circumstance, made.from, made.spell.sphere, made.mana], [rule, null, sphere.name, castAtTable(spell, null, "Master", rule).finalCastingMana]);
     costs.push(made.mana);
   }
   assert.ok(costs[0] < costs[1] && costs[1] < costs[2], String(costs));
+  await rows("update campaign_character_attribute set value=25 where character_id=$1 and attribute_key='INT'", [id]);
 
   // It rolls its Sphere. Without that Sphere it rolls the Skill of the magic itself, which is further back.
   const far = await ready(id, null, fresh(other.id)), spellcraft = (await plan(id, far.id)).check!;

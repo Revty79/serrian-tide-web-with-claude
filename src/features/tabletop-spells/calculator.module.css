@@ -11,7 +11,8 @@
 .short, .problem { color: var(--st-danger-text, var(--st-warning)) }
 .about, .frame, .add { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end }
 .about > label, .frame > label { flex: 1 1 10rem; min-width: 0 }
-.about > .tick { flex: 0 1 auto; display: flex; gap: .4rem; align-items: center; padding-bottom: .55rem; font-size: .86rem }
+.about > small { flex: 0 1 auto; padding-bottom: .7rem; color: var(--st-muted) }
+.tick { display: flex; gap: .4rem; align-items: center; font-size: .86rem }
 .frame > .out { margin-left: auto }
 .container { min-width: 0; display: grid; gap: .5rem; margin: 0; padding: .3rem .7rem .7rem; border: 1px solid var(--st-border-strong); border-radius: .7rem }
 .container > legend { padding: 0 .35rem; font-weight: 700; color: var(--st-secondary-soft-text) }

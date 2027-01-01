@@ -54,9 +54,9 @@ export function getRawCastingCircumstanceLabels(
     };
   }
   return {
-    shortLabel: `No Open ${framework} Slot`,
-    fullLabel: `I Do Not Have an Open ${framework} Slot`,
-    description: `The caster lacks the required ${framework} and has no open ${framework} slot available for it.`,
+    shortLabel: `No Room for ${framework}`,
+    fullLabel: `I Do Not Have the ${framework}, and No Room for Another`,
+    description: `The caster does not have the required ${framework}, and already has as many as their Intelligence allows (Max Spheres).`,
   };
 }
 
