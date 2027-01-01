@@ -1,7 +1,6 @@
 "use client";
 import { visibleReceipts } from "@/features/tabletop-multiplayer/receipts";
 import { PlayerResults, SheetSharing } from "@/features/tabletop-multiplayer/panel";
-import { CombatComingSoon } from "@/features/convergence/combat-coming-soon";
 import { useConvergenceTabletop } from "@/features/convergence/tabletop-navigation";
 import type { Reader } from "@/features/tabletop-session/read";
 import { Conversation, Hand, PastConversations } from "@/features/tabletop-session/story";
@@ -75,7 +74,6 @@ function Section({
 export function PlayerTabletopWorkspace({
   reader={live:null,lines:[],hands:[],past:[],archive:[],adjustments:[]}, account="", campaigns=[], skills=[], specialAbilityMechanics,
   combatEncounters = [],
-  combatUnavailable = false,
   characters,
   view,
   shopVisit,
@@ -88,7 +86,6 @@ export function PlayerTabletopWorkspace({
   specialAbilityMechanics?: CharacterSpecialAbilityView;
   characters: readonly PlayerTabletopCharacterOption[];
   combatEncounters?: readonly PlayerTabletopEncounter[];
-  combatUnavailable?: boolean;
   view: PlayerTabletopConsoleView;
   shopVisit: ShopVisitView | null;
   shopCommerce: ShopCommerceView | null;
@@ -272,7 +269,7 @@ export function PlayerTabletopWorkspace({
     </>},
   ];
   if (shopVisit) tools.push({id:"shop",label:"Shop",body:<PlayerShopVisit characterId={view.identity.characterId} visit={shopVisit} commerce={shopCommerce!}/>});
-  return <PlayTable role="player" favorites={favorites} scope={scope} account={account} campaign={campaignId} title={characterName} tools={tools} rolls={visibleReceipts(view.rolls,reader.live?.cards)} selected={selected} select={select}
+  return <PlayTable role="player" fight={view.presence.kind==="active-encounter"} favorites={favorites} scope={scope} account={account} campaign={campaignId} title={characterName} tools={tools} rolls={visibleReceipts(view.rolls,reader.live?.cards)} selected={selected} select={select}
     context={<>
       {campaigns.length>0 && <ContextPicker label="Campaign" id={campaignId} options={campaigns} href={id=>`${playerPath}?campaign=${id}`}/>}
       <ContextPicker label="Campaign Character" id={characterId} options={characters.map(item=>({id:item.characterId,name:item.characterName}))}
@@ -299,7 +296,6 @@ export function PlayerTabletopWorkspace({
       <h2>{view.scene?.title || view.session?.title || view.identity.campaignName}</h2>
       <strong>{view.scene?.locationLabel}</strong>
       <p>{view.scene?.description || view.presence.detail}</p>
-      {combatUnavailable ? <CombatComingSoon campaignId={view.identity.campaignId} characterId={view.identity.characterId} role="player"/> : null}
       <div className="ct-actions">
         {view.scene && <button className="st-button" onClick={()=>select("conversation")}>Open Session Chat</button>}
         {!!reader.hands.length && <button className="st-button" onClick={()=>select("handouts")}>View shared handouts · {reader.hands.length}</button>}

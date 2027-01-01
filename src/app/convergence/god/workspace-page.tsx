@@ -5,7 +5,6 @@ import { notFound, redirect } from "next/navigation";
 import { convergenceFoundation } from "@/features/convergence/foundation-service";
 import { convergenceSelectionId } from "@/features/convergence/foundation";
 import { ConvergenceTabletopProvider } from "@/features/convergence/tabletop-navigation";
-import { CombatComingSoon } from "@/features/convergence/combat-coming-soon";
 import { getSessionPrepWorkspace, getTabletopWorkspace } from "@/app/heavens/tabletop/actions";
 import { getSessionSceneWorkspace } from "@/app/heavens/tabletop/scene-actions";
 import { getLocationPlacementWorkspace } from "@/app/heavens/tabletop/location-actions";
@@ -27,7 +26,6 @@ export type GodWorkspaceQuery = FoundationQuery & {
   workspace?: string | string[];
   quick?: string;
   companion?: string;
-  combat?: string | string[];
 };
 function selection(value?: string | string[]) {
   try { return convergenceSelectionId(value); } catch { notFound(); }
@@ -37,7 +35,6 @@ export async function GodWorkspacePage({ mode, query }: { mode: "prepare" | "run
   const foundation = await convergenceFoundation("god", query);
   if (!foundation.eligible || !foundation.selectedCampaign) return <FoundationPage mode="god" workspace={mode} query={query}/>;
   const campaignId = foundation.selectedCampaign.id;
-  if (query.combat !== undefined) return <main className="tabletop-page"><CombatComingSoon campaignId={campaignId}/></main>;
   const loaded = await getTabletopWorkspace(campaignId);
   const workspace = { ...loaded, campaigns: loaded.campaigns.filter(c => foundation.campaigns.some(owned => owned.id === c.id)) };
   if (!workspace.canOperate || workspace.selectedCampaignId !== campaignId) notFound();
@@ -75,6 +72,7 @@ export async function GodWorkspacePage({ mode, query }: { mode: "prepare" | "run
   return <LiveProvider campaign={campaignId} live={direction.live}><ConvergenceTabletopProvider mode={mode}><TabletopWorkspace
     key={`${campaignId}:${selectedSessionId ?? "new"}:${mode}`}
     direction={direction} quick={query.quick==="1"} account={foundation.session.user.id} encounterCount={encounters?.encounters.length ?? 0}
+    fight={encounters?.encounters.some(e => e.status === "active" && e.encounterType === "combat")}
     initialData={workspace} initialPrepData={prep} initialSceneData={scenes} initialLocationData={locations}
     initialShopVisitData={visits} initialRollWorkspace={rolls} initialSessionCloseout={closeout}
     initialCalledChecks={checks} initialSourceUses={uses} requestedSessionId={selectedSessionId} requestedWorkspace={tab}

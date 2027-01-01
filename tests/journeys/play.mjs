@@ -377,7 +377,16 @@ step("a fight starts, both players act in turn, and the G.O.D. closes it", async
   await shot(god, "play-fight-start");
   await button(panel(god), "Start combat").click();
   await panel(god).getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
+  // Whoever opens the table lands on the fight, and finds the way back to it from anywhere.
+  await visit(wren, plays("wren")); await panel(wren).getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
+  assert.equal(await wren.getByText("Coming Soon").count(), 0);
+  for (const close of await wren.getByRole("button", { name: "Close Spell calculator", exact: true }).all()) await close.click();
+  await button(wren, "Narrative").click(); await button(wren, "Go to the fight").waitFor(); await shot(wren, "play-fight-banner");
+  await button(wren, "Go to the fight").click(); await panel(wren).getByText(/^Round 1 · Initiative/).first().waitFor();
   await live(wren, plays("wren", "rolls")); await live(tam, plays("tam", "rolls"));
+  // Dice go on during a fight.
+  await wren.getByLabel("Label", { exact: true }).fill("Does the bell ring?"); await button(wren, "Roll percentile").click();
+  await wren.getByText("Roll recorded").first().waitFor();
   await shot(wren, "play-fight-player"); await shot(god, "play-fight-god");
   // The G.O.D. gives someone a penalty, sees it on them and takes it off again.
   const manage = panel(god).locator("details").filter({ has: god.locator("summary", { hasText: "Manage participant" }) }).first(), change = manage.getByRole("combobox", { name: "Change", exact: true });

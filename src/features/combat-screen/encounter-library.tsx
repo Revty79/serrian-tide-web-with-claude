@@ -10,7 +10,6 @@ import {
 } from "@/app/heavens/tabletop/encounter-actions";
 import { ENCOUNTER_TYPES, type EncounterMetadataInput, type EncounterType } from "@/features/tabletop-operations/encounter-foundation";
 import { useConvergenceTabletop } from "@/features/convergence/tabletop-navigation";
-import { CombatComingSoon } from "@/features/convergence/combat-coming-soon";
 import styles from "./encounter-library.module.css";
 import { CreaturePicker } from "./creature-picker";
 
@@ -71,7 +70,8 @@ export function EncounterLibrary({ data }: { data: EncounterWorkspaceData }) {
     {selected ? <article className="tabletop-scene-editor" aria-label={`Encounter: ${selected.title}`}>
       <header><div><span>ENCOUNTER RECORD</span><h3 className="font-sans">{selected.title}</h3></div><em className={`tabletop-status is-${selected.status}`}>{selected.status}</em></header>
       <EncounterEditor key={selected.id} encounter={selected} onChanged={() => router.refresh()}/>
-      {selected.encounterType === "combat" && <CombatComingSoon campaignId={data.campaignId} sessionId={data.sessionId} sceneId={data.sceneId}/>}
+      {selected.encounterType === "combat" && <p className="tabletop-readonly-notice">{selected.status === "planned" ? "Start it in Run Active: open the Map, choose Start a fight, then pick this Encounter under Start from."
+        : selected.status === "active" ? "This fight is on. Play it, and end it, on the Map in Run Active." : "This fight is over. Read it under Past fights, on the Map in Run Active."}</p>}
       {!preparation && selected.encounterType !== "combat" && data.canOperate && data.sessionStatus === "active" && data.sceneStatus === "active" && selected.status !== "completed" ? <div className={styles.actions}>
         <button type="button" className="st-button" disabled={busy} onClick={async () => {
           const start = selected.status === "planned";

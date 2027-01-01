@@ -241,7 +241,7 @@ function SessionRosterCard({
 }
 
 export function TabletopWorkspace({
-  account = "", encounterCount = 0, encounterLibrary, direction, quick,
+  account = "", encounterCount = 0, fight, encounterLibrary, direction, quick,
   initialData,
   initialPrepData,
   initialSceneData,
@@ -255,7 +255,7 @@ export function TabletopWorkspace({
   requestedWorkspace,
 }: {
   direction?:Director; quick?:boolean; initialData: TabletopWorkspaceData;
-  account?: string; encounterCount?: number;
+  account?: string; encounterCount?: number; fight?: boolean;
   encounterLibrary?: React.ReactNode;
   initialPrepData: SessionPrepWorkspaceData | null;
   initialSceneData: SceneWorkspaceData | null;
@@ -650,7 +650,7 @@ export function TabletopWorkspace({
     cast={(ready,caster,after)=><CastReadySpell ready={ready} characterId={caster} after={after}/>}/>});
   if (initialSessionCloseout) tools.push({id:"closeout",label:"Session Closeout",count:initialSessionCloseout.blockers.length,
     body:<SessionCloseout canOperate={initialData.canOperate} data={initialSessionCloseout} onOpenScenes={() => select("scenes")} onOpenRolls={openRollWorkspace} onOpenCalledChecks={openCalledChecks}/>});
-  return <PlayTable role="god" scope={scope} maps={direction.maps} party={direction.present} account={account} title="Run Active" context={context} live={live} notice={notices} actions={links}
+  return <PlayTable role="god" fight={fight} scope={scope} maps={direction.maps} party={direction.present} account={account} title="Run Active" context={context} live={live} notice={notices} actions={links}
     campaign={selectedCampaign.id} tools={tools} selected={panel} select={select} rolls={initialRollWorkspace?.initialHistory.rolls ?? []}
     status={<><strong>{session.title}</strong> · {session.status}
       {direction.live && <button className="st-button" onClick={()=>select("live")}>{direction.live.paused?"Play paused":"Live controls"}{direction.live.pending.length?" · "+direction.live.pending.length+" waiting":""}</button>}

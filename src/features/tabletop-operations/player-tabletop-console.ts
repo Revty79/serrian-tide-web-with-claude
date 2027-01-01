@@ -101,9 +101,10 @@ export function resolvePlayerTabletopPresence(input: {
   };
   return {
     kind: "active-encounter",
-    label: "Active Scene",
-    detail: "This Character is present in the current Scene. Some source uses require G.O.D. timing review.",
-    liveActionsAllowed: input.encounterParticipant,
+    label: "A fight is on",
+    detail: input.encounterParticipant ? "Move, act and answer on the Map. Checks and dice work as always."
+      : "This Character is in the Scene and not in the fight. Checks and dice work as always.",
+    liveActionsAllowed: true,
     noncombatSourceUseAllowed: false,
   };
 }

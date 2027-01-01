@@ -6,7 +6,6 @@ import { playerMaterialsInTransaction } from "@/features/tabletop-session/read";
 import { Companion } from "@/features/convergence/workspace/companion";
 import { convergenceFoundation } from "@/features/convergence/foundation-service";
 import { readPlayerEncounterHistory } from "@/features/convergence/encounter-history-service";
-import { CombatComingSoon } from "@/features/convergence/combat-coming-soon";
 import { ConvergenceTabletopProvider } from "@/features/convergence/tabletop-navigation";
 import { FoundationPage, type FoundationQuery } from "../foundation-page";
 
@@ -32,10 +31,9 @@ import { readShopCommerceInTransaction } from "@/features/tabletop-operations/sh
 
 
 import { PlayerTabletopWorkspace } from "@/app/realms/tabletop/player-tabletop-workspace";
-import styles from "@/app/realms/tabletop/player-tabletop.module.css";
 
 export const metadata = { title: "Play | Convergence" };
-export default async function PlayPage({ searchParams }: { searchParams: Promise<FoundationQuery & { combat?: string | string[]; companion?: string }> }) {
+export default async function PlayPage({ searchParams }: { searchParams: Promise<FoundationQuery & { companion?: string }> }) {
   const query = await searchParams;
   const foundation = await convergenceFoundation("player", query);
   if (!foundation.eligible || !foundation.selectedCampaign || !foundation.selectedCharacter) return <FoundationPage mode="player" query={query}/>;
@@ -43,7 +41,6 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
   const characters = (await listPlayerTabletopCharacters()).filter(c => c.campaignId === foundation.selectedCampaign!.id);
   const characterId = foundation.selectedCharacter.id;
   const combatEncounters = await readPlayerEncounterHistory(characterId, access.user.id);
-  if (query.combat !== undefined) return <main className={styles.page}><CombatComingSoon campaignId={foundation.selectedCampaign.id} characterId={characterId} role="player"/></main>;
   const sourceUses = await db.transaction((tx) => readSourceUseRequestsInTransaction(tx, { role: "player", userId: access.user.id }, { characterId }));
   const closeoutAwards = await db.transaction((tx) => readPlayerCloseoutAwardsInTransaction(tx, characterId, access.user.id));
   // A transfer can commit while Play renders. Read the hierarchy and its
@@ -79,7 +76,7 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
   });
   const view: PlayerTabletopConsoleView = {
     identity: runtime.identity,
-    presence: runtime.hierarchy.encounter?.encounterType === "combat" ? {...presence, label: "Combat - Coming Soon", detail: "This Character retains unfinished legacy combat. Execution is unavailable; history and persistent state are preserved.", liveActionsAllowed: false, noncombatSourceUseAllowed: false} : presence,
+    presence,
     session: runtime.hierarchy.session ? {
       ...runtime.hierarchy.session,
       rostered: runtime.hierarchy.rostered,
@@ -130,5 +127,5 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
     ]}/>
   </Companion>;
 
-  return <LiveProvider character={characterId} campaign={view.identity.campaignId} live={reader.live}><ConvergenceTabletopProvider mode="player"><PlayerTabletopWorkspace reader={reader} key={characterId} account={access.user.id} skills={skills} campaigns={foundation.campaigns.map(({id,name})=>({id,name}))} characters={characters} view={view} specialAbilityMechanics={aggregate.specialAbilityMechanics} equipmentState={runtime.equipment} shopVisit={shopVisit} shopCommerce={shopCommerce} combatEncounters={combatEncounters} combatUnavailable={runtime.hierarchy.encounter?.encounterType === "combat"} sourceUses={sourceUses} closeoutAwards={closeoutAwards} /></ConvergenceTabletopProvider></LiveProvider>;
+  return <LiveProvider character={characterId} campaign={view.identity.campaignId} live={reader.live}><ConvergenceTabletopProvider mode="player"><PlayerTabletopWorkspace reader={reader} key={characterId} account={access.user.id} skills={skills} campaigns={foundation.campaigns.map(({id,name})=>({id,name}))} characters={characters} view={view} specialAbilityMechanics={aggregate.specialAbilityMechanics} equipmentState={runtime.equipment} shopVisit={shopVisit} shopCommerce={shopCommerce} combatEncounters={combatEncounters} sourceUses={sourceUses} closeoutAwards={closeoutAwards} /></ConvergenceTabletopProvider></LiveProvider>;
 }

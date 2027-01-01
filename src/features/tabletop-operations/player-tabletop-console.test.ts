@@ -87,18 +87,13 @@ test("an active Scene without an Encounter permits noncombat source use", () => 
   assert.equal(state.noncombatSourceUseAllowed, true);
 });
 
-test("an active Encounter is read-only and blocks standalone source use", () => {
-  const state = resolvePlayerTabletopPresence({
-    hasActiveSession: true,
-    rostered: true,
-    sceneMember: true,
-    hasActiveEncounter: true,
-    encounterParticipant: true,
-  });
-  assert.equal(state.kind, "active-encounter");
-  assert.equal(state.noncombatSourceUseAllowed, false);
-  assert.match(state.detail, /timing review/);
-  assert.equal(state.label, "Active Scene");
+test("during a fight dice and checks go on, and Spells and Items go through the fight", () => {
+  for (const encounterParticipant of [true, false]) {
+    const state = resolvePlayerTabletopPresence({ hasActiveSession: true, rostered: true, sceneMember: true, hasActiveEncounter: true, encounterParticipant });
+    assert.deepEqual([state.kind, state.label], ["active-encounter", "A fight is on"]);
+    assert.deepEqual([state.liveActionsAllowed, state.noncombatSourceUseAllowed], [true, false]);
+    assert.match(state.detail, encounterParticipant ? /on the Map/ : /not in the fight/);
+  }
 });
 
 test("recent Roll history is descending and bounded", () => {

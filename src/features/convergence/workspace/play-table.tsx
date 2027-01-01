@@ -5,7 +5,7 @@ import type {AtTable} from "@/features/tabletop-session/commands";
 import type {MapChoice} from "@/features/tabletop-map/publication";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Map, PanelsTopLeft, Settings2, SquareArrowOutUpRight, Table2 } from "lucide-react";
+import { BookOpen, Map, PanelsTopLeft, Settings2, SquareArrowOutUpRight, Swords, Table2 } from "lucide-react";
 import { playerTabletopRequestAnchor } from "@/features/tabletop-operations/player-tabletop-navigation";
 import { TableFrame } from "./frame";
 import { defaultLayout, initialPlacement, raise, safeLayout, type Layout } from "./layout";
@@ -23,13 +23,15 @@ type TableProps = {
   live:ReactNode; context:ReactNode; actions:ReactNode; status:ReactNode; notice?:ReactNode;
   story:ReactNode; materials:ReactNode; inspector?:ReactNode; children?:ReactNode;
   selected:string; select:(id:string)=>void;
+  /** A fight is going on in this Scene. It is played on the Map. */
+  fight?:boolean;
   partyList?:(focus:(id:number)=>void,current:string)=>ReactNode;
 };
 
 const extras = ["ledger","chat","reference","calculator","settings"];
 const views = [["Narrative",BookOpen],["Table",Table2],["Map",Map]] as const;
 
-export function PlayTable({favorites,partyList,scope,maps,party,role,account,title,campaign,tools,rolls,live,context,actions,status,notice,story,materials,inspector,children,selected,select}:TableProps) {
+export function PlayTable({favorites,partyList,scope,maps,party,role,account,title,campaign,tools,rolls,live,context,actions,status,notice,story,materials,inspector,children,selected,select,fight}:TableProps) {
   const key = `serrian.table.layout.1:${encodeURIComponent(account)}:${role}`;
   const [layout,set] = useState(()=>defaultLayout(role));
   const [lookAt,focusOn]=useState("");
@@ -72,6 +74,8 @@ export function PlayTable({favorites,partyList,scope,maps,party,role,account,tit
         try { next = safeLayout(JSON.parse(localStorage.getItem(key) || "null"), role, allowed); }
         catch { tell("Layout storage is unavailable. Changes will last for this tab."); }
         if (current) next = raise(next,current);
+        // Whoever plays opens on the fight, wherever they last left the table.
+        if (fight && role==="player") next = {...next,view:"Map"};
         set(next);
         start(true);
       } else if (current !== lastSelected.current) {
@@ -82,7 +86,7 @@ export function PlayTable({favorites,partyList,scope,maps,party,role,account,tit
       lastSelected.current = current;
     });
     return ()=>cancelAnimationFrame(frame);
-  },[current,focus,ids,key,ready,role]);
+  },[current,fight,focus,ids,key,ready,role]);
   useEffect(()=>{
     if (!ready) return;
     const timer = setTimeout(()=>{
@@ -143,6 +147,8 @@ export function PlayTable({favorites,partyList,scope,maps,party,role,account,tit
       <div id="table-modes" className="ct-line ct-modes ct-glass">
         {views.map(([view,Icon])=><button key={view} className="st-button" aria-pressed={layout.view===view} onClick={()=>update({view})}>
           <Icon size={16}/>{view}</button>)}
+        {/* Up here, because open windows can lie over everything below. */}
+        {fight&&layout.view!=="Map"&&<button className="st-button is-primary" onClick={()=>update({view:"Map"})}><Swords size={16}/>Go to the fight</button>}
         <div className="ct-stat">{status}</div>
         {role==="god" && <button className="st-button is-primary" aria-expanded={menu==="quick"} onClick={()=>show(menu==="quick"?null:"quick")}>+ Quick Add</button>}
       </div>
