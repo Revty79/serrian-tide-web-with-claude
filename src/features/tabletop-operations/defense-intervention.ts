@@ -1,12 +1,9 @@
 import {
-  resolveCharacterSkillLineageOptions,
   resolveCharacterSkillLineageSelection,
   type CharacterSkillLineageInput,
   type CharacterSkillLineageResolvedSelection,
-  type CharacterWeaponCanonicalAlternative,
   type CharacterWeaponGoverningSelection,
 } from "@/features/items/character-weapon-governance";
-import type { CanonicalSkillPathValidation } from "@/features/items/weapon-skill-governance";
 import type {
   RollGoverningSourceRequest,
   RollGoverningSourceSnapshot,
@@ -54,27 +51,25 @@ export type DefenseInterventionType = (typeof DEFENSE_INTERVENTION_TYPES)[number
 export type DefenseSourceKind = (typeof DEFENSE_SOURCE_KINDS)[number];
 export type OriginalActionDisposition = (typeof ORIGINAL_ACTION_DISPOSITIONS)[number];
 
+/** A Skill chosen for Dodge. Those below it count as well, and those above it for someone who has nothing further down. */
 export type DefenseSkillPathMapping = Readonly<{
   id: number;
   endpointSkillId: number;
+  below: readonly number[];
+  above: readonly number[];
   reviewState: "review-required" | "approved";
   conditional: boolean;
   circumstanceLabel: string;
-  sortOrder: number;
-  path: CanonicalSkillPathValidation;
 }>;
 
 export type DodgeGovernanceResolution = Readonly<{
   status: "resolved";
   selected: CharacterSkillLineageResolvedSelection;
-  alternatives: readonly CharacterWeaponCanonicalAlternative[];
-  tiedMappingIds: readonly number[];
-  hasTie: boolean;
+  mappingIds: readonly number[];
   resolutionSource: "canonical" | "god-override";
   explanation: string;
 }> | Readonly<{
   status: "needs-god-ruling";
-  alternatives: readonly CharacterWeaponCanonicalAlternative[];
   explanation: string;
 }>;
 
@@ -166,6 +161,10 @@ export function getDefenseInitiativeCommitment(
   return positive(sourceCost ?? 0, "Intervention Initiative Cost");
 }
 
+/**
+ * The owner's rule, December 31, 2026: someone rolls the Skill furthest down that they have, for example a tier 3 under
+ * Evasion, else Evasion, else Agile Movement. With several such Skills the best counts. Without any, they roll DEX.
+ */
 export function resolveDodgeGovernance(input: {
   lineage: CharacterSkillLineageInput;
   mappings: readonly DefenseSkillPathMapping[];
@@ -181,60 +180,38 @@ export function resolveDodgeGovernance(input: {
       ? resolveCharacterSkillLineageSelection(input.lineage, input.godOverride.selection)
       : null;
     if (!selected) {
-      return { status: "needs-god-ruling", alternatives: [], explanation: "The Dodge override does not identify an exact owned Skill lineage or Attribute with a nonblank reason." };
+      return { status: "needs-god-ruling", explanation: "The Dodge override does not identify an exact owned Skill lineage or Attribute with a nonblank reason." };
     }
     return {
       status: "resolved",
       selected,
-      alternatives: [],
-      tiedMappingIds: [],
-      hasTie: false,
+      mappingIds: [],
       resolutionSource: "god-override",
       explanation: `G.O.D. approved an exact Dodge governing-source override: ${reason}`,
     };
   }
   const approvedConditional = new Set(input.approvedConditionalMappingIds ?? []);
-  const mappings = input.mappings
-    .filter((mapping) => mapping.reviewState === "approved")
-    .filter((mapping) => !mapping.conditional || approvedConditional.has(mapping.id))
-    .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
-  const alternatives = resolveCharacterSkillLineageOptions(
-    input.lineage,
-    mappings.map((mapping) => ({
-      id: mapping.id,
-      firingModeId: null,
-      endpointSkillId: mapping.endpointSkillId,
-      reviewState: mapping.reviewState,
-      sortOrder: mapping.sortOrder,
-      notes: mapping.circumstanceLabel,
-      path: mapping.path,
-    })),
-  );
-  const resolved = alternatives.filter((entry): entry is CharacterWeaponCanonicalAlternative & { status: "resolved" } => entry.status === "resolved");
-  if (!resolved.length) {
-    return {
-      status: "needs-god-ruling",
-      alternatives,
-      explanation: mappings.length
-        ? "No approved Dodge path resolved through this Character's exact allocation lineage and root-Attribute fallback."
-        : "No unconditional or G.O.D.-approved conditional Dodge path is configured.",
-    };
+  const mappings = input.mappings.filter(({ id, reviewState, conditional }) => reviewState === "approved" && (!conditional || approvedConditional.has(id)));
+  const { allocations } = input.lineage;
+  const owned = allocations.flatMap((allocation) => {
+    const mappingIds = mappings.filter(({ endpointSkillId, below, above }) => [endpointSkillId, ...below, ...above].includes(allocation.skillId)).map(({ id }) => id);
+    const selected = mappingIds.length ? resolveCharacterSkillLineageSelection(input.lineage, { kind: "skill", allocationId: allocation.id }) : null;
+    return selected ? [{ allocation, mappingIds, selected }] : [];
+  });
+  const grownFrom = new Set<number>();
+  for (const { allocation } of owned) {
+    for (let id = allocation.parentAllocationId; id !== null && !grownFrom.has(id); id = allocations.find((entry) => entry.id === id)?.parentAllocationId ?? null) grownFrom.add(id);
   }
-  const lowestTarget = Math.min(...resolved.map(({ source }) => source.originalTarget));
-  const tied = resolved.filter(({ source }) => source.originalTarget === lowestTarget);
-  const selectedAlternative = tied[0]!;
+  const [best] = owned.filter(({ allocation }) => !grownFrom.has(allocation.id))
+    .sort((left, right) => left.selected.source.originalTarget - right.selected.source.originalTarget || left.allocation.id - right.allocation.id);
+  const selected = best?.selected ?? resolveCharacterSkillLineageSelection(input.lineage, { kind: "attribute", attributeKey: "DEX" });
+  if (!selected) return { status: "needs-god-ruling", explanation: "This Character has no Skill for Dodge and no Dexterity to roll." };
   return {
     status: "resolved",
-    selected: {
-      source: selectedAlternative.source,
-      rollGoverningSource: selectedAlternative.rollGoverningSource,
-      rollGoverningSourceSnapshot: selectedAlternative.rollGoverningSourceSnapshot,
-    },
-    alternatives,
-    tiedMappingIds: tied.map(({ canonicalMappingId }) => canonicalMappingId),
-    hasTie: tied.length > 1,
+    selected,
+    mappingIds: best?.mappingIds ?? [],
     resolutionSource: "canonical",
-    explanation: `Selected the lowest approved Dodge roll-over target (${lowestTarget}); tied alternatives remain explicit.`,
+    explanation: best ? "Dodge with the best Skill this Character has for it." : "Dodge with Dexterity, without a Skill for it.",
   };
 }
 

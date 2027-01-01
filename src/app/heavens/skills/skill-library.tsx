@@ -240,6 +240,13 @@ export function SkillLibrary({
                 {secondaryAttributeOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
+            <label>
+              <span>Dodge</span>
+              <select value={filters.dodges ? "yes" : ""} onChange={(event) => changeFilter({ dodges: Boolean(event.target.value) || undefined })}>
+                <option value="">All</option>
+                <option value="yes">Can be used to Dodge</option>
+              </select>
+            </label>
           </div>
 
           <div data-preserve-scroll="skill-library-list-results" className={`skill-library__results${loading ? " is-loading" : ""}`}>

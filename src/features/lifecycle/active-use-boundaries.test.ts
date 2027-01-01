@@ -67,14 +67,14 @@ test("specialized authoring selectors use active Skills while historical graphs 
   const effects = source("src/features/active-state/active-effects-service.ts");
   const spells = source("src/app/characters/spell-actions.ts");
   const weaponGovernance = source("src/features/items/weapon-skill-governance-service.ts");
-  const defense = source("src/features/tabletop-operations/defense-intervention-service.ts");
+  const dodge = source("src/platform/system/dodge-skills.ts");
   const derived = source("src/features/derived-abilities/character-derived-ability-service.ts");
 
   assert.match(effects, /isNull\(skill\.archivedAt\)/);
   assert.ok(occurrences(spells, /isNull\(skill\.archivedAt\)/g) >= 2);
   assert.match(weaponGovernance, /readCanonicalSkillGraph\(tx, true\)/);
   assert.match(weaponGovernance, /mapping\.id === null \? activeGraph\.skills : graph\.skills/);
-  assert.match(defense, /from\(skill\)\.where\(isNull\(skill\.archivedAt\)\)/);
+  assert.match(dodge, /where\(isNull\(skill\.archivedAt\)\)/);
   assert.match(derived, /Archived Derived Abilities cannot be acquired/);
   assert.match(derived, /archived: archivedAt !== null/);
 });

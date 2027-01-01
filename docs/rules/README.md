@@ -4,7 +4,7 @@ What the owner has decided about the game and the site. Never guess a rule: if t
 
 The newest ruling wins. In order:
 
-1. [Two rulings added to the 50](owner-rulings-added-2026-12-31.md): Evolutions, and carrying too much. Then [the 50 rulings, December 31, 2026](owner-rulings-2026-12-31.md), and [what the site does with each](owner-rulings-status-2026-12-31.md)
+1. [Three rulings added to the 50](owner-rulings-added-2026-12-31.md): Evolutions, carrying too much, and Dodge. Then [the 50 rulings, December 31, 2026](owner-rulings-2026-12-31.md), and [what the site does with each](owner-rulings-status-2026-12-31.md)
 2. [Tabletop directions, December 29, 2026](tabletop-directions-2026-12-29.md), in the owner's own words, and the short version in [Tabletop continuation](tabletop-continuation.md)
 3. [Combat rulings](combat-rulings.md), the confirmed list
 4. The clarifications: [head Health](combat-head-health-clarification-2026-09-09.md), [limbs and whole body](combat-limb-and-body-health-clarification-2026-09-09.md), [spells](combat-spell-resolution-clarification-2026-09-09.md), [sustained fire](combat-sustained-fire-clarification-2026-09-08.md), [combat XP](combat-xp-clarification-2026-09-08.md), [Creature rewards](creature-defeat-rewards-2026-09-21.md), [arrivals and departures](combat-arrivals-departures-2026-09-08.md), [freeze and resume](combat-freeze-and-ui-handoff-2026-09-08.md)

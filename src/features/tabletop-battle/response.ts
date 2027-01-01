@@ -89,7 +89,6 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
   const context=await runtime(tx,c,b.encounter);
   const who=controller(actor(b,response.responder),context.ownerUserId);
   const choices=[];
-  let note:string|undefined;
   const candidates=await alternatives(tx,b,response);
   const busy=tooBusyToRespond(b.engine.pendingActions,response.responder,false);
   const abilities=response.opposes||busy?[]:await readAbilityResponseChoicesInTransaction(tx,context,who,response.responder,response.id);
@@ -110,10 +109,9 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
     }catch(error){
       if(item.key==="decline"||!(error instanceof Error)||"query" in error)throw error;
       // An incomplete or unavailable defense is never a free roll.
-      if(item.key==="dodge"&&response.responder>0)note="Dodge can’t be used until an administrator chooses its Skill under Admin → System → Dodge.";
     }
   }
-  return {context,who,choices,note};
+  return {context,who,choices};
 }
 
 export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract<Order,{op:"awareness"|"respond"}>):Promise<Entry[]>{

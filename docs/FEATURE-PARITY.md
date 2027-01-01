@@ -75,7 +75,7 @@
 | Website Owner and staff roles | `src/app/admin/staff`, `src/platform/authority` | administration | Verified | New |
 | Shop, Creator Workshop, orders, refunds | `src/app/shop`, `src/platform/store` | store | Verified | New. Test payments only |
 | Correct imported Spells from the owner's text | `src/platform/system/spell-amounts.ts`, `src/app/admin/system` | spell-amounts | Working | New. Shows every Spell before and after; one button, after a backup |
-| Which Spell parts reach allies or enemies, which Skills count for Dodge | `src/platform/system`, `src/app/admin/system` | skill, tabletop-operations | Verified | New. Each shows the list first; one button |
+| Which Spell parts reach allies or enemies, which Skills count for Dodge besides Evasion | `src/platform/system`, `src/app/admin/system` | skill, tabletop-operations | Verified | New. Each shows the list first; one button |
 | Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
 | Migration Center | `src/app/admin/transfer`, `tools/transfer.mjs` | transfer | Verified | New. Reads the original, never changes it |
 | Setup, backup, restore, update | `tools/` | | Working | Replaces the original's Ubuntu installer |

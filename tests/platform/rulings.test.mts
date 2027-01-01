@@ -1,7 +1,7 @@
 // The owner's 50 rulings at the live table, against a disposable database. See docs/rules/owner-rulings-2026-12-31.md.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, test } from "node:test";
+import { after, test } from "node:test";
 import { dice, horse, initiative, openTable, who } from "../fixtures/table.mjs";
 
 const table = await openTable("rulings"), { battle, character, db, insert, log, map, open, order, pool, rows, seen, start, strike } = table;
@@ -12,7 +12,6 @@ const { ordinary } = await import("@/features/tabletop-battle/state");
 const { inspectRecords } = await import("@/features/tabletop-battle/corrections");
 const windowsOf = () => seen((tx, c, b) => windows(tx, b, c));
 const skill = async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id;
-before(async () => { await insert("defense_skill_path_mapping", { defense_type: "dodge", endpoint_skill_id: await skill("Evasion"), review_state: "approved", updated_by_user_id: "god" }); });
 after(() => pool.end());
 
 /** Someone who knows a Fire Spell, Scorching Ray unless another is named. Channeling decides how far they are: 10 is a Novice here, 20 a Master. */

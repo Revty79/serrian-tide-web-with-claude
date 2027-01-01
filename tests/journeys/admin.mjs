@@ -28,6 +28,19 @@ try {
   await member.page.goto("/heavens"); assert.match(member.page.url(), /\/heavens$/, "a G.O.D. opens The Heavens");
   await shot(owner.page, "admin-users");
 
+  // A G.O.D. makes a Skill that dodges. It counts without anyone else, and an administrator can look up and add others.
+  await member.page.goto("/heavens/skills"); await member.page.waitForLoadState("networkidle");
+  await member.page.getByRole("button", { name: "New Skill" }).click();
+  await member.page.getByRole("textbox", { name: "Name *" }).fill("Mirror Arts"); await member.page.getByRole("combobox", { name: "Primary Attribute" }).selectOption("INT"); await member.page.getByRole("spinbutton", { name: "Tier" }).fill("1");
+  await member.page.getByRole("checkbox", { name: /Can be used to Dodge/ }).check(); await member.page.getByRole("button", { name: "Save Skill" }).click();
+  await member.page.getByText("was saved and placed").waitFor(); assert.equal(await member.page.getByRole("checkbox", { name: /Can be used to Dodge/ }).isChecked(), true); await shot(member.page, "skill-dodges");
+  await owner.page.goto("/admin/system"); await owner.page.waitForLoadState("networkidle");
+  const dodge = owner.page.locator("#dodge"), counts = dodge.getByRole("region", { name: "Skills for Dodge" }), found = dodge.getByRole("region", { name: "Skills found" });
+  for (const name of ["Evasion", "Mirror Arts"]) await counts.getByRole("row", { name: new RegExp("^" + name) }).waitFor();
+  await dodge.getByRole("searchbox").fill("quick duck"); await found.getByText("Counts already").waitFor();
+  await dodge.getByRole("searchbox").fill("tumbling"); await found.getByRole("row", { name: /^Tumbling Egress/ }).getByRole("button", { name: "Use for Dodge" }).click(); await dodge.getByText("Tumbling Egress now counts for Dodge.").waitFor(); await shot(owner.page, "admin-dodge");
+  await counts.getByRole("row", { name: /Tumbling/ }).getByRole("button", { name: "Remove" }).click(); await counts.getByRole("button", { name: "Yes, remove" }).click(); await dodge.getByText("Tumbling Egress no longer counts for Dodge.").waitFor();
+
   await owner.page.goto("/admin/staff");
   const support = owner.page.locator("section", { has: owner.page.getByRole("heading", { name: "Customer Support" }) }).first();
   await support.getByLabel("Add a person by username").fill(person.username);

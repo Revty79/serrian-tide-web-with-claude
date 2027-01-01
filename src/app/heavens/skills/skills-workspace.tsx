@@ -15,6 +15,7 @@ import type {
 import { useInPlaceScrollPreservation } from "@/lib/in-place-scroll";
 
 import {
+  getDodgingSkills,
   getRecursiveSkillLibrary,
   getSkillEditorHierarchy,
   getSkill,
@@ -54,6 +55,7 @@ function newSkillDraft(): SkillDraft {
     },
     relationships: [],
     extensions: [],
+    dodges: false,
   };
 }
 
@@ -106,6 +108,7 @@ export function SkillsWorkspace({
 }) {
   const [hierarchy, setHierarchy] = useState(initialHierarchy);
   const [editorHierarchy, setEditorHierarchy] = useState(initialHierarchy);
+  const [dodging, setDodging] = useState<Awaited<ReturnType<typeof getDodgingSkills>>>({ always: null, ids: [] });
   const [filterOptions, setFilterOptions] = useState(initialFilterOptions);
   const [filters, setFilters] = useState<SkillLibraryFilters>({ page: 1, pageSize: 40 });
   const [library, setLibrary] = useState(initialLibrary);
@@ -186,8 +189,9 @@ export function SkillsWorkspace({
       setLoadingEditor(true);
       setFeedback(null);
       try {
-        const [aggregate, editingGraph] = await Promise.all([getSkill(skillId), getSkillEditorHierarchy()]);
+        const [aggregate, editingGraph, nextDodging] = await Promise.all([getSkill(skillId), getSkillEditorHierarchy(), getDodgingSkills()]);
         setEditorHierarchy(editingGraph);
+        setDodging(nextDodging);
         if (!aggregate) throw new Error("That exact Skill identity no longer exists.");
         setDraft(aggregate);
         setSelectedPathKey(pathKey);
@@ -226,8 +230,9 @@ export function SkillsWorkspace({
 
   async function createNewSkill() {
     try {
-      const [nextFilterOptions, editingGraph] = await Promise.all([getSkillFilterOptions(), getSkillEditorHierarchy()]);
+      const [nextFilterOptions, editingGraph, nextDodging] = await Promise.all([getSkillFilterOptions(), getSkillEditorHierarchy(), getDodgingSkills()]);
       setEditorHierarchy(editingGraph);
+      setDodging(nextDodging);
       setDraft(newSkillDraft());
       setFilters((current) => ({ ...current, archived: false, page: 1 }));
       setFilterOptions(nextFilterOptions);
@@ -281,8 +286,9 @@ export function SkillsWorkspace({
       setFeedback(null);
       try {
         const saved = await saveSkill(draft, { structuralChangeConfirmed });
-        const [nextHierarchy, editingGraph] = await Promise.all([refreshLibraries(), getSkillEditorHierarchy()]);
+        const [nextHierarchy, editingGraph, nextDodging] = await Promise.all([refreshLibraries(), getSkillEditorHierarchy(), getDodgingSkills()]);
         setEditorHierarchy(editingGraph);
+        setDodging(nextDodging);
         const selectedPath = preferredSavedPath(
           nextHierarchy,
           saved,
@@ -449,6 +455,7 @@ export function SkillsWorkspace({
             key={draft?.id ?? "new-skill"}
             draft={draft}
             hierarchy={editorHierarchy}
+            dodging={dodging}
             filterOptions={filterOptions}
             saving={saving}
             dirty={dirty}

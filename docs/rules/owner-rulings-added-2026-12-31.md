@@ -1,6 +1,6 @@
-# Two rulings added to the 50, December 31, 2026
+# Three rulings added to the 50, December 31, 2026
 
-The owner settled two points that the [50 rulings](owner-rulings-2026-12-31.md) left open. These win over anything older.
+The owner settled two points that the [50 rulings](owner-rulings-2026-12-31.md) left open, 32 and 35, and said which Skills count for Dodge. These win over anything older.
 
 ## 32. Evolution
 
@@ -56,3 +56,28 @@ The site already did this. Each full 10% over the limit takes 20% of normal move
 | 50% and more | None |
 
 Code: `src/features/characters/carrying.ts`. Proof: `tests/rules/carrying.test.ts` and `tests/platform/rulings.test.mts` 14.
+
+## Dodge
+
+In the owner's words:
+
+> The way it will work is any tier 3 under Evasion would dodge. If they don't have the tier 3 then they roll tier 2 parent. If they don't have tier 2 parent they roll tier 1 grandparent. If they don't have that they roll directly off DEX.
+
+> If someone creates a new Dodge Skill we need to be able to make it work for dodging, and any tier 3 Skill under Evasion needs to be able to assign as use for Dodge.
+
+> Someone may create an entire Skill tree just for dodging. We need to be able to allow them to make that Skill so it can dodge.
+
+What the site does:
+
+- **Evasion and every Skill under it count for Dodge**, official or not. Nobody has to choose anything. A new Skill counts as soon as it is saved with Evasion as its parent.
+- **Any other tree can dodge as well.** Whoever may change a Skill turns on **Can be used to Dodge** in The Heavens → Skills. It counts with every Skill under it, so turning it on at the top makes the whole tree dodge. An administrator can also look up any standard Skill under Admin → System → **Dodge** and add or remove it.
+- **A Character rolls the Skill furthest down that they have** on such a branch. Without that one, they roll its parent, and so on up. With Skills on several branches, the one that is easiest to roll counts.
+- **Without any of them they roll DEX**, also when a tree belongs to another Attribute. So a new tree changes nothing for people who don't have it.
+- A Skill beside Evasion, also under Agile Movement, doesn't count.
+- Creatures keep their own Dodge.
+
+This replaces what the older [Initiative contract](initiative-runtime-contract.md) §49 says about Dodge: a Skill no longer has to be set up before anyone can Dodge, and someone without one rolls DEX instead of the Attribute of that Skill.
+
+Two details the site settled, until the owner says otherwise: the parent of a chosen Skill counts only for someone who has nothing further down, as Agile Movement does for Evasion. Only standard Skills can dodge, not Spells or Special Abilities.
+
+Code: `src/features/tabletop-operations/dodge-skills.ts` and `defense-intervention.ts` `resolveDodgeGovernance`, `src/platform/system/dodge-skills.ts`. Proof: `tests/platform/dodge.test.mts`, `src/features/tabletop-operations/defense-intervention.test.ts`, and the admin journey.

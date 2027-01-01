@@ -194,9 +194,19 @@ function uniqueNumbers(values: readonly number[]): number[] {
 }
 
 function relationshipIsParent(
-  relationship: CanonicalSkillParentRelationship,
+  relationship: Pick<CanonicalSkillParentRelationship, "relationshipType">,
 ): boolean {
   return normalizeRelationshipType(relationship.relationshipType) === "parent";
+}
+
+/** Every Skill that grows from this one, or every one it grew from, nearest first. */
+export function skillsOnBranch(skillId: number, direction: "below" | "above", relationships: readonly Omit<CanonicalSkillParentRelationship, "id">[]): number[] {
+  const found = new Set([skillId]), links = relationships.filter(relationshipIsParent);
+  for (const id of found) for (const { skillId: child, relatedSkillId: parent } of links) {
+    if (direction === "below" && parent === id) found.add(child);
+    if (direction === "above" && child === id) found.add(parent);
+  }
+  return [...found].slice(1);
 }
 
 export function getEffectiveRootAttribute(

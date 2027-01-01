@@ -449,7 +449,7 @@ function skillDependencySpecs(id: number): DependencySpec[] {
     { label: "Campaign Skill exclusions", blocking: true, query: sql<CountRow>`select count(*)::int as value from campaign_skill_exclusion where skill_id = ${id}` },
     { label: "Derived Ability requirements", blocking: true, query: sql<CountRow>`select count(*)::int as value from derived_ability_requirement where skill_id = ${id}` },
     { label: "Weapon Skill-path mappings", blocking: true, query: sql<CountRow>`select count(*)::int as value from weapon_skill_path_mappings where endpoint_skill_id = ${id}` },
-    { label: "Defense Skill-path mappings", blocking: true, query: sql<CountRow>`select count(*)::int as value from defense_skill_path_mapping where endpoint_skill_id = ${id}` },
+    { label: "Setting: can be used to Dodge", blocking: false, query: sql<CountRow>`select count(*)::int as value from defense_skill_path_mapping where endpoint_skill_id = ${id}` },
     { label: "Called-check history", blocking: true, query: sql<CountRow>`select count(*)::int as value from campaign_session_called_check_batch where endpoint_skill_id = ${id}` },
     {
       label: "Saved Character spell documents using this framework Skill",
@@ -893,6 +893,7 @@ async function deleteNonCampaignRoot(
       break;
     }
     case "skill": {
+      await tx.execute(sql`delete from defense_skill_path_mapping where endpoint_skill_id = ${target.entityId}`);
       const [removed] = await tx.delete(skill).where(eq(skill.id, target.entityId)).returning({ id: skill.id });
       removedId = removed?.id;
       break;

@@ -1,17 +1,15 @@
 import type { dodgeSkills } from "@/platform/system/dodge-skills";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
-import { Badge, Notice, Panel, styles, Table } from "@/platform/ui/parts";
-import { chooseDodgeSkill, dropDodgeSkill } from "./actions";
+import { Panel, styles, Table } from "@/platform/ui/parts";
+import { dropDodgeSkill } from "./actions";
+import { FindDodgeSkill } from "./find-dodge-skill";
 
-export function DodgeSkills({ skills: { chosen, offered } }: { skills: Awaited<ReturnType<typeof dodgeSkills>> }) {
-  const likely = chosen.length ? undefined : offered.find(({ label }) => label === "Evasion")?.label;
-  return <Panel id="dodge" title="Dodge" note="Which Skill a Character rolls to Dodge. With more than one, their best counts. Someone who never learned it uses the Skill or Attribute it grows from." actions={<Badge tone={chosen.length ? "good" : "bad"}>{chosen.length ? "Set" : "Not set"}</Badge>}><div className={styles.stack}>
-    {!chosen.length && <Notice tone="bad">Players’ Characters can’t Dodge until you choose at least one Skill.</Notice>}
-    {chosen.length > 0 && <ActionForm action={dropDodgeSkill}><Table label="Skills for Dodge" head={["Skill", "Without it", ""]}>{chosen.map(({ id, name, falls }) => <tr key={id}><td>{name}</td><td>{falls ?? "This Skill has more than one parent, or none that lead to an Attribute. Fix it in The Heavens → Skills."}</td><td data-align="right"><Submit small name="id" value={String(id)} confirm={`${name} will no longer count for Dodge.`}>Remove</Submit></td></tr>)}</Table></ActionForm>}
-    <ActionForm action={chooseDodgeSkill} className={styles.row} reset>
-      <label className={styles.field}>Skill<input name="skill" list="dodge-skills" className="st-control" defaultValue={likely} autoComplete="off" required /></label>
-      <datalist id="dodge-skills">{offered.map(({ id, label }) => <option key={id} value={label} />)}</datalist>
-      <Submit tone={chosen.length ? undefined : "primary"}>Use for Dodge</Submit>
-    </ActionForm>
+export function DodgeSkills({ skills: { counting, skills } }: { skills: Awaited<ReturnType<typeof dodgeSkills>> }) {
+  return <Panel id="dodge" title="Dodge" note="Each Skill here counts together with every Skill under it. A Character rolls the one furthest down that they have. Without any, they roll DEX. Whoever makes a Skill can also turn on “Can be used to Dodge” in The Heavens → Skills."><div className={styles.stack}>
+    {counting.length > 0 && <ActionForm action={dropDodgeSkill}><Table label="Skills for Dodge" head={["Skill", ""]}>{counting.map(({ id, name, below, without, always }) => <tr key={id}>
+      <td>{name}<br /><small className={styles.quiet}>{below.length > 0 && <>Also counts: {below.join(", ")}<br /></>}Without {below.length ? "any of these" : "it"}: {without}</small></td>
+      <td data-align="right">{always ? "Always counts" : <Submit small name="id" value={String(id)} confirm={`${name} will no longer count for Dodge.`}>Remove</Submit>}</td>
+    </tr>)}</Table></ActionForm>}
+    <FindDodgeSkill skills={skills} />
   </div></Panel>;
 }

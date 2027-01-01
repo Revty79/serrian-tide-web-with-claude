@@ -15,6 +15,7 @@ import {
   readOpenDeclarationCheckpoint,
 } from "./declaration-checkpoint-service";
 import { recordDeclarationRollInTransaction } from "./roll-runtime-service";
+import { readDodgeSkills } from "./dodge-skills";
 
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
@@ -26,7 +27,6 @@ import {
   campaignCreatureNpcProfile,
   campaignCharacterSpellDocument,
 } from "@/db/realm-schema";
-import { skill, skillRelationship } from "@/db/skill-schema";
 import {
   campaignSessionEncounterActionDeclaration,
   campaignSessionEncounterInitiativeParticipant,
@@ -36,7 +36,6 @@ import {
   campaignSessionEncounterReactionEvent,
   campaignSessionEncounterResponderOpportunity,
   campaignSessionRoll,
-  defenseSkillPathMapping,
 } from "@/db/tabletop-operations-schema";
 import { loadCharacterDerivedAbilitiesInTransaction } from "@/features/derived-abilities/character-derived-ability-service";
 import { lockActiveItemRootInTransaction } from "@/features/items/active-item-root-service";
@@ -49,7 +48,6 @@ import {
   resolveCharacterSkillLineageSelection,
   type CharacterWeaponGoverningSelection,
 } from "@/features/items/character-weapon-governance";
-import { validateCanonicalSkillPath } from "@/features/items/weapon-skill-governance";
 
 import { parseLockedActionDeclarationSnapshot } from "./action-declaration";
 import {
@@ -159,22 +157,6 @@ export type DefenseReactionView = Readonly<{
 export type DefenseInterventionWorkspaceView = Readonly<{
   context: { campaignId: number; sessionId: number; sceneId: number; encounterId: number };
   reactions: readonly DefenseReactionView[];
-  dodgeMappings: readonly Readonly<{
-    id: number;
-    endpointSkillId: number;
-    endpointSkillName: string;
-    pathLabel: string;
-    conditional: boolean;
-    circumstanceLabel: string;
-    reviewState: string;
-  }>[];
-  dodgeSkillOptions: readonly Readonly<{
-    id: number;
-    name: string;
-    pathLabel: string;
-    valid: boolean;
-    problems: readonly string[];
-  }>[];
   participants: readonly Readonly<{
     characterId: number;
     name: string;
@@ -353,36 +335,6 @@ async function loadResponseContext(
   return { opportunity, declaration, pendingAction, lockedAction };
 }
 
-async function loadDodgeMappings(tx: DefenseInterventionTransaction) {
-  const rows = await tx.select().from(defenseSkillPathMapping)
-    .where(eq(defenseSkillPathMapping.defenseType, "dodge"))
-    .orderBy(asc(defenseSkillPathMapping.sortOrder), asc(defenseSkillPathMapping.id));
-  const skills = await tx.select({
-    id: skill.id,
-    name: skill.name,
-    classification: skill.classification,
-    tier: skill.tier,
-    primaryAttribute: skill.primaryAttribute,
-    secondaryAttribute: skill.secondaryAttribute,
-  }).from(skill).orderBy(asc(skill.id));
-  const relationships = await tx.select({
-    id: skillRelationship.id,
-    skillId: skillRelationship.skillId,
-    relatedSkillId: skillRelationship.relatedSkillId,
-    relationshipType: skillRelationship.relationshipType,
-    sortOrder: skillRelationship.sortOrder,
-  }).from(skillRelationship).orderBy(asc(skillRelationship.id));
-  return rows.map((row) => ({
-    id: row.id,
-    endpointSkillId: row.endpointSkillId,
-    reviewState: row.reviewState === "approved" ? "approved" as const : "review-required" as const,
-    conditional: row.conditional,
-    circumstanceLabel: row.circumstanceLabel,
-    sortOrder: row.sortOrder,
-    path: validateCanonicalSkillPath(row.endpointSkillId, skills, relationships),
-  }));
-}
-
 async function exactSelectedSource(
   tx: DefenseInterventionTransaction,
   characterId: number,
@@ -481,7 +433,7 @@ async function buildSourceAndCost(
       };
     }
     const lineage = await loadCharacterSkillLineageInputInTransaction(tx, loaded.opportunity.responderCharacterId);
-    const mappings = await loadDodgeMappings(tx);
+    const { choices: mappings } = await readDodgeSkills(tx);
     const override = input.governingSelection && isGod
       ? { selection: input.governingSelection, reason: boundedText(input.godOverrideReason, "Dodge override reason", 2000, true) }
       : null;
@@ -512,7 +464,7 @@ async function buildSourceAndCost(
         skillAllocationId: governance.selected.source.kind === "skill" ? governance.selected.source.allocationId : null,
         attributeKey: governance.selected.source.kind === "attribute" ? governance.selected.source.attributeKey : null,
         derivedAbilityId: null,
-        sourceRef: `dodge-mappings:${governance.tiedMappingIds.join(",")}`,
+        sourceRef: `dodge-mappings:${governance.mappingIds.join(",")}`,
         governingSource: governance.selected.rollGoverningSource,
         governingSnapshot: governance.selected.rollGoverningSourceSnapshot,
       },
@@ -1731,22 +1683,6 @@ export async function readDefenseInterventionWorkspaceInTransaction(
       spells,
     });
   }
-  const mappings = await loadDodgeMappings(tx);
-  const allSkills = await tx.select({
-    id: skill.id,
-    name: skill.name,
-    classification: skill.classification,
-    tier: skill.tier,
-    primaryAttribute: skill.primaryAttribute,
-    secondaryAttribute: skill.secondaryAttribute,
-  }).from(skill).where(isNull(skill.archivedAt)).orderBy(asc(skill.name), asc(skill.id));
-  const allRelationships = await tx.select({
-    id: skillRelationship.id,
-    skillId: skillRelationship.skillId,
-    relatedSkillId: skillRelationship.relatedSkillId,
-    relationshipType: skillRelationship.relationshipType,
-    sortOrder: skillRelationship.sortOrder,
-  }).from(skillRelationship).orderBy(asc(skillRelationship.id));
   const reactions = await tx.select({
     row: campaignSessionEncounterReaction,
     opportunityId: campaignSessionEncounterResponderOpportunity.id,
@@ -1819,25 +1755,6 @@ export async function readDefenseInterventionWorkspaceInTransaction(
   return {
     context: { campaignId: context.campaignId, sessionId: context.sessionId, sceneId: context.sceneId, encounterId: context.encounterId },
     reactions: reactionViews,
-    dodgeMappings: mappings.map((mapping) => ({
-      id: mapping.id,
-      endpointSkillId: mapping.endpointSkillId,
-      endpointSkillName: mapping.path.rootToEndpoint.at(-1)?.name ?? `Skill #${mapping.endpointSkillId}`,
-      pathLabel: mapping.path.rootToEndpoint.map(({ name }) => name).join(" -> "),
-      conditional: mapping.conditional,
-      circumstanceLabel: mapping.circumstanceLabel,
-      reviewState: mapping.reviewState,
-    })),
-    dodgeSkillOptions: allSkills.map((candidate) => {
-      const path = validateCanonicalSkillPath(candidate.id, allSkills, allRelationships);
-      return {
-        id: candidate.id,
-        name: candidate.name,
-        pathLabel: path.rootToEndpoint.map(({ name }) => name).join(" -> "),
-        valid: path.valid,
-        problems: path.problems.map(({ message }) => message),
-      };
-    }),
     participants: participantViews,
   };
 }

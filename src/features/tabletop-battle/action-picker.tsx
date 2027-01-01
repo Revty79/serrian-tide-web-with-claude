@@ -179,7 +179,6 @@ export function Response({table,scope,refresh,request:r}:Controls&{request:Table
         order:{op:"respond",actor:r.actor,opportunity:r.id,choice:chosen.key}}}/>
       <button className="st-button" onClick={()=>choose(undefined)}>Back</button></div>:
       found?<>{found.choices.map(o=><button key={o.key} className="st-button" onClick={()=>choose(o)}>{o.label} · {o.cost} Initiative</button>)}
-        {found.note&&<p>{found.note}</p>}
         <small>Only currently available responses are shown. Ask the G.O.D. about exceptions.</small></>:
         <button className="st-button" onClick={()=>void inspect()}>Review responses</button>:
       !r.review&&<p>Waiting for the Player.</p>}

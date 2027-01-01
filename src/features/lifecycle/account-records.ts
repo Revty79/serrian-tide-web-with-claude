@@ -122,7 +122,7 @@ export const KEPT: Readonly<Record<string, string>> = {
   "creatures.archived_by_user_id": "Creature archive attribution",
   "creatures.canon_marked_by_user_id": "Creature System Canon attribution",
   "creatures.created_by_user_id": "Authored Creatures",
-  "defense_skill_path_mapping.updated_by_user_id": "Defense Skill governance attribution",
+  "defense_skill_path_mapping.updated_by_user_id": "Skills they chose for Dodge",
   "derived_ability.archived_by_user_id": "Derived Ability archive attribution",
   "derived_ability.canon_marked_by_user_id": "Derived Ability System Canon attribution",
   "derived_ability.created_by_user_id": "Authored Derived Abilities",
