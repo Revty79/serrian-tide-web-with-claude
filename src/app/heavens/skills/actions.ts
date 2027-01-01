@@ -30,6 +30,7 @@ import {
   type Tradition,
 } from "@/features/spell-construction/models/spell";
 import { assertSkillRevision, readSkillExtension, readSkillWriteState, saveSkillExtensionMutations } from "@/features/skills/skill-extension-persistence";
+import { chooseForDodge, readDodgeSkills } from "@/features/tabletop-operations/dodge-skills";
 import { lockMechanicsReferenceGraph } from "@/features/special-abilities/reference-service";
 import type { SkillExtensionDraft, SkillExtensionMutation } from "@/features/skills/skill-extension-draft";
 export type { SkillExtensionDraft } from "@/features/skills/skill-extension-draft";
@@ -63,6 +64,7 @@ export type SkillLibraryFilters = {
   page?: number;
   pageSize?: number;
   archived?: boolean;
+  dodges?: boolean;
 };
 
 export type SkillLibraryItem = {
@@ -127,6 +129,8 @@ export type SkillDraft = {
   };
   relationships: SkillRelationshipDraft[];
   extensions: SkillExtensionDraft[];
+  /** Can be used to Dodge, together with every Skill under it. Left out, it stays as it is. */
+  dodges?: boolean;
 };
 
 export type SkillAggregate = SkillDraft & {
@@ -161,6 +165,13 @@ export async function getSkillEditorHierarchy(): Promise<RecursiveSkillLibrary> 
   const { session } = await requireGodOrAdminAccessContext();
   const library = await loadVisibleRecursiveSkillLibrary(session.user.id);
   return buildRecursiveSkillLibrary(library.skills.map(row => ({ ...row, canDiscover: row.catalogSource !== "context" })), library.relationships);
+}
+
+/** Every Skill that counts for Dodge, so the editor can tell when one already does through its parent. */
+export async function getDodgingSkills(): Promise<{ always: number | null; ids: number[] }> {
+  await requireGodOrAdminAccessContext();
+  const { choices } = await readDodgeSkills(db);
+  return { always: choices.find(({ id }) => id === 0)?.endpointSkillId ?? null, ids: choices.flatMap(({ endpointSkillId, below }) => [endpointSkillId, ...below]) };
 }
 
 async function buildSkillMutationPreview(
@@ -569,6 +580,8 @@ export async function listSkills(
       ),
     );
   }
+
+  if (filters.dodges) conditions.push(inArray(skill.id, (await getDodgingSkills()).ids));
 
   const where = catalogBrowseWhere(skill, session.user.id, visibility, ...conditions);
 
@@ -980,7 +993,7 @@ export async function getSkill(id: number): Promise<SkillAggregate | null> {
       core: { name: row.name, classification: row.classification, tier: row.tier, primaryAttribute: row.primaryAttribute,
         secondaryAttribute: row.secondaryAttribute, definition: row.definition, sourceSystem: row.sourceSystem, sourceExternalId: row.sourceExternalId },
       relationships: relationshipRows.map(row => ({ relatedSkillId: row.relatedSkillId, relatedSkillName: names.get(row.relatedSkillId) ?? `Skill ${row.relatedSkillId}`, relationshipType: row.relationshipType, sortOrder: row.sortOrder })),
-      extensions: state.extensions.map(readSkillExtension), extensionMutations: [],
+      extensions: state.extensions.map(readSkillExtension), extensionMutations: [], dodges: state.dodges,
       createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
     };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -1356,6 +1369,7 @@ export async function saveSkill(
           skillId: id!, name: core.name, classification: core.classification,
           actor: { userId: session.user.id, roles }, previous: previousState?.extensions ?? [], mutations: input.extensionMutations,
         });
+        if (input.dodges !== undefined) await chooseForDodge(tx, id!, input.dodges === true && core.classification.toLowerCase() === "standard", session.user.id);
         await passOnToCustomers(tx, "skill", id!);
 
         return id;

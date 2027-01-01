@@ -208,7 +208,7 @@ These faults came up along the way. They are in the main site as well:
 | 13 Creatures reach one Head by two hit results and count as having two heads | The same | Parts are counted by their own ID |
 | A Spell or attack that hurts the whole body again and again can't be applied. It is saved with the part the attack hit, which a whole-body effect may not have | `tabletop-operations/action-effect-plan-service.ts` | `repeatsWhere` in the same file |
 | After **Approve and apply**, a part that the G.O.D. must do by hand can no longer be recorded, and the fight stays blocked | `tabletop-battle/action-picker.tsx`, `resolve.ts` | Each part has its name, can be recorded later, and one choice finishes them all |
-| Nobody can Dodge until `defense_skill_path_mapping` says which Skills count, and no page fills it | | Admin → System → **Dodge**, `src/platform/system/dodge-skills.ts` |
+| Nobody can Dodge until `defense_skill_path_mapping` says which Skills count, and no page fills it | `tabletop-operations/defense-intervention-service.ts` | Evasion and every Skill under it count by themselves. Others are turned on at the Skill or under Admin → System → **Dodge** ([ruling](owner-rulings-added-2026-12-31.md#dodge)) |
 | A second way of counting restored Dexterity is left over from an older rule | "penalty-recovery" in `tabletop-operations/initiative-runtime.ts` | Removed (ruling 49) |
 
 ## Eleven rules not in the live fight

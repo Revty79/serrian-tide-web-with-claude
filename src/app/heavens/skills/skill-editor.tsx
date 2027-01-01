@@ -29,6 +29,7 @@ type SkillEditorTab = "core" | "pathing" | "construction" | "mechanics" | "previ
 type SkillEditorProps = {
   draft: SkillDraft | null;
   hierarchy: RecursiveSkillLibrary;
+  dodging: { always: number | null; ids: readonly number[] };
   filterOptions: SkillFilterOptions;
   saving: boolean;
   dirty: boolean;
@@ -99,6 +100,7 @@ function updateSkillAttribute(
 export function SkillEditor({
   draft,
   hierarchy,
+  dodging,
   filterOptions,
   saving,
   dirty,
@@ -155,6 +157,9 @@ export function SkillEditor({
     });
 
   const hasAttribute = hasSkillAttribute(draft.core);
+  const dodgingParent = draft.relationships.find(({ relatedSkillId, relationshipType }) => relationshipType.trim().toLowerCase() === "parent" && dodging.ids.includes(relatedSkillId));
+  const dodgesAnyway = draft.id !== undefined && draft.id === dodging.always ? `${draft.core.name} always counts for Dodge, with every Skill under it.`
+    : dodgingParent ? `It counts already, because it is under ${dodgingParent.relatedSkillName ?? "a Skill that dodges"}.` : null;
   const primaryAttributeOptions = skillAttributeOptions([
     ...filterOptions.primaryAttributes,
     ...(draft.core.primaryAttribute ? [draft.core.primaryAttribute] : []),
@@ -296,6 +301,13 @@ export function SkillEditor({
                 </select>
               </GuidedField>
             </div>
+
+            {draft.core.classification.toLowerCase() === "standard" && (
+              <label className="skill-core-editor__dodge">
+                <input type="checkbox" checked={Boolean(dodgesAnyway || draft.dodges)} disabled={Boolean(dodgesAnyway)} onChange={(event) => onChange({ ...draft, dodges: event.target.checked })} />
+                <span>Can be used to Dodge<small>{dodgesAnyway ?? "So can every Skill under it. Turn it on at the top of a tree to make the whole tree dodge."}</small></span>
+              </label>
+            )}
 
             {!hasAttribute && (
               <p className="skill-core-editor__attribute-rule">

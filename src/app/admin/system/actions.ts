@@ -34,7 +34,7 @@ export async function sideSpells() {
 }
 
 export async function chooseDodgeSkill(_: ActionResult | null, form: FormData) {
-  return act(async () => `${await addDodgeSkill(await requireMember("admin.enter"), String(form.get("skill") ?? ""))} now counts for Dodge.`, "/admin/system");
+  return act(async () => `${await addDodgeSkill(await requireMember("admin.enter"), Number(form.get("skill")))} now counts for Dodge.`, "/admin/system");
 }
 
 export async function dropDodgeSkill(_: ActionResult | null, form: FormData) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { CharacterSkillLineageInput } from "@/features/items/character-weapon-governance";
-import { validateCanonicalSkillPath } from "@/features/items/weapon-skill-governance";
+import { skillsOnBranch } from "@/features/skills/recursive-skill-library";
 
 import {
   buildDefenseInterventionSnapshot,
@@ -49,8 +49,8 @@ function mapping(id: number, endpointSkillId: number, overrides: Partial<Defense
     reviewState: "approved",
     conditional: false,
     circumstanceLabel: "",
-    sortOrder: id,
-    path: validateCanonicalSkillPath(endpointSkillId, SKILLS, RELATIONSHIPS),
+    below: skillsOnBranch(endpointSkillId, "below", RELATIONSHIPS),
+    above: skillsOnBranch(endpointSkillId, "above", RELATIONSHIPS),
     ...overrides,
   };
 }
@@ -83,36 +83,33 @@ test("No Defense costs zero, never needs a Roll, and remains an immutable declar
   assert.throws(() => buildDefenseInterventionSnapshot({ ...snapshot, rollRequired: true }), /never creates a Roll/);
 });
 
-test("Dodge selects the lowest exact approved path, preserves ties, and ignores review-required mappings", () => {
-  const resolved = resolveDodgeGovernance({
-    lineage: lineage(),
-    mappings: [mapping(1, 2), mapping(2, 4), mapping(3, 5, { reviewState: "review-required" })],
-  });
-  assert.equal(resolved.status, "resolved");
-  if (resolved.status !== "resolved") return;
-  assert.equal(resolved.selected.source.kind, "attribute");
-  assert.equal(resolved.selected.source.originalTarget, 60);
-  assert.deepEqual(resolved.tiedMappingIds, [2]);
+const points = (id: number, skillId: number, parentAllocationId: number | null, points: number) => ({ id, characterId: 9, skillId, parentAllocationId, points });
+function dodge(allocations: CharacterSkillLineageInput["allocations"], mappings: DefenseSkillPathMapping[], approvedConditionalMappingIds?: number[]) {
+  const resolved = resolveDodgeGovernance({ lineage: lineage(allocations), mappings, approvedConditionalMappingIds });
+  if (resolved.status !== "resolved") throw new Error(resolved.explanation);
+  const { source } = resolved.selected;
+  return [source.kind === "skill" ? source.skillName : source.kind === "attribute" ? source.attributeKey : source.kind, resolved.mappingIds];
+}
 
-  const tied = resolveDodgeGovernance({ lineage: lineage(), mappings: [mapping(10, 4), mapping(11, 4)] });
-  assert.equal(tied.status, "resolved");
-  if (tied.status === "resolved") {
-    assert.equal(tied.hasTie, true);
-    assert.deepEqual(tied.tiedMappingIds, [10, 11]);
-  }
+test("Dodge rolls the Skill furthest down that someone has, else the ones above it, else DEX", () => {
+  const evasion = mapping(1, 2);
+  // Their Strength is higher. It still is DEX.
+  assert.deepEqual(dodge([], [evasion, mapping(2, 4)]), ["DEX", []]);
+  assert.deepEqual(dodge([], []), ["DEX", []]);
+  assert.deepEqual(dodge([points(90, 1, null, 5)], [evasion]), ["Reactive Defense", [1]]);
+  assert.deepEqual(dodge([points(90, 1, null, 5), points(91, 2, 90, 1)], [evasion]), ["Close Evasion", [1]]);
+  // Choosing the top of a tree makes the whole tree dodge.
+  assert.deepEqual(dodge([points(90, 1, null, 5), points(91, 5, 90, 1)], [mapping(3, 1)]), ["Sibling Defense", [3]]);
+  // With Skills from two trees, the best counts.
+  assert.deepEqual(dodge([points(90, 1, null, 5), points(91, 2, 90, 1), points(92, 3, null, 30), points(93, 4, 92, 1)], [evasion, mapping(2, 4)]), ["Flight Evasion", [2]]);
 });
 
-test("Dodge conditional routes need explicit approval and exact allocation lineage never jumps to a sibling", () => {
-  const conditional = mapping(1, 2, { conditional: true, circumstanceLabel: "Room to move" });
-  assert.equal(resolveDodgeGovernance({ lineage: lineage(), mappings: [conditional] }).status, "needs-god-ruling");
-  assert.equal(resolveDodgeGovernance({ lineage: lineage(), mappings: [conditional], approvedConditionalMappingIds: [1] }).status, "resolved");
-
-  const exact = resolveDodgeGovernance({
-    lineage: lineage([{ id: 90, characterId: 9, skillId: 5, parentAllocationId: null, points: 20 }]),
-    mappings: [mapping(2, 2)],
-  });
-  assert.equal(exact.status, "resolved");
-  if (exact.status === "resolved") assert.equal(exact.selected.source.kind, "attribute");
+test("a Skill beside a Dodge Skill doesn't dodge, and nothing counts before it is approved", () => {
+  assert.deepEqual(dodge([points(90, 1, null, 5), points(91, 5, 90, 20)], [mapping(1, 2)]), ["Reactive Defense", [1]]);
+  const owned = [points(90, 1, null, 5), points(91, 2, 90, 1)], conditional = mapping(1, 2, { conditional: true, circumstanceLabel: "Room to move" });
+  assert.deepEqual(dodge(owned, [mapping(1, 2, { reviewState: "review-required" })]), ["DEX", []]);
+  assert.deepEqual(dodge(owned, [conditional]), ["DEX", []]);
+  assert.deepEqual(dodge(owned, [conditional], [1]), ["Close Evasion", [1]]);
 });
 
 test("Dodge always costs one and adds no attacker cost on either result", () => {

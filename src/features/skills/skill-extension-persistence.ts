@@ -9,6 +9,7 @@ import { isSpecialAbilitySkill } from "@/features/characters/character-rules";
 import { parseSpecialAbilityMechanics, readSpecialAbilityMechanics } from "@/features/special-abilities/codec";
 import { SPECIAL_ABILITY_MECHANICS_EXTENSION, SPECIAL_ABILITY_MECHANICS_VERSION } from "@/features/special-abilities/models";
 import { validateMechanicsReferencesInTransaction } from "@/features/special-abilities/reference-service";
+import { isChosenForDodge } from "@/features/tabletop-operations/dodge-skills";
 import type { SharedLibraryActor } from "@/features/authorization/shared-library-access";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import { SPELL_SCHEMA_VERSION } from "@/features/spell-construction/models/spell";
@@ -42,10 +43,11 @@ export async function readSkillWriteState(tx: Transaction, id: number, lock = fa
   if (!root) throw new Error("That Skill no longer exists.");
   const relationships = await tx.select().from(skillRelationship).where(eq(skillRelationship.skillId, id)).orderBy(asc(skillRelationship.id));
   const extensions = await tx.select().from(skillExtension).where(eq(skillExtension.skillId, id)).orderBy(asc(skillExtension.extensionType));
+  const dodges = await isChosenForDodge(tx, id);
   // All saved fields, relationship identities, raw extension bytes and timestamps
   // participate. A core edit cannot accidentally accept an extension-only change.
-  const revision = createHash("sha256").update(JSON.stringify({ root, relationships, extensions })).digest("hex");
-  return { root, relationships, extensions, revision };
+  const revision = createHash("sha256").update(JSON.stringify({ root, relationships, extensions, dodges })).digest("hex");
+  return { root, relationships, extensions, dodges, revision };
 }
 export function assertSkillRevision(expected: unknown, actual: string) {
   if (typeof expected !== "string" || expected !== actual) throw new Error("This Skill changed after it was opened, or its revision is missing. Reload it before saving; your draft has not been written.");
