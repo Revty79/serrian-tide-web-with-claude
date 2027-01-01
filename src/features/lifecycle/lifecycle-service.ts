@@ -14,6 +14,7 @@ import { race } from "@/db/race-schema";
 import { campaignCharacter } from "@/db/realm-schema";
 import {gameplayDefinitionReferences} from "@/features/campaigns/definition-lineage-guard";
 import { skill } from "@/db/skill-schema";
+import { isFighting } from "@/features/convergence/noncombat-service";
 import { requireRoom } from "@/platform/membership/service";
 import { shopUse } from "@/platform/store/creations";
 
@@ -942,6 +943,10 @@ export async function archiveLifecycleEntityForActor(
     const count = (label: string) => before.preview.dependencies.find(entry => entry.label === label)?.count ?? 0;
     if (count(IN_SHOP)) throw new Error("A Shop product includes this. Remove it from the product first.");
     if (count(HAVE_IT)) throw new Error("People have this from the Shop and keep it for good, so it can’t be archived. Take the product off sale to stop new customers.");
+    // A fight can't go on, or even end, without someone who is in it.
+    if (["player-character", "race-npc", "creature-npc"].includes(target.entityKind) && await isFighting(tx, target.entityId, true)) {
+      throw new Error(`${before.root.name} is in a fight. Finish it on the tabletop first.`);
+    }
     await updateRootArchiveState(tx, target, actor.userId, true, normalizedReason);
     await recordLifecycleAudit(
       tx,
