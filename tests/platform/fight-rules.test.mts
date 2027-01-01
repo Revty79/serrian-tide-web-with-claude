@@ -618,6 +618,12 @@ test("Second roll: a check the G.O.D. asked for can be thrown again until they r
   assert.deepEqual([await answered(), await quintessence(id)], [{ status: "resolved", total: 88 }, 1]);
   await check("private", 50);
   await assert.rejects(second({ kind: "reroll", roll, revision: 2 }, ann), /already counts/);
+  // The same in the middle of a fight.
+  await start({ character: id, side: "ally" }, { creature: horse, side: "enemy" });
+  const listening = await check("private", 3), [fought] = await again(ann);
+  dice.push(77);
+  await second({ kind: "reroll", roll: fought.roll, revision: 0 }, ann); await second({ kind: "keepRoll", roll: fought.roll, revision: 1, keep: "second" }, ann);
+  assert.deepEqual([await listening(), await quintessence(id)], [{ status: "resolved", total: 77 }, 0]);
 });
 
 test("During a fight a player still rolls freely, answers a check and calls High or Low", async () => {

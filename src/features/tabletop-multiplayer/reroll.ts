@@ -50,7 +50,7 @@ export async function openRolls(tx:Tx,c:Context,battle?:Battle){
           or g.defense_resolution_json is null and ${unspent(sql`r.pending_action_id`)}
             and not exists(select 1 from campaign_session_encounter_effect_plan e where e.declaration_id=g.id)
           or x.status='declared' and x.reconciliation_applied_at is null and ${unspent(sql`x.pending_action_id`)})
-        or ${!b} and q.status in ('resolved','requires-god-ruling') and q.ruling_text='' and (q.scene_id is null or q.scene_id=${c.scene??null})
+        or q.status in ('resolved','requires-god-ruling') and q.ruling_text='' and (q.scene_id is null or q.scene_id=${c.scene??null})
           and (h.is_npc or k.visibility<>'god-only')
           and not exists(select 1 from campaign_session_called_check_request l join campaign_session_called_check_batch y on y.id=l.batch_id
             where l.session_id=q.session_id and l.recipient_character_id=q.recipient_character_id and l.roll_id>q.roll_id and (h.is_npc or y.visibility<>'god-only'))
