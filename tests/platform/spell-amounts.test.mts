@@ -134,7 +134,8 @@ test("one click makes every bonus and penalty what the text says, and keeps who 
   assert.equal(await correctSpellBonuses(await member("owner"), backUp), listed.length - 1);
   assert.deepEqual((await saved("Biofeedback Field")).containers[0].effects.map(({ quantity, affects, runtimeApplication }) => [quantity, affects, runtimeApplication?.harmful]), [[2, "allies", false], [1, "enemies", true]]);
   assert.equal((await rows(others, [listed]))[0].sum, sum); assert.deepEqual(await saved("Tuning Note"), note);
-  // The other lists still count these as right, and nothing is offered twice.
+  // The other lists still count these as right, and nothing is offered twice. Nobody but this test changed a Spell.
   assert.deepEqual([...await spellAmounts(), ...await spellSidesReport(), ...await spellGrowthReport(), ...await spellBonuses()].filter(({ state }) => state === "waiting"), []);
+  assert.deepEqual(await names("changed"), ["Scorching Ray"]);
   await assert.rejects(correctSpellBonuses(await member("owner"), backUp), /nothing left to correct/);
 });

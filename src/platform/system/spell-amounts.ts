@@ -54,6 +54,11 @@ const everyEffect = (containers: readonly SpellContainer[]): EffectSelection[] =
 /** A later list reworded or changed parts of this Spell again, so its amounts were right before that. */
 const settledSince = (spell: SpellDocument) => spellGrowth.some(entry => entry.id === spell.id && growthState(spell, entry) === "done")
   || spellSides.some(entry => entry.id === spell.id && entry.text && sidesState(spell, entry) === "done");
+/** The same correction, with the parts that the list of bonuses says more about afterwards. */
+const reworded = (correction: AmountCorrection): AmountCorrection => {
+  const later = bonusCorrections.find(({ id }) => id === correction.id)?.parts ?? [];
+  return { ...correction, parts: correction.parts.map(entry => later.find(({ part }) => part === entry.part) ?? entry) };
+};
 const mana = (spell: SpellDocument) => calculateSpell(spell).baseSpellManaCost;
 
 /** The site's own Spells with these names, with what the import kept of the owner's sheet. */
@@ -71,7 +76,7 @@ async function compared(list: readonly AmountCorrection[], ready: (spell: SpellD
     try { spell = ready(parseSpellDocument(dataJson)); } catch { return []; }
     const correction = list.find(({ id }) => id === spell.id);
     if (!correction) return [];
-    const state = settled(spell) ? "done" : amountState(spell, correction);
+    const state = settled(spell) || amountState(spell, reworded(correction)) === "done" ? "done" : amountState(spell, correction);
     return [{ skillId, name, state, before: [...correction.parts.flatMap(({ was }) => was ? [say(was)] : []), ...lingers(correction.lingering?.was), ...correction.text ? [`Text: ${correction.text.was}`] : []],
       after: [...correction.parts.flatMap(({ now }) => now ? [say(now)] : []), ...besides(correction.modifiers), ...lingers(correction.lingering?.now), ...grows(correction), ...correction.text ? [`Text: ${correction.text.now}`] : []],
       mana: { before: mana(spell), after: state === "waiting" ? mana(correctAmounts(spell, correction)) : mana(spell), sheet: sheet.get(skillId)?.manaCost ?? null } }];

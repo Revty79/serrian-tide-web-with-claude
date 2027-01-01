@@ -23,7 +23,7 @@ const correction = z.strictObject({
   modifiers: z.array(z.strictObject({ ruleId: z.enum(["exclude-target"]), quantity: z.number().int().min(1) })).optional(),
   /** How long the Spell lingers. */
   lingering: z.strictObject({ was: z.number().int(), now: z.number().int() }).optional(),
-  /** How an earlier version of this list left the Spell, where this one goes on. */
+  /** How an earlier version of this list, or the owner before the list was there, left the Spell. This one goes on from it. */
   earlier: z.array(z.string()).optional(),
   /** More than five parts in an area need a container of their own inside it. */
   nested: z.strictObject({ id: z.string(), into: z.string() }).optional(),

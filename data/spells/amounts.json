@@ -1074,6 +1074,7 @@
  {
   "id": "spell-a033876072c6e75dce8c",
   "name": "Weapon Spark",
+  "earlier": ["99c21770246ae0f9"],
   "parts": [
    {
     "part": "effect-b1ffc6af2052dbfe5605",

@@ -14,6 +14,7 @@ import { giveSides, sidesState, spellSides } from "./spell-sides";
 import { adaptSpellToMechanicalEffects } from "./mechanical-effects-adapter";
 import { analyzeSpellTargetGroups } from "./spell-target-groups";
 import { parseSpellDocument } from "./spellDocumentCodec";
+import { createEmptySpell } from "./utilities/spellFactory";
 
 function dealt(spell: ReturnType<typeof imported>) {
   const adapted = adaptSpellToMechanicalEffects(spell);
@@ -201,6 +202,19 @@ test("the five whose amounts were only in their notes say what they do", () => {
   // Obeying costs nothing. Everyone in the hive is drained, not one chosen person.
   assert.deepEqual([dealt(starter("Crown of Thorns")), dealt(starter("Hive Dominion"))], [[], [[1, null, "aoe"]]]);
   assert.deepEqual(starter("Hive Dominion").containers.map(({ containerRuleId, effects }) => [containerRuleId, effects.some(({ ruleId }) => ruleId === "transfer-life-force")]), [["target", false], ["aoe", true], ["control", false]]);
+});
+
+test("Weapon Spark is corrected although the owner had given its two damages a type before", () => {
+  const list = named("Weapon Spark"), [buff, first, second] = list.parts.map(({ part }) => part);
+  const typed = parseSpellDocument({ ...createEmptySpell(), id: list.id, name: list.name, description: list.text!.was, containers: [{ id: "calculator-container-39d178265c553393f1cc", containerRuleId: "target", rangeRuleId: "touch", rangeDescription: "Touch (2)",
+    effects: [{ id: buff, ruleId: "buff", quantity: 1, description: "Buff" }, { id: first, ruleId: "damage", quantity: 1, description: "damage", damageType: "Energy" }, { id: second, ruleId: "damage", quantity: 1, description: "Damage", damageType: "Supernatural" }],
+    modifiers: [], durations: [{ id: "duration-59c397f593be3a3caeb6", ruleId: "combat-round", quantity: 0, description: "Combat Round (5)" }], children: [] }] });
+  assert.equal(amountState(typed, list), "waiting");
+  const right = correctAmounts(typed, list);
+  assert.equal(amountState(right, list), "done"); assert.deepEqual([dealt(right), right.containers[0].effects.map(({ damageType }) => damageType)], [[], [undefined, undefined]]);
+  // Any other change is someone's own.
+  typed.containers[0].effects[1].quantity = 2;
+  assert.equal(amountState(typed, list), "changed");
 });
 
 test("Vital Wellspring grows with its caster", () => {
