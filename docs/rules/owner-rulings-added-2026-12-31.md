@@ -32,7 +32,7 @@ The server's database was not checked. Nobody is changed by this ruling in any c
 - **Any other Creature** that the G.O.D. changed by hand gets the evolved Creature's numbers. The G.O.D. is warned first.
 - **A Race** changes only the maximums. They are set on the evolved Race, under **Attribute Caps**. The path between two Races no longer has Attribute changes to fill in.
 - The review before an Evolution says it for each Attribute: "Strength: stays 45. Maximum: 45 → 55."
-- An Attribute above the new maximum stays as it is and can't advance.
+- An Attribute above the new maximum stays as it is. Each further point [costs double](owner-rulings-2027-01-01.md#attributes-past-the-maximum).
 - A path written before this ruling may still list an Attribute change. It is shown, isn't applied, and can be removed.
 - **Return to the earlier Race**, or to a companion's earlier Creature, keeps what was earned since. For an Evolution made before this ruling, it still takes back exactly what that Evolution gave.
 - Health, movement and magic steps on a path work as before.

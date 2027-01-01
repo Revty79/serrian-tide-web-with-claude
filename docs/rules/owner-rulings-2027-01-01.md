@@ -1,6 +1,6 @@
 # Rulings of January 1, 2027
 
-The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words.
+The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. Settled last: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum) and [Max Spheres at creation](#max-spheres).
 
 ## Bonuses and penalties
 
@@ -45,10 +45,58 @@ A site where the earlier lists were used already is recognized. Admin → System
 | What a new Spell rolls | "spells are considered a tier 3 spell, in ways that roll is configured the same way" | It rolls like a tier 3 Skill that someone hasn't learned: its Sphere, Discipline or Resonance, and without that the Skill at the top of their magic, such as Spellcraft. Only someone with none of these asks the G.O.D. |
 | How many Spheres | "this is determined by intelligence ... most likely as max spheres... we don't ever work with spell slots" | Max Spheres of their Intelligence, from the Attribute table. Nobody has to tick a box. The word slot is gone |
 | A changed Spell | "only if it gets changed and named as an alteration does it become new". "if it is an alteration to a spell they know the 25% does not count" | It never costs the extra 25%, however much is changed |
-| A Spell above their level | "actually yes they can, but they may not be able to cast it, and if they do it may kill them" | Allowed. What happens to them isn't decided, see below |
+| A Spell above their level | "actually yes they can, but they may not be able to cast it, and if they do it may kill them" | Allowed. The Mana is what may kill them: [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana) |
 | Level of Exclude Target and Include Target | "it doesn't matter.... spell level depends on the spell construction" | Nothing to set |
 
-Max Spheres also counts for Disciplines and Resonances, each kind by itself. The site settled this, until the owner says otherwise. It only sets the price of a new Spell. Nothing stops someone from learning more.
+For a new Spell, Max Spheres sets the price. What it means for a Character's own Skills is under [Max Spheres](#max-spheres).
+
+## Life for Mana
+
+"1 hp is 25 manna and 1 con is 50 manna"
+
+| | Hit points | Constitution |
+|---|---|---|
+| One gives | 25 Mana | 50 Mana |
+| What is lost | They come "straight off of your total", and every area of the body is worked out again from what is left | The point itself, and one point of this Character's own maximum. A Human who gives 5 goes from a maximum of 50 to 45, and from 30 now to 25 |
+| How it comes back | With time. It "can not be magically done", so no healing Spell, Item or full restore gives it back | It doesn't. Quintessence buys the points again at [double the price](#attributes-past-the-maximum) |
+
+- **Where:** the Character sheet, the Spell window, the Status tool at the tabletop, and a fight. The site shows what it costs first and asks once more.
+- **Who:** the player for their own Character, and the G.O.D. for the rest. A Character who isn't finished yet can't.
+
+The site settled these, until the owner says otherwise:
+
+- The G.O.D. says how much time has healed (Character → G.O.D. → **Manage Health** → **Time Has Healed This**). No rule gives a speed yet.
+- The Mana can go above what someone normally holds. It stays until it is used.
+- Nobody can give more hit points than they have left. Giving the last one counts as running out of hit points.
+- In a fight it costs no Initiative.
+- A Creature has no Constitution of its own to give, only hit points.
+
+## Spells beyond the caster's Mana
+
+"your only hope to live is failing the cast": a Spell above somebody's level is one they don't have the Mana for. They may cast it anyway.
+
+1. The Spell uses all the Mana that is there.
+2. It is rolled like any other.
+3. **It fails:** only the Mana is gone.
+4. **It works:** it takes a hit point for every 25 Mana that was missing, rounded up. "it wont take con first, it goes directly for life fource." That can knock them out or kill them, by the same rules as any other loss of hit points.
+
+The site says how many hit points it takes and how many are left. The caster has to choose **Cast anyway** before it can be cast. In a fight the life is taken when the Spell works, whatever the target does about it. Nothing is left over from the last hit point.
+
+## Attributes past the maximum
+
+"you can double spend to go beyond your maxes whenever, so if your natural max is 50, 10 quin will get you to 51"
+
+A point of an Attribute costs 5 Quintessence up to the maximum and 10 past it. There is no end to it. The maximum is what the Race allows, less the Constitution someone gave for Mana. So someone who gave 5 points gets them back for 10 each. This replaces the last sentence of ruling 32, which had put it off.
+
+## Max Spheres
+
+"yes it should stop them"
+
+- **Intelligence sets how many** Spheres, Disciplines and Resonances someone may have, each kind by itself. The number is Max Spheres in the Attribute table: 2 at Intelligence 10, 8 at 25.
+- **Creation stops there.** The Skills page shows how many are used and doesn't offer another. The server refuses it too, and a Character with too many can't be completed. The random Character stays within it.
+- A Sphere that comes with the Race counts. It never stops someone who chose none.
+- The same Sphere under two kinds of magic counts once.
+- The G.O.D. may go past it when they change a Character by hand.
 
 ## What a G.O.D. owns
 
@@ -64,9 +112,10 @@ Max Spheres also counts for Disciplines and Resonances, each kind by itself. The
 
 ## Still open
 
-- **A Spell too hard for its caster:** what "may kill them" means in numbers.
-- **Max Spheres:** whether it also holds for Disciplines and Resonances, and whether Character creation should stop at it.
+- **Hit points given for Mana:** how fast they heal.
+- **Max Spheres after creation:** whether learning another one with Experience stops there too. It doesn't now.
+- **The 31 Races that aren't official:** they stay, with their new pictures. The owner decides before launch.
 - **Armor layers** of leather, vests and suits. The owner looks at them in Admin → System → **Armor layers**.
-- These stay with the G.O.D., because nothing says how much they give: Attune Item, Mental Suggestion, Metabolic Purge, Psychic Domination, Resize Trinket, Thread of Fate, Whisper of Tongues, Seal of the Eclipsed Gate, and the extra parts of Pale Harvest.
+- These stay with the G.O.D., because nothing says how much they give. The owner looks up what they should do: Attune Item, Mental Suggestion, Metabolic Purge, Psychic Domination, Resize Trinket, Thread of Fate, Whisper of Tongues, Seal of the Eclipsed Gate, and the extra parts of Pale Harvest.
 
-Code: `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.
+Code: `src/features/active-state/life-for-mana.ts` and `active-mana-service.ts`, `src/features/characters/quintessence-rules.ts` and `magic-framework-limit.ts`, `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `life-for-mana.test.ts`, `quintessence-rules.test.ts`, `magic-framework-limit.test.ts`, `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `life-for-mana`, `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.
