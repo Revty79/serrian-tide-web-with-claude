@@ -37,7 +37,7 @@ const commands = {
     const file = path.join(root, ".env.local"), at = rest.indexOf("--database");
     if (!existsSync(file)) {
       const url = at >= 0 ? rest[at + 1] : "";
-      if (!/^postgres(ql)?:\/\//.test(url ?? "")) throw new Error("Give the database login: npm run setup -- --database postgresql://ROLE:PASSWORD@127.0.0.1:5432/serrian_tide_claude\nThe role needs permission to create databases.");
+      if (!/^postgres(ql)?:\/\//.test(url ?? "")) throw new Error("Give the database login: node tools/site.mjs setup --database postgresql://ROLE:PASSWORD@127.0.0.1:5432/serrian_tide_claude\nThe role needs permission to create databases.");
       const text = readFileSync(path.join(root, ".env.example"), "utf8")
         .replace(/^DATABASE_URL=.*$/m, () => "DATABASE_URL=" + url)
         .replace(/^BETTER_AUTH_SECRET=.*$/m, "BETTER_AUTH_SECRET=" + randomBytes(32).toString("base64url"));

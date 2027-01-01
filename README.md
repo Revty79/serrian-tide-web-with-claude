@@ -16,7 +16,7 @@ You need [Node.js 24](https://nodejs.org) or later, PostgreSQL 18, and a databas
 
 ```
 npm ci
-npm run setup -- --database "postgresql://ROLE:PASSWORD@127.0.0.1:5432/serrian_tide_claude"
+node tools/site.mjs setup --database "postgresql://ROLE:PASSWORD@127.0.0.1:5432/serrian_tide_claude"
 npm run site -- start
 ```
 
@@ -36,7 +36,7 @@ Setup writes `.env.local` with a new secret, creates the database and builds the
 | `npm run site -- start` | Start in the background. Also `stop` and `status` |
 | `npm run doctor` | Check everything the site needs, with advice |
 | `npm run backup` | Save the database and uploaded files |
-| `npm run backup -- restore <name> --confirm "RESTORE BACKUP"` | Go back to a backup |
+| `node tools/backup.mjs restore <name> --confirm "RESTORE BACKUP"` | Go back to a backup |
 | `npm run update -- <version>` | Back up, build, update the database and switch. Goes back by itself if the new version isn't healthy |
 
 ## Developing
@@ -51,7 +51,7 @@ Setup writes `.env.local` with a new secret, creates the database and builds the
 | `npm run test:journeys` | Real browsers against the test site. Needs `npm run dev:test` |
 | `npm run original` | What the main site has added since its work was last brought here |
 
-Read [CLAUDE.md](CLAUDE.md) before changing anything.
+Read [AGENTS.md](AGENTS.md) before changing anything.
 
 ## Documents
 

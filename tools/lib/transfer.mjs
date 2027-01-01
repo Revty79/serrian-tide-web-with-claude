@@ -114,7 +114,7 @@ export async function prepareSource({ file, live, scratch }, log = () => {}) {
     try {
       const { rows: [is] } = await check.query("select to_regclass('public.skill') is not null as game, coalesce(to_regclass('public.website_owner'), to_regclass('website_owner')) is not null as ours");
       if (!is.game) throw new TransferRefused("This backup does not contain a Serrian Tide database.");
-      if (is.ours) throw new TransferRefused("This is a backup of this website, not of the original. Use npm run backup -- restore for it.");
+      if (is.ours) throw new TransferRefused("This is a backup of this website, not of the original. Use node tools/backup.mjs restore for it.");
     } finally { await check.end(); }
     log("Moving its records into this site’s tables and checking each one");
     moved = await rebuildInto(base, name, withDatabase(base, raw)).catch(error => { throw error instanceof CannotRebuild ? new TransferRefused(error.message) : error; });

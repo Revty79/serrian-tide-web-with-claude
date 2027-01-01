@@ -84,24 +84,24 @@ The website stays as it was, and you can press the button again.
 
 ```
 npm run transfer -- rehearse
-npm run transfer -- review --choices <file.json>
-npm run transfer -- choose --choices <file.json>
-npm run transfer -- replace --owner <username>
+node tools/transfer.mjs review --choices <file.json>
+node tools/transfer.mjs choose --choices <file.json>
+node tools/transfer.mjs replace --owner <username>
 npm run transfer -- update
 npm run transfer -- compare
 npm run transfer -- fetch
-npm run transfer -- files --from <storage folder>
+node tools/transfer.mjs files --from <storage folder>
 npm run transfer -- undo
 ```
 
 A choices file maps areas to `true` or to a list of record numbers, for example `{"races": true, "campaign": ["[\"3\"]"]}`. The areas are `skill`, `races`, `creatures`, `items`, `derived_ability`, `campaign`, `world`, `user` and `chat_room`.
 
-The newest `.dump` in `.local/import` is used unless you add `--file <backup.dump>`.
+Lines with an option start with `node`, because PowerShell's npm keeps options for itself. The newest `.dump` in `.local/import` is used unless you add `--file <backup.dump>`.
 
 ## Moving this site to another computer
 
 1. On the old one, run `npm run backup`. It saves the database and all uploaded files under `.local/backups`.
 2. On the new one, install the site (see the [README](../README.md)) and copy that backup folder to the same place.
-3. Run `npm run backup -- rehearse <name>`, then `npm run backup -- restore <name> --confirm "RESTORE BACKUP"`.
+3. Run `npm run backup -- rehearse <name>`, then `node tools/backup.mjs restore <name> --confirm "RESTORE BACKUP"`.
 
 Backups hold private data. `.local` is never committed; keep other copies somewhere safe.

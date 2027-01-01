@@ -2,7 +2,9 @@
 // npm run backup -- list                  Show finished backups
 // npm run backup -- check <name>          Check a backup, reading every file
 // npm run backup -- rehearse <name>       Restore into a scratch copy, compare, then remove it
-// npm run backup -- restore <name> --confirm "RESTORE BACKUP"
+// node tools/backup.mjs restore <name> --confirm "RESTORE BACKUP"
+//
+// The last one doesn't go through npm: in PowerShell, npm keeps options like --confirm for itself.
 import { createBackup, listBackups, readManifest, restoreBackup, verifyBackup } from "./lib/backup.mjs";
 import { loadEnvironment } from "./lib/database.mjs";
 import { startOwnPostgres } from "./lib/own-postgres.mjs";
@@ -25,7 +27,7 @@ try {
     if (problems.length) throw new TransferRefused(problems.join("\n"));
     console.log("The backup is complete and undamaged.");
   } else if (command === "rehearse" || command === "restore") {
-    if (command === "restore" && confirm !== "RESTORE BACKUP") throw new TransferRefused('Restoring replaces the current site. Stop the site, then add --confirm "RESTORE BACKUP". The current database is kept.');
+    if (command === "restore" && confirm !== "RESTORE BACKUP") throw new TransferRefused(`Nothing was changed. Restoring replaces the current site, and keeps its database under another name.\nStop the site, then run this whole line:\n\n  node tools/backup.mjs restore ${name ?? listBackups()[0] ?? "<name>"} --confirm "RESTORE BACKUP"\n\nTo see every backup: npm run backup -- list`);
     const result = await restoreBackup(name ?? (command === "rehearse" ? listBackups()[0] : "") ?? "", { replace: command === "restore", log });
     console.log(result.replaced ? `Restored ${result.name}. ${result.restored} files were put back.\nThe previous database is kept as ${result.previous}.` : `${result.name} restores correctly: ${result.records} records and ${result.files} files. Nothing was changed.`);
   } else throw new TransferRefused("Use create, list, check, rehearse or restore.");

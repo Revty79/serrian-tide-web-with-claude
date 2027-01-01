@@ -39,6 +39,6 @@ export default async function SystemPage() {
     <Panel title="Backups" note="A backup holds the database and every uploaded file. Copy the backup folder to another disk to be safe if this one fails." actions={<ActionForm action={startBackup} className={styles.row}><Submit tone="primary">Back up now</Submit></ActionForm>}>
       <div className={styles.stack}>{old && last && <Notice tone="warn">The last backup is more than a week old.</Notice>}
         {last ? <Table label="Backups" head={["Made", "Name", { label: "Files", right: true }, { label: "Database", right: true }]}>{report.backups.map(entry => <tr key={entry.name}><td>{moment(entry.createdAt)}</td><td>{entry.name}</td><td data-align="right">{entry.files.toLocaleString("en-US")}</td><td data-align="right">{bytes(entry.bytes)}</td></tr>)}</Table> : <Empty>No backups yet.</Empty>}
-        <p className={styles.quiet}>Restoring is done on the server, with <code>./serrian restore</code>, or <code>npm run backup -- restore</code> without Docker, so it can’t happen by accident here.</p></div></Panel>
+        <p className={styles.quiet}>Restoring is done on the server, with <code>./serrian restore</code>, or <code>node tools/backup.mjs restore</code> without Docker, so it can’t happen by accident here.</p></div></Panel>
   </Page>;
 }
