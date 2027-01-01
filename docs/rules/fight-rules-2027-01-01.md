@@ -159,3 +159,20 @@ Code: `src/features/tabletop-battle/records.ts` (`shelve`) and `commands.ts` (`s
 - A Spell without a component can get one for the moment in the tabletop Spell calculator, like any other part.
 
 Code: `src/features/spell-construction/casting-terms.ts`. The test is named "M11: components".
+
+## A Spell that waits: Release (Delayed)
+
+"They can set it, however they can also alter it. The spell is tied to them, so it can be controlled by them. In fact in such a case the spell can be withdrawn. No Mana refund though."
+
+- **When they cast it, the caster sets when it goes off:** as soon as it is cast, later this Round at an Initiative they choose, or in another Round, as that begins or at an Initiative.
+- **Casting it is the same as always.** It takes its time and its Mana, hit points for missing Mana included, and the roll decides whether it works. Whoever can defend does so while it is being cast. If it fails, nothing waits.
+- **Until then the caster can change that moment, let it go off at once or withdraw it,** whenever nobody else has to decide something first. None of it costs Initiative, and the Mana never comes back.
+- **It goes off by itself,** before whoever acts at the same Initiative. It reaches whoever stands in its area at that moment.
+- **Nobody else is told when it goes off.** The caster and the G.O.D. see it in the combat window.
+- **It goes off even while its caster is paralyzed** (directions of December 29). They can't change it then. When the caster is unconscious, dead or gone, the G.O.D. says whether it still does.
+- If they are still casting when the moment comes, it goes off as soon as it is cast.
+- **After a fight no more Rounds begin.** The G.O.D. lets what still waits go off, or ends it, before the Scene goes on. Outside a fight nothing counts down, so a Spell is cast on the sheet at the moment it goes off.
+
+That changing it costs no Initiative, and what happens when the caster is unconscious, are our reading. The owner hasn't said.
+
+Code: `delay.ts`, `state.ts` (`release`) and `resolve.ts` (`setDelay`) in `src/features/tabletop-battle/`. The tests are named "M11: … delayed Spell".

@@ -1,6 +1,6 @@
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
-import {actor,checkpoints,mayAct,nextEvent,initiative,ordinary,ready,requireRule,settleFreeParticipants,type Battle,type Entry,type Locked} from "./state";
+import {actor,checkpoints,mayAct,nextEvent,initiative,ordinary,ready,release,requireRule,settleFreeParticipants,type Battle,type Entry,type Locked} from "./state";
 
 /** What it costs to break free from someone who is paralyzed. */
 export const FREE_ESCAPE=1;
@@ -86,7 +86,7 @@ export function advance(b:Battle):Entry[]{
   const event=nextEvent(b);
   requireRule(event.kind!=="none","There are no further events. Review the Round.");
   requireRule(event.kind!=="normal-opportunity"||event.initiative!==current.runtime.timelineInitiative,"A participant still has a choice.");
-  b.engine=clock.advanceInitiativeToNextEvent(current,checkpoints(b));
+  b.engine=event.kind==="release"?clock.advanceInitiativeTimeline(current,event.initiative):clock.advanceInitiativeToNextEvent(current,checkpoints(b));
   settleFreeParticipants(b);
   const results:Entry[]=[];
   for(const span of b.engine.pendingActions){
@@ -102,5 +102,6 @@ export function advance(b:Battle):Entry[]{
     }
     results.push({summary:actor(b,id).name+" finished "+span.label,actors:[id],evidence:{span,after:initiative(b,id).currentInitiative}});
   }
+  results.push(...release(b));
   return results;
 }

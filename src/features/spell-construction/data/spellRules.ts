@@ -322,7 +322,7 @@ export const serrianTideRules: SpellRuleProfile = {
     modifier('environmental-dependency', 'Environmental Dependency', -3, { mastery: 'Novice', guidance: 'Each use adds a specified environmental weakness or unusable condition.', stacking: 'multiple' }),
     modifier('backlash-risk', 'Backlash Risk', -5, { mastery: 'High Master', guidance: 'Each stack adds a risk that failure harms the caster.', stacking: 'multiple' }),
     modifier('expose-conceal', 'Expose/Conceal', 2, { mastery: 'Novice', guidance: 'Hides or reveals the magical effect.', stacking: 'single' }),
-    modifier('release-delayed', 'Release (Delayed)', 2, { mastery: 'Novice', guidance: 'Stores the spell for later release.', stacking: 'single' }),
+    modifier('release-delayed', 'Release (Delayed)', 2, { mastery: 'Novice', guidance: 'The caster sets when the Spell goes off. Until then they can change that moment or withdraw the Spell. Its Mana is not given back.', stacking: 'single' }),
     modifier('progressive-spell', 'Progressive Spell', 3, { mastery: 'Apprentice', guidance: 'Creates a tiered path tied to Practitioner Level. Progression conditions remain undefined.', stacking: 'single' }),
   ],
   masteryBands: [

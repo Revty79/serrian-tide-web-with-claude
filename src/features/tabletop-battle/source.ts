@@ -17,6 +17,7 @@ import {site} from "./admission";
 import {checkHandling} from "./inventory";
 import {handling,prepare} from "./equipment";
 import {aim,groups,pickPeople,selectSpell} from "./magic";
+import {reached} from "./delay";
 import {sources} from "./catalog";
 import {recognized,actor,initiative,mayAct,type Actor,type Review,type Measure,type Battle,type Locked,type Area} from "./state";
 import type {Selection} from "./model";
@@ -72,6 +73,7 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   ensure(!selection.risk||source.kind==="spell");
   if(selection.risk)choice.risksLife=true;
   ensure(selection.components===undefined||source.kind==="spell");
+  ensure(targeted||!selection.delay);
   choice.components=selection.components;
   let placed:ReturnType<typeof aim>|undefined;
   let picked:ReturnType<typeof pickPeople>={};
@@ -79,6 +81,8 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
     const {groups:spec,reach,terms}=await groups(tx,id,who.userId,source.ref);
     const most=terms.components?.count??0;
     ensure((selection.components??0)<=most,most?"Use up to "+most+(most===1?" component.":" components."):"This Spell has no component.");
+    ensure(!selection.delay||terms.delayed,"This Spell has no Release (Delayed).");
+    ensure(!selection.delay||!reached(selection.delay,b.engine.runtime),"Choose a moment that is still to come.");
     const spell=selectSpell(id,spec,selection.spell??[]);
     ensure((spell.targetIds[0]??id)===target.id);
     const visible=s&&a.at&&s.vision(a.at,{id:a.id,owner:a.player??""});
@@ -176,7 +180,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
     ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
   const {life,castingCircumstance,terms,componentsUsed}=(frozen.authoredData.casting??{}) as Partial<SpellCastPlan>;
-  const data={...picked,...(terms&&Object.values(terms).some(Boolean)?{terms:{...terms,...(terms.components?{used:componentsUsed}:{})}}:{}),...(called?{called}:{}),...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
+  const data={...picked,...(selection.delay?{delay:selection.delay}:{}),...(terms&&Object.values(terms).some(Boolean)?{terms:{...terms,...(terms.components?{used:componentsUsed}:{})}}:{}),...(called?{called}:{}),...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="life"?"Hit points, if it works":r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),

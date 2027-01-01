@@ -138,12 +138,12 @@ export async function openTable(database: string) {
     },
     /** Lets time pass until what someone began has landed. The one it's aimed at does nothing about it, and without a map is the only one in its area. */
     async land(actor: number, target: number) {
-      const { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
+      const { landingAreas, ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
       for (let i = 0; i < 40; i++) {
         const b = await table.battle(), span = b.engine.pendingActions.find(a => a.actorCharacterId === actor && b.work.some(w => w.id === a.id && !w.settled)), idle = ordinary(b)[0];
         const window = (await table.seen((tx, c, b) => windows(tx, b, c)))[0];
         if (span?.status === "completed") {
-          const areas = b.field ? [] : b.work.flatMap(w => !w.plan && !w.settled && w.review?.areas?.length ? [{ work: w.id, groups: w.review.areas.map(() => [target]) }] : []);
+          const areas = b.field ? [] : b.work.flatMap(w => !w.plan && !w.settled && landingAreas(b, w).length ? [{ work: w.id, groups: landingAreas(b, w).map(() => [target]) }] : []);
           await table.order({ op: "resolve", ...areas.length && { areas } });
           const work = (await table.battle()).work.find(w => w.id === span.id)!;
           if (work.plan && !work.settled) await table.order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" });

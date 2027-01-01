@@ -8,7 +8,7 @@ import {entries} from "./timeline";
 import {current,elsewhere,history} from "./records";
 import {grappleCost} from "@/features/tabletop-operations/round-continuity";
 import {recognized,actor,mayAct,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle} from "./state";
-import {decisions,going} from "./resolve";
+import {decisions,going,held} from "./resolve";
 import {windows} from "./response";
 import {combatConditionAlerts} from "@/features/tabletop-operations/combat-condition-alerts";
 import {readActivePoisons} from "@/features/poison/poison-service";
@@ -159,6 +159,6 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   const standing=mine?.owner===c.user?{ordinary:mine.ordinary,reaction:mine.reaction}:undefined;
   const automation=viewer||aside?undefined:{revision:saved!.revision,settings:control.settings,actors:control.actors,
     permissions:Object.entries(control.standing).map(([id,s])=>({id:Number(id),ordinary:s.ordinary,reaction:s.reaction}))};
-  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),standing,automation,costs,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),setup:viewer||aside?undefined:await setup(tx,c),events,aside,elsewhere:others,...active};
+  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),standing,automation,costs,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),held:held(b,viewer),setup:viewer||aside?undefined:await setup(tx,c),events,aside,elsewhere:others,...active};
 }
 export type BattleView=Awaited<ReturnType<typeof viewBattle>>;

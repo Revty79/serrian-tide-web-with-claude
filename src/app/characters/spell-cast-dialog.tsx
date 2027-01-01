@@ -281,6 +281,7 @@ export function SpellCastDialog({
                 <p>{plan.terms.components.about ? `${plan.terms.components.about}. ` : ""}Each component lowers the Mana cost. The Spell works without them too.</p>
               </div>
             ) : null}
+            {plan.terms.delayed ? <div className="spell-cast-dialog__section"><p>This Spell can wait before it goes off. Outside a fight nothing counts down, so cast it here at the moment it goes off.</p></div> : null}
             {plan.life ? (
               <div className="spell-cast-dialog__section is-warning">
                 <h3>Not enough Mana</h3>

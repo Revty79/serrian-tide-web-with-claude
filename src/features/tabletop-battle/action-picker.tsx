@@ -5,6 +5,7 @@ import type {AtTable} from "@/features/tabletop-session/commands";
 import type {BattleView} from "./read";
 import type {Area,Picked,Review} from "./state";
 import type {Selection} from "./model";
+import {describeDelay,type Delay} from "./delay";
 import type {Planner} from "./planner";
 import {adjusted,directed,reached,type Grid,type Spot} from "./area";
 import {reviewAction} from "./actions";
@@ -76,6 +77,19 @@ function Components({terms:{components:c}}:{terms:CastingTerms}){
       <small>{c.about?c.about+". ":""}Each of them lowers the Mana cost. The Spell works without them too.</small></label>;
 }
 const componentsFrom=(data:FormData,{components:c}:CastingTerms)=>!c?undefined:c.count>1?Number(data.get("components")):data.has("component")?1:0;
+/** When a delayed Spell goes off. Initiative counts down in a Round, so later means a lower number. */
+function Moment({table:{round,point},first}:{table:Table;first?:string}){
+  const [when,pick]=useState(first?"":"round");
+  return <>
+    <label className="st-field">When does it go off?<select className="st-control" name="when" value={when} onChange={e=>pick(e.target.value)}>
+      {first&&<option value="">{first}</option>}
+      <option value="round">In another Round</option>{point>0&&<option value="now">Later this Round</option>}</select></label>
+    {when==="round"&&<label className="st-field">In which Round?<input className="st-control" type="number" name="round" min={round+1} step={1} required defaultValue={round+1}/></label>}
+    {when&&<label className="st-field">At which Initiative?<input className="st-control" type="number" name="at" min={0} step={1} required={when==="now"} max={when==="now"?Math.ceil(point)-1:undefined}/>
+      <small>{when==="now"?"It is Initiative "+point+" now, and it counts down.":"Leave this empty and it goes off as that Round begins."}</small></label>}
+  </>;
+}
+const momentFrom=(data:FormData,round:number):Delay|undefined=>!data.get("when")?undefined:{round:data.get("when")==="now"?round:Number(data.get("round")),...data.get("at")?{at:Number(data.get("at"))}:{}};
 const counts={ally:" as an ally",enemy:" as an enemy"};
 
 export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;table:Table;actor:Table["participants"][number];scope:AtTable;refresh:()=>void}){
@@ -133,7 +147,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         e.preventDefault();if(!chosen)return;
         const data=new FormData(e.currentTarget);
         const groups=chosen.grouped?spell?.filter(g=>!g.area).map((g,i)=>g.self?[actor.id]:data.getAll("group"+i).map(Number)):undefined;
-        void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,...chosen.grouped?pickedFrom(data):{},components:chosen.grouped&&magic?componentsFrom(data,magic.terms):undefined,position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
+        void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,...chosen.grouped?pickedFrom(data):{},components:chosen.grouped&&magic?componentsFrom(data,magic.terms):undefined,delay:momentFrom(data,table.round),position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
           rounds:data.has("rounds")?Number(data.get("rounds")):undefined,hands:data.has("hands")?Number(data.get("hands")) as 1|2:undefined,
           distance:data.has("distance")?Number(data.get("distance")):undefined,
           firingMode:data.has("firingMode")?Number(data.get("firingMode")):undefined,
@@ -170,6 +184,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
             {spell?.filter(g=>g.area&&(!plan.grid||!g.shape)).map(g=><small key={g.id}>{groupLabel(g)} {g.range} · The G.O.D. confirms who is in this area at resolution.</small>)}
             {magic&&<PickPeople key={chosen.key} people={present(table)} reach={magic.reach}/>}
             {magic&&<Components key={chosen.key+"c"} terms={magic.terms}/>}
+            {magic?.terms.delayed&&<Moment key={chosen.key+"d"} table={table} first="As soon as it is cast"/>}
           </>:chosen.preparation?<><span>{chosen.preparation.stock}</span>
             {chosen.preparation.max&&<label className="st-field">Rounds to load<input name="rounds" className="st-control" type="number" min={1} max={chosen.preparation.max} required defaultValue={1}/></label>}
           </>:<label className="st-field">Target<select name="target" key={chosen.key} className="st-control" disabled={pending} required defaultValue="">
@@ -187,6 +202,8 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value>0?"+":""}{m.value}{m.successes?m.value===1||m.value===-1?" success":" successes":"%"}</span>)}
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}
         {facts.terms?.components&&<span>{facts.terms.used?"Components used · "+facts.terms.used+" of "+facts.terms.components.count:"Without its component"+(facts.terms.components.count===1?"":"s")}</span>}
+        {facts.delay&&<><span>Goes off · {describeDelay(facts.delay,table.round)}</span>
+          <small>Until then you can change that moment or withdraw the Spell. Its Mana is spent when it is cast. If they are still casting when the moment comes, it goes off as soon as it is cast.</small></>}
         {facts.position&&<span>Melee reach · {facts.position}</span>}
         {facts.areas?.map(g=>{
           const people=inside(table,actor.id,g,plan.grid,undefined,undefined,facts);
@@ -360,15 +377,28 @@ function Revive({scope,refresh,table,work,effect}:Controls&{work:number;effect:T
     <Reason/>
   </Task>;
 }
-/** Spells that act each Round. When one may have ended, the G.O.D. says so here. Otherwise they resolve it below. */
+/** A delayed Spell that waits. Its caster can let it go off, change its moment or withdraw it. */
+function Held({scope,refresh,table,spell:{work,caster,label,when,controls}}:Controls&{spell:Table["held"][number]}){
+  const order=(until:unknown)=>({kind:"battle" as const,token:table.token,order:{op:"delay" as const,actor:caster,work,until}});
+  return <details><summary>{label} waits · goes off {when}</summary>
+    {controls&&<>
+      <Task scope={scope} after={refresh} submit="Let it go off now" action={order("now")}/>
+      {!table.ended&&<details><summary>Change the moment</summary><Task scope={scope} after={refresh} submit="Change the moment" action={f=>order(momentFrom(f,table.round))}><Moment table={table}/></Task></details>}
+      <details><summary>Withdraw the Spell</summary><Task scope={scope} after={refresh} submit="Withdraw the Spell" action={order("withdraw")}><p>It never goes off. The Mana isn&rsquo;t given back.</p></Task></details>
+    </>}
+    {table.setup&&<details><summary>It can&rsquo;t go off any more</summary>
+      <Task scope={scope} after={refresh} submit="The Spell has ended" action={f=>({kind:"battle",token:table.token,order:{op:"endSpell",work,reason:f.get("reason")}})}><Reason/></Task></details>}
+  </details>;
+}
+/** Spells that wait, or that act each Round. When one may have ended, the G.O.D. says so here. Otherwise they resolve it below. */
 export function Going({scope,refresh,table}:Controls){
-  return table.going.map(s=>{
-    const line=s.label+" goes on · "+s.left;
+  return [...table.held.map(s=><Held key={"held"+s.work} scope={scope} refresh={refresh} table={table} spell={s}/>),...table.going.map(s=>{
+    const line=s.label+(s.left?" goes on · "+s.left:" goes off now");
     return !table.setup?<p key={s.work}>{line}</p>:<details key={s.work+""+s.asks} open={s.asks}><summary>{line}</summary>
-      {s.asks&&<p>It may have ended. Resolve it below if it still acts this Round.</p>}
+      {s.asks&&<p>It may have ended. Resolve it below if it still acts.</p>}
       <Task scope={scope} after={refresh} submit="The Spell has ended" action={f=>({kind:"battle",token:table.token,order:{op:"endSpell",work:s.work,reason:f.get("reason")}})}><Reason/></Task>
     </details>;
-  });
+  })];
 }
 export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
   const review=useRef<{token:string;effect:number}|null>(null);

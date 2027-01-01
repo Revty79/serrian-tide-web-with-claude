@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {calculateNormalTotalInitiative} from "@/features/tabletop-operations/initiative-runtime";
 import {roundedDecimalShare} from "@/lib/decimal";
-import {recognized,add,adjust,boundary,finish,initiative,ordinary,start,type Actor,type Battle} from "./state";
+import {recognized,add,adjust,boundary,finish,initiative,nextEvent,ordinary,release,start,unresolved,type Actor,type Battle} from "./state";
 import {advance,seal} from "./flow";
 import {measurePath} from "@/features/tabletop-operations/tactical-path";
 import {arrivals,contest,interrupt,land} from "./travel";
@@ -194,4 +194,39 @@ test("a discovered combatant remains unknown to other observers and explicit con
   adjust(field,{op:"reveal",actor:3,visible:true});
   adjust(field,{op:"reveal",actor:3,visible:false});
   assert.equal(recognized(field.actors[2],a),false);
+});
+
+test("a delayed Spell goes off at its moment, before whoever acts at the same Initiative, and a Round can't pass over it",()=>{
+  const waiting=(until:{round:number;at?:number})=>{
+    const b=setup(member(1),member(2,15));
+    cost(b,1,2);choice(b,1,"work1");advance(b);
+    const [work]=b.work;
+    Object.assign(work,{declaration:1,settled:true,stage:"waiting",until});
+    return {b,work};
+  };
+  // The slower one acts at 8 and the Spell is set for 8 too.
+  const {b,work}=waiting({round:1,at:8});
+  choice(b,1,"hold");
+  assert.deepEqual(nextEvent(b),{kind:"release",initiative:8});
+  assert.deepEqual(advance(b).map(e=>e.summary),["Participant 1 · Lift · goes off"]);
+  assert.deepEqual([b.engine.runtime.timelineInitiative,work.stage,work.settled,unresolved(b),ordinary(b)],[8,"released",false,[work],[]]);
+  work.settled=true;
+  assert.deepEqual(ordinary(b),[2]);
+
+  // Nobody has anything left to do, but the Spell still goes off this Round.
+  const late=waiting({round:1,at:0});
+  choice(late.b,1,"pass");
+  while(nextEvent(late.b).kind==="normal-opportunity"){if(ordinary(late.b).includes(2))choice(late.b,2,"pass");else advance(late.b);}
+  assert.throws(()=>boundary(late.b),/goes off first/);
+  advance(late.b);
+  assert.equal(late.work.stage,"released");
+
+  // One set for a later Round waits for it, even when that Round begins below the chosen Initiative.
+  const next=waiting({round:3,at:500});
+  for(const round of [2,3]){
+    choice(next.b,1,"pass");
+    while(nextEvent(next.b).kind!=="none"){if(ordinary(next.b).includes(2))choice(next.b,2,"pass");else advance(next.b);}
+    boundary(next.b);
+    assert.deepEqual([next.b.engine.runtime.roundNumber,release(next.b).length,next.work.stage],[round,round-2,round===3?"released":"waiting"]);
+  }
 });

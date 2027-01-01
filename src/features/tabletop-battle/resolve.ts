@@ -8,7 +8,7 @@ import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {openRolls} from "@/features/tabletop-multiplayer/reroll";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {resolveDeclaredDefensesIfReadyInTransaction,ruleOnDefenseInterventionInTransaction} from "@/features/tabletop-operations/defense-intervention-service";
-import {generateActionEffectPlanInTransaction,readEachRoundInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
+import {castFailedInTransaction,generateActionEffectPlanInTransaction,readEachRoundInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
   ruleIncomingActionEffectInTransaction,confirmActionEffectRulingInTransaction,declineActionEffectPlanInTransaction,withholdActionEffectsInTransaction,resolveManualActionEffectInTransaction} from "@/features/tabletop-operations/action-effect-plan-service";
 import {commitFirearmAttackTriggerInTransaction,fireFirearmAttackInTransaction,finalizeFirearmAttackConsequencesInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {reviveInTransaction} from "@/features/tabletop-operations/combat-spell-recovery-service";
@@ -21,7 +21,8 @@ import {site} from "./admission";
 import {areas} from "./magic";
 import {sizeKey,stance} from "./landing";
 import {syncConditions} from "./conditions";
-import {actor,landingAreas,mayHaveEnded,unresolved,type Battle,type Entry,type Work} from "./state";
+import {actor,landingAreas,mayHaveEnded,ready,release,unresolved,waits,type Battle,type Entry,type Work} from "./state";
+import {describeDelay,reached} from "./delay";
 import type {Order} from "./model";
 
 async function effects(tx:Tx,b:Battle,plan:number){
@@ -52,7 +53,7 @@ export async function decisions(tx:Tx,b:Battle){
   const results=[];
   for(const w of unresolved(b)){
     const plan=w.plan;
-    const areas=landingAreas(w);
+    const areas=landingAreas(b,w);
     results.push({work:w.id,label:actor(b,w.actor).name+" · "+w.label+(w.again?" · Round "+(w.again.done+1)+" of the Spell":""),defense:w.defense,
       away:openRulings(w).map(({id})=>({id,name:actor(b,id).name})),areas:!areas.length?undefined:areas.map(g=>({...g,size:g.shape?.missing?b.sizes?.[sizeKey(g)]:undefined})),caster:w.actor,leaveOut:w.review?.leaveOut,add:w.review?.add,plan,effects:plan?await effects(tx,b,plan):[]});
   }
@@ -60,18 +61,41 @@ export async function decisions(tx:Tx,b:Battle){
 }
 /** The Spells that act each Round, for whoever can see their caster. */
 export const going=(b:Battle)=>b.work.flatMap(w=>{
-  if(!w.again)return [];
+  if(!w.again)return w.stage==="released"&&!w.settled&&!w.plan&&mayHaveEnded(b,w)?
+    [{work:w.id,caster:w.actor,label:actor(b,w.actor).name+" · "+w.label,due:true,asks:true,left:""}]:[];
   const {done,rounds,more=0,open}=w.again,due=!w.settled,left=rounds-done;
   return [{work:w.id,caster:w.actor,label:actor(b,w.actor).name+" · "+w.label,due,asks:due&&mayHaveEnded(b,w),
-    left:left>0?left+" more "+(left===1?"Round":"Rounds"):open?"until the G.O.D. says it ends":"may linger, "+(rounds+more-done)+" more"}];
+    left:left>0?left+" more "+(left===1?"Round":"Rounds"):open?"until the G.O.D. says it ends":rounds+more>done?"may linger, "+(rounds+more-done)+" more":"this is its last Round"}];
 });
-/** The G.O.D. ends a Spell that acts each Round: it was countered, whoever it held is free, or its caster can't keep it up. */
+/** Delayed Spells that wait for their moment. Only the caster and the G.O.D. know about them. */
+export const held=(b:Battle,viewer?:number)=>b.work.flatMap(w=>w.stage!=="waiting"||viewer&&viewer!==w.actor?[]:[{work:w.id,caster:w.actor,
+  label:actor(b,w.actor).name+" · "+w.label,when:describeDelay(w.until!,b.engine.runtime.roundNumber),
+  controls:viewer?ready(actor(b,w.actor)):b.ended||!actor(b,w.actor).player&&ready(actor(b,w.actor))}]);
+/** The caster of a delayed Spell changes its moment, lets it go off now, or withdraws it. Mana never comes back (owner's ruling of January 1, 2027). */
+export function setDelay(b:Battle,{actor:id,work,until}:Extract<Order,{op:"delay"}>,god:boolean):Entry[]{
+  const w=b.work.find(w=>w.id===work&&w.actor===id&&w.stage==="waiting"),a=actor(b,id),{roundNumber,timelineInitiative}=b.engine.runtime;
+  ensure(w,"That Spell isn't waiting any more.");
+  // After the fight no more Rounds begin, so the G.O.D. can let go of what still waits.
+  ensure(ready(a)||god&&b.ended,a.name+" can't change a Spell now.");
+  const entry={actors:[id],personal:true,private:a.hidden,evidence:{was:w.until,until}},name=a.name+" · "+w.label+" · ";
+  if(until==="withdraw"){
+    w.stage="released";
+    return [{...entry,summary:name+"withdrawn. No Mana comes back."}];
+  }
+  ensure(until==="now"||!b.ended,"The fight is over, so no more Rounds begin. Let it go off now, or withdraw it.");
+  ensure(until==="now"||!reached(until,b.engine.runtime),"Choose a moment that is still to come.");
+  w.until=until==="now"?{round:roundNumber,at:timelineInitiative}:until;
+  return until==="now"?release(b):[{...entry,summary:name+"goes off "+describeDelay(until,roundNumber)+"."}];
+}
+/** The G.O.D. ends a Spell that acts each Round, or that still waits: it was countered, whoever it held is free, or its caster can't keep it up. */
 export function endSpell(b:Battle,order:Extract<Order,{op:"endSpell"}>):Entry[]{
-  const w=b.work.find(w=>w.id===order.work&&w.again);
+  const w=b.work.find(w=>w.id===order.work&&(w.again||w.stage==="waiting"||w.stage==="released"&&!w.settled));
   ensure(w&&(w.settled||!w.plan),"That Spell isn't going on, or its effects are still under review.");
+  const secret=w.stage==="waiting";
+  if(secret)w.stage="released";
   delete w.again;delete w.away;
   w.settled=true;
-  return [{summary:actor(b,w.actor).name+" · "+w.label+" · has ended",actors:[w.actor],evidence:order}];
+  return [{summary:actor(b,w.actor).name+" · "+w.label+" · has ended",actors:[w.actor],personal:secret,evidence:order}];
 }
 async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promise<Entry>{
   const result=w.plan&&await effects(tx,b,w.plan);
@@ -82,7 +106,10 @@ async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promis
     delete w.portion;
     delete w.plan;
   }
-  if(done&&w.again)w.again.done++;
+  if(done&&w.stage==="storing"){
+    w.stage="waiting";
+    delete w.plan;
+  }else if(done&&w.again)w.again.done++;
   else if(status==="applied"&&!w.shot&&w.plan){
     const lasts=await readEachRoundInTransaction(tx,w.plan);
     const spell=lasts&&w.rounds?{rounds:w.rounds,groups:lasts.groups}:lasts;
@@ -92,8 +119,9 @@ async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promis
   const rolls=await rows(tx,sql`select r.id,coalesce((select (m.mechanical_snapshot#>>'{resolution,resultTotal}')::int from campaign_session_roll_amendment m
       where m.roll_id=r.id and m.kind='correction' order by m.id desc limit 1),r.result_total) as result,r.label from campaign_session_roll r
     where r.encounter_id=${b.encounter} and r.pending_action_id=${w.id} order by r.id`);
-  return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(done?status:"G.O.D. review needed"),
-    actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}};
+  const secret=w.stage==="waiting";
+  return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(secret?"cast. It goes off "+describeDelay(w.until!,b.engine.runtime.roundNumber)+".":done?status:"G.O.D. review needed"),
+    personal:secret,actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}};
 }
 export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleAway"|"ruleEffect"|"ruleHit"|"revive"}>){
   ensure(!c.player);
@@ -186,16 +214,16 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       logs.push(await report(tx,b,w,await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason),order.reason));
     }
   }else{
-    const s=due.some(w=>!w.plan&&landingAreas(w).length)&&b.field?await site(tx,c,b.field):undefined;
+    const s=due.some(w=>!w.plan&&landingAreas(b,w).length)&&b.field?await site(tx,c,b.field):undefined;
     const grid=s&&{width:s.area.width,height:s.area.height,wrap:s.wrap,feet:s.field.feet};
     const selected=new Map(order.areas?.map(s=>[s.work,s.groups]));
-    ensure(selected.size===(order.areas?.length??0)&&[...selected.keys()].every(id=>due.some(w=>w.id===id&&!w.plan&&landingAreas(w).length)));
+    ensure(selected.size===(order.areas?.length??0)&&[...selected.keys()].every(id=>due.some(w=>w.id===id&&!w.plan&&landingAreas(b,w).length)));
     ensure(due.some(w=>!w.plan&&!w.defense?.length),"Resolve the outstanding rulings first.");
     ensure(!due.some(w=>openRulings(w).length),"Rule on the targets who left first.");
     const choosing=(await openRolls(tx,c,b)).find(r=>r.second&&due.some(w=>w.id===r.work));
     ensure(!choosing,choosing?.name+" is choosing between two rolls.");
     for(const w of due){
-      if(w.plan||w.defense?.length||w.aim||w.again)continue;
+      if(w.plan||w.defense?.length||w.aim||w.again||w.stage)continue;
       if(w.gear||w.equipment){
         await reconcileFirearmPreparationAfterResponderInTransaction(tx,w.declaration!,c.user);
         const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_action_declaration
@@ -232,10 +260,18 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
             w.plan=await finalizeFirearmAttackConsequencesInTransaction(tx,ctx,c.user,w.shot);
           logs.push({summary:w.label+" · "+result.roundsConsumed+" fired",actors:[w.actor],evidence:result});
         }else{
-          const zones=landingAreas(w);
-          const inside=areas(b,w.actor,zones,selected.get(w.id)??zones.map(()=>({})),grid,w.review);
+          const later=waits(b,w);
+          if(later&&!await castFailedInTransaction(tx,ctx,god,w.declaration!)){
+            w.stage="storing";
+            w.until=w.review!.delay;
+          }
+          const zones=landingAreas(b,w);
+          // A delayed Spell that fails never reaches the places it was meant for.
+          const inside=later?w.stage?{}:Object.fromEntries((w.review?.areas??[]).map(g=>[g.id,[]])):
+            areas(b,w.actor,zones,selected.get(w.id)??zones.map(()=>({})),grid,w.review);
           w.plan=await generateActionEffectPlanInTransaction(tx,ctx,god,w.declaration!,undefined,inside,
-            {stance:stance(b,w.actor,w.review),measured:w.review?.measured??{}},w.again?.done);
+            {stance:stance(b,w.actor,w.review),measured:w.review?.measured??{}},
+            w.stage==="storing"?{portion:0,part:"stored"}:w.again?{portion:(w.stage?1:0)+w.again.done,part:"again"}:w.stage?{portion:1,part:"released"}:undefined);
           if(zones.length)logs.push({summary:w.label+" reaches "+([...new Set(Object.values(inside).flat())].map(id=>actor(b,id).name).join(", ")||"nobody")+".",
             actors:[w.actor],private:true,evidence:{areas:zones,inside}});
         }

@@ -5,7 +5,7 @@ import {skillExtension} from "@/db/skill-schema";
 import {parseSpellDocument} from "@/features/spell-construction/spellDocumentCodec";
 import {resolveItemPowerConstruction} from "@/features/items/item-powers";
 import {analyzeSpellTargetGroups,spellReach,type SpellReach} from "@/features/spell-construction/spell-target-groups";
-import type {CastingTerms} from "@/features/spell-construction/casting-terms";
+import {castingTerms,type CastingTerms} from "@/features/spell-construction/casting-terms";
 import {prepareCharacterSpellCastInTransaction} from "@/features/characters/character-spell-runtime-service";
 import {resolveSpellCastTargetSelection} from "@/features/characters/character-spell-runtime";
 import {rangeLimit} from "@/features/spell-construction/combat-range";
@@ -33,7 +33,7 @@ async function itemGroups(tx:Tx,power:number):Promise<Spec>{
     .where(and(eq(itemPower.id,power),eq(itemPower.trigger,"activated")));
   ensure(source);
   const list:TargetGroup[]=[];
-  let reach=nobody;
+  let reach=nobody,terms:CastingTerms={};
   const document=source.document??source.learned;
   const [effect]=await tx.select({id:itemPowerEffect.id}).from(itemPowerEffect).where(eq(itemPowerEffect.itemPowerId,power)).limit(1);
   if(!document||effect)list.push({id:"",label:"Item target",range:null,area:false,self:false,capacity:1});
@@ -41,12 +41,14 @@ async function itemGroups(tx:Tx,power:number):Promise<Spec>{
     const magic=resolveItemPowerConstruction(parseSpellDocument(document),source.level);
     ensure(magic.adapter.valid,"Check the item’s Magic before using it.");
     reach=spellReach(magic.spell);
+    // An Item costs no Mana, so its components lower nothing.
+    terms={...castingTerms(magic.spell),components:undefined};
     for(const g of analyzeSpellTargetGroups(magic.spell,magic.adapter.effects).groups){
       ensure(g.id);
       list.push(describe(g));
     }
   }
-  return {groups:list,reach,terms:{}};
+  return {groups:list,reach,terms};
 }
 
 export async function groups(tx:Tx,id:number,user:string,ref:string):Promise<Spec>{

@@ -606,7 +606,7 @@ export function planSpellCast(input: {
       : issues,
     targetGroups,
     reach: spellReach(effectiveSpell),
-    terms: { ...castingTerms(effectiveSpell), components },
+    terms: { ...castingTerms(effectiveSpell), ...(components ? { components } : {}) },
     componentsUsed,
     automaticEffects: plannedAutomaticEffects,
     automaticApplications,

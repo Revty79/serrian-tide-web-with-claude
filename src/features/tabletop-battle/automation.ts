@@ -148,7 +148,7 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
   if(due.length){
     const unsure=due.find(w=>!w.plan&&mayHaveEnded(b,w));
     if(unsure)return wait(unsure.label+" may have ended. Resolve it if it still acts this Round, or end it.");
-    if(due.some(w=>w.plan||w.defense?.length||w.away?.length||landingAreas(w).some(g=>!g.spot||g.shape?.missing&&!b.sizes?.[sizeKey(g)])))return wait("Review outstanding effects, defenses, areas or targets who left.");
+    if(due.some(w=>w.plan||w.defense?.length||w.away?.length||landingAreas(b,w).some(g=>!g.spot||g.shape?.missing&&!b.sizes?.[sizeKey(g)])))return wait("Review outstanding effects, defenses, areas or targets who left.");
     const requires:FunctionKey[]=["attack","defense","damage","armor","conditions","forced"];
     if(due.some(w=>w.review?.targets))requires.push("magic");
     const rolls=(await openRolls(tx,c,b)).filter(r=>due.some(w=>w.id===r.work)),choosing=rolls.find(r=>r.second);

@@ -8,6 +8,7 @@ import type {AreaShape} from "@/features/spell-construction/area-shape";
 import type {EachRound} from "@/features/spell-construction/each-round";
 import type {CastingTerms} from "@/features/spell-construction/casting-terms";
 import type {Spot} from "./area";
+import {reached,type Delay} from "./delay";
 import type {Entrant,Order,PickAction} from "./model";
 
 export type Actor={
@@ -48,6 +49,8 @@ export type Picked={leaveOut?:number[];add?:{id:number;as?:"ally"|"enemy"}[]};
 export type Review=Picked&{position?:string;areas?:Area[];
   /** What the Spell's own modifiers mean for this casting, and how many of its components the caster uses. */
   terms?:CastingTerms&{used?:number};
+  /** When it goes off, if the caster lets it wait. */
+  delay?:Delay;
   /** Distances the map measured when it began, in feet, for ranges that are met. */
   measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:SignedRollModifier[];
   /** The Mana this takes is more than the caster has. Without `risked` it can't begin.
@@ -64,7 +67,9 @@ export type Work={id:number;actor:number;source:string;label:string;reason?:stri
   /** It acts each Round while it lasts: how often it has so far, and the areas in which it does. */
   again?:EachRound&{done:number;groups:string[]};
   /** How many Rounds the G.O.D. said it lasts, where its own text leaves that open. */
-  rounds?:number};
+  rounds?:number;
+  /** A delayed Spell: cast and being paid for, waiting for its moment, or going off. */
+  stage?:"storing"|"waiting"|"released";until?:Delay};
 export type Battle={
   control?:import("./policy").Control;
   encounter:number;scene:number;title:string;prepared?:number;token:string;
@@ -132,6 +137,7 @@ export function add(b:Battle,a:Actor,nextRound:boolean){
 }
 export function boundary(b:Battle){
   requireRule(!b.actors.some(a=>a.disposition!==undefined),"Resolve suspended actions first.");
+  requireRule(nextEvent(b).kind!=="release","A delayed Spell goes off first.");
   b.engine=beginRound(b.engine,true);
   const waiting=b.actors.filter(a=>a.waiting);
   for(const a of waiting){
@@ -152,16 +158,41 @@ export function checkpoints(b:Battle){
   }
   return stops;
 }
-export function nextEvent(b:Battle){
-  return clock.getNextInitiativeTimelineEvent(b.engine,checkpoints(b));
+/** What comes next. A delayed Spell that goes off comes before whoever has their turn at the same point. */
+export function nextEvent(b:Battle):clock.InitiativeTimelineEvent|{kind:"release";initiative:number}{
+  const event=clock.getNextInitiativeTimelineEvent(b.engine,checkpoints(b)),{roundNumber}=b.engine.runtime;
+  const next=Math.max(...b.work.flatMap(({stage,until})=>stage==="waiting"&&until?.round===roundNumber?until.at??[]:[]));
+  const first=event.kind==="none"||next>event.initiative||next===event.initiative&&event.kind==="normal-opportunity";
+  return Number.isFinite(next)&&first?{kind:"release",initiative:next}:event;
 }
 export function unresolved(b:Battle){
   return b.work.filter(w=>w.declaration&&!w.settled&&b.engine.pendingActions.some(a=>a.id===w.id&&(a.status==="completed"||w.portion&&a.status==="active")));
 }
+/** The caster set a later moment, so this Spell waits once it is cast. */
+export const waits=(b:Battle,{stage,review}:Work)=>!stage&&!!review?.delay&&!reached(review.delay,b.engine.runtime);
 /** The areas that an action reaches when it lands. In a later Round those where it still acts. */
-export const landingAreas=(w:Work)=>(w.review?.areas??[]).filter(g=>!w.again||w.again.groups.includes(g.id));
-/** Whether a Spell still acts this Round is the G.O.D.'s decision: it only lingers, its end is something they see, or its caster is out. */
-export const mayHaveEnded=(b:Battle,{again,actor:id}:Work)=>!!again&&(!!again.open||again.done>=again.rounds||!ready(actor(b,id)));
+export const landingAreas=(b:Battle,w:Work)=>w.stage==="storing"||waits(b,w)?[]:(w.review?.areas??[]).filter(g=>!w.again||w.again.groups.includes(g.id));
+/** Whether a Spell still acts this Round is the G.O.D.'s decision: it only lingers, its end is something they see, or its caster is out.
+ * A delayed Spell goes off while its caster is paralyzed. */
+export function mayHaveEnded(b:Battle,{again,stage,actor:id}:Work){
+  const a=actor(b,id);
+  return again?!!again.open||again.done>=again.rounds||!ready(a):stage==="released"&&(!!a.unable||!!a.absent);
+}
+/** It comes due by itself. Whoever has gone is out of its reach. */
+export function comeDue(b:Battle,w:Work){
+  w.settled=false;
+  delete w.plan;
+  w.away=aimedAt(w).filter(id=>actor(b,id).absent).map(id=>({id,lands:false,reason:"They have left."}));
+}
+/** Delayed Spells go off at their moment, whatever has become of their caster. */
+export function release(b:Battle):Entry[]{
+  return b.work.flatMap(w=>{
+    if(w.stage!=="waiting"||!reached(w.until!,b.engine.runtime))return [];
+    w.stage="released";
+    comeDue(b,w);
+    return [{summary:actor(b,w.actor).name+" · "+w.label+" · goes off",actors:[w.actor]}];
+  });
+}
 /** Spells that act each Round come due again as a new Round begins, before anyone acts. */
 export function renew(b:Battle):Entry[]{
   return b.work.flatMap(w=>{
@@ -171,10 +202,7 @@ export function renew(b:Battle):Entry[]{
       delete w.again;
       return [{summary:actor(b,w.actor).name+" · "+w.label+" · has ended",actors:[w.actor]}];
     }
-    w.settled=false;
-    delete w.plan;
-    // Whoever has gone is out of its reach.
-    w.away=aimedAt(w).filter(id=>actor(b,id).absent).map(id=>({id,lands:false,reason:"They have left."}));
+    comeDue(b,w);
     return [];
   });
 }

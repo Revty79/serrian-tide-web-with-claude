@@ -4,6 +4,7 @@ import {point} from "@/features/tabletop-map/model";
 import {RUNTIME_DURATION_KINDS} from "@/features/mechanical-effects/models";
 import {CHARACTER_MAGIC_SYSTEMS} from "@/features/active-state/active-mana";
 import {lastingChanges} from "./lasting-changes";
+import type {Delay} from "./delay";
 
 const positive=z.int().positive().max(2147483647);
 const id=z.int().min(-2147483647).max(2147483647).refine(x=>x!==0);
@@ -11,6 +12,7 @@ const reason=z.string().trim().min(1).max(600);
 const label=z.string().trim().min(1).max(120);
 const size=z.int().min(1).max(32);
 const fact=z.number().positive().max(1e9);
+const delay=z.strictObject({round:positive,at:z.number().nonnegative().max(1e6).optional()}) satisfies z.ZodType<Delay>;
 export const entrant=z.strictObject({
   character:id.optional(),creature:positive.optional(),side:z.enum(["ally","enemy","neutral"]),hidden:z.boolean(),
   mode:label.optional(),at:point.optional(),width:size,height:size,
@@ -30,6 +32,8 @@ export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),ta
   called:z.int().min(0).max(9).optional(),
   // How many of its components the caster uses. Each one takes Mana off.
   components:z.int().min(0).max(100).optional(),
+  // When a Spell goes off that was made to wait.
+  delay:delay.optional(),
   // Short of Mana, and casting anyway. If the Spell works it takes hit points.
   risk:z.literal(true).optional()});
 export type Selection=z.infer<typeof selection>;
@@ -115,6 +119,8 @@ export const order=z.discriminatedUnion("op",[
   // Who a Spell brings back to life, and for how many Rounds when they live only as long as it lasts.
   z.strictObject({op:z.literal("revive"),work:positive,effect:positive,people:z.array(id).min(1).max(100),rounds:positive.max(1000).optional(),reason}),
   z.strictObject({op:z.literal("endSpell"),work:positive,reason}),
+  // The caster of a Spell that waits changes its moment, lets it go off now, or withdraws it.
+  z.strictObject({op:z.literal("delay"),actor:id,work:positive,until:z.union([z.enum(["now","withdraw"]),delay])}),
   z.strictObject({op:z.literal("permit"),opportunity:positive,mode:z.enum(["tackle","intervention"]),label,reason,
     cost:fact.optional(),target:z.number().min(-100000).max(100000).optional()}),
   z.strictObject({op:z.literal("awareness"),opportunity:positive,allow:z.boolean(),reason}),

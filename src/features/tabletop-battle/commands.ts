@@ -12,14 +12,14 @@ import {readBorrowedLivesInTransaction} from "@/features/tabletop-operations/com
 import {restoreCreatureAbilityUseInTransaction} from "@/features/tabletop-operations/creature-ability-uses-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import type {Command,Order} from "./model";
-import {actor,adjust,boundary,finish,rawMagic,renew,unresolved,type Battle,type Entry} from "./state";
+import {actor,adjust,boundary,finish,rawMagic,release,renew,unresolved,type Battle,type Entry} from "./state";
 import {initiate,reinforce,placement,site} from "./admission";
 import {gripTarget,settleContests,ruleGrip} from "./grapple";
 import {settleContact,endWork} from "./contact";
 import {comeBack,depart,giveUp} from "./departure";
 import {giveLife} from "./casting";
 import {interrupt} from "./travel";
-import {endSpell,resolve} from "./resolve";
+import {endSpell,held,resolve,setDelay} from "./resolve";
 import {handleRequest} from "./inventory";
 import {distanceRequest} from "./range";
 import {balances} from "./timeline";
@@ -45,7 +45,7 @@ const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
   "release","stop","cure","giveBack","affect","unaffect","side","reveal"]);
-const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range"]);
+const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range","delay"]);
 
 /** Everyone shares one clock, so a paused Scene, a paused fighter or an undecided trap holds the fight.
  * The others can still make their own choices while one of them is paused. */
@@ -64,6 +64,8 @@ async function close(tx:Tx,c:Context,b:Battle){
   ensure(!c.player&&c.session&&b.ended&&!b.reconciled);
   ensure(!b.actors.some(a=>a.disposition!==undefined||a.frozen?.action),"Wait for each outstanding action decision.");
   ensure(!b.engine.pendingActions.some(p=>p.status==="active"),"Resolve the actions that continued after combat.");
+  const [spell]=held(b);
+  ensure(!spell,spell?.label+" still waits to go off. Let it go off, or end it, first.");
   const borrowed=await readBorrowedLivesInTransaction(tx,b.encounter);
   ensure(!borrowed.length,borrowed.map(id=>actor(b,id).name).join(", ")+": alive only while a Spell lasts. End it under Manage participant, with Take off a bonus, penalty or condition.");
   await prepareTabletopLifecycleMutationInTransaction(tx,{entityKind:"encounter",entityId:b.encounter},
@@ -75,11 +77,11 @@ async function close(tx:Tx,c:Context,b:Battle){
 async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"|"setAside"|"takeUp"}>):Promise<Entry[]>{
   if(o.op==="policy"||o.op==="standing"||o.op==="assign"||o.op==="take")return configure(b,c,o);
   if(c.player){
-    ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="respond")&&o.actor===c.player);
+    ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="respond"||o.op==="delay")&&o.actor===c.player);
     ensure(b.actors.some(a=>a.id===c.player&&a.player===c.user));
     ensure(!(o.op==="giveUp"||o.op==="disposition"&&!o.resume)||!rawMagic(b,o.actor),"Raw magic is taking your life. Your G.O.D. says whether it can still be stopped.");
-  }else if(o.op==="choose"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"){
-    ensure(!actor(b,o.actor).player||(o.op==="giveUp"||o.op==="disposition")&&rawMagic(b,o.actor),"That decision belongs to the Player.");
+  }else if(o.op==="choose"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="delay"){
+    ensure(!actor(b,o.actor).player||o.op==="delay"&&b.ended||(o.op==="giveUp"||o.op==="disposition")&&rawMagic(b,o.actor),"That decision belongs to the Player.");
   }
   if(o.op==="pause"){
     ensure(o.paused!==b.paused);
@@ -121,13 +123,14 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     return [{summary:"G.O.D. reopened the simultaneous choices. Nothing was spent.",actors:[],evidence:o}];
   }
   ensure(!b.sealed.length||o.op==="choose","Waiting for the rest of the simultaneous choices.");
-  ensure(!b.ended||["grant","recover","disposition","giveUp","step","reconcile","award","stop","release"].includes(o.op),"Combat has ended.");
+  ensure(!b.ended||["grant","recover","disposition","giveUp","step","reconcile","award","stop","release","delay"].includes(o.op),"Combat has ended.");
   switch(o.op){
     case "correct":return correct(tx,c,b,o);
     case "condition":return ruleCondition(tx,c,b,o);
     case "wake":return ruleWake(tx,c,b,o);
     case "giveUp":return giveUp(tx,c,b,o);
     case "giveLife":return giveLife(tx,b,o);
+    case "delay":return setDelay(b,o,!c.player);
     case "poison":return poison(tx,c,b,o);
     case "cure":return cure(tx,c,b,o);
     case "giveBack":{
@@ -166,7 +169,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     case "round":
       await newPools(tx,c,b);
       boundary(b);
-      return [{summary:"Began Round "+b.engine.runtime.roundNumber,actors:[],evidence:b.engine.participants},...renew(b),...await roundWeather(tx,c,b)];
+      return [{summary:"Began Round "+b.engine.runtime.roundNumber,actors:[],evidence:b.engine.participants},...renew(b),...release(b),...await roundWeather(tx,c,b)];
     case "join":{
       const a=await reinforce(tx,c,b,o);
       return [{summary:a.name+(o.nextRound?" will join next Round.":" arrived."),actors:[a.id],evidence:o}];

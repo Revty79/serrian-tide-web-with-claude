@@ -404,7 +404,7 @@ test("M5: a Cycle of Rebirth lasts for its Rounds, nobody dies of their wounds m
   // It heals and drains each Round, for as many Rounds as the G.O.D. said it lasts. This one is written in words only.
   const due = (await battle()).work.find(w => w.again && !w.settled)!;
   assert.deepEqual([due.label, due.again?.rounds, due.again?.more], ["Cycle of Rebirth", 2, undefined]);
-  await order({ op: "resolve", areas: [{ work: due.id, groups: landingAreas(due).map(() => [worse]) }] });
+  await order({ op: "resolve", areas: [{ work: due.id, groups: landingAreas(await battle(), due).map(() => [worse]) }] });
   const [{ effects }] = await seen((tx, _, b) => decisions(tx, b));
   assert.deepEqual(effects.map(e => e.manual?.notes.at(-1)), ["Each Round: allies in the area", "Each Round: enemies in the area"]);
   await order({ op: "ruleEffect", work: due.id, decision: "record", reason: "The rest by hand" });
@@ -938,4 +938,109 @@ test("M11: components only make a Spell cheaper, and it is cast without them too
   assert.deepEqual([shown.terms, mana(shown)], [{ components: { count: 2, about: "Ash and lamp oil" }, used: 1 }, one.finalManaCost]);
   await land(mage, target);
   assert.deepEqual([await spent(), (await lost(target))[0] > 0], [without.finalManaCost + one.finalManaCost, true]);
+});
+
+const held = async () => (await table.views()).map(view => view?.kind === "battle" ? view.held.map(({ label, when, controls }) => [label, when, controls]) : []);
+const stored = async () => (await battle()).work.find(w => w.stage === "waiting");
+test("M11: the caster of a delayed Spell sets its moment, changes it and withdraws it, and no Mana comes back", async () => {
+  await rewrite([{ quantity: 4 }], "Combat Round", 0, [{ ruleId: "release-delayed" }]);
+  const { dice } = await import("../fixtures/table.mjs"), { ordinary } = await import("@/features/tabletop-battle/state");
+  const begin = async (delay?: { round: number; at?: number }, fails = false) => {
+    const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob", { CON: 60 }), foe = await character("Foe", "god", { CON: 60 }, true);
+    await open(mage, friend, foe); await table.map({ [mage]: { x: 5, y: 5 }, [friend]: { x: 30, y: 30 } });
+    await start({ character: mage, side: "ally" }, { character: friend, side: "ally" }, { character: foe, side: "enemy", at: { x: 11, y: 5 } });
+    await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+    if (fails) { await order({ op: "affect", actor: mage, name: "Dazzled", what: "next:attack", amount: -50, lasts: "scene", reason: "Dust" }); dice.length = 0; dice.push(15); }
+    const review = await cast(mage, "Cinder Burst", mage, { distance: undefined, areas: [{ at: { x: 11, y: 5 } }], delay });
+    const mine = { id: mage, user: "ann" }, change = async (until: "now" | "withdraw" | { round: number; at?: number }, who: { id: number; user: string } | null = mine) =>
+      order({ op: "delay", actor: mage, work: (await stored())!.id, until }, who ?? undefined);
+    return { mage, friend, foe, review, mine, change, mana: async () => (await rows<{ spent: number }>("select mana_spent spent from campaign_character_active_mana where character_id=$1", [mage]))[0].spent };
+  };
+  await assert.rejects(begin({ round: 1 }), /still to come/);
+  const { mage, friend, foe, review, change, mana } = await begin({ round: 2 });
+  assert.deepEqual([review.delay, review.terms], [{ round: 2 }, { delayed: true }]);
+  await land(mage, mage);
+  const paid = await mana();
+  assert.ok(paid > 0);
+  // It is cast, and nobody is hurt. Only its caster and the G.O.D. know when it goes off.
+  assert.deepEqual([await lost(foe), await held()], [[0], [[["Mage · Cinder Burst", "as Round 2 begins", false]], [["Mage · Cinder Burst", "as Round 2 begins", true]], []]]);
+  const read = (await table.views()).map(view => /cast\. It goes off as Round 2 begins/.test(JSON.stringify(view?.kind === "battle" && view.events))), moments = JSON.stringify(await rows("select * from tabletop_moment where session_id=$1", [table.session]));
+  assert.deepEqual([read, /goes off/.test(moments)], [[true, true, false], false]);
+  await assert.rejects(change({ round: 3 }, { id: friend, user: "bob" }));
+  await assert.rejects(change({ round: 3 }, null), /belongs to the Player/);
+  await assert.rejects(change({ round: 1, at: 1000 }), /still to come/);
+  await change({ round: 3, at: 5 });
+  assert.equal((await held())[1][0][1], "in Round 3, at Initiative 5");
+  await nextRound(); await nextRound();
+  assert.deepEqual([(await battle()).engine.runtime.roundNumber, await lost(foe)], [3, [0]]);
+  // Its caster is paralyzed and can't change it any more, but it still goes off, at whoever stands there by then.
+  await order({ op: "freeze", actor: mage, aware: true, reason: "Held fast" });
+  await assert.rejects(change("withdraw"), /can't change a Spell now/);
+  for (let i = 0; i < 20 && await stored(); i++) {
+    const idle = ordinary(await battle())[0];
+    if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }, idle === friend ? { id: friend, user: "bob" } : undefined);
+    else await order({ op: "step" });
+  }
+  assert.equal((await battle()).engine.runtime.timelineInitiative, 5);
+  assert.ok((await log()).includes("Mage · Cinder Burst · goes off"));
+  await order({ op: "resolve" });
+  assert.deepEqual([await lost(friend), await mana(), await held()], [[0], paid, [[], [], []]]);
+  assert.ok((await lost(foe))[0] > 0);
+
+  // Withdrawn: it never goes off, and the Mana is gone.
+  const second = await begin({ round: 2 });
+  await land(second.mage, second.mage);
+  const spent = await second.mana();
+  await second.change("withdraw");
+  await nextRound();
+  assert.deepEqual([await lost(second.foe), await second.mana(), await held()], [[0], spent, [[], [], []]]);
+
+  // Let go at once, and one that failed never waits at all.
+  const third = await begin({ round: 9 });
+  await land(third.mage, third.mage);
+  await third.change("now");
+  await order({ op: "resolve" });
+  assert.ok((await lost(third.foe))[0] > 0);
+  const missed = await begin({ round: 2 }, true);
+  await land(missed.mage, missed.mage);
+  assert.deepEqual([await lost(missed.foe), await held(), await stored()], [[0], [[], [], []], undefined]);
+
+  // The caster is knocked out: the G.O.D. says whether it goes off. After the fight, what still waits has to be settled first.
+  const last = await begin({ round: 3 });
+  await land(last.mage, last.mage);
+  await order({ op: "finish", reason: "Over" });
+  await assert.rejects(order({ op: "reconcile", reason: "Over" }), /still waits to go off/);
+  await last.change("now", null);
+  await order({ op: "resolve" });
+  assert.ok((await lost(last.foe))[0] > 0);
+  await order({ op: "reconcile", reason: "Over" });
+  await rewrite([{ quantity: 4 }], "Combat Round");
+  await assert.rejects(begin({ round: 2 }), /no Release \(Delayed\)/);
+});
+
+test("M11: a delayed Spell takes its caster's hit points when it is cast, and acts each Round from its own moment on", async () => {
+  await rewrite([{ quantity: 4, description: "Each Round: everyone in the area" }], "2 Combat Rounds", 0, [{ ruleId: "release-delayed" }]);
+  const { readActiveManaInTransaction, spendActiveManaInTransaction } = await import("@/features/active-state/active-mana-service");
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), foe = await character("Foe", "god", { CON: 60 }, true);
+  const { pools: [{ currentMana }] } = await db.transaction(tx => readActiveManaInTransaction(tx, mage));
+  await db.transaction(tx => spendActiveManaInTransaction(tx, { characterId: mage, system: "Spellcraft", amount: currentMana - 1 }));
+  await open(mage, foe); await start({ character: mage, side: "ally" }, { character: foe, side: "enemy" });
+  await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+  const { life } = await cast(mage, "Cinder Burst", foe, { delay: { round: 2 }, risk: true });
+  await land(mage, foe);
+  const given = async () => (await rows<{ burned: number }>("select burned_hp burned from campaign_character_active_health where character_id=$1", [mage]))[0]?.burned ?? 0;
+  assert.ok(life!.hitPoints > 0);
+  assert.deepEqual([await given(), await lost(foe)], [life!.hitPoints, [0]]);
+  const hurt: number[] = [];
+  for (const left of ["1 more Round", undefined]) {
+    await nextRound();
+    const due = (await battle()).work.find(w => w.stage === "released" && !w.settled)!;
+    await order({ op: "resolve", areas: [{ work: due.id, groups: [[foe]] }] });
+    // Without a map the G.O.D. confirms the range once, when it first goes off.
+    if (left) await order({ op: "ruleEffect", work: due.id, decision: "approve", reason: "Close enough" });
+    hurt.push(...await lost(foe));
+    assert.equal((await going())[0][0]?.[1], left ?? "this is its last Round");
+  }
+  await nextRound();
+  assert.deepEqual([await given(), await going(), await lost(foe), hurt[1] > hurt[0] && hurt[0] > 0], [life!.hitPoints, [[], []], [hurt[1]], true]);
 });
