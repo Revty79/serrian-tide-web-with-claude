@@ -1,6 +1,6 @@
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
-import {actor,checkpoints,nextEvent,initiative,ordinary,ready,requireRule,settleFreeParticipants,type Battle,type Entry,type Locked} from "./state";
+import {actor,checkpoints,mayAct,nextEvent,initiative,ordinary,ready,requireRule,settleFreeParticipants,type Battle,type Entry,type Locked} from "./state";
 
 /** What it costs to break free from someone who is paralyzed. */
 export const FREE_ESCAPE=1;
@@ -11,12 +11,12 @@ export function choices(b:Battle,id:number){
   const p=initiative(b,id);
   if(!ready(actor(b,id))||b.ended||b.paused)return [];
   const pass={source:"pass",label:"Pass",cost:0};
-  if(p.participationStatus==="holding"&&!b.sealed.length)return [pass];
-  if(!ordinary(b).includes(id))return [];
+  const waits=p.participationStatus==="holding";
+  if(!mayAct(b,id))return waits&&!b.sealed.length?[pass]:[];
   const held=actor(b,id).heldBy;
   const limp=!!held&&!!actor(b,held).frozen;
   const contests=held?limp?["Strength"]:["Strength","Grappling"]:["Grapple"];
-  return [{source:"hold",label:"Hold",cost:0},pass,...b.field&&!held?[{source:"move",label:"Move",cost:0}]:[],
+  return [...waits?[]:[{source:"hold",label:"Hold",cost:0}],pass,...b.field&&!held?[{source:"move",label:"Move",cost:0}]:[],
     ...!held&&!actor(b,id).ruling?[{source:"mode",label:"Change movement",cost:MODE_CHANGE}]:[],
     ...contests.map(source=>({source,label:limp?"Break free":held?"Escape · "+source:source,cost:limp?FREE_ESCAPE:0})),...b.offers.filter(o=>o.actor===id)
     .map(o=>({source:o.id,label:o.label,cost:o.cost}))];
@@ -40,7 +40,7 @@ export function verify(b:Battle,d:Locked){
 
 export function seal(b:Battle,d:Locked):Entry[]{
   const selected=verify(b,d);
-  if(initiative(b,d.actor).participationStatus==="holding"){
+  if(initiative(b,d.actor).participationStatus==="holding"&&d.pick.source==="pass"){
     b.engine=clock.passInitiative(b.engine,d.actor);
     return [{summary:actor(b,d.actor).name+" passed.",actors:[d.actor]}];
   }
@@ -69,7 +69,8 @@ export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof v
       const option=b.offers.find(o=>o.id===choice.source);
       requireRule(option||route||contest||mode,"An adjudicated action requires a current ruling.");
       b.engine=clock.startInitiativeAction(b.engine,{actorCharacterId:id,id:action,label:choice.label,
-        actionKind:route?"tactical-move":contest?"contest":mode?"movement-mode":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,alongside:started});
+        actionKind:route?"tactical-move":contest?"contest":mode?"movement-mode":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,
+        heldIntervention:initiative(b,id).participationStatus==="holding",alongside:started});
       started.push(action);
       b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest,mode});
       b.offers=b.offers.filter(o=>o!==option);

@@ -8,7 +8,7 @@ import {createActionDeclarationDraftInTransaction,lockActionDeclarationInTransac
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {readOpenDeclarationCheckpoint,finishDeclarationCheckpointChoiceInTransaction} from "@/features/tabletop-operations/declaration-checkpoint-service";
 import {ensure,one,type Tx,type Context} from "@/features/tabletop-session/authority";
-import {actor,ordinary,type Battle,type Entry,type Locked} from "./state";
+import {actor,ordinary,stepsIn,type Battle,type Entry,type Locked} from "./state";
 import type {Planned} from "./source";
 import {begin,seal,verify} from "./flow";
 import {handle} from "./inventory";
@@ -21,12 +21,15 @@ import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 
 export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>{
   const remaining=ordinary(b);
-  if(!remaining.includes(d.actor)){
-    ensure(d.pick.source==="pass"&&!d.pick.use);
+  const held=!remaining.includes(d.actor);
+  if(held&&d.pick.source==="pass"){
+    ensure(!d.pick.use);
     return seal(b,d);
   }
+  ensure(!held||stepsIn(b,d.actor),"That option is no longer available.");
+  // Whoever steps in after a Hold doesn't wait for the others. Theirs comes first.
   const group=[...b.sealed,d];
-  const pending=remaining.length>1;
+  const pending=!held&&remaining.length>1;
   const queue=await prepareChoices(tx,c,b,pending?[d]:group);
   const immediate=queue.find(q=>q.handling&&q.review.cost===0);
   if(immediate?.handling){

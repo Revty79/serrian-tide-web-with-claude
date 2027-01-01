@@ -4,7 +4,7 @@ import {createPlayerCombatRulingRequestInTransaction,ruleOnPlayerCombatRequestIn
 import {ensure,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {runtime} from "./clock";
 import {candidate,matching} from "./source";
-import {ordinary,type Entry,type Battle} from "./state";
+import {mayAct,type Entry,type Battle} from "./state";
 import type {Order} from "./model";
 
 export async function distanceRequest(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"range"|"distance"}>):Promise<Entry[]>{
@@ -23,7 +23,7 @@ export async function distanceRequest(tx:Tx,c:Context,b:Battle,o:Extract<Order,{
     return [{summary:"Distance confirmation requested.",actors:[o.actor],evidence:{requestId,measure},private:true}];
   }
   const r=b.distances?.find(r=>r.id===o.request);
-  ensure(!c.player&&r&&r.accepted===undefined&&ordinary(b).includes(r.actor));
+  ensure(!c.player&&r&&r.accepted===undefined&&mayAct(b,r.actor));
   await ruleOnPlayerCombatRequestInTransaction(tx,await runtime(tx,c,b.encounter),c.user,r.id,{
     status:o.accept?"approved":"rejected",response:o.reason,ruling:{distance:r.distance,unit:r.unit,
       beyondLongModifier:o.modifier??null,beyondLongReason:o.modifier===undefined?"":o.reason}

@@ -7,7 +7,7 @@ import {index} from "@/features/tabletop-map/model";
 import {entries} from "./timeline";
 import {current,history} from "./records";
 import {grappleCost} from "@/features/tabletop-operations/round-continuity";
-import {recognized,actor,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle} from "./state";
+import {recognized,actor,mayAct,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle} from "./state";
 import {decisions} from "./resolve";
 import {windows} from "./response";
 import {combatConditionAlerts} from "@/features/tabletop-operations/combat-condition-alerts";
@@ -60,10 +60,12 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
     const span=b.engine.pendingActions.find(p=>p.actorCharacterId===a.id&&(p.status==="active"||p.status==="interrupted"));
     const state=a.waiting?"Arriving":a.absent?"Away":(a.unable&&viewer&&!own?"Unavailable":a.mayWake?"May wake up":a.unable)??(a.yielded?"Gave up":a.frozen?"Paralyzed":a.disposition?"Decision needed":
       span?"Committed":row?.participationStatus);
+    const options=controls&&row?choices(b,a.id):[];
     return {id:a.id,name:a.name,side:a.side,at:a.at,width:a.width,height:a.height,own,state,held:(!viewer||own)&&!!a.heldBy,mayWake:!viewer&&!!a.mayWake,
       hidden:viewer?undefined:a.hidden,player:!!a.player,initiative:b.responding?.prior[a.id]??row?.currentInitiative,
       current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:(controls||!viewer&&rawMagic(b,a.id))&&!!a.disposition,
-      options:controls&&row?choices(b,a.id):[],
+      /** They can do something of their own now, be it their turn or a step in after a Hold. */
+      options,acts:options.some(o=>o.source!=="pass"),
       detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,modes:[] as Awaited<ReturnType<typeof otherModes>>,newPool:!!a.newPool,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
         locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost,
           life:b.work.find(w=>w.id===span.id)?.review?.life?.hitPoints,raw:!!a.player&&rawMagic(b,a.id)}:undefined}:undefined};
@@ -99,7 +101,7 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   if(unresolved(b).length&&!viewer)active.next="Resolve";
   if(pending.length){
     active.next=viewer?undefined:"Respond";
-    for(const person of active.participants)person.options=[];
+    for(const person of active.participants)Object.assign(person,{options:[],acts:false});
   }
   const responses=pending.flatMap(w=>{
     if(viewer&&(viewer!==w.responder||w.requiresReview))return [];
@@ -110,7 +112,7 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
       controls:viewer?viewer===w.responder:!actor(b,w.responder).player,attacker:attacker?.name}];
   });
   const injuries:Record<number,Awaited<ReturnType<typeof readTimingLimbsInTransaction>>>={};
-  for(const p of active.participants)if(p.options.some(o=>o.source==="hold")){
+  for(const p of active.participants)if(p.acts){
     if(p.detail&&b.field){
       try{
         const {capacity,load,speed}=await pace(tx,c,b,actor(b,p.id));
@@ -144,8 +146,8 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   for(const {actor:id,...effect} of await readLasting(tx,b.encounter))active.participants.find(p=>p.id===id)?.detail?.lasting.push(effect);
   const records=await history(tx,c,b.encounter);
   const events=entries(records,b.actors,viewer);
-  const costs=b.costs?.filter(r=>ordinary(b).includes(r.actor)&&(viewer?r.actor===viewer:r.approved===undefined));
-  const distances=b.distances?.filter(r=>ordinary(b).includes(r.actor)&&(viewer?viewer===r.actor&&active.participants.some(a=>a.id===r.target):r.accepted===undefined));
+  const costs=b.costs?.filter(r=>mayAct(b,r.actor)&&(viewer?r.actor===viewer:r.approved===undefined));
+  const distances=b.distances?.filter(r=>mayAct(b,r.actor)&&(viewer?viewer===r.actor&&active.participants.some(a=>a.id===r.target):r.accepted===undefined));
   const control=b.control??blank();
   const mine=viewer?control.standing[viewer]:undefined;
   const standing=mine?.owner===c.user?{ordinary:mine.ordinary,reaction:mine.reaction}:undefined;

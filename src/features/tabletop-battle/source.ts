@@ -18,7 +18,7 @@ import {checkHandling} from "./inventory";
 import {handling,prepare} from "./equipment";
 import {aim,groups,pickPeople,selectSpell} from "./magic";
 import {sources} from "./catalog";
-import {recognized,actor,initiative,ordinary,type Actor,type Review,type Measure,type Battle,type Locked,type Area} from "./state";
+import {recognized,actor,initiative,mayAct,type Actor,type Review,type Measure,type Battle,type Locked,type Area} from "./state";
 import type {Selection} from "./model";
 
 function convert(feet:number,unit:string){
@@ -35,7 +35,7 @@ export function controller(a:Actor,owner:string):ActionDeclarationActor{
 
 export async function list(tx:Tx,c:Context,b:Battle,id:number){
   const a=actor(b,id);
-  ensure(ordinary(b).includes(id)&&!b.paused);
+  ensure(mayAct(b,id)&&!b.paused);
   const context=await runtime(tx,c,b.encounter);
   const who=controller(a,context.ownerUserId);
   await assertActionChoiceAuthority(tx,context,who,id);

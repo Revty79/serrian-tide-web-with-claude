@@ -219,7 +219,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 |---|---|---|---|
 | M1 | Called shots | The request, the ruling and the damage | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M2 | Moving during a Dodge, walking and flying | The Initiative change | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
-| M3 | Acting after a Hold | The timing, with tests | No |
+| M3 | Acting after a Hold | The timing, with tests | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M4 | Dragging someone held | Nothing | Answered: ruling 14 |
 | M5 | Raising the dead by Spell | The recovery services | One saving roll |
 | M6 | An NPC giving up | The operation and the award | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
@@ -248,6 +248,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Ruling:** `initiative-runtime-contract.md` §15. Someone who Holds may step in later, for example to time a spell or an attack.
 - **Now:** `flow.ts` `choices` offers a holder only Pass. They can answer an action through `contact.ts` and `response.ts`, not start one.
 - **Where:** `flow.ts` (`choices`, `verify`, `begin`), `declare.ts` `choose`, and `source.ts` `list`, which expects an ordinary turn. `startInitiativeAction` already accepts `heldIntervention`, and so does `authored-choice.ts`.
+- **Built here since:** [acting after a Hold](fight-rules-2027-01-01.md#acting-after-a-hold).
 - **Groundwork tests:** "Held 23 to 21 intervention spends retained Initiative and completes before a new action at 21" and "a Held completion above a lower normal opportunity resolves without rewinding world time" in `tabletop-operations/initiative-runtime.test.ts`.
 
 ### M4. Dragging someone who is held

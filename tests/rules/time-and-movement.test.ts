@@ -213,7 +213,8 @@ test("Hold and Pass cost nothing and keep the balance, but only a Holder stays i
   assert.deepEqual([has(b,1),has(b,2)],[12,12]);
   assert.equal(initiative(b,1).participationStatus,"holding");
   assert.deepEqual(choices(b,2),[]);
-  assert.deepEqual(choices(b,1).map(c=>c.source),["pass"]);
+  // A Holder may step in later with an action of their own, or pass after all (fight rules of January 1, 2027).
+  assert.deepEqual(choices(b,1).map(c=>c.source),["pass","move","mode","Grapple"]);
 });
 
 test("someone busy with an unfinished action has no other choice until it is done",()=>{

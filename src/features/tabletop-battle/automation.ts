@@ -4,7 +4,7 @@ import {ensure,authorize,type Context,type Tx} from "@/features/tabletop-session
 import {index} from "@/features/tabletop-map/model";
 import {stepVector} from "@/features/tabletop-map/travel";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
-import {actor,initiative,nextEvent,ordinary,ready,unresolved,type Battle,type Actor,type Entry,type Locked} from "./state";
+import {actor,initiative,nextEvent,ordinary,ready,stepsIn,unresolved,type Battle,type Actor,type Entry,type Locked} from "./state";
 import {choices} from "./flow";
 import {site} from "./admission";
 import {sizeKey} from "./landing";
@@ -112,11 +112,15 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
     const routine=policy.actors[a.id];
     return routine&&!routine.manual?{...routine,routine}:undefined;
   }
-  function propose({order,summary,requires,routine}:Unit){
+  function propose({order,summary:planned,requires,routine}:Unit){
     // Automation can trip a hazard by arriving or by starting a fresh Round.
     // Do not infer approval from permission to advance Initiative alone.
     if(order.op==="step"||order.op==="round")requires.push("environment");
-    const level=effective(policy.settings,requires,routine);
+    const found=effective(policy.settings,requires,routine);
+    // Someone who waits for their moment needs the time to take it, so nothing goes on by itself.
+    const waiting=order.op==="step"||order.op==="round"?b.actors.find(a=>{const rule=instructions(a);return stepsIn(b,a.id)&&(!rule||"behavior" in rule&&rule.behavior==="ask");}):undefined;
+    const level=waiting&&found==="automatic"?"assisted":found;
+    const summary=planned+(waiting?" · "+waiting.name+" is holding":"");
     if(level==="manual")return wait("Manual action needed · "+requires.filter(k=>effective(policy.settings,[k],routine)==="manual").map(k=>functions[k]).join(", "));
     const fingerprint=createHash("sha256").update(JSON.stringify([b.encounter,b.token,revision,level,requires,order,summary])).digest("hex");
     return {kind:"ready" as const,summary,level,fingerprint,order,requires};

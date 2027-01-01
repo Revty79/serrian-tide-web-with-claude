@@ -56,7 +56,7 @@ test("M1: a player aims a gun by the same numbers without asking, and the shot a
   const timing = { base_cycling_initiative_cost: 1, base_recoil_reset_initiative_cost: 1, delivery_cadence: "per-trigger", mechanics_review_required: false };
   const [single] = await rows<{ id: number }>("update weapon_firing_modes set base_cycling_initiative_cost=1, base_recoil_reset_initiative_cost=1, delivery_cadence='per-trigger', rounds_per_cadence=1, mechanics_review_required=false where weapon_profile_id=$1 returning id", [profile.id]);
   const burst = await insert("weapon_firing_modes", { weapon_profile_id: profile.id, name: "Burst", normalized_name: "burst", sort_order: 1, rounds_per_cadence: 3, ...timing });
-  const rounds = async (mode: number) => {
+  const rounds = async (mode: number, waits = false) => {
     const id = await character("Gunner", "ann", { DEX: 40 }), rival = await character("Rival", "god", { CON: 60 }, true);
     await insert("campaign_character_item", { character_id: id, item_id: profile.shells, quantity: 9, unit_cost_credits: 1 });
     await insert("campaign_character_weapon_override", { campaign_id: campaign, character_id: id, item_id: gun, weapon_profile_id: profile.id, attribute_key: "DEX", reason: "Plain aim", updated_by_user_id: "god" });
@@ -66,6 +66,7 @@ test("M1: a player aims a gun by the same numbers without asking, and the shot a
     await rows("update campaign_character_item_instance set equipment_state='wielded' where id=$1", [copy]);
     await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
     await order({ op: "balance", actor: id, value: 60, reason: "First" });
+    if (waits) await order({ op: "choose", actor: id, pick: { source: "hold" } }, { id, user: "ann" });
     const source = (await seen((tx, c, b) => list(tx, c, b, id))).options.find(({ name }) => name.startsWith("Blunderbuss"))!;
     const use: Use = { key: source.key, target: rival, distance: 10, firingMode: mode };
     await order({ op: "range", actor: id, selection: use }, { id, user: "ann" });
@@ -77,7 +78,7 @@ test("M1: a player aims a gun by the same numbers without asking, and the shot a
     await land(id, rival);
     return { hurt: await hurt(rival), more: extra(aimed.review.targetNumber!) };
   };
-  const dexterity = getAttributeModifier(40), one = await rounds(single.id), three = await rounds(burst);
+  const dexterity = getAttributeModifier(40), one = await rounds(single.id), three = await rounds(burst, true);
   assert.ok(dexterity > 0 && one.more > 2);
   assert.deepEqual(one.hurt, [["Left Arm", 2 + dexterity + one.more]]);
   // Three bullets that hit, the Dexterity modifier once, and the successes left over.
@@ -193,13 +194,17 @@ async function kicked(id: number, ...others: Parameters<typeof start>) {
 async function asked(id: number) {
   const { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
   for (let i = 0; i < 20; i++) {
-    const open = await seen((tx, c, b) => windows(tx, b, c)), window = open.find(({ responder, target }) => responder === id && target === id), idle = ordinary(await battle())[0];
-    const aside = open.find(({ responder, target }) => responder !== target);
-    if (aside) { await order({ op: "awareness", opportunity: aside.id, allow: false, reason: "Not theirs" }); continue; }
+    await aside();
+    const window = (await seen((tx, c, b) => windows(tx, b, c))).find(({ responder }) => responder === id), idle = ordinary(await battle())[0];
     if (window) return window.id;
     await order(idle ? { op: "choose", actor: idle, pick: { source: "hold" } } : { op: "step" });
   }
   assert.fail("Nobody asks them.");
+}
+/** Nobody but the one under attack has anything to say about it. */
+async function aside() {
+  const { windows } = await import("@/features/tabletop-battle/response");
+  for (let window; window = (await seen((tx, c, b) => windows(tx, b, c))).find(({ responder, target }) => responder !== target);) await order({ op: "awareness", opportunity: window.id, allow: false, reason: "Not theirs" });
 }
 const place = async (id: number) => (({ x, y }) => [x, y])((await battle()).actors.find(a => a.id === id)!.at!);
 
@@ -276,4 +281,55 @@ test("M2: two who dodge at the same moment roll for the square they both want", 
   };
   assert.deepEqual(await both(80, 30), [[11, 10], [12, 10]]);
   assert.deepEqual(await both(50, 50), [[10, 10], [12, 10]]);
+});
+
+test("M3: whoever holds steps in with their own attack, and it lands before the slower one's", async () => {
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  const id = await character("Bystander", "ann");
+  await open(id); await start({ character: id, side: "neutral" }, { creature: horse, side: "ally" }, { creature: horse, side: "enemy" });
+  const [quick, slow] = (await battle()).actors.filter(({ id }) => id < 0).map(({ id }) => id);
+  for (const [actor, value] of [[id, 2], [quick, 15], [slow, 12]]) await order({ op: "balance", actor, value, reason: "Placed" });
+  await order({ op: "step" });
+  await order({ op: "choose", actor: quick, pick: { source: "hold" } });
+  const [view] = await table.views(), { acts, options } = view?.kind === "battle" ? view.participants.find(p => p.id === quick)! : {};
+  assert.deepEqual([acts, options?.map(({ source }) => source)], [true, ["pass", "Grapple"]]);
+  await order({ op: "step" });
+  await order(await table.strike(slow, id)); await aside();
+  await order(await table.strike(quick, slow)); await aside();
+  const spans = (await battle()).engine.pendingActions, [first, second] = [quick, slow].map(actor => spans.find(a => a.actorCharacterId === actor)!);
+  assert.deepEqual([first.startInitiative, first.startTimelineInitiative, second.startInitiative], [15, 12, 12]);
+  assert.ok(first.expectedCompletionInitiative > second.expectedCompletionInitiative);
+  await order({ op: "step" });
+  const done = (await battle()).engine.pendingActions.filter(a => a.status === "completed").map(a => a.actorCharacterId);
+  assert.deepEqual([done, initiative(await battle(), quick).currentInitiative], [[quick], 15 - first.originalInitiativeCost]);
+  // Time never runs backward for it.
+  assert.ok((await battle()).engine.runtime.timelineInitiative <= 12);
+});
+
+test("M3: a player who holds goes before those whose turn it is, and the helper doesn't run on without them", async () => {
+  const id = await character("Waiting", "ann"), other = await character("Busy", "bob"), ann = { id, user: "ann" }, bob = { id: other, user: "bob" };
+  await open(id, other); await table.map({ [id]: { x: 10, y: 10 }, [other]: { x: 12, y: 10 } }); await start(id, other);
+  for (const [actor, value] of [[id, 15], [other, 12]]) await order({ op: "balance", actor, value, reason: "Placed" });
+  const { proposal } = await import("@/features/tabletop-battle/automation"), { blank } = await import("@/features/tabletop-battle/policy");
+  const helper = () => seen((tx, c, b) => { b.control = { ...blank(), settings: { preset: "automatic", overrides: {} } }; return proposal(tx, c, b, 1); });
+  await order({ op: "step" });
+  const move = { op: "choose" as const, actor: id, pick: { source: "move" as const, path: [{ x: 11, y: 10 }] } };
+  await order({ op: "choose", actor: id, pick: { source: "hold" } }, ann);
+  const next = await helper();
+  assert.deepEqual([next.kind, next.kind === "ready" && next.level, next.kind === "ready" && /Waiting is holding/.test(next.summary)], ["ready", "assisted", true]);
+  await order({ op: "step" });
+  // It's Busy's turn at 12. Whoever held their 15 still goes first.
+  await order(move, ann);
+  await assert.rejects(order({ op: "choose", actor: other, pick: { source: "pass" } }, bob));
+  await order({ op: "step" });
+  assert.deepEqual([await place(id), initiative(await battle(), id).currentInitiative, (await battle()).engine.runtime.timelineInitiative], [[11, 10], 14, 12]);
+  // Both may choose now. Nobody steps in between choices that are already sealed.
+  await order({ op: "choose", actor: id, pick: { source: "hold" } }, ann);
+  await assert.rejects(order({ ...move, pick: { source: "move", path: [{ x: 10, y: 10 }] } }, ann));
+  await order({ op: "choose", actor: other, pick: { source: "hold" } }, bob);
+  await order({ ...move, pick: { source: "move", path: [{ x: 10, y: 10 }] } }, ann); await order({ op: "step" });
+  assert.deepEqual(await place(id), [10, 10]);
+  // Someone who passed is out for the Round.
+  await order({ op: "choose", actor: other, pick: { source: "pass" } }, bob);
+  await assert.rejects(order({ op: "choose", actor: other, pick: { source: "move", path: [{ x: 13, y: 10 }] } }, bob));
 });

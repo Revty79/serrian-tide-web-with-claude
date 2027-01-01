@@ -55,3 +55,14 @@ Code: `src/features/tabletop-battle/modes.ts` and `flow.ts`.
 - On a map whose squares are longer than that distance, they stay where they are. Someone who is held can't move.
 
 Code: `src/features/tabletop-battle/path-service.ts` and `response.ts`.
+
+## Acting after a Hold
+
+Someone who holds keeps their Initiative and may step in later, "for example to time a spell or an attack" ([§15 of the Initiative contract](initiative-runtime-contract.md)).
+
+- Their choices stay on the screen while they hold: attack, cast, move, grapple, draw. They can step in whenever nothing else has to be decided first. They can't while others have choices sealed for the same moment.
+- They act with the Initiative they kept, so they are ahead of everyone slower. Someone who held 23 and uses 2 is done at 21, before whoever starts at 20. Time never runs backward for it.
+- Passing is different. Who passes is out for the Round.
+- The automatic helper doesn't go on by itself while someone holds and decides for themselves. It asks the G.O.D. first and names them.
+
+Code: `src/features/tabletop-battle/state.ts` (`stepsIn`) and `declare.ts`.

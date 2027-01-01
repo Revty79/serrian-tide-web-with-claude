@@ -14,7 +14,7 @@ import {ruleOnPlayerCombatRequestInTransaction} from "@/features/tabletop-operat
 import {assertActionChoiceAuthority,type ActionDeclarationActor} from "@/features/tabletop-operations/action-declaration-service";
 import type {OwnedEncounterRuntimeContext} from "@/features/tabletop-operations/runtime-integration-service";
 import {ensure,one,type Tx,type Context} from "@/features/tabletop-session/authority";
-import {actor,ordinary,type Entry,type Review,type Battle} from "./state";
+import {actor,mayAct,type Entry,type Review,type Battle} from "./state";
 import {runtime} from "./clock";
 import type {Selection,Order} from "./model";
 
@@ -122,7 +122,7 @@ export async function checkHandling(tx:Tx,b:Battle,context:OwnedEncounterRuntime
 export async function handleRequest(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"askCost"|"ruleCost"}>):Promise<Entry[]>{
   const ctx=await runtime(tx,c,b.encounter);
   if(o.op==="askCost"){
-    ensure(c.player===o.actor&&ordinary(b).includes(o.actor)&&actor(b,o.actor).player===c.user);
+    ensure(c.player===o.actor&&mayAct(b,o.actor)&&actor(b,o.actor).player===c.user);
     const who={authority:"player" as const,characterId:o.actor,userId:c.user};
     await assertActionChoiceAuthority(tx,ctx,who,o.actor);
     const request=await checkHandling(tx,b,ctx,who,o.actor,o.selection);
@@ -133,7 +133,7 @@ export async function handleRequest(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op
     return [{summary:"Handling cost requested.",actors:[o.actor],private:true,evidence:requestId}];
   }
   const r=b.costs?.find(e=>e.id===o.request);
-  ensure(!c.player&&r&&r.approved===undefined&&ordinary(b).includes(r.actor));
+  ensure(!c.player&&r&&r.approved===undefined&&mayAct(b,r.actor));
   await ruleOnPlayerCombatRequestInTransaction(tx,ctx,c.user,r.id,{response:o.reason,status:o.cost==null?"rejected":"approved",ruling:{initiativeCost:o.cost}});
   r.approved=o.cost!=null;r.reason=o.reason;
   return [{summary:r.approved?"Handling cost approved.":"Handling request declined.",actors:[r.actor],private:true,evidence:o}];

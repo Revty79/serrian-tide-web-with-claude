@@ -53,6 +53,7 @@ import {
 import {
   abandonPendingInitiativeAction,
   adjustPendingInitiativeActionRemainingCost,
+  canHoldingParticipantIntervene,
   completePendingInitiativeActionManually,
   endPendingInitiativeAction,
   extendPendingInitiativeActionCost,
@@ -396,6 +397,9 @@ async function buildAuthoritativeSnapshot(
     }
   }
   const engine = await loadInitiativeEngineInTransaction(tx as RuntimeIntegrationTransaction, context.encounterId);
+  // In a live fight, whoever waits with Hold steps in with whatever they begin.
+  const waiting = engine.participants.find(({ characterId }) => characterId === draft.actorCharacterId);
+  if ("tabletopBattle" in context && context.tabletopBattle === true && waiting && canHoldingParticipantIntervene(engine.runtime, waiting)) draft = { ...draft, heldIntervention: true };
   let weapon: LockedActionDeclarationSnapshot["weapon"] = null;
   let governing: LockedActionDeclarationSnapshot["governing"] = null;
   let authoritativeSourceRef = draft.sourceRef;
@@ -667,10 +671,10 @@ export async function assertInstantPreparationOpportunity(
   await assertFormOrdinaryActionAllowedInTransaction(tx,characterId);
   await assertParticipants(tx, context, [characterId]);
   const engine = await loadInitiativeEngineInTransaction(tx, context.encounterId);
-  const { getNextInitiativeTimelineEvent, hasUnfinishedInitiativeAction } = await import("./initiative-runtime");
   if (hasUnfinishedInitiativeAction(engine.pendingActions, characterId)) throw new Error("Finish or cancel this combatant's unfinished action before beginning preparation, even when its cost is zero.");
   const participant = engine.participants.find((entry) => entry.characterId === characterId);
   const next = getNextInitiativeTimelineEvent(engine);
+  if ("tabletopBattle" in context && context.tabletopBattle === true && participant && canHoldingParticipantIntervene(engine.runtime, participant)) return;
   if (participant?.participationStatus !== "active" || next.kind !== "normal-opportunity" || !next.characterIds.includes(characterId)) {
     throw new Error("Wait for this combatant's ordinary Initiative opportunity before beginning preparation, even when its cost is zero.");
   }

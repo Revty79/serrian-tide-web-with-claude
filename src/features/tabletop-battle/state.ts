@@ -157,6 +157,14 @@ export function ordinary(b:Battle){
   return event.characterIds.filter(id=>(!b.responding||b.responding.remaining.includes(id))&&!b.sealed.some(s=>s.actor===id));
 }
 
+/** Whoever waits with Hold may step in with an action of their own at any moment that nothing else has to be decided first (docs/rules/initiative-runtime-contract.md §15). */
+export function stepsIn(b:Battle,id:number){
+  const p=initiative(b,id);
+  return ready(actor(b,id))&&p.currentInitiative>0&&clock.canHoldingParticipantIntervene(b.engine.runtime,p)&&!b.ended&&!b.sealed.length&&!b.responding&&
+    !b.conflict&&!b.rulings?.length&&!unresolved(b).length&&!b.actors.some(a=>a.disposition!==undefined);
+}
+export const mayAct=(b:Battle,id:number)=>ordinary(b).includes(id)||stepsIn(b,id);
+
 // Once the encounter ends, advance only already committed work. Free
 // participants keep their balance and cannot block another actor's choice.
 export function settleFreeParticipants(b:Battle){
