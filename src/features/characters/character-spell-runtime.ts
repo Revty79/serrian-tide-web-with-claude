@@ -466,7 +466,8 @@ export function planSpellCast(input: {
     }
   }
 
-  for (const suppliedGroupId of Object.keys(selections.targetGroups)) {
+  // What strikes back goes to the caster alone. Groups that do nothing then are still the ones that were chosen.
+  if (!strikesBack) for (const suppliedGroupId of Object.keys(selections.targetGroups)) {
     if (!targetAnalysis.groups.some(({ id }) => id === suppliedGroupId)) {
       issues.push(`Runtime target selection references unknown target group ${suppliedGroupId}.`);
     }

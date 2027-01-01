@@ -651,6 +651,20 @@ test("the casting roll picks the part that is hit, and its successes count", () 
   assert.deepEqual(amounts(plan(61, each)), [6, 6]);
 });
 
+test("a failed Spell with Backlash Risk strikes back, also when it was for someone else and only heals", () => {
+  const risk = { id: "risk", ruleId: "backlash-risk", quantity: 1, description: "" };
+  const plan = (roll: number, ...roots: SpellContainer[]) => planSpellCast({
+    source: source({ ...spellWith(...roots), modifiers: [risk] }), caster: caster(), targets: [target(1, "Caster"), target(2, "Target")], check: { label: "Mend", target: 40, fromGod: false },
+    selections: selections(Object.fromEntries(roots.map(({ id }) => [id, [2]]))), roll: resolvePercentileCheck({ originalTarget: 40, resultTotal: roll }),
+  });
+  const reached = ({ ready, issues, automaticApplications, manualEffects }: SpellCastPlan) => [ready, issues, automaticApplications.map(({ targetCharacterId }) => targetCharacterId), manualEffects.length];
+  const heals = container("mend", [effect("heal", "healing", 2, "full-body")]), hurts = container("hurt", [effect("burn", "damage", 3)]);
+  assert.deepEqual(reached(plan(90, heals)), [true, [], [2], 0]);
+  // What happens to the caster of a Spell without damage is for the G.O.D.
+  assert.deepEqual(reached(plan(2, heals)), [true, [], [], 1]);
+  assert.deepEqual(reached(plan(11, heals, hurts)), [true, [], [1], 0]);
+});
+
 test("outside a fight the G.O.D. decides how long a bonus counted in Rounds helps", () => {
   const part = (id: string, ruleId: string, runtimeApplication: EffectSelection["runtimeApplication"]): EffectSelection => ({ ...effect(id, ruleId), runtimeApplication });
   const bonus = { kind: "modifier.apply", label: "Steady", channel: "roll", targetKey: "attack", amount: 10 } as const;
