@@ -23,7 +23,8 @@ test("Active Mana schema persists only mutable spent state under Character plus 
   assert.match(table, /system: text\("system"\)\.notNull\(\)/);
   assert.match(table, /manaSpent: doublePrecision\("mana_spent"\)\.default\(0\)\.notNull\(\)/);
   assert.match(table, /primaryKey\(\{ columns: \[table\.characterId, table\.system\] \}\)/);
-  assert.match(table, /campaign_character_active_mana_spent_valid/);
+  // Life given for Mana can go past the maximum, so what is spent can go below zero.
+  assert.doesNotMatch(table, /manaSpent\} >= 0/);
   assert.doesNotMatch(table, /currentMana|maximumMana|sourceSkillName|sourceSkillPoints|baseMagic|spellAccessLevel/);
   assert.match(table, /'Psyonics'/);
 });

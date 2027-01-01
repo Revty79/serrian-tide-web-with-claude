@@ -271,6 +271,8 @@ export const campaignCharacterProfile = pgTable(
     hpMultiplierSteps: integer("hp_multiplier_steps").default(0).notNull(),
     baseMovementSteps: integer("base_movement_steps").default(0).notNull(),
     baseMagicSteps: integer("base_magic_steps").default(0).notNull(),
+    /** Constitution given for Mana. It lowers this Character's own maximum for good. */
+    constitutionGiven: integer("constitution_given").default(0).notNull(),
   },
   (table) => [
     index("campaign_character_profile_race_idx").on(table.raceId, table.characterId),
@@ -325,6 +327,10 @@ export const campaignCharacterProfile = pgTable(
     check(
       "campaign_character_profile_base_magic_steps_valid",
       sql`${table.baseMagicSteps} >= 0`,
+    ),
+    check(
+      "campaign_character_profile_constitution_given_valid",
+      sql`${table.constitutionGiven} >= 0`,
     ),
   ],
 );
@@ -755,6 +761,8 @@ export const campaignCharacterActiveHealth = pgTable(
     characterId: integer("character_id")
       .primaryKey(),
     totalDamage: doublePrecision("total_damage").default(0).notNull(),
+    /** Hit points that went into Mana. They come off the maximum, and only time gives them back. */
+    burnedHp: integer("burned_hp").default(0).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
@@ -768,6 +776,10 @@ export const campaignCharacterActiveHealth = pgTable(
       "campaign_character_active_health_total_damage_valid",
       sql`${table.totalDamage} >= 0`,
     ),
+    check(
+      "campaign_character_active_health_burned_hp_valid",
+      sql`${table.burnedHp} >= 0`,
+    ),
   ],
 );
 
@@ -778,6 +790,7 @@ export const campaignCharacterActiveMana = pgTable(
       .notNull()
       .references(() => campaignCharacter.id, { onDelete: "cascade" }),
     system: text("system").notNull(),
+    /** Below zero when someone gave life for more Mana than they can normally hold. */
     manaSpent: doublePrecision("mana_spent").default(0).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -791,10 +804,6 @@ export const campaignCharacterActiveMana = pgTable(
     check(
       "campaign_character_active_mana_system_valid",
       sql`${table.system} IN ('Spellcraft', 'Talismanism', 'Faith', 'Psyonics', 'Bardic Resonance')`,
-    ),
-    check(
-      "campaign_character_active_mana_spent_valid",
-      sql`${table.manaSpent} >= 0`,
     ),
   ],
 );
