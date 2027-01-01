@@ -547,7 +547,7 @@ export function generateRandomCharacterDraft(
   if (aggregate.campaign.fatePointMethod === "Rolled" && baseDraft.profile.fatePoints === null) {
     warnings.push(rollsFatePoints(aggregate.campaign)
       ? "Fate Points are still to be rolled, under Identity."
-      : "Rolled Fate Points remain blank because this Campaign does not define a die formula for the generator.");
+      : "Fate Points stay empty until the G.O.D. chooses how they are rolled, in the Campaign's settings.");
   }
 
   const draft: CharacterDraft = {

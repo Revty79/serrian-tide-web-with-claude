@@ -1,6 +1,6 @@
 # Rulings of January 1, 2027
 
-The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. What changes in a fight has [its own page](fight-rules-2027-01-01.md). Settled last here: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum) and [Max Spheres](#max-spheres).
+The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. What changes in a fight has [its own page](fight-rules-2027-01-01.md). Settled last here: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum), [Max Spheres](#max-spheres) and [the Fate Point roll](#the-fate-point-roll).
 
 ## Bonuses and penalties
 
@@ -110,6 +110,15 @@ A point of an Attribute costs 5 Quintessence up to the maximum and 10 past it. T
 - The same Sphere under two kinds of magic counts once.
 - The G.O.D. may go past it when they change a Character by hand: "yes, god can basically override anything".
 
+## The Fate Point roll
+
+"in character creation, we need to allow god to overide the result but not the character... or we need to make sure we record the actual result so that if they change it, god can change it back"
+
+Both, for the one thing that creation rolls:
+
+- **Only the G.O.D. changes the result.** A player rolls once. The server keeps what was rolled, whatever a player's page sends, also in an old Campaign where players used to type the number. There the G.O.D. first chooses in the Campaign's settings how much of the roll counts.
+- **The roll itself stays in the record.** The G.O.D. sees what was rolled and what it gives, next to the number the Character has now. **Put back the rolled 4** sets it back. A player sees it when the G.O.D. changed theirs.
+
 ## What a G.O.D. owns
 
 "if someone running a game invites someone to play their game, the player gets to use whatever that god owns but only in that god's campaign... they can not use it in their own."
@@ -129,4 +138,4 @@ A point of an Attribute costs 5 Quintessence up to the maximum and 10 past it. T
 - **Armor layers** of leather, vests and suits. The owner looks at them in Admin → System → **Armor layers**.
 - These stay with the G.O.D., because nothing says how much they give. The owner looks up what they should do: Attune Item, Mental Suggestion, Metabolic Purge, Psychic Domination, Resize Trinket, Thread of Fate, Whisper of Tongues, Seal of the Eclipsed Gate, and the extra parts of Pale Harvest.
 
-Code: `src/features/active-state/life-for-mana.ts` and `active-mana-service.ts`, `src/features/characters/quintessence-rules.ts` and `magic-framework-limit.ts`, `src/features/characters/character-advancement-rules.ts`, `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `life-for-mana.test.ts`, `quintessence-rules.test.ts`, `magic-framework-limit.test.ts`, `character-advancement-rules.test.ts`, `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `life-for-mana`, `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.
+Code: `src/features/active-state/life-for-mana.ts` and `active-mana-service.ts`, `src/features/characters/quintessence-rules.ts`, `magic-framework-limit.ts` and `fate-points.ts`, `src/features/characters/character-advancement-rules.ts`, `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `life-for-mana.test.ts`, `quintessence-rules.test.ts`, `magic-framework-limit.test.ts`, `character-advancement-rules.test.ts`, `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `life-for-mana`, `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.

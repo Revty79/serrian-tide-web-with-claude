@@ -6,7 +6,7 @@ export type FateRounding = typeof FATE_ROUNDINGS[number];
 export type FateSetup = {
   fatePointMethod: "Assigned" | "Rolled";
   assignedFatePoints: number | null;
-  /** Null in a Campaign from before this choice existed. Its Players still enter their own result. */
+  /** Null in a Campaign from before this choice existed. Nobody rolls there until the G.O.D. makes it. */
   fatePointShare: FateShare | null;
   fatePointRounding: FateRounding | null;
 };
@@ -20,6 +20,14 @@ export function fatePointsFromRoll(roll: number, share: FateShare, rounding: Fat
   if (rounding === null) throw new Error("Choose whether half a Fate Point roll is rounded up or down.");
   return rounding === "up" ? Math.ceil(roll / 2) : Math.floor(roll / 2);
 }
+
+/** What a Character's own roll is worth in this Campaign, whatever its Fate Points say now. */
+export const rolledFatePoints = (setup: Partial<Pick<FateSetup, "fatePointShare" | "fatePointRounding">>, roll: number | null | undefined) =>
+  roll == null || !setup.fatePointShare ? null : fatePointsFromRoll(roll, setup.fatePointShare, setup.fatePointRounding ?? null);
+
+/** What a saved draft may leave behind. Only the G.O.D. writes a number: a Player's are given by the Campaign, or stay as they were rolled. */
+export const keptFatePoints = (setup: Pick<FateSetup, "fatePointMethod" | "assignedFatePoints">, { god, stored, written }: { god: boolean; stored: number | null; written: number | null }) =>
+  god ? written : setup.fatePointMethod === "Rolled" ? stored : setup.assignedFatePoints ?? 0;
 
 export function describeFateRoll({ fatePointShare, fatePointRounding }: Pick<FateSetup, "fatePointShare" | "fatePointRounding">): string {
   return fatePointShare === "half" ? `Half of the 1d10 roll, rounded ${fatePointRounding === "down" ? "down" : "up"}` : "The full 1d10 roll";

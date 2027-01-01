@@ -106,7 +106,7 @@ import {
   type CharacterSkillAdvancementRequest,
 } from "@/features/characters/character-advancement-rules";
 import { countMagicFrameworks, describeMagicFrameworkLimit, findNewFrameworksPastLimit } from "@/features/characters/magic-framework-limit";
-import { rollsFatePoints } from "@/features/characters/fate-points";
+import { keptFatePoints, rollsFatePoints } from "@/features/characters/fate-points";
 import { rollFatePointsInTransaction } from "@/features/characters/fate-point-service";
 import { getEffectiveCampaignSystems } from "@/features/campaigns/campaign-systems";
 import { permanentlyDeleteLifecycleEntityForActor } from "@/features/lifecycle/lifecycle-service";
@@ -1324,11 +1324,7 @@ function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, go
     baseMagicSteps: godMode
       ? optionalWholeNonNegative(draft.profile.baseMagicSteps, "Base Magic steps") ?? 0
       : aggregate.profile.baseMagicSteps,
-    fatePoints: !godMode && rollsFatePoints(aggregate.campaign)
-      ? aggregate.profile.fatePoints
-      : godMode || aggregate.campaign.fatePointMethod === "Rolled"
-        ? optionalWholeNonNegative(draft.profile.fatePoints, "Fate Points")
-        : aggregate.campaign.assignedFatePoints ?? 0,
+    fatePoints: keptFatePoints(aggregate.campaign, { god: godMode, stored: aggregate.profile.fatePoints, written: optionalWholeNonNegative(draft.profile.fatePoints, "Fate Points") }),
     creditsRemaining: nonNegative(draft.profile.creditsRemaining, "Current funds"),
   };
 
@@ -1403,7 +1399,7 @@ export async function saveCharacter(
   if (completeCreation && !readiness.ready) {
     throw new Error(readiness.issues.join(" "));
   }
-  if (completeCreation && !godMode && normalized.profile.fatePoints === null) throw new Error("Roll this Character's Fate Points first.");
+  if (completeCreation && !godMode && normalized.profile.fatePoints === null) throw new Error(rollsFatePoints(aggregate.campaign) ? "Roll this Character's Fate Points first." : "Your G.O.D. first chooses how Fate Points are rolled, in the Campaign's settings.");
 
   let creditsRemaining = godMode
     ? normalized.profile.creditsRemaining
@@ -1509,7 +1505,7 @@ export async function saveCharacter(
     await tx.update(campaignCharacterProfile).set({
       ...normalized.profile,
       // The site's own roll may have landed after this draft was read.
-      ...!canEditRecord && rollsFatePoints(aggregate.campaign) && { fatePoints: lockedProfile.fatePoints },
+      ...!canEditRecord && aggregate.campaign.fatePointMethod === "Rolled" && { fatePoints: lockedProfile.fatePoints },
       creditsRemaining,
       commerceVersion: lockedProfile.commerceVersion + 1,
       creationCompletedAt: lockedProfile.creationCompletedAt ?? (completeCreation ? new Date() : null),

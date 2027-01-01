@@ -316,7 +316,7 @@ test("complete random generation stays within Campaign choices and preserves rol
 
   assert.equal(answers.raceId, 3);
   assert.equal(result.draft.profile.fatePoints, null);
-  assert.match(result.warnings.join(" "), /does not define a die formula/i);
+  assert.match(result.warnings.join(" "), /stay empty until the G\.O\.D\. chooses/);
 });
 
 test("random generation omits excluded paths and rejects a restricted racial grant", () => {

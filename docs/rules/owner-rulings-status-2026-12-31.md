@@ -133,7 +133,7 @@ Nothing was made up for these. The game does what the middle column says until t
 
 ## The database
 
-One new update, `drizzle/0004_owner-rulings.sql`. It only adds: how a Campaign rolls Fate Points, the roll a Character made, the layer of an armor Item, and the name of a poison. No record is changed, moved or removed. Old Campaigns keep their setting until someone edits it.
+One new update, `drizzle/0004_owner-rulings.sql`. It only adds: how a Campaign rolls Fate Points, the roll a Character made, the layer of an armor Item, and the name of a poison. No record is changed, moved or removed. Nobody rolls in an old Campaign until its G.O.D. chooses in its settings how much of the roll counts.
 
 Nothing was changed in bulk. The buttons under Admin → System (**Spell amounts**, **Bonuses and penalties**, **Allies and enemies**, **Spells that grow**, **Armor layers**) show what they would do and wait for an administrator. No starter record was brought in. The separate review of [mana and levels](rules-check-2026-12-31.md#these-need-a-decision) stays open.
 
