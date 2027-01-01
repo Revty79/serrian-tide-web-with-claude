@@ -121,12 +121,12 @@ Nothing was made up for these. The game does what the middle column says until t
 | 13, 15: which hand a hold keeps busy, when a body has unusual limbs | The site counts hands. The G.O.D. confirms the rest |
 | 20: do unloading, cycling, changing the mode and filling a magazine also cost double with one arm | No. Only drawing, loading and attacking |
 | 21: what a reroll costs in Quintessence, and what it does | There is no reroll yet. Buying Fate Points works |
-| 22: what a Spell rolls against when it isn't one of the caster's Skills | The G.O.D. gives the number |
+| 22: what a Spell rolls against when it isn't one of the caster's Skills | Settled [January 1, 2027](owner-rulings-2027-01-01.md#spells-made-or-changed-at-the-table): its Sphere, Discipline or Resonance, or the Skill at the top of their magic. The G.O.D. gives the number for someone with none of them |
 | 24: may a caster also Block or Parry | Yes. An older contract names Dodge only. The ruling says "a normal defense" |
 | 29: two poisons at once, and what a poison does after the fight | The G.O.D. decides about a second one. A poison ends with the fight |
 | 29: the Rattlesnake's effect, and how strong a poison is | The G.O.D. decides |
 | 31: what Poison Resistance does. Other Derived Abilities have no description either | The G.O.D. counts it in |
-| 32: how far the Attributes of a companion may advance before it evolves, and whether Size still multiplies them when it grows | No limit is shown. Size multiplies as for every Creature |
+| 32: how far the Attributes of a companion may advance before it evolves, and whether Size still multiplies them when it grows | No limit is shown. Size multiplies as for every Creature. Decided since: it shouldn't. That is built with the rest of Evolution, after launch |
 | 35: does being overloaded also lower Initiative | No. Movement only |
 | 37: a part that armor covers only partly, in whole-body damage | The G.O.D. decides for that part |
 | 40: does the caster's own area hurt the caster | Yes, when they stand in a radius or zone that is for everyone |

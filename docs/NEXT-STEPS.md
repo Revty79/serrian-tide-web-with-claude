@@ -8,7 +8,7 @@ Decisions only the owner can make:
 2. **Prices, commission, refunds.** Plan prices and rules match the owner's document in the visual project. Commission and the refund window are empty. The owner's goal is that creators keep about 90% or more. See [COMMERCIAL-SYSTEMS.md](COMMERCIAL-SYSTEMS.md).
 3. **When Campaign and World limits start.** One switch: Admin → Shop → Rules → Enforce membership limits.
 4. **A lost password.** Add email, or a staff tool that gives someone a new recovery code.
-5. **Rules.** Whether the owner's sheet decides the mana and levels of Spells, and the [details that the 50 rulings leave open](rules/owner-rulings-status-2026-12-31.md#gaps-the-rulings-leave-open).
+5. **Rules.** Whether the owner's sheet decides the mana and levels of Spells, the [details that the 50 rulings leave open](rules/owner-rulings-status-2026-12-31.md#gaps-the-rulings-leave-open), and [what the newest rulings leave open](rules/owner-rulings-2027-01-01.md#still-open).
 6. **Terms, privacy policy, tax.** These need professional advice.
 
 Work:
@@ -30,4 +30,5 @@ Until December 31, 2026 new features were tried on the main site first and rebui
 - Remove Admin → System → Spell amounts, Bonuses and penalties, and Allies and enemies, `data/spells/` and their code once the real site's Spells are corrected.
 - **Freeing storage.** Artwork can be archived but not deleted, so a member's used storage never goes down. Add a safe way to delete artwork that nothing uses.
 - Move `src/platform/` next to the game features in `src/features/`. It works as it is; this is only tidier.
+- **Evolution of companions,** as the owner decided on January 1: Size doesn't multiply their Attributes, and a limit before the first Evolution.
 - Creator payouts, invoices and plan changes in the middle of a period.

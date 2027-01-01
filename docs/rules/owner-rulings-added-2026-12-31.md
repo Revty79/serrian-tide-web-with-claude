@@ -1,6 +1,6 @@
 # Rulings added to the 50, December 31, 2026
 
-The owner settled points that the [50 rulings](owner-rulings-2026-12-31.md) left open: [32, Evolution](#32-evolution), [35, carrying too much](#35-carrying-too-much) and [36, armor layers](#36-armor-that-can-be-layered). New are [Dodge](#dodge), [Spells that grow](#spells-that-grow), [bonuses and penalties of Spells](#bonuses-and-penalties-of-spells), [bonuses and penalties in a fight](#bonuses-and-penalties-in-a-fight) and [who some Spells reach](#who-some-spells-reach). These win over anything older.
+The owner settled points that the [50 rulings](owner-rulings-2026-12-31.md) left open: [32, Evolution](#32-evolution), [35, carrying too much](#35-carrying-too-much) and [36, armor layers](#36-armor-that-can-be-layered). New are [Dodge](#dodge), [Spells that grow](#spells-that-grow), [bonuses and penalties of Spells](#bonuses-and-penalties-of-spells), [bonuses and penalties in a fight](#bonuses-and-penalties-in-a-fight) and [who some Spells reach](#who-some-spells-reach). These win over anything older. What they left open was settled on [January 1, 2027](owner-rulings-2027-01-01.md).
 
 ## 32. Evolution
 
@@ -42,7 +42,7 @@ Code: `src/features/races/race-evolution-transition.ts`, `src/features/evolution
 
 ### Still open
 
-- **A companion that also grows a Size.** Its Attribute stays, but Size multiplies it as for every Creature: from Small to Medium, 20 Strength counts as 20 instead of 15. 79 of the 92 Creature Evolutions grow a Size. The site leaves this as it is.
+- **A companion that also grows a Size.** Decided since: Size doesn't multiply its Attributes. The site still does, from Small to Medium 20 Strength counts as 20 instead of 15. 79 of the 92 Creature Evolutions grow a Size. The owner wants Evolutions finished after launch.
 - **A companion that hasn't evolved yet.** Nothing says how far its Attributes may advance, so the site shows no limit.
 
 ## 35. Carrying too much
@@ -109,7 +109,7 @@ The owner: if the description says that a Spell gets stronger with its caster, i
 - Some parts were wrong before they could grow, and are put right with it: bonuses stored as 5 steps of 5% where the text says 5%, a missing Initiative or resistance bonus, the kind of damage, and a number of people. Mana follows the parts. 15 Spells get cheaper. Three get dearer: Aria of Sacred Union (43 to 53, as on the sheet), Ballad of Shared Triumph (16 to 18) and Revelation Aria (25 to 26).
 - **Concordance of One Heart** is marked as growing, but no level has a text. It stays the same at every level.
 
-These numbers are not in the texts. The site chose them from the Spells next to them, until the owner says otherwise:
+These numbers are not in the texts. The site chose them from the Spells next to them, and the owner has accepted them:
 
 | Spell | Level | Chosen |
 |---|---|---|
@@ -123,6 +123,8 @@ These numbers are not in the texts. The site chose them from the Spells next to 
 Code: `src/features/spell-construction/spell-growth.ts`. Proof: `spell-growth.test.ts`, `tests/platform/spell-amounts.test.mts`.
 
 ## Bonuses and penalties of Spells
+
+*The counts and prices here are from before the [rulings of January 1](owner-rulings-2027-01-01.md#what-spells-give), which changed 34 of these Spells and added six.*
 
 The owner: "they need to match what the text says so if it gives +5% it needs to give +5 not +25% etc."
 
@@ -146,14 +148,14 @@ It was only half built. A Spell named its bonus and the G.O.D. wrote it down. No
 - **181 Spells say what each bonus and penalty does**: the 160 above and 21 that grow. When such a Spell lands, everyone it reaches gets it, allies and enemies each their own. `data/spells/bonuses.json` and `growth.json` have them, and the same two buttons set them.
 - **What it can change:** attack rolls, defense rolls, every roll, the next roll only, damage, Soak, Initiative, movement and the six Attributes. Each shows by itself in the roll, and they add up (ruling 46).
 - **What the site can't count** is shown on the person as a condition, in the Spell's own words, and the G.O.D. applies it: morale, resistance, hiding, magic power and the like.
-- **How long:** what the Spell's own text says. Where it names no time, the duration in the Spell creator counts: one Round or step, then the Lingering steps. Genesis Dominion and Genesis Metamorphosis say Lingering (6) and (4). That could be mana, so they linger one step for now.
+- **How long:** what the Spell's own text says. Where it names no time, the duration in the Spell creator counts: one Round or step, then the Lingering steps. Genesis Dominion and Genesis Metamorphosis say Lingering (6) and (4), which are Rounds.
 - **The G.O.D. can give anyone a bonus, penalty or condition** in a fight, and take it off: **Manage participant**. So whatever was forgotten or invented at the table counts as well.
 - **Everyone reads their own** on the fight panel, with what is left of it.
-- A Spell part can do several things, and can stay the same for every success. Both are in the Spell creator, under **Runtime Effect**.
+- A Spell part changes one thing, and can give a condition beside it. It can stay the same for every success. This is in the Spell creator, under **Runtime Effect**.
 - **Outside a fight** nobody counts Rounds or steps. A bonus that lasts for some is named, and the G.O.D. decides how long it helps.
 - A number without a percent sign on a roll, such as "+2 to attack rolls", is counted as 2%.
 
-Eight Spells stay with the G.O.D., because their text doesn't say what the bonus is: Attune Item, Mental Suggestion, Metabolic Purge, Pale Harvest, Psychic Domination, Resize Trinket, Thread of Fate and Whisper of Tongues. So does Arcane Imbuement, where the caster chooses one. Heart’s Whisper ends a fear instead of giving something.
+Seven Spells stay with the G.O.D., because their text doesn't say what the bonus is: Attune Item, Mental Suggestion, Metabolic Purge, Psychic Domination, Resize Trinket, Thread of Fate and Whisper of Tongues. So does Arcane Imbuement, where the caster chooses one. Heart’s Whisper ends a fear instead of giving something.
 
 Code: `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-battle/lasting.ts`, `src/features/spell-construction/mechanical-effects-adapter.ts`. Proof: `tests/platform/lasting.test.mts`, `amount-corrections.test.ts`, `roll-modifiers.test.ts`.
 
@@ -167,7 +169,7 @@ Two new modifiers for Spells. The owner: **Exclude Target** "leaves someone out 
 - **The G.O.D. still has the last word** when the area lands.
 - **Outside a fight** there is no map. The caster chooses everyone in the area, and the window says how many may be left out or added.
 - Neither adds a target to a Spell without an area. That is what Multi-Target is for. The Spell creator says so.
-- No level was given for them, so they count as Apprentice, the lowest.
+- They have no level of their own. The Spell's level depends on how it is made.
 
 Code: `data/spellRules.ts` and `spell-target-groups.ts` in `src/features/spell-construction`, `src/features/tabletop-battle/magic.ts`, `landing.ts`. Proof: `tests/rules/weapons-and-magic.test.ts`, `tests/rules/areas.test.ts`, `tests/platform/rulings.test.mts`.
 
@@ -183,9 +185,9 @@ The owner: "A popup window like the other tabletop tools: pick a Spell, it opens
 - **What a part does follows its size.** A Buff of 2 that gives +10% gives +15% at 3. When that doesn't come out even, the G.O.D. says what it gives. Nobody can send an effect that the price doesn't pay for.
 - **Ready this Spell** keeps it for casting. Each Character has one ready at a time, and it stays until they make another or put it away. The Spell on their sheet never changes.
 - **Casting it:** outside a fight with the button in the window. In a fight it is under **Weapons, items & powers**, marked (changed) or (new). One that has begun goes on as it was, whatever is made ready after it.
-- **The roll:** a changed Spell rolls its own Skill. A new one has no Skill, so the G.O.D. says what to roll. From then on it works like any Spell: successes count, and the last digit of the roll says where it hits.
+- **The roll:** a changed Spell rolls its own Skill. A new one rolls its Sphere, Discipline or Resonance, as [settled later](owner-rulings-2027-01-01.md#spells-made-or-changed-at-the-table). From then on it works like any Spell: successes count, and the last digit of the roll says where it hits.
 
-**What limits a new Spell** are the rules the site already had for casting a Spell that one doesn't have: +25% Mana with its Sphere, Discipline or Resonance, +50% without, and +75% without an open slot for it. There is no rule for how many slots someone has, so that is a box to tick. Nothing limits the level of a Spell made on the fly. Its price rises with it. Both are questions for the owner.
+**What limits a new Spell** are the rules the site already had for casting a Spell that one doesn't have: +25% Mana with its Sphere, Discipline or Resonance, +50% without, and +75% for someone who already has as many as their Intelligence allows. Nothing limits the level of a Spell made on the fly. Its price rises with it.
 
 Code: `src/features/spell-construction/at-the-table.ts`, `src/features/tabletop-spells`. Proof: `at-the-table.test.ts`, `tests/platform/table-spells.test.mts`, `tests/journeys/play.mjs`.
 
@@ -196,9 +198,7 @@ Ten Spells were left alone at first. The owner: **Maelstrom Vortex** affects eve
 | Spell | What the site does |
 |---|---|
 | Maelstrom Vortex | Everyone, allies too. Its text now says "everyone" instead of "enemies" |
-| Terror Pulse, Chrono-Stasis Field | Everyone, as they already did. The G.O.D. takes up to 3 allies out of the Field |
-| Eclipse Shroud, Eternal Dreamfall, Genesis Metamorphosis | Each part has its side |
-| False Idol | Hesitation reaches enemies only. One part holds both the allies' +10% and the enemies' −10%, so it can't have a side |
-| World's Whisper, Eternal Citadel, Reality Bastion | Nothing could be set. What they give allies or take from enemies stands only in their text, without a part of its own. Adding parts raises their mana, so that waits for the owner |
+| Terror Pulse, Chrono-Stasis Field | Everyone, as they already did. The caster leaves up to 3 allies out of the Field, with Exclude Target |
+| Eclipse Shroud, Eternal Dreamfall, Genesis Metamorphosis, False Idol, World's Whisper, Eternal Citadel, Reality Bastion | Each part has its side. The last four had parts missing, which **Bonuses and penalties** adds |
 
 Code: `data/spells/sides.json`, `src/features/spell-construction/spell-sides.ts`.
