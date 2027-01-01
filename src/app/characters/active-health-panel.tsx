@@ -6,6 +6,7 @@ import {
   addInjuryAction,
   applyLocalizedDamageAction,
   healAreaAction,
+  healBurnedHpAction,
   healFullBodyAction,
   resolveInjuryAction,
   restoreAllHealthAction,
@@ -81,6 +82,7 @@ export function ActiveHealthPanel({ health, onHealthChange, context = "character
   const [damageInjuryName, setDamageInjuryName] = useState("");
   const [damageInjuryNotes, setDamageInjuryNotes] = useState("");
   const [fullHealAmount, setFullHealAmount] = useState("1");
+  const [burnHealAmount, setBurnHealAmount] = useState("1");
   const [areaHealAmount, setAreaHealAmount] = useState("1");
   const [areaHealPool, setAreaHealPool] = useState(health.anatomy.pools[0]?.key ?? "");
   const [injuryName, setInjuryName] = useState("");
@@ -91,6 +93,7 @@ export function ActiveHealthPanel({ health, onHealthChange, context = "character
   const [showHistory, setShowHistory] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
 
+  const burned = health.anatomy.burnedHp ?? 0;
   const unresolved = health.injuries.filter((injury) => !injury.resolved);
   const history = health.injuries.filter((injury) => injury.resolved);
   const selectedDamageLocation = damageLocation === ""
@@ -222,6 +225,11 @@ export function ActiveHealthPanel({ health, onHealthChange, context = "character
             <small>{trackDetail(track)}{track.percentage !== null ? ` · ${displayNumber(track.percentage)}%` : ""}</small>
           </article>
         ))}
+        {burned > 0 ? <article className="is-damaged">
+          <span>Given for Mana</span>
+          <strong>{burned} {burned === 1 ? "hit point" : "hit points"}</strong>
+          <small>Off the total until time heals it. Magic can&apos;t.</small>
+        </article> : null}
         <article className={health.unresolvedInjuryCount ? "is-damaged" : ""}>
           <span>Unresolved Injuries</span>
           <strong>{health.unresolvedInjuryCount}</strong>
@@ -285,8 +293,14 @@ export function ActiveHealthPanel({ health, onHealthChange, context = "character
             </div>
           </section>
 
+          {burned > 0 ? <form className="active-health__restore" onSubmit={(event) => { event.preventDefault(); void run("Time healed hit points that were given for Mana.", () => healBurnedHpAction(health.characterId, numericInput(burnHealAmount))); }}>
+            <div><p>HEALING · TIME</p><h4>Hit Points Given for Mana · {burned}</h4><span>They heal like a bad burn, slowly and without magic. Give back what has healed. The total and every area are worked out again.</span></div>
+            <div><label><span>Hit points healed</span><input required type="number" min={1} max={burned} step={1} value={burnHealAmount} onChange={(event) => setBurnHealAmount(event.target.value)} /></label>
+              <button disabled={busy} type="submit">Time Has Healed This</button></div>
+          </form> : null}
+
           <section className="active-health__restore">
-            <div><p>FULL RESET</p><h4>Restore All Health</h4><span>Sets Total and every HP Pool Damage to zero. All unresolved Injuries become resolved; Injury history is retained.</span></div>
+            <div><p>FULL RESET</p><h4>Restore All Health</h4><span>Sets Total and every HP Pool Damage to zero. All unresolved Injuries become resolved; Injury history is retained.{burned > 0 ? " Hit points given for Mana stay gone until time heals them." : ""}</span></div>
             {!confirmRestore ? <button type="button" onClick={() => setConfirmRestore(true)}>Restore All Health…</button> : <div role="alertdialog" aria-label="Confirm Restore All Health"><strong>Confirm complete health restoration?</strong><button type="button" onClick={() => setConfirmRestore(false)}>Cancel</button><button className="is-danger" disabled={busy} type="button" onClick={() => void run("All health was restored. Injury history was retained.", async () => { const result = await restoreAllHealthAction(health.characterId, true); setConfirmRestore(false); return result; })}>Yes, Restore All</button></div>}
           </section>
         </div>

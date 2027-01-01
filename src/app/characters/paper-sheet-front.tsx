@@ -23,7 +23,7 @@ export function PaperSheetFront({data: d}: {data: PaperCharacterData}) {
       </Box>
     </div>
     <div className="paper-front-resources">
-      {d.mana.length ? <Box title="Mana"><Table headings={["System / level", "Current / max"]}>{d.mana.map(pool => <tr key={pool.system}><th>{pool.system}<small>{pool.spellAccessLevel} · {n(pool.manaSpent)} spent</small></th><td>{n(pool.currentMana)} / {n(pool.maximumMana)}<small className="paper-inline-write">Now</small></td></tr>)}</Table></Box> : null}
+      {d.mana.length ? <Box title="Mana"><Table headings={["System / level", "Current / max"]}>{d.mana.map(pool => <tr key={pool.system}><th>{pool.system}<small>{pool.spellAccessLevel} · {n(Math.max(0, pool.manaSpent))} spent</small></th><td>{n(pool.currentMana)} / {n(pool.maximumMana)}<small className="paper-inline-write">Now</small></td></tr>)}</Table></Box> : null}
       <Box title="Movement & Initiative"><p><b>Base Initiative {n(d.initiative)}</b><span className="paper-inline-write">Now</span></p><Table headings={["Mode", "Base", "Initiative"]}>{d.movement.map(mode => <tr key={mode.name}><th>{mode.name}</th><td>{n(mode.base)}</td><td>{n(mode.value)}</td></tr>)}</Table>{!d.movement.length ? <p>Movement not recorded.</p> : null}{d.movement.filter(mode => mode.notes).map(mode => <Text key={mode.name}>{mode.name}: {mode.notes}</Text>)}</Box>
       <div><Box title="Currency">{d.currency.map(row => <p key={row.name}>{row.name}: <b>{row.amount}</b></p>)}</Box><Box title="Quick rolls"><div className="paper-quick-rolls">{d.quickRolls.map(row => <span key={row.id}>{row.name.split(" → ").at(-1)} <b>{target(row.target)}</b></span>)}</div></Box></div>
     </div>

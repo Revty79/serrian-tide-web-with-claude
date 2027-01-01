@@ -42,6 +42,8 @@ export type Picked={leaveOut?:number[];add?:{id:number;as?:"ally"|"enemy"}[]};
 export type Review=Picked&{position?:string;areas?:Area[];
   /** Distances the map measured when it began, in feet, for ranges that are met. */
   measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:SignedRollModifier[];
+  /** The Mana this takes is more than the caster has. Without `risked` it can't begin. */
+  life?:{missingMana:number;hitPoints:number;hitPointsLeft:number|null;risked:boolean};
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};
 export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review};
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};

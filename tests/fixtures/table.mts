@@ -57,6 +57,17 @@ export async function openTable(database: string) {
         await insert("campaign_character_attribute", { character_id: id, attribute_key: key, value });
       return id;
     },
+    skill: async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id,
+    /** Someone of ann's who knows one Fire Spell, and has Fire as their only Sphere. Channeling decides how far they are: 10 is a Novice here, 20 a Master. */
+    async caster(name: string, { channeling = 20, combatCasting = 0, spell = "Scorching Ray" } = {}) {
+      const id = await table.character(name, "ann"), learn = async (skill: string, points: number, parent: number | null = null) =>
+        insert("campaign_character_skill_allocation", { character_id: id, skill_id: await table.skill(skill), points, parent_allocation_id: parent });
+      await rows("update campaign_character_profile set base_magic_steps=4 where character_id=$1", [id]);
+      await learn(spell, 25, await learn("Fire", 25, await learn("Spellcraft", 25)));
+      await learn("Channeling", channeling);
+      if (combatCasting) await learn("Combat Casting", combatCasting);
+      return id;
+    },
     /** A Session with one Scene that everyone named is in, ready for a fight without a map. */
     async open(...characters: number[]) {
       const turn = ++table.turn;
@@ -115,6 +126,34 @@ export async function openTable(database: string) {
       const { review } = await inspectSource(tx, c, b, actor, use);
       return { op: "choose" as const, actor, pick: { source: "authored" as const, use: { ...use, review: review.review } } };
     }),
+    /** Ann chooses a Spell of her Character, by the end of its name, with one target for each of its parts. It gives back what she was shown first. */
+    async cast(actor: number, name: string, target: number, more: { risk?: true } = {}) {
+      const { use, review } = await table.seen(async (tx, c, b) => {
+        const { groups } = await import("@/features/tabletop-battle/magic"), { key, ref } = (await list(tx, c, b, actor)).options.find(option => option.kind === "spell" && option.name.endsWith(name))!;
+        const spell = (await groups(tx, actor, "ann", ref)).groups.map(() => [target]), use = { key, target, spell, distance: 1, ...more } as Parameters<typeof inspectSource>[4];
+        return { use, review: (await inspectSource(tx, c, b, actor, use)).review };
+      });
+      await table.order({ op: "choose", actor, pick: { source: "authored", use: { ...use, review: review.review } } }, { id: actor, user: "ann" });
+      return review;
+    },
+    /** Lets time pass until what someone began has landed. The one it's aimed at does nothing about it. */
+    async land(actor: number, target: number) {
+      const { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
+      for (let i = 0; i < 40; i++) {
+        const b = await table.battle(), span = b.engine.pendingActions.find(a => a.actorCharacterId === actor && b.work.some(w => w.id === a.id && !w.settled)), idle = ordinary(b)[0];
+        const window = (await table.seen((tx, c, b) => windows(tx, b, c)))[0];
+        if (span?.status === "completed") {
+          await table.order({ op: "resolve" });
+          const work = (await table.battle()).work.find(w => w.id === span.id)!;
+          if (work.plan && !work.settled) await table.order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" });
+          return;
+        }
+        if (window) await table.order({ op: "respond", actor: target, opportunity: window.id, choice: "decline" });
+        else if (idle) await table.order({ op: "choose", actor: idle, pick: { source: "hold" } });
+        else await table.order({ op: "step" });
+      }
+      assert.fail("It never lands.");
+    },
     health: (id: number) => db.transaction(tx => readActiveHealthInTransaction(tx, id, "race")),
     log: async () => (await rows<{ summary: string }>("select e->>'summary' summary from tabletop_map_state m, jsonb_array_elements(m.details->'events') e where m.session_id=$1 and m.subject like 'scene:combat-log:%' order by m.id", [table.session])).map(row => row.summary),
     headOf: async (id: number) => (await table.health(id)).anatomy.pools.find(p => p.name === "Head")!,

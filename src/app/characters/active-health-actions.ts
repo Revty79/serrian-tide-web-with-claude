@@ -7,6 +7,7 @@ import {
   applyLocalizedDamageToCharacter,
   getActiveHealth,
   healCharacterArea,
+  healCharacterBurnedHp,
   healCharacterFullBody,
   resolveCharacterInjury,
   restoreCharacterHealth,
@@ -36,6 +37,12 @@ export async function healFullBodyAction(characterId: number, amount: number) {
 
 export async function healAreaAction(characterId: number, poolKey: string, amount: number) {
   const result = await healCharacterArea(characterId, poolKey, amount);
+  refreshActiveHealth(characterId);
+  return result;
+}
+
+export async function healBurnedHpAction(characterId: number, hitPoints: number) {
+  const result = await healCharacterBurnedHp(characterId, hitPoints);
   refreshActiveHealth(characterId);
   return result;
 }

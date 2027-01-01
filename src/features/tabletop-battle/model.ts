@@ -2,6 +2,7 @@ import {z} from "zod";
 import {settings} from "./policy";
 import {point} from "@/features/tabletop-map/model";
 import {RUNTIME_DURATION_KINDS} from "@/features/mechanical-effects/models";
+import {CHARACTER_MAGIC_SYSTEMS} from "@/features/active-state/active-mana";
 import {lastingChanges} from "./lasting-changes";
 
 const positive=z.int().positive().max(2147483647);
@@ -24,7 +25,9 @@ export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),ta
   position:reason.optional(),spell:z.array(z.array(id).max(100)).max(100).optional(),
   gear:z.strictObject({quantity:positive,destination:positive.optional(),ruling:z.strictObject({cost:z.number().nonnegative(),reason}).optional()}).optional(),
   distance:z.number().nonnegative().optional(),rounds:positive.optional(),firingMode:positive.optional(),duration:positive.optional(),aim:z.int().nonnegative().optional(),
-  hands:z.union([z.literal(1),z.literal(2)]).optional()});
+  hands:z.union([z.literal(1),z.literal(2)]).optional(),
+  // Short of Mana, and casting anyway. If the Spell works it takes hit points.
+  risk:z.literal(true).optional()});
 export type Selection=z.infer<typeof selection>;
 export const pick=z.strictObject({source:label,target:id.optional(),use:selection.extend({review:z.string().regex(/^[a-f0-9]{64}$/)}).optional(),path:z.array(point).min(1).max(128).optional()});
 export type PickAction=z.infer<typeof pick>;
@@ -66,6 +69,7 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("recover"),...change,mayStop:z.boolean()}),
   z.strictObject({op:z.literal("disposition"),actor:id,resume:z.boolean()}),
   z.strictObject({op:z.literal("giveUp"),actor:id}),
+  z.strictObject({op:z.literal("giveLife"),actor:id,system:z.enum(CHARACTER_MAGIC_SYSTEMS),kind:z.enum(["hit-points","constitution"]),amount:positive.max(100000)}),
   z.strictObject({op:z.literal("choose"),actor:id,pick}),
   z.strictObject({op:z.literal("askCost"),actor:id,selection}),
   z.strictObject({op:z.literal("ruleCost"),request:positive,cost:z.number().nonnegative().nullable(),reason}),

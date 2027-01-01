@@ -196,7 +196,7 @@ function deriveTrack(
   }
   return {
     name,
-    maximumHp,
+    maximumHp: Math.max(0, maximumHp),
     damage,
     remainingHp: Math.max(0, maximumHp - damage),
     overDamage: Math.max(0, damage - maximumHp),

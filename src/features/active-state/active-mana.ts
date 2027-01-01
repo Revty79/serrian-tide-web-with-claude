@@ -13,6 +13,7 @@ export const CHARACTER_MAGIC_SYSTEMS: readonly CharacterMagicSystem[] = [
 
 export type PersistedActiveManaState = {
   system: CharacterMagicSystem;
+  /** Below zero when someone gave life for more than they can normally hold. */
   manaSpent: number;
 };
 
@@ -43,6 +44,11 @@ function nonNegativeFinite(value: number, label: string): number {
   return value;
 }
 
+function finite(value: number, label: string): number {
+  if (!Number.isFinite(value)) throw new Error(`${label} must be a number.`);
+  return value;
+}
+
 export function validateManaMutationAmount(amount: number): number {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error("Mana amount must be a positive number.");
@@ -55,7 +61,7 @@ function resolvePool(
   manaSpentInput: number,
 ): ActiveManaPool {
   const maximumMana = nonNegativeFinite(profile.manaPool, `${profile.system} Maximum Mana`);
-  const manaSpent = nonNegativeFinite(manaSpentInput, `${profile.system} Mana Spent`);
+  const manaSpent = finite(manaSpentInput, `${profile.system} Mana Spent`);
   return {
     system: profile.system,
     maximumMana,
@@ -82,7 +88,7 @@ export function resolveActiveManaView(
   for (const row of persisted) {
     if (!isCharacterMagicSystem(row.system)) throw new Error("Persisted Active Mana system is invalid.");
     if (stored.has(row.system)) throw new Error(`Persisted ${row.system} Active Mana state is duplicated.`);
-    stored.set(row.system, nonNegativeFinite(row.manaSpent, `${row.system} Mana Spent`));
+    stored.set(row.system, finite(row.manaSpent, `${row.system} Mana Spent`));
   }
   const systems = new Set<CharacterMagicSystem>();
   const pools = profiles.map((profile) => {
@@ -124,7 +130,7 @@ export function restoreActiveManaPool(
   amountInput: number,
 ): ActiveManaPool {
   const amount = validateManaMutationAmount(amountInput);
-  const manaSpent = Math.max(0, pool.manaSpent - amount);
+  const manaSpent = Math.min(pool.manaSpent, Math.max(0, pool.manaSpent - amount));
   return {
     ...pool,
     manaSpent,
@@ -132,8 +138,15 @@ export function restoreActiveManaPool(
   };
 }
 
+/** Mana someone gave life for. It may go past the maximum, and stays until it is used. */
+export function addActiveMana(pool: ActiveManaPool, amountInput: number): ActiveManaPool {
+  const currentMana = pool.currentMana + validateManaMutationAmount(amountInput);
+  return { ...pool, manaSpent: pool.maximumMana - currentMana, currentMana };
+}
+
 export function restoreActiveManaPoolFull(pool: ActiveManaPool): ActiveManaPool {
-  return { ...pool, manaSpent: 0, currentMana: pool.maximumMana };
+  const manaSpent = Math.min(0, pool.manaSpent);
+  return { ...pool, manaSpent, currentMana: pool.maximumMana - manaSpent };
 }
 
 export function restoreAllActiveMana(view: ActiveManaView): ActiveManaView {

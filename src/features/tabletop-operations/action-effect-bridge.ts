@@ -58,7 +58,8 @@ export type ActionSourceResolutionMode =
 
 export type FrozenActionResourceCost = Readonly<{
   key: string;
-  kind: "mana" | "item-quantity" | "item-charges" | "manual";
+  /** "life" is hit points for missing Mana. A Spell only takes them when its roll succeeds, whatever the others do about it. */
+  kind: "mana" | "item-quantity" | "item-charges" | "life" | "manual";
   amount: number | null;
   resourceKey: string | null;
   instruction: string;
@@ -299,9 +300,9 @@ export function buildActionEffectPlanProposal(input: ActionEffectPlanInput): Act
   for (const cost of input.source.resourceCosts) {
     // New begun casts paid this cost in the declaration transaction. Retained
     // snapshots without this marker keep their historical application route.
-    if (cost.commitAt === "declaration") continue;
+    if (cost.commitAt === "declaration" || cost.kind === "life" && failedRoll) continue;
     const supported = cost.applicationSupported
-      && (cost.kind === "mana" || cost.kind === "item-quantity" || cost.kind === "item-charges")
+      && (cost.kind === "mana" || cost.kind === "item-quantity" || cost.kind === "item-charges" || cost.kind === "life" && input.governingRoll?.resolution.succeeded === true)
       && cost.amount !== null;
     proposals.push({
       effectKey: `cost:${cost.key}`,
@@ -310,7 +311,7 @@ export function buildActionEffectPlanProposal(input: ActionEffectPlanInput): Act
       authoredValue: { amount: cost.amount, resourceKey: cost.resourceKey, instruction: cost.instruction },
       calculatedValue: cost.amount,
       finalValue: { amount: cost.amount, resourceKey: cost.resourceKey },
-      unit: cost.kind === "mana" ? "Mana" : "resource",
+      unit: cost.kind === "mana" ? "Mana" : cost.kind === "life" ? "hit points" : "resource",
       resource: cost.resourceKey ?? "",
       applicationSupported: supported,
       godReviewRequired: !supported,
@@ -319,7 +320,8 @@ export function buildActionEffectPlanProposal(input: ActionEffectPlanInput): Act
     });
   }
 
-  const areaReportsOnly = proposals.length > 0 && proposals.every((effect) => effect.effectType === "spell.area-report");
+  const consequences = proposals.filter(({ effectType }) => effectType !== "resource.life");
+  const areaReportsOnly = consequences.length > 0 && consequences.every((effect) => effect.effectType === "spell.area-report");
   const requiresGod = unresolved && !areaReportsOnly || proposals.some(({ status }) => status === "requires-god-ruling");
   const explanation = failedRoll
     ? "The governing Roll failed. Authored consequences remain visible but are not applicable."

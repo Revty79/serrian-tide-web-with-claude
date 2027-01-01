@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { dice, horse, initiative, openTable, who } from "../fixtures/table.mjs";
 
-const table = await openTable("rulings"), { battle, character, db, insert, log, map, open, order, pool, rows, seen, start, strike } = table;
+const table = await openTable("rulings"), { battle, caster, character, db, insert, log, map, open, order, pool, rows, seen, skill, start, strike } = table;
 const { decisions } = await import("@/features/tabletop-battle/resolve");
 const { list, inspectSource } = await import("@/features/tabletop-battle/source");
 const { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
@@ -15,20 +15,8 @@ const { calculatePractitioner } = await import("@/features/spell-construction/en
 const { getSpellMastery } = await import("@/features/spell-construction/engine/mastery");
 const { parseSpellDocument } = await import("@/features/spell-construction/spellDocumentCodec");
 const windowsOf = () => seen((tx, c, b) => windows(tx, b, c));
-const skill = async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id;
 after(() => pool.end());
 
-/** Someone who knows a Fire Spell, Scorching Ray unless another is named. Channeling decides how far they are: 10 is a Novice here, 20 a Master. */
-async function caster(name: string, channeling: number, combatCasting = 0, spell = "Scorching Ray") {
-  const id = await character(name, "ann");
-  await rows("update campaign_character_profile set base_magic_steps=4 where character_id=$1", [id]);
-  let parent: number | null = null;
-  for (const [skillName, points] of [["Spellcraft", 25], ["Fire", 25], [spell, 25]] as const)
-    parent = await insert("campaign_character_skill_allocation", { character_id: id, skill_id: await skill(skillName), points, parent_allocation_id: parent });
-  await insert("campaign_character_skill_allocation", { character_id: id, skill_id: await skill("Channeling"), points: channeling });
-  if (combatCasting) await insert("campaign_character_skill_allocation", { character_id: id, skill_id: await skill("Combat Casting"), points: combatCasting });
-  return id;
-}
 /** The caster starts a Spell and the Horse kicks them at the same moment. */
 async function attacked(id: number) {
   await open(id); await start(id, { creature: horse });
@@ -70,7 +58,7 @@ async function finish(id: number) {
 }
 
 test("23, 25: before Master, a caster without Combat Casting gives up the Spell or takes the hit", async () => {
-  const id = await caster("Novice", 10);
+  const id = await caster("Novice", { channeling: 10 });
   await attacked(id);
   assert.deepEqual(await labels(id), ["No defense · keep casting", "Give up Scorching Ray to defend"]);
   const before = initiative(await battle(), id).currentInitiative;
@@ -85,7 +73,7 @@ test("23, 25: before Master, a caster without Combat Casting gives up the Spell 
 });
 
 test("24: before Master, a Combat Casting success allows a normal defense while the Spell goes on", async () => {
-  const id = await caster("Trained", 10, 30);
+  const id = await caster("Trained", { channeling: 10, combatCasting: 30 });
   await attacked(id);
   const [, roll, stop] = await labels(id);
   assert.match(roll, /^Combat Casting · Roll \d+ or higher$/); assert.equal(stop, "Give up Scorching Ray to defend");
@@ -103,7 +91,7 @@ test("24: before Master, a Combat Casting success allows a normal defense while 
 });
 
 test("25: before Master, a failure leaves giving up the Spell or no defense", async () => {
-  const id = await caster("Shaky", 10, 30);
+  const id = await caster("Shaky", { channeling: 10, combatCasting: 30 });
   await attacked(id);
   dice.push(2);
   await answer(id, "combat-casting");
@@ -113,11 +101,11 @@ test("25: before Master, a failure leaves giving up the Spell or no defense", as
 });
 
 test("23, 26, 27: from Master on, a caster always defends, and a success adds the whole percentage", async () => {
-  const plain = await caster("Master", 20);
+  const plain = await caster("Master");
   await attacked(plain);
   assert.deepEqual(await labels(plain), ["No defense · keep casting", "Dodge · keep casting"]);
   for (const roll of [95, 2]) {
-    const id = await caster("Expert", 20, 30);
+    const id = await caster("Expert", { combatCasting: 30 });
     await attacked(id);
     const [, first, dodge] = await choices(id), target = Number(/\d+/.exec(first.label)![0]);
     assert.equal(dodge.label, "Dodge · keep casting");
@@ -155,7 +143,7 @@ const lost = async (id: number) => (await rows<{ damage: number }>("select total
 
 test("40: an area on the map reaches everyone in it, hurts enemies and heals allies in one cast", async () => {
   await burst();
-  const mage = await caster("Mage", 20, 0, "Cinder Burst"), friend = await character("Friend", "bob"), rival = await character("Rival", "god", {}, true), bystander = await character("Bystander", "god", {}, true), distant = await character("Distant", "god", {}, true);
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob"), rival = await character("Rival", "god", {}, true), bystander = await character("Bystander", "god", {}, true), distant = await character("Distant", "god", {}, true);
   await open(mage, friend);
   await map({ [mage]: { x: 5, y: 5 }, [friend]: { x: 12, y: 5 } });
   // Squares are 3 feet. From 11,5 the 10 feet reach 3 squares, so Distant at 4 squares is outside.
@@ -183,7 +171,7 @@ test("40: an area on the map reaches everyone in it, hurts enemies and heals all
 
 test("Exclude Target leaves someone out of a Spell, and Include Target adds someone it wouldn't reach", async () => {
   await burst();
-  const mage = await caster("Mage", 20, 0, "Cinder Burst"), rival = await character("Rival", "god", {}, true), newcomer = await character("Newcomer", "god", {}, true), distant = await character("Distant", "god", {}, true), other = await character("Other", "god", {}, true);
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), rival = await character("Rival", "god", {}, true), newcomer = await character("Newcomer", "god", {}, true), distant = await character("Distant", "god", {}, true), other = await character("Other", "god", {}, true);
   await open(mage);
   await map({ [mage]: { x: 5, y: 5 } });
   await start({ character: mage, side: "ally" }, { character: rival, side: "enemy", at: { x: 13, y: 7 } }, { character: other, side: "enemy", at: { x: 12, y: 5 } },
@@ -224,7 +212,7 @@ test("Exclude Target leaves someone out of a Spell, and Include Target adds some
 test("40: a part that only the G.O.D. can carry out is named, and never leaves the fight stuck", async () => {
   await burst({ id: "lift", ruleId: "buff", quantity: 2, affects: "allies" });
   for (const together of [true, false]) {
-    const mage = await caster("Mage", 20, 0, "Cinder Burst"), friend = await character("Friend", "bob"), rival = await character("Rival", "god", {}, true);
+    const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob"), rival = await character("Rival", "god", {}, true);
     await open(mage, friend);
     await map({ [mage]: { x: 5, y: 5 }, [friend]: { x: 12, y: 5 } });
     await start({ character: mage, side: "ally" }, { character: friend, side: "ally" }, { character: rival, side: "enemy", at: { x: 13, y: 7 } });
@@ -302,7 +290,7 @@ test("21: permanent growth waits until the fight is over", async () => {
 });
 
 test("22: outside a fight, a Spell still rolls, counts successes and spends Mana, without Initiative", async () => {
-  const id = await caster("Quiet", 20), friend = await character("Patient", "ann");
+  const id = await caster("Quiet"), friend = await character("Patient", "ann");
   const { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
   // Low enough in the Spell to fail.
   await rows("update campaign_character_skill_allocation set points=5 where character_id=$1 and skill_id=any($2)", [id, [await skill("Fire"), await skill("Scorching Ray")]]);
@@ -365,7 +353,7 @@ test("33: a trap reaches everyone standing in it, in a fight and outside one", a
 });
 
 test("41: a player decides who sees a roll, within what the G.O.D. allows", async () => {
-  const id = await caster("Secretive", 20), friend = await character("Friend", "bob"), { executeCommand } = await import("@/features/tabletop-session/service");
+  const id = await caster("Secretive"), friend = await character("Friend", "bob"), { executeCommand } = await import("@/features/tabletop-session/service");
   const { submitResponse } = await import("@/features/tabletop-multiplayer/rolls"), { results } = await import("@/features/tabletop-multiplayer/audience");
   const { readRollLedgerInTransaction } = await import("@/features/tabletop-operations/roll-runtime-service");
   const say = (action: Record<string, unknown>, player?: { id: number; user: string }) => executeCommand(player?.user ?? "god", { ...table.at(), player: player?.id, request: randomUUID(), action });
@@ -496,7 +484,7 @@ async function nextRound() {
   assert.fail("the Round never ends");
 }
 test("19: giving something up by choice costs only what was already spent", async () => {
-  const mage = await caster("Mage", 20), slow = await character("Slow", "bob", { DEX: 20 });
+  const mage = await caster("Mage"), slow = await character("Slow", "bob", { DEX: 20 });
   const mana = async () => (await rows<{ n: number }>("select coalesce(sum(mana_spent),0)::float n from campaign_character_active_mana where character_id=$1", [mage]))[0].n;
   const quit = (user = "ann") => order({ op: "giveUp", actor: mage }, { id: mage, user });
   /** Slow only comes in at 15, so whatever Mage began at 18 has used 3 by then. */

@@ -2,6 +2,7 @@ import "server-only";
 import { assertMechanicalWrite } from "@/features/tabletop-battle/authority";
 import { resolveRuntimeMechanicalPlansInTransaction } from "@/features/incoming-effects/runtime-plan-service";
 import { resolveActiveHealthView } from "@/features/active-state/health-rules";
+import type { ActiveHealthView } from "@/features/active-state/models";
 
 import { randomInt } from "node:crypto";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
@@ -18,6 +19,7 @@ import {
 import { skill, skillExtension } from "@/db/skill-schema";
 import { campaignSession, campaignSessionRoster, campaignSessionScene, campaignSessionSceneMember } from "@/db/tabletop-operations-schema";
 import {
+  burnHitPointsInTransaction,
   lockActiveHealthInTransaction,
   readActiveHealthInTransaction,
   type ActiveHealthTransaction,
@@ -145,6 +147,7 @@ function validateRequest(input: SpellCastRequest): SpellCastRequest {
   if (input.target !== undefined && (!Number.isInteger(input.target) || input.target < 1 || input.target > 100)) {
     throw new Error("The number to roll must be from 1 to 100.");
   }
+  if (input.risksLife !== undefined && typeof input.risksLife !== "boolean") throw new Error("Say whether the caster risks their life.");
   if (!isRecord(input.selections)) throw new Error("Spell runtime selections are invalid.");
   if (!isRecord(input.selections.targetGroups) || !isRecord(input.selections.applications)) {
     throw new Error("Spell runtime selections are invalid.");
@@ -505,6 +508,10 @@ async function loadSelectedTargets(
   return targets;
 }
 
+/** Below 0 when a Spell took more than there was. */
+const hitPointsLeft = ({ total, anatomy }: ActiveHealthView) =>
+  anatomy.totalMaximumHp === null ? null : anatomy.totalMaximumHp - total.damage;
+
 async function loadAuthoritativePlan(
   tx: ActiveHealthTransaction,
   request: SpellCastRequest,
@@ -562,6 +569,7 @@ async function loadAuthoritativePlan(
     selections: request.selections,
     targets: [],
     check: shown,
+    risksLife: request.risksLife,
   });
   const targetIds = preliminary.targetGroups.flatMap(
     ({ selectedTargetIds }) => selectedTargetIds,
@@ -582,7 +590,9 @@ async function loadAuthoritativePlan(
       targets,
       check: shown,
       roll,
+      risksLife: request.risksLife,
     });
+    if (plan.life) plan.life.hitPointsLeft = hitPointsLeft((await readActiveHealthInTransaction(tx, casterEntity.characterId, casterEntity.npcKind)).view);
     const incomingPlans = await resolveRuntimeMechanicalPlansInTransaction(tx, { campaignId: casterEntity.campaignId,
       source: { kind: "spell", displayName: source.spell.name, authoredData: { spell: source.spell } },
       health: new Map(targets.map((target) => [target.characterId, { anatomy: target.anatomy, state: target.state }])),
@@ -704,11 +714,14 @@ export async function executeCharacterSpellCastInCallerTransaction(
         await verifyPlan?.(loaded.plan);
         return loaded.plan;
       },
-      spendMana: (plan) => spendActiveManaInTransaction(tx, {
-        characterId: plan.caster.characterId,
-        system: plan.caster.system,
-        amount: plan.finalManaCost,
-      }),
+      spendMana: async ({ caster }, amount) => amount > 0
+        ? spendActiveManaInTransaction(tx, { characterId: caster.characterId, system: caster.system, amount })
+        : requireActiveManaPool(await readActiveManaInTransaction(tx, caster.characterId), caster.system),
+      takeLife: async ({ caster: { characterId } }, hitPoints) => {
+        await burnHitPointsInTransaction(tx, characterId, hitPoints);
+        const { npcKind } = await loadAccessEntity(tx, characterId, subject.userId, false);
+        return hitPointsLeft((await readActiveHealthInTransaction(tx, characterId, npcKind)).view);
+      },
       roll: async (plan) => {
         const { after, check } = loaded!;
         const resolution = resolvePercentileCheck({ originalTarget: check.original!, modifiers: check.modifiers, resultTotal: await castingRoll(tx, request, subject, plan, check) });

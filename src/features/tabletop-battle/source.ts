@@ -1,5 +1,6 @@
 import "server-only";
 import {manualPart} from "@/features/mechanical-effects/manual";
+import type {SpellCastPlan} from "@/features/characters/character-spell-runtime";
 import {createHash} from "node:crypto";
 import {previewFirearmAttackInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {choiceDraft,firearmCommand,type CombatChoice} from "@/features/tabletop-operations/authored-choice";
@@ -68,6 +69,8 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   const s=b.field&&await site(tx,c,b.field);
   const targeted=source.kind==="spell"||source.kind==="item"&&source.ref.startsWith("item-power:");
   ensure(targeted||!selection.spell&&!selection.areas&&!selection.leaveOut&&!selection.add);
+  ensure(!selection.risk||source.kind==="spell");
+  if(selection.risk)choice.risksLife=true;
   let placed:ReturnType<typeof aim>|undefined;
   let picked:ReturnType<typeof pickPeople>={};
   if(targeted){
@@ -160,10 +163,11 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     .map(g=>placed?.areas.find(p=>p.id===g.id)??g);
   const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
     ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
-  const data={...picked,
+  const {life}=(frozen.authoredData.casting??{}) as Partial<SpellCastPlan>;
+  const data={...picked,...(life?{life:{...life,risked:!!selection.risk}}:{}),
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
-    resources:frozen.resourceCosts.map(r=>({name:r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),
+    resources:frozen.resourceCosts.map(r=>({name:r.kind==="life"?"Hit points, if it works":r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),
     effects:attack?[source.missing?.unarmed?"Base damage "+String(frozen.authoredData.damage)+" blunt":"Check for a hit, location, armor and damage"]:parts.map(({effect,instruction})=>{
       const side=instruction.affects==="allies"?" for allies":instruction.affects==="enemies"?" for enemies":"";
       switch(effect?.kind){
@@ -193,6 +197,7 @@ export async function prepareSources(tx:Tx,c:Context,b:Battle,requests:Locked[])
     ensure(review.review===use.review,"Your action changed. Review it before confirming.");
     const issue=prepared.preparation&&review.cost===0?null:initiativeAffordabilityIssue(review.cost,initiative(b,d.actor).currentInitiative);
     ensure(!issue,issue??"Insufficient Initiative.");
+    ensure(!review.life||review.life.risked,"There isn't enough Mana for this.");
     d.review=review;
     queue.push({id:d.actor,...prepared});
   }

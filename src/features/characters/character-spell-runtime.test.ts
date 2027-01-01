@@ -546,7 +546,7 @@ test("Player and G.O.D. caster/target authorization stays within the Step 7 boun
 
 function fakeAtomicRunner(options: {
   plan: SpellCastPlan;
-  state: { manaSpent: number; applied: string[] };
+  state: { manaSpent: number; applied: string[]; life?: number };
   failApplication?: number;
   rolled?: number;
 }) {
@@ -558,12 +558,16 @@ function fakeAtomicRunner(options: {
     try {
       return await execute({
         loadAndPlan: async () => options.plan,
-        spendMana: async (plan) => {
-          options.state.manaSpent += plan.finalManaCost;
+        spendMana: async (_plan, amount) => {
+          options.state.manaSpent += amount;
           return mana({
             manaSpent: options.state.manaSpent,
             currentMana: 40 - options.state.manaSpent,
           });
+        },
+        takeLife: async (_plan, hitPoints) => {
+          options.state.life = (options.state.life ?? 0) + hitPoints;
+          return 10 - hitPoints;
         },
         roll: async (plan) => {
           const resolution = resolvePercentileCheck({ originalTarget: 50, resultTotal: options.rolled ?? 50 });
@@ -592,7 +596,8 @@ test("Mana and one Health effect commit together", async () => {
     fakeAtomicRunner({ plan, state }) as never,
     true,
   );
-  assert.equal(result.finalManaCost, plan.finalManaCost);
+  assert.equal(result.manaSpent, plan.finalManaCost);
+  assert.equal(result.life, null);
   assert.equal(state.manaSpent, plan.finalManaCost);
   assert.deepEqual(state.applied, ["damage:2"]);
 });
@@ -602,6 +607,30 @@ test("a failed casting roll spends the Mana and does nothing else", async () => 
   const result = await executeSpellCastInTransaction(fakeAtomicRunner({ plan, state, rolled: 49 }) as never, true);
   assert.deepEqual([result.roll.succeeded, result.automaticEffects, result.manualEffects, result.targetResults], [false, [], [], []]);
   assert.deepEqual(state, { manaSpent: plan.finalManaCost, applied: [] });
+});
+
+test("a caster short of Mana can risk their life: 25 Mana for a hit point, and only if the Spell works", async () => {
+  const spell = spellWith(container("target-root", [effect("damage", "damage", 1)]));
+  const short = (missing: number, risksLife?: boolean) => {
+    const cost = readyDamagePlan().finalManaCost;
+    return planSpellCast({
+      source: source(spell), caster: caster({ mana: mana({ currentMana: cost - missing }) }), targets: [target(2, "Target")], risksLife,
+      selections: selections({ "target-root": [2] }, { "damage:2": { hitLocationNumber: 0 } }),
+    });
+  };
+  assert.equal(readyDamagePlan().life, null);
+  assert.deepEqual([short(1).status, short(1).life?.hitPoints], ["insufficient-mana", 1], "the price is known before anyone risks it");
+
+  const plan = short(1, true);
+  assert.equal(plan.ready, true);
+  const worked = { manaSpent: 0, applied: [] as string[], life: 0 };
+  const result = await executeSpellCastInTransaction(fakeAtomicRunner({ plan, state: worked }) as never, true);
+  assert.deepEqual(worked, { manaSpent: plan.finalManaCost - 1, applied: ["damage:2"], life: 1 }, "all the Mana there is, then hit points for the rest");
+  assert.deepEqual([result.manaSpent, result.life], [plan.finalManaCost - 1, { hitPoints: 1, hitPointsLeft: 9 }]);
+
+  const failed = { manaSpent: 0, applied: [] as string[], life: 0 };
+  const survived = await executeSpellCastInTransaction(fakeAtomicRunner({ plan, state: failed, rolled: 49 }) as never, true);
+  assert.deepEqual([failed, survived.life], [{ manaSpent: plan.finalManaCost - 1, applied: [], life: 0 }, null], "a failed Spell takes only the Mana");
 });
 
 test("the casting roll picks the part that is hit, and its successes count", () => {
@@ -717,9 +746,10 @@ test("serialized concurrent casts cannot both spend the same remaining Mana", as
       });
       return await execute({
         loadAndPlan: async () => plan,
-        spendMana: async (ready) => {
-          if (ready.finalManaCost > castCost - spent) throw new Error("insufficient Mana");
-          spent += ready.finalManaCost;
+        takeLife: async () => null,
+        spendMana: async (_ready, amount) => {
+          if (amount > castCost - spent) throw new Error("insufficient Mana");
+          spent += amount;
           return mana({ maximumMana: castCost, manaSpent: spent, currentMana: castCost - spent });
         },
         roll: async (ready) => ({ resolution: resolvePercentileCheck({ originalTarget: 50, resultTotal: 50 }), plan: ready }),

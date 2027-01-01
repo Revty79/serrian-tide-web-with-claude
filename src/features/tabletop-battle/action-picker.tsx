@@ -15,6 +15,7 @@ type Result=Awaited<ReturnType<typeof reviewAction>>;
 const groupLabel=(g:{label:string})=>g.label==="AoE container"?"Affected area":g.label==="Target container"?"Choose a target":g.label;
 type Source=Extract<Result,{kind:"options"}>["options"][number];
 
+const points=(n:number)=>n+(n===1?" hit point":" hit points");
 const sides={ally:"ally",enemy:"enemy",neutral:"neither side"};
 const present=(table:Table)=>table.participants.filter(t=>t.state&&t.state!=="Away"&&t.state!=="Arriving");
 /** Who stands in an area right now, as far as this person can see. */
@@ -180,7 +181,9 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {!!facts.leaveOut&&<span>Left out · {facts.leaveOut.map(id=>targets.find(t=>t.id===id)?.name).join(", ")}</span>}
         {!!facts.add&&<span>Added · {facts.add.map(({id,as})=>targets.find(t=>t.id===id)?.name+(as?counts[as]:"")).join(", ")}</span>}
         {facts.effects.length>0&&<span>Effects · {facts.effects.join(", ")}</span>}
-        <Task scope={scope} submit="Commit action" disabled={facts.cost>(actor.initiative??0)} after={()=>{clear();refresh();}}
+        {facts.life&&<p role={facts.life.risked?undefined:"alert"}>{facts.life.missingMana} Mana short. {facts.life.risked?"If":"They can cast it anyway. If"} the Spell works, it takes {points(facts.life.hitPoints)}{facts.life.hitPointsLeft===null?"":" of the "+points(facts.life.hitPointsLeft)+" left"}{facts.life.hitPointsLeft===null||facts.life.hitPoints<facts.life.hitPointsLeft?"":facts.life.hitPoints>facts.life.hitPointsLeft?", and it kills the caster":", and the caster falls unconscious"}. If it fails, only the Mana is gone.</p>}
+        {facts.life&&!facts.life.risked&&<button className="st-button" disabled={pending} onClick={()=>void inspect({...review.choice,risk:true})}>Cast anyway and risk {points(facts.life.hitPoints)}</button>}
+        <Task scope={scope} submit="Commit action" disabled={facts.cost>(actor.initiative??0)||!!facts.life&&!facts.life.risked} after={()=>{clear();refresh();}}
           action={{kind:"battle",token:table.token,order:{op:"choose",actor:actor.id,pick:{source:"authored",use:{...review.choice,review:facts.review}}}}}/>
       </>}
     {pending&&<small role="status">Checking the current Character…</small>}
@@ -344,7 +347,7 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
           <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label><Reason/>
       </Task>)}
       {o.plan&&<details open><summary>{o.label} · review effects</summary>
-        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.manual?.name??e.change??(e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind)} · {table.participants.find(a=>a.id===e.target)?.name} · {e.manual&&e.waiting?"Apply by hand":e.waiting?"Needs a ruling":e.status==="manual-resolved"?"done by hand":e.status}</summary>
+        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.manual?.name??e.change??(e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind==="resource.life"?"Hit points for missing Mana":e.kind)} · {table.participants.find(a=>a.id===e.target)?.name} · {e.manual&&e.waiting?"Apply by hand":e.waiting?"Needs a ruling":e.status==="manual-resolved"?"done by hand":e.status}</summary>
           {e.manual?.notes.map((note,i)=><p key={i}>{note}</p>)}
           {e.final&&["health.damage","health.heal"].includes(e.kind)&&<p>
             {e.location!==null&&e.locations?.some(l=>l.number===e.location)?e.locations.find(l=>l.number===e.location)?.name+" · ":""}

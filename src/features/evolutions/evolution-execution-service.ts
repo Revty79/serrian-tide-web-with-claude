@@ -23,7 +23,8 @@ import { campaignSessionEncounter as encounter } from "@/db/tabletop-operations-
 import type { SharedLibraryActor } from "@/features/authorization/shared-library-access";
 import { readActiveHealthInTransaction } from "@/features/active-state/active-health-service";
 import { resolveActiveHealthView } from "@/features/active-state/health-rules";
-import { resolveCreatureHealthAnatomy, resolveRaceHealthAnatomy } from "@/features/active-state/anatomy";
+import { resolveCreatureHealthAnatomy, resolveRaceHealthAnatomy, withoutBurnedHp } from "@/features/active-state/anatomy";
+import type { ActiveHealthAnatomy } from "@/features/active-state/models";
 import { buildCreatureNpcSnapshot, normalizeCreatureNpcSnapshot, parseCreatureNpcSnapshot, readCreatureNpcTemplateInTransaction } from "@/features/creatures/creature-npc-constructor-service";
 import { readCreatureEvolutionEligibilityInTransaction } from "@/features/creatures/evolution-eligibility-service";
 import { readRaceEvolutionEligibilityInTransaction } from "@/features/races/evolution-eligibility-service";
@@ -117,6 +118,10 @@ function raceDefinitionSummary(definition: Awaited<ReturnType<typeof raceDefinit
     forms: definition.forms.map(row => row.name), interactionRules: definition.root.interactionRules?.rules.map(row => row.name) ?? [] };
 }
 
+/** The same wounds on the new body, and the hit points given for Mana still gone. */
+const healthAfter = (anatomy: ActiveHealthAnatomy, before: Awaited<ReturnType<typeof readActiveHealthInTransaction>>) =>
+  resolveActiveHealthView(withoutBurnedHp(anatomy, before.view.anatomy.burnedHp ?? 0), before.state);
+
 async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number, pathId: number, actor: SharedLibraryActor) {
   const authorized = await authorize(tx, characterId, actor);
   const { character, campaign: currentCampaign } = authorized;
@@ -161,7 +166,7 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
     }
     if (authored.attributes.length) notes.push("This older path also lists Attribute changes. They aren't applied, because a Race Evolution raises only an Attribute's maximum.");
     raceTransition = { authored, before: beforeMechanics, after, appliedAdjustments: appliedRaceEvolutionAdjustments(beforeMechanics, after) };
-    afterHealth = resolveActiveHealthView(resolveRaceHealthAnatomy(after.attributes.find(row => row.attributeKey === "CON")!.value, after.hpMultiplierSteps, destination.anatomy), before.state);
+    afterHealth = healthAfter(resolveRaceHealthAnatomy(after.attributes.find(row => row.attributeKey === "CON")!.value, after.hpMultiplierSteps, destination.anatomy), before);
   } else {
     const [allowed] = await tx.select({ id: creature.id }).from(creature)
       .where(and(eq(creature.id, destinationId), await campaignCreatureWhere(tx, character.campaignId)));
@@ -193,7 +198,7 @@ async function readPreparation(tx: Tx, kind: EvolutionOwner, characterId: number
     }
     snapshots = { sourceBaseline: npc.baselineSnapshotJson, sourceCurrent: npc.currentSnapshotJson,
       destinationBaseline: JSON.stringify(destinationBaseline), destinationCurrent: JSON.stringify(destinationCurrent), hpAdjustment: npc.hpAdjustment };
-    afterHealth = resolveActiveHealthView(resolveCreatureHealthAnatomy(destinationCurrent, npc.hpAdjustment), before.state);
+    afterHealth = healthAfter(resolveCreatureHealthAnatomy(destinationCurrent, npc.hpAdjustment), before);
   }
   const boundary = await readEvolutionEncounterBoundary(tx, characterId, character.campaignId);
   boundary.blockers.push(...await permanentTransitionFormBlockers(tx, characterId));
@@ -439,7 +444,7 @@ async function readReturnPreparation(tx: Tx, kind: EvolutionOwner, characterId: 
     const beforeMechanics = { attributes, hpMultiplierSteps: profile.hpMultiplierSteps, baseMovementSteps: profile.baseMovementSteps, baseMagicSteps: profile.baseMagicSteps };
     const after = removeRaceEvolutionAdjustments(beforeMechanics, removed);
     returning.raceAdjustments = { removed, before: beforeMechanics, after };
-    afterHealth = resolveActiveHealthView(resolveRaceHealthAnatomy(after.attributes.find(row => row.attributeKey === "CON")!.value, after.hpMultiplierSteps, destination.anatomy), before.state);
+    afterHealth = healthAfter(resolveRaceHealthAnatomy(after.attributes.find(row => row.attributeKey === "CON")!.value, after.hpMultiplierSteps, destination.anatomy), before);
   } else {
     if (!("sourceBaselineSnapshotJson" in original)) throw new Error("The historical Creature snapshots are unavailable.");
     const [destination] = await tx.select().from(creature).where(eq(creature.id, destinationId));
@@ -472,7 +477,7 @@ async function readReturnPreparation(tx: Tx, kind: EvolutionOwner, characterId: 
       definitionChanges = { before: { ...definitionChanges.before, maximums: recorded?.after.maximums }, after: { ...definitionChanges.after, maximums: recorded?.before.maximums } };
     }
     definitionEvidence = { originalId: original.id, snapshots, archivedAt: destination.archivedAt };
-    afterHealth = resolveActiveHealthView(resolveCreatureHealthAnatomy(restored, npc.hpAdjustment), before.state);
+    afterHealth = healthAfter(resolveCreatureHealthAnatomy(restored, npc.hpAdjustment), before);
     if (hasIndividualOverrides) warnings.push(owned ? "This companion has individual edits besides its Attributes made after Evolution. Returning will replace them with its recorded prior Evolution state. Its Attributes stay."
       : "This Creature has individual mechanical edits made after Evolution. Returning will replace those definition-owned edits with its recorded prior Evolution state.");
   }

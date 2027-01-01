@@ -1180,7 +1180,7 @@ export async function resolveAuthoredActionInTransaction(
       (effect) => bindPersistedEffectDurationInTransaction(tx, context, effect).then(() => undefined),
     );
     manualEffects = spell.manualEffects;
-    summary = `${spell.spell.name} cast for ${spell.finalManaCost} Mana.`;
+    summary = `${spell.spell.name} cast for ${spell.manaSpent} Mana${spell.life ? ` and ${spell.life.hitPoints} hit points` : ""}.`;
   } else if (binding.sourceKind === "item") {
     const request = parseDurablePayload<ItemUseRequest>(binding.payloadJson);
     itemResult = await executeCharacterItemUseInCallerTransaction(

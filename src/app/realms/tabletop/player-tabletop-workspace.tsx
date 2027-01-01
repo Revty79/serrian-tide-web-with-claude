@@ -10,7 +10,9 @@ import { savedSkills, type Choice } from "@/features/convergence/workspace/favor
 import { PlayTable, type Tool } from "@/features/convergence/workspace/play-table";
 import { Scratchpad } from "@/features/convergence/workspace/utilities";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
+import { GiveLife } from "@/app/characters/give-life";
 import { PlayerCalledCheckPanel } from "@/app/realms/characters/[characterId]/player-called-check-panel";
 import type {
   PlayerTabletopCharacterOption,
@@ -95,6 +97,7 @@ export function PlayerTabletopWorkspace({
   closeoutAwards: PlayerCloseoutAward[];
 }) {
   const { playerPath } = useConvergenceTabletop();
+  const router = useRouter();
   const alerts = buildPlayerTabletopAlerts(view.identity.characterId, [], view.calledChecks, playerPath);
   const openUses = sourceUses.filter(({ status }) => status === "pending" || status === "approved");
   const sourceSessionId = view.session?.rostered ? view.session.id : null;
@@ -193,6 +196,7 @@ export function PlayerTabletopWorkspace({
             {view.health.tracks.map((track) => <article key={track.key}><h3>{track.name}</h3><strong>{track.remainingHp ?? "—"} / {track.maximumHp ?? "—"} HP</strong><span>{track.damage} damage{track.overDamage ? ` · ${track.overDamage} over-damage` : ""}</span></article>)}
             {view.mana.pools.map((pool) => <article key={pool.system}><h3>{pool.system}</h3><strong>{pool.currentMana} / {pool.maximumMana} Mana</strong><span>{pool.sourceSkillName} · {pool.sourceSkillPoints}%</span></article>)}
           </div>
+          {view.mana.pools.length && view.presence.noncombatSourceUseAllowed ? <GiveLife characterId={view.identity.characterId} onGiven={() => router.refresh()} /> : null}
           <div className={styles.effectGrid}>
             <div><h3>Conditions</h3>{activeConditions.length ? <ul>{activeConditions.map((entry) => <li key={entry.id}><strong>{entry.name}</strong><span>{entry.description || entry.duration.label} · {entry.source.name}</span></li>)}</ul> : <p>None active.</p>}</div>
             <div><h3>Modifiers</h3>{activeModifiers.length ? <ul>{activeModifiers.map((entry) => <li key={entry.id}><strong>{entry.amount >= 0 ? "+" : ""}{entry.amount} {titleCase(entry.channel)}</strong><span>{entry.label} · {entry.targetKey} · {entry.duration.label}</span></li>)}</ul> : <p>None active.</p>}</div>

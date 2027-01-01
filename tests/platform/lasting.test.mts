@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { horse, initiative, openTable, who } from "../fixtures/table.mjs";
 
-const table = await openTable("lasting"), { battle, character, db, insert, log, map, open, order, pool, rows, seen, start, strike } = table;
+const table = await openTable("lasting"), { battle, character, db, log, map, open, order, pool, rows, seen, start, strike } = table;
 const { decisions } = await import("@/features/tabletop-battle/resolve");
 const { readLasting } = await import("@/features/tabletop-battle/lasting");
 const { list, inspectSource } = await import("@/features/tabletop-battle/source");
@@ -126,22 +126,13 @@ async function spell(effects: Record<string, unknown>[]) {
   area.effects = effects; area.durations = [{ id: "round", ruleId: "combat-round", quantity: 0 }, { id: "linger", ruleId: "lingering", quantity: 2 }];
   await rows("update skill_extension set data_json=$2 where skill_id=$1 and extension_type='spell-construction'", [id, JSON.stringify(document)]);
 }
-async function caster() {
-  const id = await character("Mage", "ann"), skill = async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id;
-  await rows("update campaign_character_profile set base_magic_steps=4 where character_id=$1", [id]);
-  let parent: number | null = null;
-  for (const name of ["Spellcraft", "Fire", "Cinder Burst"]) parent = await insert("campaign_character_skill_allocation", { character_id: id, skill_id: await skill(name), points: 25, parent_allocation_id: parent });
-  await insert("campaign_character_skill_allocation", { character_id: id, skill_id: await skill("Channeling"), points: 20 });
-  return id;
-}
-
 test("a Spell raises allies and weakens enemies by itself, for its Round and the steps it lingers", async () => {
   const gives = (channel: string, targetKey: string, amount: number) => ({ kind: "modifier.apply", label: "Cinder Burst", channel, targetKey, amount, duration: { kind: "combat-steps", value: 1 } });
   await spell([
     { id: "lift", ruleId: "buff", quantity: 2, affects: "allies", description: "+10% defense", runtimeApplication: { effect: gives("roll", "defense", 10), harmful: false, durationSource: "construction" } },
     { id: "sink", ruleId: "debuff", quantity: 2, affects: "enemies", description: "−10% accuracy and −2 Soak", runtimeApplication: { effect: gives("roll", "attack", -10), also: [gives("soak", "self", -2)], harmful: true, durationSource: "construction" } },
   ]);
-  const mage = await caster(), friend = await character("Friend", "bob"), bystander = await character("Bystander", "god", {}, true);
+  const mage = await table.caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob"), bystander = await character("Bystander", "god", {}, true);
   await open(mage, friend);
   await map({ [mage]: { x: 5, y: 5 }, [friend]: { x: 12, y: 5 } });
   await start({ character: mage, side: "ally" }, { character: friend, side: "ally" }, { creature: horse, side: "enemy", at: { x: 13, y: 7 } }, { character: bystander, side: "neutral", at: { x: 11, y: 6 } });
@@ -179,7 +170,7 @@ test("a Spell raises allies and weakens enemies by itself, for its Round and the
 
 test("outside a fight, less accuracy makes a Spell harder to land too", async () => {
   const { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
-  const mage = await caster(), friend = await character("Friend", "bob");
+  const mage = await table.caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob");
   await open(mage, friend);
   const [{ allocation }] = await rows<{ allocation: number }>("select a.id allocation from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name='Cinder Burst'", [mage]);
   const request = (groups: Record<string, number[]>) => ({ casterCharacterId: mage, source: { kind: "catalog" as const, allocationId: allocation }, selections: { targetGroups: groups, applications: {} } });

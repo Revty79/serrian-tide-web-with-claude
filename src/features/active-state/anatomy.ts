@@ -98,6 +98,25 @@ export function resolveCreatureHealthAnatomy(
   };
 }
 
+/** Hit points given for Mana come straight off the total, and every part is worked out again from what is left. */
+export function withoutBurnedHp(anatomy: ActiveHealthAnatomy, burnedHp: number): ActiveHealthAnatomy {
+  if (burnedHp <= 0) return anatomy;
+  const totalMaximumHp = anatomy.totalMaximumHp === null ? null : anatomy.totalMaximumHp - burnedHp;
+  const left = totalMaximumHp === null ? null : Math.max(0, totalMaximumHp);
+  const humanoid = anatomy.kind === "humanoid" && left !== null
+    ? new Map<string, number>(getCharacterHpBreakdown(left).pools.map((pool) => [pool.key, pool.hp]))
+    : null;
+  return {
+    ...anatomy,
+    totalMaximumHp,
+    burnedHp,
+    pools: anatomy.pools.map((pool) => ({
+      ...pool,
+      maximumHp: humanoid?.get(pool.key) ?? resolveCreatureHpPoolMaximum(left, pool.percentage),
+    })),
+  };
+}
+
 export function resolveRaceHealthAnatomy(constitution: number, hpMultiplierSteps: number, input?: RaceAnatomy | null): ActiveHealthAnatomy {
   if (input == null) return resolveHumanoidHealthAnatomy(constitution, hpMultiplierSteps);
   const anatomy = normalizeRaceAnatomy(input)!;

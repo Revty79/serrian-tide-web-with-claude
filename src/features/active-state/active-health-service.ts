@@ -22,10 +22,12 @@ import { requireSession } from "@/lib/server-access";
 import {
   resolveCreatureHealthAnatomy,
   resolveRaceHealthAnatomy,
+  withoutBurnedHp,
   type CreatureHealthSnapshot,
 } from "./anatomy";
 import { asRuling } from "@/features/tabletop-multiplayer/holds";
 import { canReadActiveState } from "./authorization";
+import { requireLifeAmount } from "./life-for-mana";
 import { canManageCharacterSheet } from "@/features/characters/character-sheet-access";
 import {
   applyAreaDamage,
@@ -200,7 +202,7 @@ function parseCreatureHealthSnapshot(raw: string): CreatureHealthSnapshot {
   return { core, attributes, hpPools, hitLocations };
 }
 
-async function loadAnatomy(
+async function loadUnburnedAnatomy(
   tx: ActiveHealthTransaction,
   characterId: number,
   npcKind: string,
@@ -240,6 +242,27 @@ async function loadAnatomy(
     .limit(1);
   if (!profile || !constitution) throw new Error("Character health anatomy is incomplete.");
   return resolveRaceHealthAnatomy(constitution.value, profile.hpMultiplierSteps, profile.anatomy);
+}
+
+export async function readBurnedHpInTransaction(tx: ActiveHealthTransaction, characterId: number): Promise<number> {
+  const [health] = await tx
+    .select({ burnedHp: campaignCharacterActiveHealth.burnedHp })
+    .from(campaignCharacterActiveHealth)
+    .where(eq(campaignCharacterActiveHealth.characterId, characterId))
+    .limit(1);
+  return health?.burnedHp ?? 0;
+}
+
+/** The body as it is now, in whatever Form, less the hit points given for Mana. */
+async function loadAnatomy(
+  tx: ActiveHealthTransaction,
+  characterId: number,
+  npcKind: string,
+): Promise<ActiveHealthAnatomy> {
+  return withoutBurnedHp(
+    await loadUnburnedAnatomy(tx, characterId, npcKind),
+    await readBurnedHpInTransaction(tx, characterId),
+  );
 }
 
 async function readState(
@@ -541,6 +564,39 @@ async function changeHealth(
   return persistActiveHealthStateInTransaction(tx, anatomy, change(state, anatomy));
 }
 
+/** Takes hit points for Mana. They come off the total until time heals them, which no healing Spell can do. */
+export async function burnHitPointsInTransaction(
+  tx: ActiveHealthTransaction,
+  characterId: number,
+  hitPoints: number,
+): Promise<void> {
+  await assertCharacterCombatWritableInTransaction(tx, characterId);
+  await ensureHealthRow(tx, characterId);
+  await tx
+    .update(campaignCharacterActiveHealth)
+    .set({
+      burnedHp: sql`${campaignCharacterActiveHealth.burnedHp} + ${requireLifeAmount("hit-points", hitPoints)}`,
+      updatedAt: new Date(),
+    })
+    .where(eq(campaignCharacterActiveHealth.characterId, characterId));
+}
+
+export async function healBurnedHpInTransaction(
+  tx: ActiveHealthTransaction,
+  characterId: number,
+  hitPoints: number,
+): Promise<void> {
+  await assertCharacterCombatWritableInTransaction(tx, characterId);
+  await ensureHealthRow(tx, characterId);
+  await tx
+    .update(campaignCharacterActiveHealth)
+    .set({
+      burnedHp: sql`greatest(0, ${campaignCharacterActiveHealth.burnedHp} - ${requireLifeAmount("hit-points", hitPoints)})`,
+      updatedAt: new Date(),
+    })
+    .where(eq(campaignCharacterActiveHealth.characterId, characterId));
+}
+
 export async function healFullBodyInTransaction(
   tx: ActiveHealthTransaction,
   characterId: number,
@@ -684,6 +740,14 @@ export async function resolveCharacterInjury(
     context.anatomy.kind === "creature" ? "creature" : "race",
     injuryId,
   ));
+}
+
+/** The G.O.D. says when time has healed hit points that were given for Mana. */
+export async function healCharacterBurnedHp(characterId: number, hitPoints: number): Promise<ActiveHealthView> {
+  return withAuthorizedHealthMutationTransaction(characterId, async (context) => {
+    await healBurnedHpInTransaction(context.tx, characterId, hitPoints);
+    return readView(context);
+  });
 }
 
 export async function restoreCharacterHealth(characterId: number): Promise<ActiveHealthView> {

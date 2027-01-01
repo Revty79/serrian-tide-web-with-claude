@@ -17,7 +17,10 @@ export type ActiveHealthHitLocation = {
 
 export type ActiveHealthAnatomy = {
   kind: "humanoid" | "race" | "creature";
+  /** Less the hit points given for Mana, so a Spell that took more than there were leaves it below 0. */
   totalMaximumHp: number | null;
+  /** Hit points given for Mana. Only time heals them. */
+  burnedHp?: number;
   maximumHpNote: string | null;
   pools: ActiveHealthPoolAnatomy[];
   hitLocations: ActiveHealthHitLocation[];

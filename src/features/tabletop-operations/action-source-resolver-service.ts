@@ -769,6 +769,7 @@ async function resolveSpell(
     casterCharacterId: draft.actorCharacterId,
     source,
     selections: { targetGroups: {}, applications: {} },
+    risksLife: payload.risksLife === true,
   }, actingUserId);
   const spellSkill = resolveSpellRoll(await loadCharacterSkillLineageInputInTransaction(tx, draft.actorCharacterId),
     { allocationId: loaded.allocationId, spell: loaded.spell, system: preview.plan.caster.system });
@@ -852,6 +853,7 @@ async function resolveSpell(
   const ranges = isRecord(payload.selections) && isRecord(payload.selections.ranges) ? payload.selections.ranges as SpellRangeSelections : {};
   effects.splice(0, effects.length, ...freezeConstructionEffectRanges(effects, targetGroupAnalysis.groups, ranges, actorAuthority === 'god-owner'));
   areaEffectTemplates.splice(0, areaEffectTemplates.length, ...freezeConstructionEffectRanges(areaEffectTemplates, targetGroupAnalysis.groups, ranges, actorAuthority === 'god-owner'));
+  const life = payload.risksLife === true ? preview.plan.life : null;
   const authoredData = { spell: loaded.spell, resolvedSpell: effectSpell, casting: preview.plan, targetGroups: targetGroupAnalysis.groups, areaEffectTemplates, catalogSourceId: loaded.catalogSourceId ?? null,
     ...(spellSkill ? { combatSpellSkill: spellSkill.rollGoverningSourceSnapshot } : {}) };
   const recovery = combatRecoverySpellAuthority(authoredData);
@@ -881,12 +883,20 @@ async function resolveSpell(
       resourceCosts: [{
         key: `spell-mana:${preview.plan.source.identity}`,
         kind: "mana",
-        amount: preview.plan.finalManaCost,
+        amount: life ? preview.plan.finalManaCost - life.missingMana : preview.plan.finalManaCost,
         resourceKey: preview.plan.caster.system,
         instruction: `Spend the canonical ${preview.plan.caster.system} Mana cost when casting begins; no refund after starting.`,
         applicationSupported: true,
         commitAt: "declaration",
-      }],
+      }, ...(life ? [{
+        key: `spell-life:${preview.plan.source.identity}`,
+        kind: "life" as const,
+        amount: life.hitPoints,
+        resourceKey: null,
+        instruction: `If the Spell works, it takes hit points for the ${life.missingMana} Mana that is missing. They heal only with time.`,
+        applicationSupported: true,
+        commitAt: "consequence" as const,
+      }] : [])],
       effects,
       warnings: [
         ...(spellSkill ? [] : ["This Character has no Skill for this Spell. The G.O.D. says what to roll."]),

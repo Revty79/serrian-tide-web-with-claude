@@ -1,7 +1,10 @@
 "use client";
 import {useState} from "react";
 import {CardPanel} from "@/components/cards";
-import {Prompt,Task} from "@/features/tabletop-session/controls";
+import {GiveLife} from "@/app/characters/give-life";
+import {useLive} from "@/features/tabletop-multiplayer/connection";
+import {actAtTable} from "@/features/tabletop-session/actions";
+import {newRequest,Prompt,Task} from "@/features/tabletop-session/controls";
 import type {AtTable} from "@/features/tabletop-session/commands";
 import type {TableView} from "@/features/tabletop-map/read";
 import {History,Archive} from "./history-panel";
@@ -168,11 +171,20 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
           <button className="st-button" onClick={()=>select("")}>Cancel</button></div></div>}
     {!selected&&options.some(o=>o.source==="hold")&&<ActionPicker key={b.token} plan={plan} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
     {!selected&&p.id>0&&options.some(o=>o.source==="hold")&&<Gear key={b.token+"-gear"} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
+    {!selected&&p.detail?.magic&&options.some(o=>o.source==="hold")&&<LifeForMana key={p.id} ctx={ctx} p={p}/>}
     {b.setup&&p.detail?.pending?.moving&&<details><summary>Interrupt movement</summary>
       <Task scope={ctx.scope} submit="Stop movement" after={ctx.refresh} action={f=>command(ctx.token,{op:"stop",actor:p.id,reason:value(f,"reason")})}>
         <p>Charge the current step. Keep the last reached square.</p><Explanation/></Task></details>}
     {b.setup&&(!b.ended||p.state==="Paralyzed"||p.held)&&p.state!=="Arriving"&&<Ruling ctx={ctx} p={p} paused={b.paused}/>}
   </div>;
+}
+
+function LifeForMana({ctx,p}:{ctx:Controls;p:Person}){
+  const live=useLive();
+  return <GiveLife characterId={p.id} onGiven={ctx.refresh} give={async ({system,kind,amount})=>{
+    const reply=await actAtTable({...ctx.scope,playRevision:live?.stamp.revision,request:newRequest(),action:command(ctx.token,{op:"giveLife",actor:p.id,system,kind,amount})});
+    if(reply.error)throw new Error(reply.message);
+  }}/>;
 }
 
 function Wake({ctx,p}:{ctx:Controls;p:Person}){

@@ -1,6 +1,7 @@
 import { formatRuntimeDuration } from "@/features/active-state/active-effects";
 import type { ActiveManaPool } from "@/features/active-state/active-mana";
 import { resolveActiveHealthView } from "@/features/active-state/health-rules";
+import { hitPointsForMissingMana } from "@/features/active-state/life-for-mana";
 import type {
   ActiveHealthAnatomy,
   ActiveHealthState,
@@ -83,6 +84,16 @@ export type SpellCastRequest = {
   selections: SpellCastRuntimeSelections;
   /** What the G.O.D. says to roll, for a Spell that is not a Skill of its own. */
   target?: number;
+  /** The caster is short of Mana and casts anyway. If the Spell works, it takes hit points for the rest. */
+  risksLife?: boolean;
+};
+
+/** What a Spell takes from a caster who is short of Mana. Nothing when it fails. */
+export type SpellLifeCost = {
+  missingMana: number;
+  hitPoints: number;
+  /** What the caster has now. Null when nobody knows. */
+  hitPointsLeft: number | null;
 };
 
 /** What the casting roll needs. A Spell that is a Skill uses its own percentage. */
@@ -192,6 +203,8 @@ export type SpellCastPlan = {
   maximumMana: number;
   finalManaCost: number;
   manaAfterCast: number;
+  /** Null when the caster has the Mana. */
+  life: SpellLifeCost | null;
   finalInitiativeCost: number;
   finalOutOfCombatCastingTimeSeconds: number;
   warnings: string[];
@@ -284,6 +297,12 @@ export function resolveSpellCastTargetSelection(
   return { selected, issue };
 }
 
+/** Hit points make up for the Mana a caster doesn't have, by the owner's ruling of January 1, 2027. */
+function lifeCost(manaCost: number, currentMana: number): SpellLifeCost | null {
+  const missingMana = manaCost - currentMana;
+  return missingMana > 0 ? { missingMana, hitPoints: hitPointsForMissingMana(missingMana), hitPointsLeft: null } : null;
+}
+
 function emptyPlan(input: {
   source: LoadedSpellCastSource;
   caster: SpellCasterContext;
@@ -322,6 +341,7 @@ function emptyPlan(input: {
     maximumMana: input.caster.mana.maximumMana,
     finalManaCost: input.finalManaCost,
     manaAfterCast: Math.max(0, input.caster.mana.currentMana - input.finalManaCost),
+    life: lifeCost(input.finalManaCost, input.caster.mana.currentMana),
     finalInitiativeCost: input.finalInitiativeCost,
     finalOutOfCombatCastingTimeSeconds: input.finalOutOfCombatCastingTimeSeconds,
     warnings: input.warnings,
@@ -352,6 +372,7 @@ export function planSpellCast(input: {
   check?: SpellCastCheck;
   /** Successful. A failed roll has no effects to plan. */
   roll?: PercentileResolution;
+  risksLife?: boolean;
 }): SpellCastPlan {
   const selections = input.selections ?? { targetGroups: {}, applications: {} };
   const progressive = hasProgressiveSpellModifier(input.source.spell)
@@ -555,7 +576,7 @@ export function planSpellCast(input: {
   const missingSelection = targetGroups.some(({ missingSelection }) => missingSelection)
     || automaticApplications.some(({ plan, awaitsRoll }) => plan.status === "needs-selection" && !awaitsRoll)
     || input.check?.target === null;
-  const insufficientMana = input.caster.mana.currentMana < finalCast.finalCastingMana;
+  const insufficientMana = !input.risksLife && input.caster.mana.currentMana < finalCast.finalCastingMana;
   const status: SpellCastPlanStatus = issues.length
     ? "invalid"
     : insufficientMana
@@ -570,7 +591,7 @@ export function planSpellCast(input: {
     ready: status === "ready",
     issues: insufficientMana && !issues.length
       ? [
-          `${input.caster.system} has ${input.caster.mana.currentMana} Current Mana but this cast costs ${finalCast.finalCastingMana}.`,
+          `This needs ${finalCast.finalCastingMana} Mana, and ${input.caster.name} has ${input.caster.mana.currentMana} ${input.caster.system} Mana.`,
         ]
       : issues,
     targetGroups,
@@ -590,7 +611,10 @@ export type SpellCastExecutionResult = {
   source: SpellCastPlan["source"];
   castingCircumstance: RawCastingCircumstanceId;
   roll: Pick<PercentileResolution, "resultTotal" | "finalTarget" | "succeeded" | "totalSuccesses" | "criticalSuccess" | "criticalFailure">;
-  finalManaCost: number;
+  /** Less than the Spell costs when it also took hit points. */
+  manaSpent: number;
+  /** Hit points that went into the Spell, and what is left of them. */
+  life: { hitPoints: number; hitPointsLeft: number | null } | null;
   finalMana: ActiveManaPool;
   automaticEffects: Array<{
     applicationKey: string;
@@ -607,7 +631,9 @@ export type SpellCastExecutionOperations = {
   loadAndPlan: () => Promise<SpellCastPlan>;
   /** Makes the casting roll. Only a success leaves something to apply. */
   roll: (plan: SpellCastPlan) => Promise<{ resolution: PercentileResolution; plan: SpellCastPlan | null }>;
-  spendMana: (plan: SpellCastPlan) => Promise<ActiveManaPool>;
+  spendMana: (plan: SpellCastPlan, amount: number) => Promise<ActiveManaPool>;
+  /** Takes the hit points and says how many are left. */
+  takeLife: (plan: SpellCastPlan, hitPoints: number) => Promise<number | null>;
   applyAutomaticEffect: (
     application: PlannedSpellCastApplication,
   ) => Promise<void>;
@@ -635,7 +661,8 @@ export async function executeSpellCastInTransaction(
             : "The Spell cast is invalid."
       ));
     }
-    const finalMana = await operations.spendMana(plan);
+    const manaSpent = Math.min(plan.finalManaCost, plan.currentMana);
+    const finalMana = await operations.spendMana(plan, manaSpent);
     // A failed Spell has used its Mana too.
     const { resolution, plan: outcome } = await operations.roll(plan);
     const automaticEffects: SpellCastExecutionResult["automaticEffects"] = [];
@@ -654,6 +681,10 @@ export async function executeSpellCastInTransaction(
         summary: application.plan.summary,
       });
     }
+    // Only a Spell that works takes its caster's life.
+    const life = plan.life && resolution.succeeded
+      ? { hitPoints: plan.life.hitPoints, hitPointsLeft: await operations.takeLife(plan, plan.life.hitPoints) }
+      : null;
     return {
       success: true,
       spell: plan.spell,
@@ -662,7 +693,8 @@ export async function executeSpellCastInTransaction(
       castingCircumstance: plan.castingCircumstance,
       roll: { resultTotal: resolution.resultTotal, finalTarget: resolution.finalTarget, succeeded: resolution.succeeded, totalSuccesses: resolution.totalSuccesses,
         criticalSuccess: resolution.criticalSuccess, criticalFailure: resolution.criticalFailure },
-      finalManaCost: plan.finalManaCost,
+      manaSpent,
+      life,
       finalMana,
       automaticEffects,
       manualEffects: outcome?.manualEffects ?? [],

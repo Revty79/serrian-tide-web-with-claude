@@ -23,7 +23,7 @@ import {
 } from "@/db/tabletop-operations-schema";
 import { isCharacterMagicSystem } from "@/features/active-state/active-mana";
 import { spendActiveManaInTransaction } from "@/features/active-state/active-mana-service";
-import { lockActiveHealthInTransaction } from "@/features/active-state/active-health-service";
+import { burnHitPointsInTransaction, lockActiveHealthInTransaction } from "@/features/active-state/active-health-service";
 import { persistPlannedMechanicalEffectInTransaction } from "@/features/active-state/mechanical-effect-service";
 import {
   planMechanicalEffect,
@@ -1069,6 +1069,11 @@ async function applyCharacterEffect(
       if (!isCharacterMagicSystem(system)) throw new Error("The frozen Mana cost is invalid.");
       const result = await spendActiveManaInTransaction(tx, { characterId: target.id, system, amount });
       return { kind: "mana-spent", system, amount, manaSpent: result.manaSpent, currentMana: result.currentMana };
+    }
+    if (effectRow.effectType === "resource.life") {
+      if (target.id !== plan.actorParticipantId) throw new Error("A Spell only takes its own caster's life.");
+      await burnHitPointsInTransaction(tx, target.id, amount);
+      return { kind: "life-given", amount, summary: `${amount} ${amount === 1 ? "hit point" : "hit points"} went into the Spell. Only time heals them.` };
     }
     const source = assertFrozenActionSourceSnapshot(plan.sourceSnapshotJson);
     const firearmItemPowerSource = source.kind === "weapon" && source.authoredData.itemPowerResourceSource === true;

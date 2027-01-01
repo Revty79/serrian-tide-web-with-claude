@@ -4,28 +4,17 @@ import { after, test } from "node:test";
 import { dice, initiative, openTable } from "../fixtures/table.mjs";
 import type { SpellDocument } from "@/features/spell-construction/models/spell";
 
-const table = await openTable("table_spells"), { battle, character, db, insert, open, order, pool, rows, seen, start } = table;
+const table = await openTable("table_spells"), { battle, caster, character, db, land, open, order, pool, rows, seen, skill, start } = table;
 const { putAwayTableSpellInTransaction, readSpellTableInTransaction, readyTableSpellInTransaction } = await import("@/features/tabletop-spells/service");
 const { castAtTable, openAtTable } = await import("@/features/spell-construction/at-the-table");
 const { createEmptySpell } = await import("@/features/spell-construction/utilities/spellFactory");
 const { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
-const { list, inspectSource } = await import("@/features/tabletop-battle/source");
+const { list } = await import("@/features/tabletop-battle/source");
 const { ordinary } = await import("@/features/tabletop-battle/state");
 const { decisions } = await import("@/features/tabletop-battle/resolve");
-const { windows } = await import("@/features/tabletop-battle/response");
 const { optionsForRuling } = await import("@/features/tabletop-battle/source-ruling");
 after(() => pool.end());
 
-const skill = async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id;
-/** A Master of Spellcraft who knows Scorching Ray, and has Fire as their only Sphere. */
-async function caster(name: string) {
-  const id = await character(name, "ann");
-  await rows("update campaign_character_profile set base_magic_steps=4 where character_id=$1", [id]);
-  let parent: number | null = null;
-  for (const name of ["Spellcraft", "Fire", "Scorching Ray"]) parent = await insert("campaign_character_skill_allocation", { character_id: id, skill_id: await skill(name), points: 25, parent_allocation_id: parent });
-  await insert("campaign_character_skill_allocation", { character_id: id, skill_id: await skill("Channeling"), points: 20 });
-  return id;
-}
 const look = (id: number, user = "ann") => db.transaction(tx => readSpellTableInTransaction(tx, user, id));
 const ready = (characterId: number, from: string | null, spell: SpellDocument, { user = "ann" } = {}) => db.transaction(tx => readyTableSpellInTransaction(tx, user, { characterId, from, spell }));
 const hurts = (spell: SpellDocument) => spell.containers.flatMap(({ effects }) => effects).find(({ ruleId }) => ruleId === "damage")!;
@@ -133,25 +122,7 @@ test("in a fight, a changed Spell is cast as it was when it began, and a new one
   const offered = (ending: string) => seen(async (tx, c, b) => (await list(tx, c, b, id)).options.find(({ name }) => name.endsWith(ending)));
   const options = await seen(async (tx, c, b) => (await list(tx, c, b, id)).options.filter(({ kind }) => kind === "spell").map(({ name }) => name));
   assert.deepEqual(options, ["Scorching Ray", "Scorching Ray (changed)"]);
-  const begin = async (key: string) => {
-    const pick = await seen(async (tx, c, b) => {
-      const { groups } = await import("@/features/tabletop-battle/magic"), ref = (await list(tx, c, b, id)).options.find(option => option.key === key)!.ref;
-      const spell = (await groups(tx, id, "ann", ref)).groups.map(() => [rival]), use = { key, target: rival, spell, distance: 1 } as Parameters<typeof inspectSource>[4];
-      return { use, review: (await inspectSource(tx, c, b, id, use)).review };
-    });
-    await order({ op: "choose", actor: id, pick: { source: "authored", use: { ...pick.use, review: pick.review.review } } }, { id, user: "ann" });
-    return pick.review;
-  };
-  const land = async () => {
-    for (let i = 0; i < 40; i++) {
-      const b = await battle(), span = b.engine.pendingActions.find(a => a.actorCharacterId === id && b.work.some(w => w.id === a.id && !w.settled)), idle = ordinary(b)[0];
-      const window = (await seen((tx, c, b) => windows(tx, b, c)))[0];
-      if (span?.status === "completed") { await order({ op: "resolve" }); const work = (await battle()).work.find(w => w.id === span.id)!; if (work.plan && !work.settled) await order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" }); return; }
-      if (window) await order({ op: "respond", actor: rival, opportunity: window.id, choice: "decline" }); else if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }); else await order({ op: "step" });
-    }
-    assert.fail("it never lands");
-  };
-  const mana = async () => (await look(id)).magic[0].mana, before = await mana(), review = await begin((await offered("(changed)"))!.key);
+  const mana = async () => (await look(id)).magic[0].mana, before = await mana(), review = await table.cast(id, "(changed)", rival);
   assert.deepEqual([review.cost, review.resources.find(({ name }) => /mana/i.test(name))!.amount], [made.initiative, made.mana]);
   // The choice waits for Rival's, so its Spell stays.
   await assert.rejects(ready(id, null, fresh(fire)), /waits for the others/);
@@ -159,7 +130,7 @@ test("in a fight, a changed Spell is cast as it was when it began, and a new one
   await order({ op: "choose", actor: rival, pick: { source: "hold" } });
   // Once it has begun, something else can be made ready. The first goes on as it was.
   const other = await ready(id, null, fresh(fire));
-  await land();
+  await land(id, rival);
   assert.equal(await mana(), before - made.mana);
   const dealt = (await table.health(rival)).state.totalDamage;
   assert.ok(dealt >= hurts(spell).quantity, String(dealt));
@@ -168,7 +139,7 @@ test("in a fight, a changed Spell is cast as it was when it began, and a new one
   assert.ok(!(await asked()).includes(fresher.name), "the G.O.D. isn't asked for a number it doesn't need");
   const turn = async () => { while (!ordinary(await battle()).includes(id)) { const idle = ordinary(await battle())[0]; if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }); else if (initiative(await battle(), id).currentInitiative <= 0) await order({ op: "round" }); else await order({ op: "step" }); } };
   await turn();
-  await begin(fresher.key); await land();
+  await table.cast(id, "(new)", rival); await land(id, rival);
   assert.equal(await mana(), before - made.mana - other.mana);
   // A 95 against 25 is 8 successes: 4 damage and 1 for each one more, where the roll's last digit points.
   const { state, anatomy } = await table.health(rival), poolKey = anatomy.hitLocations.find(({ result }) => result === 5)!.poolKey;
@@ -180,7 +151,7 @@ test("in a fight, a changed Spell is cast as it was when it began, and a new one
   assert.ok((await asked()).includes(sure.name));
   await order({ op: "sourceRule", actor: id, key: sure.key, method: "automatic", usable: false, reason: "It can't miss" });
   await rows("update skill set primary_attribute='INT' where id=any($1)", [[await skill("Spellcraft"), fire]]);
-  await turn(); await begin(sure.key); await land();
+  await turn(); await table.cast(id, "Sure Spark (new)", rival); await land(id, rival);
   const [waiting] = await seen((tx, _, b) => decisions(tx, b)), [hit] = waiting.effects;
   assert.deepEqual([hit.target, hit.waiting, hit.location], [rival, true, null]);
   await order({ op: "incoming", work: waiting.work, effect: hit.id, decision: "location", location: 2, reason: "The left arm" });

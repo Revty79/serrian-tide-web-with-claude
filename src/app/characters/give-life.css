@@ -1,0 +1,34 @@
+.give-life {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--st-health) 26%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--st-health) 7%, transparent);
+  color: var(--st-text);
+  font-size: .8rem;
+}
+.give-life > summary { cursor: pointer; color: var(--st-text-strong); font-weight: 700; }
+.give-life p { margin: 8px 0 0; color: var(--st-text-soft); line-height: 1.5; }
+.give-life fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 10px 0 0; padding: 0; border: 0; }
+.give-life fieldset > p { flex: 1 0 100%; margin: 0; color: var(--st-text); }
+.give-life label { flex: 1 1 130px; }
+.give-life label > span { display: block; margin-bottom: 3px; color: var(--st-text-soft); font-size: .7rem; }
+.give-life input, .give-life select {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid color-mix(in srgb, var(--st-text-strong) 13%, transparent);
+  border-radius: 7px;
+  background: var(--st-input);
+  padding: 7px 8px;
+  color: var(--st-text);
+}
+.give-life [role="alertdialog"] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.give-life button {
+  min-height: 36px;
+  border: 1px solid color-mix(in srgb, var(--st-health) 38%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--st-health) 14%, transparent);
+  padding: 6px 12px;
+  color: var(--st-text-strong);
+}
+.give-life button:disabled { cursor: not-allowed; opacity: .45; }
+@media print { .give-life { display: none; } }

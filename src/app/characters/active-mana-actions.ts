@@ -4,12 +4,15 @@ import { revalidatePath } from "next/cache";
 
 import {
   getActiveMana,
+  giveLifeForMana,
+  readLifeToGive,
   restoreAllCharacterMana,
   restoreCharacterMana,
   restoreCharacterManaPool,
   spendCharacterMana,
   type ActiveManaMutationCommand,
   type ActiveManaPoolCommand,
+  type GiveLifeForManaCommand,
 } from "@/features/active-state/active-mana-service";
 
 function refreshActiveMana(characterId: number): void {
@@ -18,7 +21,13 @@ function refreshActiveMana(characterId: number): void {
   revalidatePath(`/worlds/npcs/${characterId}`);
 }
 
-export { getActiveMana };
+export { getActiveMana, readLifeToGive };
+
+export async function giveLifeAction(command: GiveLifeForManaCommand) {
+  const result = await giveLifeForMana(command);
+  refreshActiveMana(command.characterId);
+  return result;
+}
 
 export async function spendManaAction(command: ActiveManaMutationCommand) {
   const result = await spendCharacterMana(command);

@@ -15,6 +15,8 @@ import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/
 import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
 import {endWork} from "./contact";
+import {giveLifeForManaInTransaction,readLifeToGiveInTransaction} from "@/features/active-state/active-mana-service";
+import type {Order} from "./model";
 import {actor,type Battle,type Entry} from "./state";
 
 /** The Spell this person is casting, and how well they can defend meanwhile. */
@@ -31,6 +33,19 @@ export async function casting(tx:Tx,b:Battle,id:number,opportunity:number){
   const modifiers=skill?await readRollModifiersInTransaction(tx,id,{kind:"other",skillIds:governingSkillIds(skill.rollGoverningSourceSnapshot)}):[];
   const target=skill?calculateFinalPercentileTarget(skill.source.originalTarget,modifiers):null;
   return {work,skill,modifiers,target,...defendWhileCasting(spell?.casting?.caster?.practitionerLevel??null,skill?100-skill.source.originalTarget:null,b.casting?.[opportunity])};
+}
+
+/** Hit points or Constitution for Mana, in the middle of a fight. It costs no Initiative. */
+export async function giveLife(tx:Tx,b:Battle,o:Extract<Order,{op:"giveLife"}>):Promise<Entry[]>{
+  const a=actor(b,o.actor);
+  ensure(a.id>0&&!a.absent&&!a.waiting&&!a.unable,a.name+" can't do that now.");
+  const life=await readLifeToGiveInTransaction(tx,a.id);
+  ensure(life.mana.pools.some(p=>p.system===o.system),"There is no "+o.system+" Mana to add to.");
+  ensure(o.amount<=((o.kind==="constitution"?life.constitution:life.hitPointsLeft)??0),"They don't have that much left to give.");
+  const given=await giveLifeForManaInTransaction(tx,{characterId:a.id,system:o.system,kind:o.kind,amount:o.amount});
+  const pool=given.mana.pools.find(p=>p.system===o.system);
+  return [{summary:a.name+" gave "+o.amount+(o.kind==="constitution"?" Constitution":o.amount===1?" hit point":" hit points")+" for Mana.",actors:[a.id],private:a.hidden,
+    evidence:{order:o,hitPointsLeft:given.health.total.remainingHp,mana:pool?.currentMana}}];
 }
 
 /** Gives up the Spell, or rolls Combat Casting to keep it going. The defense itself is chosen afterwards. */

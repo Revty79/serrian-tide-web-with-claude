@@ -13,6 +13,7 @@ import {windows} from "./response";
 import {readActivePoisons} from "@/features/poison/poison-service";
 import {pace,type Burden} from "./load";
 import {readLasting,type Lasting} from "./lasting";
+import {readActiveManaInTransaction} from "@/features/active-state/active-mana-service";
 import {blank} from "./policy";
 import {choices} from "./flow";
 
@@ -52,7 +53,7 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
       hidden:viewer?undefined:a.hidden,player:!!a.player,initiative:b.responding?.prior[a.id]??row?.currentInitiative,
       current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:controls&&!!a.disposition,
       options:controls&&row?choices(b,a.id):[],
-      detail:!viewer||own?{load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
+      detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
         locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost}:undefined}:undefined};
   });
   const {timelineInitiative:point,roundNumber:round}=b.engine.runtime;
@@ -110,6 +111,7 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
         p.options=p.options.filter(o=>o.source!=="move");
       }
     }
+    if(p.detail&&p.id>0)p.detail.magic=(await readActiveManaInTransaction(tx,p.id)).pools.length>0;
     injuries[p.id]=await readTimingLimbsInTransaction(tx,b.encounter,p.id);
     for(const o of p.options)if(["Grapple","Strength","Grappling"].includes(o.source)&&!o.cost){
       try{o.cost=grappleCost(b.actors.find(a=>a.id===p.id)?.hands??"",injuries[p.id]);}

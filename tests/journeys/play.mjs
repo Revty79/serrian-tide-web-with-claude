@@ -301,6 +301,25 @@ step("a player changes a Spell they know during play and casts it, and makes up 
   await shot(wren, "play-spell-ready");
   await button(ready, "Put it away").click(); await ready.waitFor({ state: "detached" });
 });
+step("a player gives hit points for Mana, and the G.O.D. says when time has healed them", async () => {
+  const wren = await person("wren"), god = await person("god"), id = state.characters.wren;
+  const kept = () => one("select (select burned_hp from campaign_character_active_health where character_id=$1) burned, (select sum(mana_spent)::float from campaign_character_active_mana where character_id=$1) spent", [id]), before = await kept();
+  await visit(wren, plays("wren", "status"));
+  const give = wren.locator("details.give-life").first();
+  await give.locator("summary").click(); await give.getByLabel("How many").fill("2");
+  await button(give, "Give 2 hit points").click(); await give.getByRole("alertdialog").scrollIntoViewIfNeeded(); await shot(wren, "play-give-life");
+  await button(give, "Yes, give it").click(); await give.getByText(/^2 hit points became 50 \w+ Mana\.$/).waitFor();
+  assert.deepEqual(await kept(), { burned: 2, spent: before.spent - 50 });
+  // The sheet says what is missing, and only the G.O.D. can say that time has healed it.
+  await visit(wren, "/realms/characters/" + id); await wren.getByRole("tab", { name: /^Attributes/ }).first().click();
+  await wren.getByText("Given for Mana").waitFor(); await shot(wren, "play-given-sheet", { fullPage: true });
+  assert.equal(await button(wren, "Manage Health").count(), 0);
+  await visit(god, "/heavens/characters/" + id); await god.getByRole("tab", { name: /G\.O\.D/ }).first().click();
+  await button(god, "Manage Health").click(); await god.getByLabel("Hit points healed").fill("1");
+  await god.getByLabel("Hit points healed").scrollIntoViewIfNeeded(); await shot(god, "play-burn-heals");
+  await button(god, "Time Has Healed This").click(); await god.getByText("Hit Points Given for Mana · 1").waitFor();
+  assert.equal((await kept()).burned, 1);
+});
 const panel = page => page.locator(".tb-panel");
 async function live(page, url) {
   await visit(page, url);
@@ -568,6 +587,10 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await fight.locator("[name=why]").last().fill("Three feet to a square.");
   await shot(god, "play-group-setup");
   const wren = await person("wren");
+  // Nearly all of their Mana is gone, so the Spell they make can only be paid for with life.
+  await visit(wren, plays("wren", "status"));
+  const purse = wren.locator("article").filter({ has: wren.getByRole("heading", { name: "Spellcraft", exact: true }) }).first(), left = Number(/(\d+) \/ \d+ Mana/.exec(await purse.innerText())[1]);
+  await pool.query("update campaign_character_active_mana set mana_spent=mana_spent+$2 where character_id=$1 and system='Spellcraft'", [state.characters.wren, left - 1]);
   await onMap(wren, plays("wren"));
   const { tool, choice, ready } = await calculator(wren);
   await choice("Spell").selectOption({ label: "New Spell" });
@@ -601,7 +624,10 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await source.selectOption({ label: "Ring of Embers (new)" });
   await panel(wren).getByRole("group", { name: /^Exclude Target/ }).getByRole("checkbox", { name: who.wren }).check();
   await shot(wren, "play-spell-leave-out");
-  await button(panel(wren), "Review action").click(); await panel(wren).getByText("Left out · " + who.wren).waitFor(); await shot(wren, "play-spell-review");
+  await button(panel(wren), "Review action").click(); await panel(wren).getByText("Left out · " + who.wren).waitFor();
+  const risk = panel(wren).getByRole("button", { name: /^Cast anyway and risk \d+ hit points?$/ }), deadly = Number(/\d+/.exec(await risk.innerText())[0]);
+  assert.equal(await button(panel(wren), "Commit action").isDisabled(), true); await risk.scrollIntoViewIfNeeded(); await shot(wren, "play-spell-short");
+  await risk.click(); await risk.waitFor({ state: "detached" }); await shot(wren, "play-spell-review");
   await button(panel(wren), "Commit action").click(); await panel(wren).getByText("Locked. Waiting for the other choices.").waitFor();
   for (const wolf of ["Wolf 1", "Wolf 2", "Wolf 3"]) {
     await pick(wolf).click(); await button(fight, "Hold").click(); await button(fight, "Confirm Hold").click(); await button(fight, "Hold").waitFor({ state: "detached" });
@@ -611,6 +637,8 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await button(fight, "Resolve actions").click(); await fight.getByRole("button", { name: new RegExp("▶ " + who.wren) }).waitFor();
   const { hurt } = await one("select coalesce(sum(total_damage), 0)::float hurt from campaign_character_active_health where character_id=$1", [state.characters.wren]);
   assert.equal(hurt, unhurt, "the Spell passes over whoever was left out");
+  const { burned, mana } = await one("select (select burned_hp from campaign_character_active_health where character_id=$1) burned, (select mana_spent::float from campaign_character_active_mana where character_id=$1 and system='Spellcraft') mana", [state.characters.wren]);
+  assert.ok([1, 1 + deadly].includes(burned) && mana > 0, "hit points pay for the missing Mana, and only if it works: " + burned);
   await closing(god, "End encounter", "End combat");
   await closing(god, "Reconcile and return to exploration", "Resume exploration");
   await button(god, "Start a fight").first().waitFor({ timeout: 60000 });

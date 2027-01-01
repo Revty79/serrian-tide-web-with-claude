@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { CharacterMagicSystem } from "@/features/characters/character-rules";
 import type { ActiveManaView } from "@/features/active-state/active-mana";
@@ -19,6 +19,8 @@ type Props = {
   disabled?: boolean;
   disabledReason?: string;
   management?: boolean;
+  /** Giving life for Mana, where the person may do that. */
+  children?: ReactNode;
   onManaChange: (mana: ActiveManaView) => void;
 };
 
@@ -31,7 +33,7 @@ function inputAmount(value: string): number {
   return Number.isFinite(amount) ? amount : 0;
 }
 
-export function ActiveManaPanel({ mana, disabled = false, disabledReason, management = true, onManaChange }: Props) {
+export function ActiveManaPanel({ mana, disabled = false, disabledReason, management = true, children, onManaChange }: Props) {
   const [managing, setManaging] = useState(false);
   const [amounts, setAmounts] = useState<Partial<Record<CharacterMagicSystem, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -65,11 +67,12 @@ export function ActiveManaPanel({ mana, disabled = false, disabledReason, manage
       {mana.pools.map((pool) => {
         const amount = amounts[pool.system] ?? "1";
         return <article key={pool.system}>
-          <div className="active-mana-panel__identity"><span>{pool.system} Mana</span><strong>{displayNumber(pool.currentMana)} / {displayNumber(pool.maximumMana)}</strong><small>{displayNumber(pool.manaSpent)} Spent · Base Magic {displayNumber(pool.baseMagic)} · {displayNumber(pool.sourceSkillPoints)} {pool.sourceSkillName}</small><em>{pool.spellAccessLevel ?? "Below Apprentice"} spell access</em></div>
+          <div className="active-mana-panel__identity"><span>{pool.system} Mana</span><strong>{displayNumber(pool.currentMana)} / {displayNumber(pool.maximumMana)}</strong><small>{pool.manaSpent < 0 ? `${displayNumber(-pool.manaSpent)} above the maximum, from life given` : `${displayNumber(pool.manaSpent)} Spent`} · Base Magic {displayNumber(pool.baseMagic)} · {displayNumber(pool.sourceSkillPoints)} {pool.sourceSkillName}</small><em>{pool.spellAccessLevel ?? "Below Apprentice"} spell access</em></div>
           {management && managing ? <div className="active-mana-panel__controls"><label><span>Amount</span><input type="number" min="0.01" step="any" value={amount} disabled={busy || disabled} onChange={(event) => setAmounts((current) => ({ ...current, [pool.system]: event.target.value }))} /></label><button type="button" disabled={busy || disabled} onClick={() => void run(`${pool.system} Mana spent.`, () => spendManaAction({ characterId: mana.characterId, system: pool.system, amount: inputAmount(amount) }))}>Spend</button><button type="button" disabled={busy || disabled || pool.manaSpent <= 0} onClick={() => void run(`${pool.system} Mana restored.`, () => restoreManaAction({ characterId: mana.characterId, system: pool.system, amount: inputAmount(amount) }))}>Restore</button><button type="button" disabled={busy || disabled || pool.manaSpent <= 0} onClick={() => void run(`${pool.system} Mana restored to full.`, () => restoreManaPoolAction({ characterId: mana.characterId, system: pool.system }))}>Restore Full</button></div> : null}
         </article>;
       })}
     </div>
+    {children}
     {management && managing && mana.pools.some(({ manaSpent }) => manaSpent > 0) ? <footer>{confirmRestoreAll ? <><span>Restore every current Mana pool to full?</span><button type="button" disabled={busy || disabled} onClick={() => setConfirmRestoreAll(false)}>Cancel</button><button type="button" className="is-danger" disabled={busy || disabled} onClick={() => void run("All current Mana pools were restored.", async () => { const result = await restoreAllManaAction(mana.characterId, true); setConfirmRestoreAll(false); return result; })}>Confirm Restore All</button></> : <button type="button" disabled={busy || disabled} onClick={() => setConfirmRestoreAll(true)}>Restore All Mana</button>}</footer> : null}
   </section>;
 }

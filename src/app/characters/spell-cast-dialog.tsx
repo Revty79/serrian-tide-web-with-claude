@@ -11,10 +11,12 @@ import type {
   SpellCastRequest,
   SpellCastRuntimeSelections,
   SpellCastSourceRequest,
+  SpellLifeCost,
 } from "@/features/characters/character-spell-runtime";
 import type { SpellCastPreparation } from "@/features/characters/character-spell-runtime-service";
 
 import { manualPart } from "@/features/mechanical-effects/manual";
+import { GiveLife } from "./give-life";
 import "./spell-cast-dialog.css";
 
 const EMPTY_SELECTIONS: SpellCastRuntimeSelections = {
@@ -28,7 +30,7 @@ function messageFor(error: unknown): string {
 
 function statusLabel(status: SpellCastPreparation["plan"]["status"]): string {
   if (status === "needs-selection") return "Selections required";
-  if (status === "insufficient-mana") return "Insufficient Mana";
+  if (status === "insufficient-mana") return "Not enough Mana";
   if (status === "invalid") return "Invalid cast";
   return "Ready to cast";
 }
@@ -36,6 +38,17 @@ function statusLabel(status: SpellCastPreparation["plan"]["status"]): string {
 function ManualPart({ effect }: { effect: { title: string; description: string } }) {
   const { name, notes } = manualPart(effect.title, effect.description);
   return <article><strong>{name}</strong>{notes.length ? <p>{notes.join("\n")}</p> : null}</article>;
+}
+
+/** What happens to a caster who casts without the Mana. */
+function LifeRisk({ life, name }: { life: SpellLifeCost; name: string }) {
+  const { missingMana, hitPoints, hitPointsLeft } = life;
+  const after = hitPointsLeft === null ? null : hitPointsLeft - hitPoints;
+  return <>
+    <p>{name} is {missingMana} Mana short. If the Spell works, it takes {hitPoints} {hitPoints === 1 ? "hit point" : "hit points"} for the rest. If it fails, it only takes the Mana.</p>
+    {after === null ? null : <p><strong>{after < 0 ? `That kills ${name}.` : after === 0 ? `That leaves ${name} unconscious with no hit points.` : `That leaves ${name} with ${after} ${after === 1 ? "hit point" : "hit points"}.`}</strong></p>}
+    <p>Magic can&apos;t heal hit points lost this way. Only time can.</p>
+  </>;
 }
 
 const executeImmediateSpellCast = (request: SpellCastRequest) => (
@@ -63,21 +76,22 @@ export function SpellCastDialog({
 }) {
   const [selections, setSelections] = useState<SpellCastRuntimeSelections>(EMPTY_SELECTIONS);
   const [target, setTarget] = useState("");
+  const [risksLife, setRisksLife] = useState(false);
   const [preparation, setPreparation] = useState<SpellCastPreparation | null>(null);
   const [result, setResult] = useState<SpellCastExecutionResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [previewDirty, setPreviewDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function requestFor(nextSelections = selections): SpellCastRequest {
-    return { casterCharacterId, source, selections: nextSelections, ...(target ? { target: Number(target) } : {}) };
+  function requestFor(risk = risksLife): SpellCastRequest {
+    return { casterCharacterId, source, selections, ...(target ? { target: Number(target) } : {}), ...(risk ? { risksLife: true } : {}) };
   }
 
-  async function preview(nextSelections = selections) {
+  async function preview(risk = risksLife) {
     setBusy(true);
     setError(null);
     try {
-      setPreparation(await prepareCast(requestFor(nextSelections)));
+      setPreparation(await prepareCast(requestFor(risk)));
       setPreviewDirty(false);
     } catch (caught) {
       setPreparation(null);
@@ -202,11 +216,13 @@ export function SpellCastDialog({
             <h3>Rolled {result.roll.resultTotal}, needed {result.roll.finalTarget}. {result.roll.succeeded ? `${result.roll.totalSuccesses} ${result.roll.totalSuccesses === 1 ? "success" : "successes"}` : "No success"}</h3>
             {result.roll.criticalSuccess || result.roll.criticalFailure ? <p>A critical roll. Your G.O.D. says what else happens.</p> : null}
             <dl className="spell-cast-dialog__facts">
-              <div><dt>Mana Spent</dt><dd>{result.finalManaCost}</dd></div>
+              <div><dt>Mana Spent</dt><dd>{result.manaSpent}</dd></div>
+              {result.life ? <div><dt>Hit Points Taken</dt><dd>{result.life.hitPoints}</dd></div> : null}
               <div><dt>Current Mana</dt><dd>{result.finalMana.currentMana} / {result.finalMana.maximumMana}</dd></div>
               <div><dt>Applied</dt><dd>{result.automaticEffects.length}</dd></div>
               <div><dt>For your G.O.D.</dt><dd>{result.manualEffects.length}</dd></div>
             </dl>
+            {result.life && result.life.hitPointsLeft !== null && result.life.hitPointsLeft <= 0 ? <p><strong>{result.caster.name} {result.life.hitPointsLeft < 0 ? "gave more life than they had, and dies" : "has no hit points left and is unconscious"}.</strong></p> : null}
             {result.automaticEffects.length > 0 ? (
               <div className="spell-cast-dialog__section">
                 <h4>What happened</h4>
@@ -251,6 +267,17 @@ export function SpellCastDialog({
                   <span>You have no Skill for this Spell, so your G.O.D. says what to roll. Number needed</span>{" "}
                   <input type="number" min={1} max={100} step={1} value={target} onChange={(event) => { setTarget(event.target.value); setPreviewDirty(true); setResult(null); }} />
                 </label>
+              </div>
+            ) : null}
+            {plan.life ? (
+              <div className="spell-cast-dialog__section is-warning">
+                <h3>Not enough Mana</h3>
+                <LifeRisk life={plan.life} name={plan.caster.name} />
+                <label>
+                  <input type="checkbox" checked={risksLife} disabled={busy} onChange={(event) => { setRisksLife(event.target.checked); setResult(null); void preview(event.target.checked); }} />{" "}
+                  <span>Cast it anyway and risk {plan.life.hitPoints} {plan.life.hitPoints === 1 ? "hit point" : "hit points"}</span>
+                </label>
+                <GiveLife characterId={casterCharacterId} disabled={busy} onGiven={() => preview()} />
               </div>
             ) : null}
             {plan.warnings.length > 0 ? (
@@ -400,7 +427,7 @@ export function SpellCastDialog({
                 disabled={busy || previewDirty || !plan.ready}
                 onClick={() => void execute()}
               >
-                {confirmationLabel ?? `Roll · Spend ${plan.finalManaCost} Mana`}
+                {confirmationLabel ?? `Roll · Spend ${Math.min(plan.finalManaCost, plan.currentMana)} Mana`}
               </button>
             </footer>
           </>

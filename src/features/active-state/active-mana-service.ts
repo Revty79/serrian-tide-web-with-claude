@@ -6,7 +6,7 @@ import { projectSealedCombatManaInTransaction } from "@/features/tabletop-operat
 import "server-only";
 import { canManageCharacterSheet } from "@/features/characters/character-sheet-access";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { userRole } from "@/db/authorization-schema";
@@ -15,6 +15,7 @@ import { race, raceSkillLink } from "@/db/race-schema";
 import {
   campaignCharacter,
   campaignCharacterActiveMana,
+  campaignCharacterAttribute,
   campaignCharacterProfile,
   campaignCharacterSkillAllocation,
 } from "@/db/realm-schema";
@@ -32,6 +33,7 @@ import { asRuling } from "@/features/tabletop-multiplayer/holds";
 import { requireSession } from "@/lib/server-access";
 
 import {
+  addActiveMana,
   isCharacterMagicSystem,
   requireActiveManaPool,
   resolveActiveManaView,
@@ -43,7 +45,14 @@ import {
   type PersistedActiveManaState,
 } from "./active-mana";
 import { canMutateActiveHealth, canReadActiveState } from "./authorization";
-import type { ActiveHealthTransaction } from "./active-health-service";
+import {
+  burnHitPointsInTransaction,
+  lockActiveHealthInTransaction,
+  readActiveHealthInTransaction,
+  type ActiveHealthTransaction,
+} from "./active-health-service";
+import { MANA_FOR_LIFE, requireLifeAmount, type LifeKind } from "./life-for-mana";
+import type { ActiveHealthView } from "./models";
 
 export type ActiveManaTransaction = ActiveHealthTransaction;
 
@@ -57,6 +66,19 @@ export type ActiveManaPoolCommand = {
   characterId: number;
   system: CharacterMagicSystem;
 };
+
+/** The amount is what someone gives, not the Mana they get. */
+export type GiveLifeForManaCommand = ActiveManaMutationCommand & { kind: LifeKind };
+
+export type GivenLifeForMana = {
+  mana: ActiveManaView;
+  health: ActiveHealthView;
+  /** Null for a Creature, which has no Attributes of its own to give. */
+  constitution: { value: number; given: number } | null;
+};
+
+/** What someone could give. Constitution is null for a Creature, which has no Attributes of its own. */
+export type LifeToGive = { mana: ActiveManaView; hitPointsLeft: number | null; constitution: number | null };
 
 type LockedManaPool = {
   pool: ActiveManaPool;
@@ -269,6 +291,70 @@ export async function spendActiveManaInTransaction(
   );
 }
 
+async function readNpcKind(tx: ActiveManaTransaction, characterId: number): Promise<string> {
+  const [row] = await tx
+    .select({ npcKind: campaignCharacter.npcKind })
+    .from(campaignCharacter)
+    .where(eq(campaignCharacter.id, characterId));
+  if (!row) throw new Error("Character not found.");
+  return row.npcKind;
+}
+
+async function readConstitution(tx: ActiveManaTransaction, characterId: number) {
+  const [row] = await tx
+    .select({ value: campaignCharacterAttribute.value, given: campaignCharacterProfile.constitutionGiven })
+    .from(campaignCharacterAttribute)
+    .innerJoin(campaignCharacterProfile, eq(campaignCharacterProfile.characterId, campaignCharacterAttribute.characterId))
+    .where(and(eq(campaignCharacterAttribute.characterId, characterId), eq(campaignCharacterAttribute.attributeKey, "CON")))
+    .for("update");
+  return row ?? null;
+}
+
+/** Trades life for Mana. Hit points heal with time. Constitution is gone for good, from the value and from its maximum. */
+export async function giveLifeForManaInTransaction(
+  tx: ActiveManaTransaction,
+  { characterId, system, kind, amount }: GiveLifeForManaCommand,
+): Promise<GivenLifeForMana> {
+  requireLifeAmount(kind, amount);
+  const { assertFormOrdinaryActionAllowedInTransaction } = await import("@/features/forms/form-lifecycle-service");
+  await assertFormOrdinaryActionAllowedInTransaction(tx, characterId);
+  await assertCharacterCombatWritableInTransaction(tx, characterId);
+  // Before then, an Attribute is only points to hand out.
+  const [creation] = await tx.select({ isNpc: campaignCharacter.isNpc, completedAt: campaignCharacterProfile.creationCompletedAt }).from(campaignCharacter)
+    .leftJoin(campaignCharacterProfile, eq(campaignCharacterProfile.characterId, campaignCharacter.id)).where(eq(campaignCharacter.id, characterId));
+  if (creation && !creation.isNpc && !creation.completedAt) throw new Error("Finish creating this Character first.");
+  const { pool } = await lockActiveManaPoolInTransaction(tx, characterId, system);
+  const npcKind = await readNpcKind(tx, characterId);
+  if (kind === "hit-points") {
+    const left = (await lockActiveHealthInTransaction(tx, characterId, npcKind)).view.total.remainingHp ?? 0;
+    if (amount > left) throw new Error(`There are only ${Math.floor(left)} hit points left to give.`);
+    await burnHitPointsInTransaction(tx, characterId, amount);
+  } else {
+    const constitution = await readConstitution(tx, characterId);
+    if (!constitution || amount > constitution.value) {
+      throw new Error(`There are only ${Math.floor(constitution?.value ?? 0)} points of Constitution to give.`);
+    }
+    await tx
+      .update(campaignCharacterAttribute)
+      .set({ value: constitution.value - amount })
+      .where(and(eq(campaignCharacterAttribute.characterId, characterId), eq(campaignCharacterAttribute.attributeKey, "CON")));
+    await tx
+      .update(campaignCharacterProfile)
+      .set({ constitutionGiven: constitution.given + amount, updatedAt: new Date() })
+      .where(eq(campaignCharacterProfile.characterId, characterId));
+    const { reconcileCharacterDerivedAbilityPassivesInTransaction } = await import("@/features/derived-abilities/character-derived-ability-service");
+    await reconcileCharacterDerivedAbilityPassivesInTransaction(tx, characterId);
+  }
+  await persistManaSpent(tx, characterId, addActiveMana(pool, amount * MANA_FOR_LIFE[kind]));
+  const { reconcileFormLifecycleInTransaction } = await import("@/features/forms/form-runtime-service");
+  await reconcileFormLifecycleInTransaction(tx, { characterIds: [characterId], cause: "Life given for Mana" });
+  return {
+    mana: await readActiveManaInTransaction(tx, characterId),
+    health: (await readActiveHealthInTransaction(tx, characterId, npcKind)).view,
+    constitution: await readConstitution(tx, characterId),
+  };
+}
+
 export async function restoreActiveManaInTransaction(
   tx: ActiveManaTransaction,
   command: ActiveManaMutationCommand,
@@ -331,13 +417,13 @@ export async function restoreAllActiveManaInTransaction(
   if (systems.length) {
     await tx
       .update(campaignCharacterActiveMana)
-      .set({ manaSpent: 0, updatedAt: new Date() })
+      .set({ manaSpent: sql`least(${campaignCharacterActiveMana.manaSpent}, 0)`, updatedAt: new Date() })
       .where(and(
         eq(campaignCharacterActiveMana.characterId, characterId),
         inArray(campaignCharacterActiveMana.system, systems),
       ));
   }
-  return resolveActiveManaView(characterId, profiles, []);
+  return resolveActiveManaView(characterId, profiles, await readPersistedMana(tx, characterId));
 }
 
 async function withAuthorizedManaTransaction<T>(
@@ -417,6 +503,27 @@ export async function spendCharacterMana(
     await spendActiveManaInTransaction(tx, command);
     return readActiveManaInTransaction(tx, command.characterId);
   });
+}
+
+export async function readLifeToGiveInTransaction(tx: ActiveManaTransaction, characterId: number): Promise<LifeToGive> {
+  const { view } = await readActiveHealthInTransaction(tx, characterId, await readNpcKind(tx, characterId));
+  return {
+    mana: await readActiveManaInTransaction(tx, characterId),
+    hitPointsLeft: view.total.remainingHp,
+    constitution: (await readConstitution(tx, characterId))?.value ?? null,
+  };
+}
+
+export async function readLifeToGive(characterId: number): Promise<LifeToGive> {
+  return withAuthorizedManaMutationTransaction(characterId, async (tx) => {
+    const life = await readLifeToGiveInTransaction(tx, characterId);
+    return { ...life, mana: await projectSealedCombatManaInTransaction(tx, life.mana) };
+  });
+}
+
+/** A Player gives their own Character's life. The G.O.D. does it for anyone. */
+export async function giveLifeForMana(command: GiveLifeForManaCommand): Promise<GivenLifeForMana> {
+  return withAuthorizedManaMutationTransaction(command.characterId, (tx) => giveLifeForManaInTransaction(tx, command));
 }
 
 export async function restoreCharacterMana(

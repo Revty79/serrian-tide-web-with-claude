@@ -49,10 +49,11 @@ import type { CharacterItemChargeStateView } from "@/features/items/item-charge"
 
 import { ActiveHealthPanel } from "./active-health-panel";
 import { ActiveManaPanel } from "./active-mana-panel";
+import { GiveLife } from "./give-life";
 import { ActiveEffectsPanel } from "./active-effects-panel";
 import { CharacterHitLocationChart } from "./character-hit-location-chart";
 import { SavedAppearance } from "@/features/appearances/saved-appearance";
-import { resolveRaceHealthAnatomy } from "@/features/active-state/anatomy";
+import { resolveRaceHealthAnatomy, withoutBurnedHp } from "@/features/active-state/anatomy";
 import { OwnedEquipmentList } from "./owned-equipment-list";
 import { FirearmSetupPanel } from "./firearm-setup-panel";
 import { MagazinePanel } from "./magazine-panel";
@@ -123,6 +124,7 @@ export function CharacterSheet({ viewerUserId, onInventoryVersionChange, aggrega
     setCompanionRevision(value => value + 1);
   }
   const locations = useInventoryLocations(aggregate.character.id, aggregate.profile.commerceVersion ?? 0, JSON.stringify(equipmentState), onInventoryVersionChange);
+  const burnedHp = activeHealth.anatomy.burnedHp ?? 0;
   const hp = getCharacterHp(
     draft.attributes.CON,
     draft.profile.hpMultiplierSteps,
@@ -258,7 +260,9 @@ export function CharacterSheet({ viewerUserId, onInventoryVersionChange, aggrega
     <section className="character-sheet character-sheet--tab" aria-label={`${section} character record`}>
       {section === "attributes" ? <>
         <ActiveHealthPanel health={activeHealth} management={false} onHealthChange={onActiveHealthChange} />
-        <ActiveManaPanel mana={activeMana} management={false} onManaChange={onActiveManaChange} />
+        <ActiveManaPanel mana={activeMana} management={false} onManaChange={onActiveManaChange}>
+          {canOperateRuntime && (aggregate.character.isNpc || aggregate.profile.creationCompletedAt) ? <GiveLife characterId={aggregate.character.id} disabled={activeManaDisabled} onGiven={onItemUseComplete} /> : null}
+        </ActiveManaPanel>
         <ActiveEffectsPanel state={activeEffects} godMode={false} skillOptions={aggregate.skillCatalog.filter(({ archived }) => !archived).map(({ id, name }) => ({ id, name }))} movementModes={selectedRace?.movementModes.map(({ movementMode }) => movementMode) ?? []} onChange={onActiveEffectsChange} />
         <section className="character-sheet__summary-grid" aria-label="Core character record">
           {showAttributeTable ? <article>
@@ -340,7 +344,7 @@ export function CharacterSheet({ viewerUserId, onInventoryVersionChange, aggrega
         </> : null}
           <section className="character-sheet__section character-sheet__health">
             <div className="character-sheet__section-heading"><p>BODY TARGET</p><h3>Health & Hit Locations</h3></div>
-            <CharacterHitLocationChart totalHp={hp} anatomy={resolveRaceHealthAnatomy(draft.attributes.CON, draft.profile.hpMultiplierSteps, selectedRace?.race.anatomy)} subject={{ actorId: viewerUserId, characterId: aggregate.character.id, equipmentVersion }} />
+            <CharacterHitLocationChart totalHp={Math.max(0, hp - burnedHp)} anatomy={withoutBurnedHp(resolveRaceHealthAnatomy(draft.attributes.CON, draft.profile.hpMultiplierSteps, selectedRace?.race.anatomy), burnedHp)} subject={{ actorId: viewerUserId, characterId: aggregate.character.id, equipmentVersion }} />
           </section>
 
       </> : null}
