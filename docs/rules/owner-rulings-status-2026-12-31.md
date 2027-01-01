@@ -2,7 +2,7 @@
 
 The [rulings](owner-rulings-2026-12-31.md) are the owner's decisions. This page says how far the site follows them. Three things are kept apart:
 
-- **Decided:** all 50, by the owner, on December 31, 2026. What a ruling leaves open is under [Gaps](#gaps-the-rulings-leave-open), and nobody has decided it.
+- **Decided:** all 50, by the owner, on December 31, 2026. Two of them, 32 and 35, were [settled further](owner-rulings-added-2026-12-31.md) the same day. What a ruling leaves open is under [Gaps](#gaps-the-rulings-leave-open), and nobody has decided it.
 - **Built:** all 50. 13 were already right, the rest needed work.
 - **Played:** by tests and by walking the screens in a browser. No real group has played with them yet.
 
@@ -37,7 +37,7 @@ Parts are found by their own ID, never by counting hit results, so nothing had t
 |---|---|---|---|---|
 | 13 | A hold outlived its holder | An unconscious holder lets go. From a paralyzed one, the captive walks free for 1 Initiative without a roll | `tabletop-battle/grapple.ts`, `conditions.ts` | `rulings` 13 |
 | 14, 34, 35 | Weight was shown and never counted. Nobody could be dragged | A captive counts as weight. Each full 10% over takes 20% of normal movement, down to nothing. The G.O.D. can set another share | `characters/carrying.ts`, `tabletop-battle/load.ts` | `carrying`, `rulings` 14 |
-| 15 | Right | A holder can attack someone else with a free limb | `tabletop-operations/source-use.ts` | `rulings` 13 |
+| 15 | Right | A holder can attack someone else with a free limb. The site counts the limbs that aren't holding anyone or injured, and refuses a weapon that needs more | `tabletop-operations/source-use.ts`, `combat-injury-timing.ts` | `rulings` 13 and 15, `combat-injury-timing.test.ts` |
 | 16 | A tie went to the escaper after double zero | Only if the holder didn't roll it too | `round-continuity.ts` | `rolls-and-damage` |
 | 17 | The G.O.D. decided | The holder wins | `round-continuity.ts` | `rolls-and-damage` |
 | 18 | Right | With 1 of 3 paid, 2 more. A step that never began is free | `tabletop-battle/path-service.ts` | `time-and-movement` |
@@ -64,9 +64,9 @@ Parts are found by their own ID, never by counting hit results, so nothing had t
 | 29 | None | One system for Creatures, Items, Spells and Abilities. An effect is a poison when its Damage Type says Poison. The G.O.D. can add a poison by hand and cure it. Rattlesnake Venom has nothing written down, so it always asks the G.O.D. | `poison/`, `tabletop-battle/poison.ts` | `poison.test.ts`, `rulings` 29 to 31 |
 | 30 | Right | CON 40 gives Poison Resistance as a fixed Derived Ability. Poison Immunity stays a Special Ability of its own | `poison/poison.ts` | `poison.test.ts`, `rulings` |
 | 31 | | **Flagged.** The description of Poison Resistance (`DA-CON-40-POISON-RESISTANCE`) is empty in the owner's library. The G.O.D. is told, and no number is made up | `poison/poison.ts` | `poison.test.ts` |
-| 32 | An Evolution could go past the limit | It stops at the Race's limit. An Attribute already past it is never lowered. Spells may go past it | `races/race-evolution-transition.ts` | `race-evolution-transition.test.ts` |
-| 33 | A trap set off by the G.O.D. reached Players' Characters only | Everyone standing in it, in a fight and outside one | `tabletop-environment/hazards.ts` | `rulings` 33 |
-| 36, 37 | Any number of suits could be worn | An Item has an **Armor Layer**. Two pieces on one layer over the same part can't be worn together. Different layers add up: 2 and 6 give 8. Has nothing to do with what a picture shows | `items/armor-layers.ts` | `armor-layers.test.ts`, `rulings` 36 |
+| 32 | A Race Evolution changed the Attribute itself | A Race Evolution raises only the maximum. A Creature takes the evolved Creature's own numbers. [In full](owner-rulings-added-2026-12-31.md#32-evolution). Spells may go past a maximum | `races/race-evolution-transition.ts`, `evolutions/evolution-execution-service.ts` | `tests/platform/evolutions.test.mts`, `race-evolution-transition.test.ts` |
+| 33 | A trap set off by the G.O.D. reached Players' Characters only. Someone walking in was hit alone | Everyone standing in it, once each: Characters, NPCs and Creatures, in a fight and outside one, whether someone walked in or the G.O.D. set it off | `tabletop-environment/danger.ts`, `hazards.ts` | `exploration`, `rulings` 33 |
+| 36, 37 | Any number of suits could be worn | An Item has an **Armor Layer**. Two pieces on one layer over the same part can't be worn together. Two copies of one piece on a named layer are refused too. Different layers add up: 2 and 6 give 8. Has nothing to do with what a picture shows | `items/armor-layers.ts` | `armor-layers.test.ts`, `rulings` 36 |
 | 38 | Corrected earlier | Spending 0.15 of 1 leaves 0.85 | `characters/currency-rules.ts` | `tests/platform/money.test.mts` |
 | 39 | Any whole number was accepted | The Campaign says given or rolled, full or half, up or down. The player presses **Roll 1d10** once | `characters/fate-points.ts`, `fate-point-service.ts` | `fate-points.test.ts`, `rulings` 39 |
 | 40 | The G.O.D. ticked everyone | The map finds everyone in the area. A part of a Spell can be for everyone, allies or enemies, so one Spell can hurt enemies and help friends | `tabletop-battle/area.ts`, `landing.ts`, `spell-construction/spell-sides.ts` | `areas`, `rulings` 40 |
@@ -118,7 +118,7 @@ Nothing was made up for these. The game does what the middle column says until t
 |---|---|
 | 9: the number to reach for a recovery roll, and how often it may be tried | The G.O.D. gives the number, as often as they like |
 | 14: how much a Creature can carry, and what one weighs | The G.O.D. sets the movement share |
-| 13, 15: which hands are busy while someone holds | The G.O.D. confirms it |
+| 13, 15: which hand a hold keeps busy, when a body has unusual limbs | The site counts hands. The G.O.D. confirms the rest |
 | 20: do unloading, cycling, changing the mode and filling a magazine also cost double with one arm | No. Only drawing, loading and attacking |
 | 21: what a reroll costs in Quintessence, and what it does | There is no reroll yet. Buying Fate Points works |
 | 22: what a Spell rolls against when it isn't one of the caster's Skills | The G.O.D. gives the number |
@@ -126,7 +126,7 @@ Nothing was made up for these. The game does what the middle column says until t
 | 29: two poisons at once, and what a poison does after the fight | The G.O.D. decides about a second one. A poison ends with the fight |
 | 29: the Rattlesnake's effect, and how strong a poison is | The G.O.D. decides |
 | 31: what Poison Resistance does. Other Derived Abilities have no description either | The G.O.D. counts it in |
-| 35: between two steps, such as 15% over | The last full step counts: 80% |
+| 32: an evolving Creature whose numbers the G.O.D. changed by hand | It gets the evolved Creature's numbers. The G.O.D. is warned first |
 | 35: does being overloaded also lower Initiative | No. Movement only |
 | 37: a part that armor covers only partly, in whole-body damage | The G.O.D. decides for that part |
 | 40: does the caster's own area hurt the caster | Yes, when they stand in a radius or zone that is for everyone |
@@ -137,6 +137,6 @@ One new update, `drizzle/0004_owner-rulings.sql`. It only adds: how a Campaign r
 
 Nothing was changed in bulk. The buttons under Admin → System (**Spell amounts**, **Allies and enemies**, **Dodge**) show what they would do and wait for an administrator. No starter record was brought in. The separate review of [mana and levels](rules-check-2026-12-31.md#these-need-a-decision) stays open.
 
-## When the main site's work is brought over
+## When more work is brought over
 
-The corrections are held by tests, not by memory. Each ruling has a test that fails if it is undone, and `npm run test:unit` and `npm run test:platform` run them all. Files are rebuilt here, never copied over these. [For the main site](for-the-main-site-2026-12-31.md) says what differs.
+The main site's 11A and 11B are [built here](../HANDOFF-11B.md). The corrections are held by tests, not by memory. Each ruling has a test that fails if it is undone, and `npm run test:unit` and `npm run test:platform` run them all. Files are rebuilt here, never copied over these. [For the main site](for-the-main-site-2026-12-31.md) says what differs.

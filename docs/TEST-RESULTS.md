@@ -1,13 +1,13 @@
 # Test results
 
-Run on December 31, 2026, on Windows 11 with Node.js 24 and PostgreSQL 18. All data was made up, except where a copy of the real database is named.
+Run on December 31, 2026, on Windows 11 with Node.js 24, PostgreSQL 18, Next.js 16.5.3 and Better Auth 1.7.32. All data was made up, except where a copy of the real database is named.
 
 | Check | Command | Result |
 |---|---|---|
 | Types | `npm run typecheck` | No errors |
 | Code style | `npm run lint` | No warnings |
-| Game rules and screens | `npm run test:unit` | 2,350 of 2,350 |
-| Services on a real database | `npm run test:platform` | 149 of 149 |
+| Game rules and screens | `npm run test:unit` | 2,359 of 2,359 |
+| Services on a real database | `npm run test:platform` | 184 of 184 |
 | Browser journeys, on the built site | `npm run test:journeys` | 8 of 8 |
 | Production build | `npm run build` | Succeeds |
 | Replacing the old site on a server | GitHub, **Server** | Passes |
@@ -19,7 +19,7 @@ Run on December 31, 2026, on Windows 11 with Node.js 24 and PostgreSQL 18. All d
 | account | Change a name, picture, motion and password. Other devices are signed out |
 | admin | Claim ownership, set all four levels, staff roles, suspend, history |
 | community | Four people: Global Chat, the board with its six topics, replies, friends, private messages, notices, privacy, search, mute, report, block, pause, new topic, archive. Six screen widths from 360 to 1920 |
-| play | Write a World, draw a map, start a Campaign, invite two players, build Characters, a private percentile check, a fight, walk on the map, favorite tools, a sheet in a second window, sheet sharing, a prepared group of Creatures, close the Session |
+| play | Write a World, draw a map, start a Campaign, invite two players, build Characters, a private percentile check, a fight, walk on the map, walk into a pressure plate that waits for the G.O.D., pause and resume one Character, favorite tools, a sheet in a second window, sheet sharing, a prepared group of Creatures, close the Session |
 | store | Bundle two Races and a file, delete a mistaken product, sell, buy with test payments, download, find the bought Races in the library, refund, subscribe, renew |
 | worlds | List what exists in a World with dates, then start Campaigns with and without a World |
 | tour | 58 pages on a computer and a phone: each opens, has a heading, shows no errors and never scrolls sideways |
@@ -36,6 +36,10 @@ GitHub starts a throwaway Ubuntu server with a made-up old site on it: its conta
 5. Back up, damage a record, restore.
 6. Update to a good version, to one that damages the database and doesn't start, and to one that can't be built. The last two leave the site as it was.
 7. Restart Docker. The new site comes back by itself and the old one stays off.
+
+## Adventures and assisted exploration
+
+What was brought over through 11B, what each test proves, and how records of the main site arrive: [handoff through 11B](HANDOFF-11B.md).
 
 ## The real database
 

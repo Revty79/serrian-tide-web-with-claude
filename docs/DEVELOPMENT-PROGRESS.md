@@ -4,8 +4,8 @@
 
 | | |
 |---|---|
-| Based on | serrian-tide-website `d3e779e4`, December 30, 2026 |
-| Database | One history in `drizzle/`: 392 tables |
+| Based on | serrian-tide-website `6009dede`, December 31, 2026, its work through 11B. [Handoff](HANDOFF-11B.md) |
+| Database | One history in `drizzle/`: 397 tables |
 | Tests | [Results](TEST-RESULTS.md) |
 | Open | [Next steps](NEXT-STEPS.md), [known issues](KNOWN-ISSUES.md) |
 
@@ -22,8 +22,9 @@
 9. **On a server.** One script, `serrian`, installs the site beside the old one, copies the old data, takes its place, goes back if needed, updates and backs up. [Server guide](SERVER.md).
 10. **The rules check.** Every calculation was compared with the owner's rulings. 14 mistakes are fixed. A purse keeps parts of a coin and shows what is left over, and 81 Spells get the damage, healing or draining their text gives. Of 26 questions about the rules, one is open: mana and levels of Spells. [What the main site needs](rules/for-the-main-site-2026-12-31.md). [Rules check](rules/rules-check-2026-12-31.md).
 11. **The wardrobe, Step 1 of 4: the foundation.** A figure can wear a shirt, trousers, boots, gloves, a belt, a cloak and a hat at once, each in its own colour, with equipped gear at the right depth. One body build fits several Races. Every look saved before is drawn exactly as it was. There is no new artwork yet, so nothing looks different on the site.
-12. **The owner's 50 rulings.** All are built and tested: bodies and healing, waking up, holds, carrying, casting, poison, armor layers, Fate Points, who sees a roll, and areas that hurt enemies while they help friends. No group has played with them yet. [What the site does with each](rules/owner-rulings-status-2026-12-31.md).
+12. **The owner's 50 rulings.** Two were settled further: [Evolutions and carrying too much](rules/owner-rulings-added-2026-12-31.md). All are built and tested: bodies and healing, waking up, holds, carrying, casting, poison, armor layers, Fate Points, who sees a roll, and areas that hurt enemies while they help friends. No group has played with them yet. [What the site does with each](rules/owner-rulings-status-2026-12-31.md).
+13. **The main site's work through 11B.** A G.O.D. keeps private adventures and prepares Sessions from them. On the map, Assisted is the normal setting: a trap or a chest waits for the G.O.D. People can search, sense danger, and be paused one by one, by Scene or all together. [What was brought over and what proves it](HANDOFF-11B.md).
 
 ## Continuing the work
 
-Read [CLAUDE.md](../CLAUDE.md), then [ARCHITECTURE.md](ARCHITECTURE.md). Run `npm run original` to see what the main site has added. The next task is the first unfinished line of work in [NEXT-STEPS.md](NEXT-STEPS.md).
+Read [AGENTS.md](../AGENTS.md), then [ARCHITECTURE.md](ARCHITECTURE.md). The next task is the first unfinished line of work in [NEXT-STEPS.md](NEXT-STEPS.md).

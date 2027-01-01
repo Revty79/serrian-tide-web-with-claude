@@ -2,7 +2,7 @@
 
 ## One history
 
-Every table is in the `public` schema, and `drizzle/0000_serrian_tide.sql` creates nearly all of it: 392 tables with their rules, functions, triggers and starting rows. Later changes are small numbered files after it, such as `0001_sell-creations.sql`, which adds one table. The ledger is `drizzle.__drizzle_migrations`.
+Every table is in the `public` schema, and `drizzle/0000_serrian_tide.sql` creates nearly all of it: 392 tables with their rules, functions, triggers and starting rows. Later changes are small numbered files after it, such as `0005_adventures.sql`, which adds four tables. There are 397 now. The ledger is `drizzle.__drizzle_migrations`.
 
 ```
 npm run db:generate -- --name <what-changed>   make a file from src/db
@@ -25,7 +25,7 @@ Before December 31, 2026 this project kept the original site's 196 migrations an
 
 ## Backups and dumps from the original site
 
-The Migration Center restores the original's backup into a scratch database and moves its records into this layout the same way, matching tables and columns by name. An older backup works as long as it has what each record needs. Anything without a place here is counted and shown. Identifiers don't change. See the [migration guide](MIGRATION-GUIDE.md).
+The Migration Center restores the original's backup into a scratch database and moves its records into this layout the same way, matching tables and columns by name. Four things have a different place here and are moved there: a Campaign's Fate choice, a Character's Fate roll, an armor Item's layer and an adventure's pictures. [What is kept](HANDOFF-11B.md#bringing-in-records-of-the-main-site). An older backup works as long as it has what each record needs. Anything without a place here is counted and shown. Identifiers don't change. See the [migration guide](MIGRATION-GUIDE.md).
 
 ## Which databases may be changed
 

@@ -1,6 +1,6 @@
 # What the site does, compared with the original
 
-"Original" is [serrian-tide-website](https://github.com/Revty79/serrian-tide-website) at `61add47a` (December 30, 2026). "Visual" is [Serrian-tide-web-final](https://github.com/Revty79/Serrian-tide-web-final). Paths are the same in the original unless a row says otherwise. Tables are in the schema files of `src/db/`.
+"Original" is [serrian-tide-website](https://github.com/Revty79/serrian-tide-website) at `6009dede` (December 31, 2026). "Visual" is [Serrian-tide-web-final](https://github.com/Revty79/Serrian-tide-web-final). Paths are the same in the original unless a row says otherwise. Tables are in the schema files of `src/db/`.
 
 | Status | Meaning |
 |---|---|
@@ -20,10 +20,10 @@
 | Random and guided Characters | `.../random/guided` | realm | Working | |
 | Advancement, Magic, Spellbook | `.../advance`, `magic`, `spellbook`, `src/features/spell-construction` | realm, skill | Working | Casting outside a fight rolls and is verified. Spells can have parts for allies and parts for enemies |
 | Inventory, containers, magazines | `src/features/items` | item, container, magazine | Working | New: armor layers, verified in a fight |
-| Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | |
+| Forms, evolutions, companions | `src/features/forms`, `evolutions` | form, evolution, companion | Working | Evolutions are verified. A Race's raises only the maximum of an Attribute. [Ruling](rules/owner-rulings-added-2026-12-31.md#32-evolution) |
 | Appearances and sprites | `src/features/appearances` | sprite-appearance, wardrobe | Working | The wardrobe's layers, colours and shared builds work. New bodies, clothes and the new screen come next |
 | Live table as a player | `src/app/convergence/play` | tabletop | Verified | Private checks, turns, reload during a fight, favorite tools |
-| Walking on a map | `src/features/tabletop-map` | tabletop | Verified | Characters walk as their own figures, on every screen at once |
+| Walking on a map | `src/features/tabletop-map` | tabletop | Verified | Characters walk as their own figures, on every screen at once. They can search, mark and sense danger, and wait when the G.O.D. has to decide |
 | Sharing a Character sheet | `src/features/tabletop-multiplayer` | tabletop | Verified | Private until the G.O.D. allows sharing and the player chooses who sees what |
 | Campaign chat | `src/app/convergence/communication` | chat | Working | Stays in its Campaign |
 
@@ -37,6 +37,9 @@
 | NPCs and Creature individuals | `src/app/heavens/npcs` | creature, realm | Working | |
 | Towns and in-game shops | `src/app/heavens/towns`, `shops` | town, shop | Working | In-game money only |
 | Prepare and run a Session | `src/app/convergence/god`, `src/features/tabletop-*` | tabletop | Verified | |
+| Adventures: private plans with versions, a Session prepared from one | `src/features/tabletop-adventure` | tabletop-adventure | Verified | The original's 11A. The screens were opened, and the services are tested |
+| Traps, chests and doors: Automatic, Assisted or Manual | `src/features/tabletop-environment`, `tabletop-interaction` | tabletop | Verified | The original's 11B. Assisted is the normal setting |
+| Pausing the table, a Scene or one Character | `src/features/tabletop-multiplayer/holds.ts` | tabletop | Verified | |
 | Percentile checks, Initiative, combat | `src/features/tabletop-operations`, `tabletop-battle` | tabletop-operations | Verified | Whole fights, groups of Creatures, close. All [50 rulings](rules/owner-rulings-status-2026-12-31.md) of December 31: areas aimed on the map, poison, casting while defending, dragging, who sees a roll. [What isn't built yet](rules/rules-check-2026-12-31.md) |
 | Session shop visits, awards, history | `src/features/tabletop-operations` | tabletop-shop-visit, tabletop-closeout-award | Working | |
 

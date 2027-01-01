@@ -14,14 +14,16 @@ Decisions only the owner can make:
 Work:
 
 1. **The character wardrobe:** new bodies, hair, clothes and gear that can be dyed. Step 1, the foundation, is done. Next come the art command with a realistic picture for the character sheet, the new screen, and new bodies for each Race when the art is there.
-2. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow once the tabletop is settled. See the [Shop directions](rules/shop-directions-2026-12-30.md).
-3. Bring over what the main site finishes on the tabletop, once it is handed over. Until then the tabletop, combat, money, Health and Character rules stay as they are here. Then walk through a whole Session with real players.
+2. **Finish selling anything made on the site.** Races, Creatures, Skills, Derived Abilities, Items and Worlds work. NPCs, ready-made Characters and adventures to play on the site follow. An adventure already has fixed versions to sell from. See the [Shop directions](rules/shop-directions-2026-12-30.md).
+3. **Review the [handoff through 11B](HANDOFF-11B.md)**, then walk through a whole Session with real players. 11C has not been started.
 4. Connect the chosen payment company and repeat the Shop tests in its test mode.
 5. Install the site on its server beside the old one and try it with a copy of the real data, as the [server guide](SERVER.md) says. The whole move has been rehearsed on a throwaway server with made-up data. Before that, rehearse with a backup of the server's own database: it may be older than the one tested here. Once its data is in, go to Admin → System and use **Spell amounts**, **Allies and enemies** and **Dodge**, in this order.
 
 ## How work moves here
 
-New features are tried on the main site first. `npm run original` lists what is new there. Each one is studied, built cleanly here, tested, and recorded in [FEATURE-PARITY.md](FEATURE-PARITY.md). Then `tools/original.json` gets the new version. The main site's files and database changes are never merged.
+Here, in this repository, by one developer at a time, as [AGENTS.md](../AGENTS.md) says. What the site can do is recorded in [FEATURE-PARITY.md](FEATURE-PARITY.md).
+
+Until December 31, 2026 new features were tried on the main site first and rebuilt here. That ended with 11B. If something is ever added there again, `npm run original` lists it. It is studied and built cleanly here. The main site's files and database changes are never merged.
 
 ## Later
 
