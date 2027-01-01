@@ -1,8 +1,8 @@
 import "server-only";
 import {AsyncLocalStorage} from "node:async_hooks";
 import {sql} from "drizzle-orm";
-import {assertNoActiveCombatCharacters} from "@/features/convergence/noncombat-service";
-import {authorize,one,ensure,type Tx,type Context} from "@/features/tabletop-session/authority";
+import {assertNoActiveCombatCharacters,isFighting} from "@/features/convergence/noncombat-service";
+import {authorize,one,ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {blank,effective,type Control} from "./policy";
 import type {Battle} from "./state";
 
@@ -42,6 +42,21 @@ export async function assertMechanicalWrite(tx:Tx,ids:readonly number[]){
               or exists(select 1 from campaign_session_scene_member m where m.scene_id=other.scene_id and m.character_id=${id})))
         for update of e,p,c`);
   }
+}
+
+/** True while a fight itself carries something out. */
+export const inFight=()=>!!writes.getStore();
+/** Those of them who are in the fight that is carrying something out. Outside a fight, everyone. */
+export async function fighters(tx:Tx,ids:readonly number[]){
+  const grant=writes.getStore();
+  if(!grant)return [...ids];
+  return (await rows<{id:number}>(tx,sql`select character_id as id from campaign_session_encounter_participant
+    where encounter_id=${grant.encounter} and character_id=any(${sql.param([...ids])}::integer[])`)).map(r=>r.id);
+}
+/** Belongings change hands in a fight only when the fight itself carries it out. Whose things lie about there need not be in it. */
+export async function assertHandling(tx:Tx,id:number){
+  if(!inFight()||(await fighters(tx,[id])).length)return assertMechanicalWrite(tx,[id]);
+  ensure(!await isFighting(tx,id,true),"Their owner is in another fight.");
 }
 
 /** Full automation of conditions wakes someone as soon as nothing keeps them

@@ -12,6 +12,7 @@ import {actor,ordinary,stepsIn,type Battle,type Entry,type Locked} from "./state
 import type {Planned} from "./source";
 import {begin,seal,verify} from "./flow";
 import {handle} from "./inventory";
+import {carry} from "./deeds";
 import {prepareSources} from "./source";
 import {prepareContests} from "./grapple";
 import {answered,planRoutes} from "./path-service";
@@ -30,6 +31,14 @@ export async function choose(tx:Tx,c:Context,b:Battle,d:Locked):Promise<Entry[]>
   ensure(!held||stepsIn(b,d.actor),"That option is no longer available.");
   // Nothing of an escape waits for the G.O.D., so nobody could confirm its roll.
   if(d.pick.dice)await ownDice(tx,c,actor(b,d.actor),!!d.pick.use);
+  // What costs nothing is done at once, and they still choose what to do with their turn.
+  const free=b.offers.find(o=>o.id===d.pick.source&&o.actor===d.actor&&!o.cost);
+  if(free?.deed){
+    verify(b,d);
+    ensure(!b.responding,"Finish the other decisions first.");
+    b.offers=b.offers.filter(o=>o!==free);
+    return [await carry(tx,c,b,d.actor,free.deed,free.label,free.reason,null)];
+  }
   // Whoever steps in after a Hold doesn't wait for the others. Theirs comes first.
   const group=[...b.sealed,d];
   const pending=!held&&remaining.length>1;
@@ -128,6 +137,7 @@ async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[
     result.push({summary:actor(b,id).name+" began "+review.name,actors:[id],evidence:{review,action,key}});
   }
   if(b.costs)b.costs=b.costs.filter(r=>!group.some(p=>p.actor===r.actor));
+  if(b.asks)b.asks=b.asks.filter(r=>!group.some(p=>p.actor===r.actor));
   if(b.distances)b.distances=b.distances.filter(r=>!group.some(p=>p.actor===r.actor));
   if(queue.length)b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   const before=b.engine;

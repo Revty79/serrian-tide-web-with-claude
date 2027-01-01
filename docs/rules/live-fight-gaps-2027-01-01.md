@@ -4,7 +4,7 @@ On January 1, 2027 seven things in a live fight still went by hand. The owner: "
 
 Under **Judgement** stands what the owner didn't say and the site decided by a rule it already had. The owner can change each of these.
 
-Each has a test in `tests/platform/fight-rules.test.mts`.
+Each has a test in `tests/platform/fight-rules.test.mts` or `fight-actions.test.mts`.
 
 ## Real dice, and a roll that has to be put right
 
@@ -34,3 +34,23 @@ Judgement:
 - Someone who is in a fight can't be archived until it has ended.
 
 Code: `src/features/tabletop-battle/wounds.ts` and `wounds-form.tsx`.
+
+## Doors, things on the ground, handing over, trading and another Form
+
+- **Other actions** stands beside Weapons, items & powers. It lists what someone can reach now: open, close, lock or unlock, switch on or off, use, search or read an object, take something, put something into a chest, drop something, hand something to whoever is beside them, buy from or sell to an open merchant, and change Form.
+- An equipment action costs the Initiative the Item names. "If no Initiative Cost is defined for an unusual equipment action, the G.O.D. decides" ([runtime contract](initiative-runtime-contract.md), section 36). So the player picks, and the G.O.D. allows it with a cost, or declines with a reason. The G.O.D. sees what they last said for the same thing. Then it is one of the player's actions like any other.
+- It happens when its Initiative is spent. Everything is checked again at that moment. If the chest has been closed or the other one has walked off, it doesn't happen, and the Initiative stays spent.
+- **A Form** costs the Initiative it names, without asking. What the site keeps no count of is for the G.O.D. to confirm: all 15 Race Forms take Shift Reserve.
+- The G.O.D. does the same for everyone they play. A Creature can use objects, but it takes and carries nothing.
+
+Judgement:
+
+- What costs nothing is done at once, and it is still that person's turn, like handling gear for free.
+- Two who reach for the same thing at the same moment roll for it, like two who want the same square. The same number is rolled again.
+- What is in hand can be dropped or handed over. What is worn can't.
+- A gun that was loaded, and a pack with its contents, can be dropped. Only its owner picks it up again.
+- A change of Form isn't held back by a blow on its way. Whoever changes moves the new way at once, and the Initiative that goes with it begins next Round, like changing between walking and flying.
+- What a Form lets fall lies on that square for anyone to pick up.
+- Animals and services aren't sold during a fight.
+
+Code: `src/features/tabletop-battle/deeds.ts` and `deeds-form.tsx`, with the same rules for objects as outside a fight (`src/features/tabletop-interaction/commands.ts`).

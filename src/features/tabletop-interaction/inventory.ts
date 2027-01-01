@@ -9,19 +9,22 @@ import {handleInventoryInTransaction} from "@/features/items/inventory-custody-s
 import {beginContainerMutation} from "@/features/items/inventory-containment-service";
 import {assertExactInventoryAvailable,assertLooseStackAvailable} from "@/features/items/inventory-access-service";
 import {assertCreatureVesselsUnboundInTransaction} from "@/features/creatures/creature-vessel-guards";
-import {assertOutsideCombatEquipmentHandling} from "@/features/items/magazine-inventory-service";
 import {lockEquipmentStateCharacterInTransaction,validateEquipmentOwnershipMutationInTransaction,
   reconcileEquipmentAfterOwnershipMutationInTransaction} from "@/features/items/equipment-state-service";
 import {publishCharacterStateInvalidationInTransaction} from "@/features/tabletop-operations/tabletop-live-events";
+import {assertHandling,fighters,inFight} from "@/features/tabletop-battle/authority";
 import {ensure,one,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
 import type {Intent,Lot,Target} from "./model";
-import {logEvent} from "./records";
 
 export function catalog(tx:Tx,c:Context){
   return tx.select({id:item.id,name:item.name}).from(item).innerJoin(campaignInventoryItem,eq(campaignInventoryItem.itemId,item.id))
     .where(and(eq(campaignInventoryItem.campaignId,c.campaign),isNull(item.archivedAt),catalogVisibilityPredicate(item,c.user,"canon-and-mine")))
     .orderBy(asc(item.name),asc(item.id));
 }
+/** A copy `a` that stays with its owner: a container, or a gun that was loaded or readied. */
+export const kept=sql`(a.loaded_rounds>0 or exists(select 1 from container_profiles where item_id=a.item_id)
+  or exists(select 1 from campaign_character_firearm_state where item_instance_id=a.id)
+  or exists(select 1 from firearm_magazine_attachment where weapon_instance_id=a.id or magazine_instance_id=a.id))`;
 type Choice={item:number;instance:number|null;label:string;quantity:number};
 export async function pack(tx:Tx,character:number){
   const [profile]=await rows<{version:number}>(tx,sql`select commerce_version as version from campaign_character_profile where character_id=${character}`);
@@ -34,28 +37,48 @@ export async function pack(tx:Tx,character:number){
     from campaign_character_item s join items i on i.id=s.item_id where s.character_id=${character}
     union all
     select a.item_id,a.id,i.name,1 from campaign_character_item_instance a join items i on i.id=a.item_id
-    where a.character_id=${character} and a.retired_at is null and a.equipment_state='inactive' and a.loaded_rounds=0
+    where a.character_id=${character} and a.retired_at is null and a.equipment_state='inactive' and not ${kept}
     and not exists(select 1 from inventory_instance_custody where instance_id=a.id)
     and not exists(select 1 from inventory_instance_location where instance_id=a.id)
-    and not exists(select 1 from container_profiles where item_id=a.item_id)
-    and not exists(select 1 from campaign_character_firearm_state where item_instance_id=a.id)
-    and not exists(select 1 from firearm_magazine_attachment where weapon_instance_id=a.id or magazine_instance_id=a.id)
     ) q where quantity>0 order by label,item,instance`);
   return {version:profile.version,choices};
 }
+const note=(lot:string)=>"Scene deposit "+lot;
+/** Returns what was put there, in words. */
 export async function deposit(tx:Tx,c:Context,t:Target,a:NonNullable<Intent["cargo"]>){
   ensure(c.player&&c.scene);
   const bag=await pack(tx,c.player);
   const choice=bag.choices.find(k=>k.item===a.item&&k.instance===a.instance);
   ensure(choice&&a.amount<=choice.quantity&&a.inventory===bag.version,"Choose available loose, inactive inventory.");
   if(a.instance)await assertCreatureVesselsUnboundInTransaction(tx,[a.instance]);
-  const id=randomUUID(),note="Scene deposit "+id;
+  const id=randomUUID();
+  await assertHandling(tx,c.player);
   await handleInventoryInTransaction(tx,c.user,{characterId:c.player,operation:"drop",quantity:a.amount,sceneId:c.scene,
-    expectedCommerceVersion:a.inventory,itemId:a.item,instanceId:a.instance,requestKey:id,note},false,undefined,id);
+    expectedCommerceVersion:a.inventory,itemId:a.item,instanceId:a.instance,requestKey:id,note:note(id)},inFight(),undefined,id);
   const custody=a.instance?null:(await one<{id:number}>(tx,sql`select id from inventory_stack_custody
-    where character_id=${c.player} and item_id=${a.item} and scene_id=${c.scene} and note=${note}`)).id;
+    where character_id=${c.player} and item_id=${a.item} and scene_id=${c.scene} and note=${note(id)}`)).id;
   t.lots.push({id,custody,character:c.player,item:a.item,instance:a.instance,quantity:a.amount,label:choice.label});
-  await logEvent(tx,c,"Placed items",choice.label+" × "+a.amount+" · "+t.name);
+  return choice.label+" × "+a.amount;
+}
+/** A loaded gun or a pack with everything in it isn't handed over, but it can be dropped. Only its owner picks it up again. */
+export async function letFall(tx:Tx,c:Context,t:Target,a:NonNullable<Intent["cargo"]>){
+  ensure(c.player&&c.scene&&a.instance);
+  await assertCreatureVesselsUnboundInTransaction(tx,[a.instance]);
+  await assertHandling(tx,c.player);
+  await handleInventoryInTransaction(tx,c.user,{characterId:c.player,operation:"drop",quantity:1,sceneId:c.scene,
+    expectedCommerceVersion:a.inventory,itemId:a.item,instanceId:a.instance,requestKey:randomUUID()},inFight());
+  await leave(tx,c,t,c.player,{item:a.item,instance:a.instance,quantity:1});
+  return t.lots.at(-1)!.label;
+}
+/** What someone let fall without choosing a place for it lies there now, for anyone to pick up. */
+export async function leave(tx:Tx,c:Context,t:Target,character:number,fallen:{item:number;instance:number|null;quantity:number}){
+  const {item:what,instance,quantity}=fallen,id=randomUUID();
+  const mine=sql`character_id=${character} and item_id=${what} and scene_id=${c.scene} and status='dropped' and coalesce(note,'') not like 'Scene deposit %'`;
+  const {custody,label}=await one<{custody:number|null;label:string}>(tx,instance?
+    sql`update inventory_instance_custody set note=${note(id)} where instance_id=${instance} and ${mine} returning null::integer as custody,(select name from items where id=${what}) as label`:
+    sql`update inventory_stack_custody set note=${note(id)} where id=(select max(id) from inventory_stack_custody where quantity=${quantity} and ${mine})
+      returning id as custody,(select name from items where id=${what}) as label`);
+  t.lots.push({id,custody,character,item:what,instance,quantity,label});
 }
 async function releaseTo(tx:Tx,c:Context,lot:Lot,quantity:number,version:number){
   const from=lot.character,to=c.player;ensure(to&&from!==to);
@@ -63,17 +86,19 @@ async function releaseTo(tx:Tx,c:Context,lot:Lot,quantity:number,version:number)
   // stable order, then check the actual custody record before changing ownership.
   for(const id of [from,to].sort((a,b)=>a-b)){
     await one(tx,sql`select 1 from campaign_character where campaign_id=${c.campaign} and id=${id} and archived_at is null for update`);
-    await assertOutsideCombatEquipmentHandling(tx,id);
+    await assertHandling(tx,id);
     await lockEquipmentStateCharacterInTransaction(tx,id);
   }
-  await beginContainerMutation(tx,c.user,{characterId:to,expectedCommerceVersion:version});
+  await beginContainerMutation(tx,c.user,{characterId:to,expectedCommerceVersion:version},inFight());
   const stacks=await tx.select().from(campaignCharacterItem).where(eq(campaignCharacterItem.characterId,from)).for("update");
   const match=sql`character_id=${from} and item_id=${lot.item} and session_id=${c.session} and scene_id=${c.scene}
-    and status='dropped' and note=${"Scene deposit "+lot.id}`;
+    and status='dropped' and note=${note(lot.id)}`;
   const copy=lot.instance;
   if(copy){
     ensure(quantity===1);
     await assertCreatureVesselsUnboundInTransaction(tx,[copy]);
+    ensure(!(await rows(tx,sql`select 1 from campaign_character_item_instance a where id=${copy} and ${kept}`)).length,
+      "That is loaded or has things in it. Only its owner can pick it up.");
     await one(tx,sql`delete from inventory_instance_custody where instance_id=${copy} and ${match} returning instance_id`);
     await assertExactInventoryAvailable(tx,from,copy);
   }else{
@@ -111,19 +136,21 @@ async function releaseTo(tx:Tx,c:Context,lot:Lot,quantity:number,version:number)
     await publishCharacterStateInvalidationInTransaction(tx,characterId);
   }
   const {reconcileFormLifecycleInTransaction}=await import("@/features/forms/form-runtime-service");
-  await reconcileFormLifecycleInTransaction(tx,{characterIds:[from,to],cause:"Scene inventory transfer"});
+  await reconcileFormLifecycleInTransaction(tx,{characterIds:await fighters(tx,[from,to]),cause:"Scene inventory transfer"});
 }
-export async function take(tx:Tx,c:Context,t:Target,a:Intent){
+/** Returns what was taken, in words. */
+export async function take(tx:Tx,c:Context,t:Target,a:Pick<Intent,"lot"|"amount"|"inventory">){
   const lot=t.lots.find(l=>l.id===a.lot),quantity=a.amount;
   ensure(c.player&&lot&&quantity&&quantity<=lot.quantity&&a.inventory!==undefined);
   if(lot.character!==c.player)await releaseTo(tx,c,lot,quantity,a.inventory);
   else{
     await one(tx,lot.instance?
-      sql`select 1 from inventory_instance_custody where instance_id=${lot.instance} and note=${"Scene deposit "+lot.id} for update`:
-      sql`select 1 from inventory_stack_custody where id=${lot.custody} and quantity=${lot.quantity} and note=${"Scene deposit "+lot.id} for update`);
+      sql`select 1 from inventory_instance_custody where instance_id=${lot.instance} and note=${note(lot.id)} for update`:
+      sql`select 1 from inventory_stack_custody where id=${lot.custody} and quantity=${lot.quantity} and note=${note(lot.id)} for update`);
+    await assertHandling(tx,c.player);
     await handleInventoryInTransaction(tx,c.user,{operation:"recover",itemId:lot.item,instanceId:lot.instance,characterId:c.player,
-      quantity,custodyId:lot.custody??undefined,sceneId:c.scene,expectedCommerceVersion:a.inventory,requestKey:randomUUID()},false,undefined,lot.id);
+      quantity,custodyId:lot.custody??undefined,sceneId:c.scene,expectedCommerceVersion:a.inventory,requestKey:randomUUID()},inFight(),undefined,lot.id);
   }
   lot.quantity-=quantity;t.lots=t.lots.filter(l=>l.quantity>0);
-  await logEvent(tx,c,"Picked up items",lot.label+" × "+quantity+" · "+t.name);
+  return lot.label+" × "+quantity;
 }

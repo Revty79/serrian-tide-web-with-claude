@@ -97,6 +97,38 @@ async function resolveTarget(tx:Tx,c:Context,data:Scene,a:Intent){
     return {...state,t:defaultEntrance(pin,edge)};
   return {...state,t:findTarget(data,a)};
 }
+/** Does one thing with an object that is close enough, and says what to write down. Talking, trading and leaving have their own ways. */
+export async function carryOut(tx:Tx,c:Context,data:Scene,t:Target,actor:Audience,a:Pick<Intent,"action"|"cargo"|"lot"|"amount"|"inventory">,clear:()=>boolean){
+  const learn=()=>{grant(t.inspected,actor);grant(t.learned,actor);};
+  switch(a.action){
+    case "Examine":grant(t.inspected,actor);return;
+    case "Read":learn();return;
+    case "Use":learn();break;
+    case "Search":
+      learn();
+      for(const hidden of data.targets)if(hidden.visibility==="discoverable"&&hidden.discoverAt===t.id&&!includes(hidden.readers,actor)){
+        grant(hidden.readers,actor);await logEvent(tx,c,"Discovery",hidden.name);
+      }
+      break;
+    case "Close":case "Deactivate":
+      ensure(t.type!=="door"||clear(),"A Character occupies this door.");
+      t.open=false;t.version++;break;
+    case "Open":case "Activate":t.open=true;t.version++;break;
+    case "Lock":case "Unlock":t.locked=a.action==="Lock";t.version++;break;
+    case "Place":{
+      ensure(a.cargo);
+      const placed=await deposit(tx,c,t,a.cargo);t.version++;
+      return {caption:"Placed items",body:placed+" · "+t.name};
+    }
+    case "Take":{
+      const taken=await take(tx,c,t,a);t.version++;
+      if(!t.lots.length&&t.type==="ground"&&!t.deposit)data.targets=data.targets.filter(other=>other!==t);
+      return {caption:"Picked up items",body:taken+" · "+t.name};
+    }
+    default:ensure(false);
+  }
+  return {caption:t.name,body:a.action};
+}
 async function perform(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
   const {actor,pos,field,board,t}=await resolveTarget(tx,c,data,a);
   ensure(reaches(t,actor,pos,field?.area,pos&&field?.vision(pos,actor))&&(!t.where||t.where.pin===a.pin));
@@ -111,7 +143,6 @@ async function perform(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
       return "Waiting for the G.O.D.";
     }
   }
-  const learn=()=>{grant(t.inspected,actor);grant(t.learned,actor);};
   switch(a.action){
     case "Trade":await trade(tx,c,t,actor);break;
     case "Talk":await talk(tx,c,t,actor,a);break;
@@ -122,28 +153,17 @@ async function perform(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
       await changeBoard(tx,c,{op:"cross",step:a.step,map:pos.map,pin:a.pin,from:pos,edge:edge.id,targetPin:dest.revision},t.id,data);
       break;
     }
-    case "Examine":grant(t.inspected,actor);break;
-    case "Read":case "Use":learn();break;
-    case "Search":
-      learn();
-      for(const hidden of data.targets)if(hidden.visibility==="discoverable"&&hidden.discoverAt===t.id&&!includes(hidden.readers,actor)){
-        grant(hidden.readers,actor);await logEvent(tx,c,"Discovery",hidden.name);
-      }
-      break;
-    case "Close":case "Deactivate":
-      ensure(t.type!=="door"||board&&empty(t,board.data.locations),"A Character occupies this door.");
-      t.open=false;t.version++;break;
-    case "Open":case "Activate":t.open=true;t.version++;break;
-    case "Lock":case "Unlock":t.locked=a.action==="Lock";t.version++;break;
-    case "Place":ensure(a.cargo);await deposit(tx,c,t,a.cargo);t.version++;break;
-    case "Take":await take(tx,c,t,a);t.version++;
-      if(!t.lots.length&&t.type==="ground"&&!t.deposit)data.targets=data.targets.filter(other=>other!==t);
-      break;
-    default:ensure(false);
+    default:{
+      const said=await carryOut(tx,c,data,t,actor,a,()=>!!board&&empty(t,board.data.locations));
+      if(said)await logEvent(tx,c,said.caption,said.body);
+    }
   }
-  if(!["Examine","Talk","Read","Enter","Trade","Place","Take"].includes(a.action))await logEvent(tx,c,t.name,a.action);
   return "Done.";
 }
+/** What was dropped lies here. */
+export const pile=(where?:Target["where"]):Target=>({type:"ground",id:randomUUID(),version:1,name:"Dropped items",where,
+  description:"",contents:"",notes:"",visibility:"public",control:"default",open:true,locked:false,take:true,deposit:false,
+  width:1,height:1,automatic:false,readers:[],inspected:[],learned:[],lots:[]});
 async function drop(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
   ensure(a.cargo&&c.player);
   if(!approve){
@@ -157,10 +177,9 @@ async function drop(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
   }
   const {pos}=await current(tx,c,a.step,a.pin,data);
   ensure(pos&&data.targets.length<300);
-  const t:Target={type:"ground",id:randomUUID(),version:1,name:"Dropped items",where:{x:pos.x,y:pos.y,map:pos.map,pin:a.pin},
-    description:"",contents:"",notes:"",visibility:"public",control:"default",open:true,locked:false,take:true,deposit:false,
-    width:1,height:1,automatic:false,readers:[],inspected:[],learned:[],lots:[]};
-  await deposit(tx,c,t,a.cargo);data.targets.push(t);
+  const t=pile({x:pos.x,y:pos.y,map:pos.map,pin:a.pin});
+  const placed=await deposit(tx,c,t,a.cargo);data.targets.push(t);
+  await logEvent(tx,c,"Placed items",placed+" · "+t.name);
   return "Placed on the ground.";
 }
 async function resolve(tx:Tx,c:Context,data:Scene,a:Extract<Command,{op:"check"|"rule"}>){
@@ -195,6 +214,31 @@ async function resolve(tx:Tx,c:Context,data:Scene,a:Extract<Command,{op:"check"|
   await logEvent(tx,c,"Interaction ruling",intent.action+" · "+note,actor.id);
   return "Ruling recorded.";
 }
+type Versions=Map<string,Pick<Target,"where"|"version">>;
+export const versions=(data:Scene):Versions=>new Map(data.targets.map(t=>[t.id,{where:t.where,version:t.version}]));
+/** Observes changed doors and people at the time of the change. Reopening a
+ * browser later must not reconstruct them from their new hidden position. */
+export async function witness(tx:Tx,c:Context,data:Scene,prior:Versions){
+  const touched=new Set<string>();
+  for(const t of data.targets){
+    const old=prior.get(t.id);
+    if(old?.version!==t.version&&t.where)touched.add(t.where.map);
+    if(old?.version===t.version)prior.delete(t.id);
+  }
+  for(const old of prior.values())if(old.where)touched.add(old.where.map);
+  if(!touched.size)return;
+  const board=await room(tx,c);
+  const party=(await roster(tx,c,c.scene)).filter(m=>!m.npc);
+  if(board)for(const map of touched){
+    if(!party.some(m=>board.data.locations[m.id]?.map===map))continue;
+    const pin=await loadPin(tx,c.campaign,map);
+    if(pin?.data.active){
+      const field=await selected(tx,c,{map,pin:pin.revision},data);
+      await detect(tx,c,data,{field,room:board.data,party});
+      await observe(tx,c,board.data,data,field,party);
+    }
+  }
+}
 export async function interact(tx:Tx,c:Context,a:Command){
   // A request can be turned down or settled in words while play is paused.
   if(a.op==="rule"&&a.result!=="allow"){
@@ -202,7 +246,7 @@ export async function interact(tx:Tx,c:Context,a:Command){
     await guardRuling(tx,c);
   }else await playable(tx,c);
   const state=await interactions(tx,c),{data}=state;
-  const prior=new Map(data.targets.map(t=>[t.id,{where:t.where,version:t.version}]));
+  const prior=versions(data);
   let message="Saved.";
   if(a.op==="discovery"){
     const board=await room(tx,c);
@@ -257,8 +301,8 @@ export async function interact(tx:Tx,c:Context,a:Command){
     const receiver={...c,player:npc};
     if(a.op==="offer"){
       ensure(t.take,"Allow pickup before offering inventory.");
-      await deposit(tx,receiver,t,a.cargo);
-    }else await take(tx,receiver,t,{...a,action:"Take",op:"act",step:0,pin:0});
+      await logEvent(tx,receiver,"Placed items",await deposit(tx,receiver,t,a.cargo)+" · "+t.name);
+    }else await logEvent(tx,receiver,"Picked up items",await take(tx,receiver,t,a)+" · "+t.name);
     t.version++;
   }else if(a.op==="keep"){
     await keep(tx,c,findTarget(data,a));message="Saved for future Sessions.";
@@ -287,28 +331,7 @@ export async function interact(tx:Tx,c:Context,a:Command){
     ensure(a.op==="check"||a.op==="rule");
     message=await resolve(tx,c,data,a);
   }
-  // Observe changed doors and people at the time of the change. Reopening a
-  // browser later must not reconstruct them from their new hidden position.
-  const touched=new Set<string>();
-  for(const t of data.targets){
-    const old=prior.get(t.id);
-    if(old?.version!==t.version&&t.where)touched.add(t.where.map);
-    if(old?.version===t.version)prior.delete(t.id);
-  }
-  for(const old of prior.values())if(old.where)touched.add(old.where.map);
-  if(touched.size){
-    const board=await room(tx,c);
-    const party=(await roster(tx,c,c.scene)).filter(m=>!m.npc);
-    if(board)for(const map of touched){
-      if(!party.some(m=>board.data.locations[m.id]?.map===map))continue;
-      const pin=await loadPin(tx,c.campaign,map);
-      if(pin?.data.active){
-        const field=await selected(tx,c,{map,pin:pin.revision},data);
-        await detect(tx,c,data,{field,room:board.data,party});
-        await observe(tx,c,board.data,data,field,party);
-      }
-    }
-  }
+  await witness(tx,c,data,prior);
   await save(tx,c,state.revision,data);
   return {message};
 }

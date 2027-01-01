@@ -1,4 +1,5 @@
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
+import type {ResolvedInitiativeCapacity} from "@/features/tabletop-operations/initiative-capacity-service";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
 import {actor,checkpoints,mayAct,nextEvent,initiative,ordinary,ready,release,requireRule,settleFreeParticipants,type Battle,type Entry,type Locked} from "./state";
 
@@ -73,12 +74,20 @@ export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof v
         actionKind:route?"tactical-move":contest?"contest":mode?"movement-mode":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,
         heldIntervention:initiative(b,id).participationStatus==="holding",alongside:started});
       started.push(action);
-      b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest,mode,...contest&&dice?{dice}:{}});
+      b.work.push({id:action,actor:id,source:choice.source,label:choice.label,reason:option?.reason,route,contest,mode,...contest&&dice?{dice}:{},...option?.deed?{deed:option.deed}:{}});
       b.offers=b.offers.filter(o=>o!==option);
     }
     results.push({summary:actorName+" · "+choice.label,actors:[id],evidence:{before,cost:choice.cost,projected:before-choice.cost}});
   }
   return results;
+}
+
+/** They move the new way at once. The Initiative that goes with it waits for the next Round. */
+export function movesAs(b:Battle,id:number,mode:ResolvedInitiativeCapacity){
+  const a=actor(b,id);
+  a.capacity={...mode,normalTotalInitiative:a.capacity.normalTotalInitiative};
+  a.newPool=true;
+  b.engine={...b.engine,participants:b.engine.participants.map(p=>p.characterId===id?{...p,movementMode:mode.movementMode}:p)};
 }
 
 export function advance(b:Battle):Entry[]{
@@ -92,15 +101,9 @@ export function advance(b:Battle):Entry[]{
   const results:Entry[]=[];
   for(const span of b.engine.pendingActions){
     const prior=current.pendingActions.find(p=>p.id===span.id);
-    if(b.work.some(w=>w.id===span.id&&w.declaration)||span.actionKind==="tactical-move"||span.actionKind==="contest"||!prior||prior.status!=="active"||span.status!=="completed")continue;
+    if(b.work.some(w=>w.id===span.id&&(w.declaration||w.deed))||span.actionKind==="tactical-move"||span.actionKind==="contest"||!prior||prior.status!=="active"||span.status!=="completed")continue;
     const id=span.actorCharacterId,mode=b.work.find(w=>w.id===span.id)?.mode;
-    if(mode){
-      // They move the new way at once. The Initiative that goes with it waits for the next Round.
-      const a=actor(b,id);
-      a.capacity={...mode,normalTotalInitiative:a.capacity.normalTotalInitiative};
-      a.newPool=true;
-      b.engine={...b.engine,participants:b.engine.participants.map(p=>p.characterId===id?{...p,movementMode:mode.movementMode}:p)};
-    }
+    if(mode)movesAs(b,id,mode);
     results.push({summary:actor(b,id).name+" finished "+span.label,actors:[id],evidence:{span,after:initiative(b,id).currentInitiative}});
   }
   results.push(...release(b));

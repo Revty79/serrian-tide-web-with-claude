@@ -12,6 +12,7 @@ import {History,Archive} from "./history-panel";
 import {Rewards} from "./reward-panel";
 import {Automation} from "./automation-panel";
 import {Gear,CostDecisions} from "./gear";
+import {Deeds,DeedRequests} from "./deeds-form";
 import {Corrections} from "./correct-panel";
 import {SourceRules} from "./source-rules";
 import {WoundsForm} from "./wounds-form";
@@ -189,6 +190,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
           <button className="st-button" onClick={()=>select("")}>Cancel</button></div></div>}
     {!selected&&acting&&<ActionPicker key={b.token} plan={plan} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
     {!selected&&p.id>0&&acting&&<Gear key={b.token+"-gear"} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
+    {!selected&&acting&&<Deeds key={b.token+"-deeds"} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
     {!selected&&p.detail?.magic&&acting&&<LifeForMana key={p.id} ctx={ctx} p={p}/>}
     {b.setup&&p.detail?.pending?.moving&&<details><summary>Interrupt movement</summary>
       <Task scope={ctx.scope} submit="Stop movement" after={ctx.refresh} action={f=>command(ctx.token,{op:"stop",actor:p.id,reason:value(f,"reason")})}>
@@ -337,6 +339,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         {!preview&&!b.ended&&!b.aside&&<Automation table={b} refresh={refresh} scope={scope}/>}
         {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
+        {b.setup&&!b.paused&&<DeedRequests scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh}/>}
         {!preview&&!b.paused&&<Going scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Outcomes scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}

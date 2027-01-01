@@ -211,7 +211,7 @@ function Player({p}:{p:Props}){
           <strong>{l.label} × {l.quantity}</strong><Amount max={l.quantity}/>
         </Action>)}
       </>}
-    {bag&&(!t||t.actions.includes("Place"))&&<Action ctx={{...ctx,disabled:ctx.disabled||!row}} submit={t?ask("Place"):p.activity.asksToDrop?"Request drop":"Drop here"}
+    {bag&&(t?t.actions.includes("Place"):!!p.selection)&&<Action ctx={{...ctx,disabled:ctx.disabled||!row}} submit={t?ask("Place"):p.activity.asksToDrop?"Request drop":"Drop here"}
       command={f=>{
         const cargo={item:row?.item,instance:row?.instance,amount:Number(f.get("quantity")),inventory:bag.version};
         return t?{...act,action:"Place",cargo}:{op:"drop",...position,...cargo};

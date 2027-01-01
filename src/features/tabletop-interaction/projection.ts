@@ -20,7 +20,7 @@ export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:F
   const control=await access(tx,c);
   const map=field?.pin.data.map;
   const targets=data.targets.filter(t=>t.where?.map===map);
-  const bag=who&&field?await pack(tx,who.id):undefined;
+  const bag=who?await pack(tx,who.id):undefined;
   const hands=who&&targets.some(t=>t.person?.handout&&canSee(t,who))?await shared(tx,{...c,user:who.owner,player:who.id}):[];
   const available=who&&targets.some(t=>t.merchant)?await rows<{id:number}>(tx,sql`select id from shop where
     campaign_id=${c.campaign} and archived_at is null and storefront_state='open'`):[];

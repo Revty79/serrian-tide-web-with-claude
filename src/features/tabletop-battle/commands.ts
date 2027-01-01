@@ -21,6 +21,7 @@ import {giveLife} from "./casting";
 import {interrupt} from "./travel";
 import {endSpell,held,resolve,setDelay} from "./resolve";
 import {handleRequest} from "./inventory";
+import {allow,ask,settleDeeds} from "./deeds";
 import {distanceRequest} from "./range";
 import {balances} from "./timeline";
 import {correct} from "./corrections";
@@ -47,7 +48,7 @@ const hurts=new Set<Order["op"]>(["start","poison","injure","join","return","ste
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
   "release","stop","cure","mend","giveBack","affect","unaffect","side","reveal","roll"]);
-const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range","delay"]);
+const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range","delay","ask"]);
 
 /** Everyone shares one clock, so a paused Scene, a paused fighter or an undecided trap holds the fight.
  * The others can still make their own choices while one of them is paused. */
@@ -79,7 +80,7 @@ async function close(tx:Tx,c:Context,b:Battle){
 async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"|"setAside"|"takeUp"}>):Promise<Entry[]>{
   if(o.op==="policy"||o.op==="standing"||o.op==="assign"||o.op==="take")return configure(b,c,o);
   if(c.player){
-    ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="respond"||o.op==="delay")&&o.actor===c.player);
+    ensure((o.op==="choose"||o.op==="range"||o.op==="askCost"||o.op==="ask"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="respond"||o.op==="delay")&&o.actor===c.player);
     ensure(b.actors.some(a=>a.id===c.player&&a.player===c.user));
     ensure(!(o.op==="giveUp"||o.op==="disposition"&&!o.resume)||!rawMagic(b,o.actor),"Raw magic is taking your life. Your G.O.D. says whether it can still be stopped.");
   }else if(o.op==="choose"||o.op==="disposition"||o.op==="giveUp"||o.op==="giveLife"||o.op==="delay"){
@@ -118,6 +119,8 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   ensure(!pending.length||o.op==="giveUp"&&!c.player&&rawMagic(b,o.actor)&&pending.some(w=>w.responder===o.actor),"Resolve the pending responses before continuing.");
   if(pending.length&&o.op==="giveUp")return giveUp(tx,c,b,o);
   if(o.op==="askCost"||o.op==="ruleCost")return handleRequest(tx,c,b,o);
+  if(o.op==="ask")return ask(tx,c,b,o);
+  if(o.op==="allow")return allow(c,b,o);
   if(o.op==="range"||o.op==="distance")return distanceRequest(tx,c,b,o);
   ensure(!b.responding||o.op==="choose"||o.op==="reset","Complete the other simultaneous decisions first.");
   if(o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="backlash"||o.op==="ruleDefense"||o.op==="ruleAway"){
@@ -152,7 +155,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     }
     case "sourceRule":return ruleSource(tx,c,b,o);
     case "choose":return choose(tx,c,b,{actor:o.actor,pick:o.pick});
-    case "step":return [...advance(b),...await settlePaths(tx,c,b),...await settleContests(tx,c,b)];
+    case "step":return [...advance(b),...await settlePaths(tx,c,b),...await settleContests(tx,c,b),...await settleDeeds(tx,c,b)];
     case "grappling":{
       const a=actor(b,o.actor);
       ensure(await gripTarget(tx,b,{...a,grappling:undefined},"Grappling")===undefined,"A saved Grappling check is available.");
@@ -238,6 +241,8 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   const rolled=saved&&o.op!=="start"?await lastFightRoll(tx,saved.data.encounter):0;
   // Whoever moves while dodging can end up in a trap.
   const dodges=!!saved?.data.responding?.dodgers?.length||o.op==="respond"&&!!o.path;
+  // What costs nothing happens as soon as it is chosen, and another Form can come with less Health.
+  const picked=o.op==="choose"?o.pick.source:undefined,deed=saved?.data.offers.some(f=>f.deed&&f.id===picked);
   const asleep=o.op==="start"?[]:saved?.data.actors.filter(a=>a.unable==="incapacitated"||o.op==="revive"&&a.unable).map(a=>a.id)??[];
   if(o.op==="start"){
     ensure(!c.player&&(!saved||saved.data.reconciled));
@@ -266,12 +271,12 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
     if(o.op==="correct"||o.op==="poison"||o.op==="injure"||o.op==="mend"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="backlash"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
     // Other tied clients can commit against the same opportunity. Every
     // other state change invalidates outstanding forms in all windows.
-    if(o.op!=="askCost"&&o.op!=="ruleCost"&&o.op!=="range"&&o.op!=="distance"&&(o.op!=="choose"||!b.sealed.length))b.token=randomUUID();
+    if(o.op!=="askCost"&&o.op!=="ruleCost"&&o.op!=="ask"&&o.op!=="allow"&&o.op!=="range"&&o.op!=="distance"&&(o.op!=="choose"||!b.sealed.length))b.token=randomUUID();
   }
   await persist(tx,c,saved?.revision??0,b);
   await withBattleRules(tx,c,b,async()=>{
     await persistClock(tx,c,b,before);
-    if(hurts.has(o.op)||o.op==="correct"&&o.correction.kind==="remove"||dodges&&!b.responding)events.push(...await reviewHealth(tx,c,b));
+    if(hurts.has(o.op)||deed||o.op==="correct"&&o.correction.kind==="remove"||dodges&&!b.responding)events.push(...await reviewHealth(tx,c,b));
     const granted=b.grants.length;
     events.push(...await wake(tx,c,b,asleep,o.op==="revive"?o.people:[]));
     if(b.grants.length>granted)await saveGrants(tx,c,b);
@@ -282,7 +287,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   if(b.reconciled)await conclude(tx,c,b);
   // Private evidence stays private. A changed token still needs to
   // invalidate every participant's stale controls.
-  if(events.length||b.token!==command.token)await notify(tx,c,[],b.token===command.token&&o.op!=="distance"&&o.op!=="ruleCost"&&events.every(e=>e.private));
+  if(events.length||b.token!==command.token)await notify(tx,c,[],b.token===command.token&&o.op!=="distance"&&o.op!=="ruleCost"&&o.op!=="allow"&&events.every(e=>e.private));
   if(["policy","take","assign","standing"].includes(o.op))return {message:"Orders updated."};
   return {message:b.sealed.length?"Choice locked. Waiting for the others.":"Encounter updated."};
 }

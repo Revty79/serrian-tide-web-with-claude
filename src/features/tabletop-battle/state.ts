@@ -38,6 +38,19 @@ export type Contest={kind:"Grapple"|"Strength"|"Grappling";target:number;cost:nu
   successes?:[PercentileTargetModifier[],PercentileTargetModifier[]];
   /** The holder is paralyzed, so breaking free takes 1 Initiative and no roll (ruling 13). */
   free?:boolean};
+/** What someone carries and lets go of. */
+export type Cargo={item:number;instance:number|null;amount:number};
+/** Something other than a blow: a door, a thing on the ground, something handed over or traded, or another Form. */
+export type Deed={kind:"object";target:string;action:"Open"|"Close"|"Lock"|"Unlock"|"Activate"|"Deactivate"|"Use"|"Search"|"Read"}|
+  {kind:"take";target:string;lot:string;amount:number}|
+  {kind:"place";target:string;cargo:Cargo}|
+  {kind:"drop";cargo:Cargo}|
+  {kind:"give";to:number;cargo:Cargo}|
+  {kind:"buy";target:string;offering:number;amount:number}|
+  {kind:"sell";target:string;cargo:Cargo}|
+  {kind:"form";operation:"enter"|"return";sourceId?:number;formId?:number;formKey?:string};
+/** The G.O.D. says what a deed costs, where no rule does, and confirms what the site keeps no count of. */
+export type Ask={id:string;actor:number;label:string;deed:Deed;cost?:number;confirm?:string[];declined?:string};
 export type Measure={key:string;name:string;actor:number;target:number;distance:number;unit:string;firingMode?:number};
 export type Distance=Measure&{id:number;accepted?:boolean;reason?:string;modifier?:number};
 export type TargetGroup={id:string;label:string;range:string|null;area:boolean;self:boolean;capacity:number|null;
@@ -76,13 +89,18 @@ export type Work={id:number;actor:number;source:string;label:string;reason?:stri
   rounds?:number;
   /** What the G.O.D. said the surroundings do to it. It holds for the later Rounds too. */
   around?:{percent:number;reason:string};
+  /** What happens once the Initiative for it is spent. */
+  deed?:Deed;
   /** A delayed Spell: cast and being paid for, waiting for its moment, or going off. */
   stage?:"storing"|"waiting"|"released";until?:Delay};
 export type Battle={
   control?:import("./policy").Control;
   encounter:number;scene:number;title:string;prepared?:number;token:string;
   engine:clock.InitiativeEngineState;actors:Actor[];field?:Field;sealed:Locked[];
-  offers:{actor:number;label:string;cost:number;reason:string;id:string}[];work:Work[];
+  offers:{actor:number;label:string;cost:number;reason:string;id:string;deed?:Deed}[];work:Work[];
+  asks?:Ask[];
+  /** What the G.O.D. last said such a thing costs in this fight. */
+  usual?:Record<string,number>;
   costs?:{key:string;actor:number;id:number;name:string;quantity:number;approved?:boolean;reason?:string}[];
   distances?:Distance[];
   aware?:number[];

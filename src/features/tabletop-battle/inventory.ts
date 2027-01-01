@@ -2,7 +2,6 @@ import "server-only";
 import {createHash} from "node:crypto";
 import {decimalMultiply} from "@/lib/decimal";
 import {sql} from "drizzle-orm";
-import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {resolveInventoryAvailability} from "@/features/items/inventory-access";
 import {readPhysicalInventoryInTransaction} from "@/features/items/inventory-containment-service";
 import {readMagazineInventoryInTransaction} from "@/features/items/magazine-inventory-service";
@@ -50,7 +49,6 @@ export async function inventory(tx:Tx,id:number,user:string,encounter:number){
           {kind:"fill",ammo:a.id,cost:m.fillInitiativeCostPerRound,loaded:m.loadedRounds},max);
     }
   }
-  const equipment=await readCharacterEquipmentStateInTransaction(tx,id);
   const name=(id:number)=>gear.definitions.find(d=>d.itemId===id)?.name??"Item "+id;
   const containers=gear.instances.filter(i=>i.isContainer).map(i=>({id:i.instanceId,name:name(i.itemId)+" #"+i.instanceId,
     open:containerAccessState(gear.accessGraph,i.instanceId)==="open"}));
@@ -65,12 +63,6 @@ export async function inventory(tx:Tx,id:number,user:string,encounter:number){
     if(from)entry("Retrieve from "+(containers.find(c=>c.id===from)?.name??"container")+" ·","retrieve");
     else{
       if(containers.some(c=>c.open&&c.id!==instanceId))entry("Stow","stow");
-      const stack=equipment.stacks.find(i=>i.itemId===itemId);
-      const copy=equipment.instances.find(i=>i.instanceId===instanceId);
-      const loose=instanceId?(copy&&["wielded","worn"].includes(copy.state)?0:1):
-        max-(stack?.wornQuantity??0)-(stack?.wieldedQuantity??0);
-      if(loose>0)add("Drop "+name(itemId)+(instanceId?" #"+instanceId:" × "+loose),itemId,instanceId,
-        {kind:"handle",operation:"drop",version:gear.commerceVersion,from},loose);
     }
   };
   for(const i of gear.instances)portion(i.itemId,i.instanceId,i.containerInstanceId,1);

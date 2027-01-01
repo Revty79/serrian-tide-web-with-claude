@@ -3,7 +3,7 @@ import { readActiveFormDefinitionInTransaction } from './effective-form-service'
 import 'server-only';
 import { assertMechanicalWrite } from '@/features/tabletop-battle/authority';
 import { assertNoActiveCombatCharacters } from '@/features/convergence/noncombat-service';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { userRole } from '@/db/authorization-schema';
@@ -174,7 +174,8 @@ export async function readIndividualFormRuntime(id:number,actor:Actor):Promise<I
   },{isolationLevel:'repeatable read',accessMode:'read only'});
 }
 
-async function prepare(tx:Tx,selection:FormRuntimeSelection,actor:Actor,lifecycle?:FormLifecycleExecution):Promise<FormRuntimeReview> {
+/** In a tabletop fight the fight itself takes the Initiative, and a blow on its way to them doesn't hold the change back. */
+async function prepare(tx:Tx,selection:FormRuntimeSelection,actor:Actor,lifecycle?:FormLifecycleExecution,inFight=false):Promise<FormRuntimeReview> {
   if(!['enter','return'].includes(selection.operation)) throw new Error('Choose Enter Form or Return to Normal.');
   const access=await authorize(tx,selection.characterId,actor,true),entry=await currentEntry(tx,selection.characterId);
   if(access.authority==='viewer') throw new Error('This viewer cannot change Form.');
@@ -193,7 +194,7 @@ async function prepare(tx:Tx,selection:FormRuntimeSelection,actor:Actor,lifecycl
     definition=entry.evidence.review.definition; eligibility=entry.evidence.review.access;
   }
   const transformation=normalizeFormTransformation(definition.form.transformation)??emptyFormTransformation();
-  const blockers=[...boundary.blockers],manualSteps:FormRuntimeReview['manualSteps']=[];
+  const blockers=inFight?selected?.frozen?selected.blockers.slice(0,1):[]:[...boundary.blockers],manualSteps:FormRuntimeReview['manualSteps']=[];
   const manual=(key:string,label:string)=>manualSteps.push({key,label});
   const lifecycleContext=await readFormLifecycleContext(tx,selection.characterId,selected);
   const limits=selection.operation==='enter'?await readFormLimits(tx,selection.characterId,definition,lifecycleContext):[];
@@ -241,8 +242,8 @@ async function prepare(tx:Tx,selection:FormRuntimeSelection,actor:Actor,lifecycl
   if(authoredTiming.mode==='instant') timing={mode:'instant',initiativeCost:null,description:'Instant at a clean participant boundary.'};
   else if(authoredTiming.mode==='initiative'&&selected) {
     timing={mode:'initiative',initiativeCost:authoredTiming.initiativeCost,description:`${authoredTiming.initiativeCost} Initiative through a pending transformation action.`};
-    if(selected.currentInitiative===null||selected.currentInitiative<(authoredTiming.initiativeCost??Infinity)) blockers.push('Insufficient current Initiative for this transformation.');
-    else {
+    if(!inFight&&(selected.currentInitiative===null||selected.currentInitiative<(authoredTiming.initiativeCost??Infinity))) blockers.push('Insufficient current Initiative for this transformation.');
+    else if(!inFight) {
       try{const engine=await loadInitiativeEngineInTransaction(tx,selected.encounterId,false,false);startInitiativeAction(engine,{id:Math.max(0,...engine.pendingActions.map(a=>a.id))+1,actorCharacterId:selection.characterId,label:'Form timing review',actionKind:'form-transition',initiativeCost:authoredTiming.initiativeCost!,allowsMultiRound:false});}
       catch(error){blockers.push(error instanceof Error?error.message:'The current Initiative engine cannot start this transformation.');}
     }
@@ -323,6 +324,55 @@ async function applyTransition(tx:Tx,request:typeof formTransitionRequest.$infer
   await publish(tx,evidence);return receipt(tx,updated,false);
 }
 
+async function payCosts(tx:Tx,review:FormRuntimeReview) {
+  const paid:FormTransitionEvidence['costsPaid']=[];
+  for(const cost of review.costs) if(cost.status==='automatic'&&cost.cost.amount>0) {
+    if(cost.cost.costType!=='mana'||!isCharacterMagicSystem(cost.cost.resourceKey)) throw new Error('This resource has no exact supported spender.');
+    const result=await spendActiveManaInTransaction(tx,{characterId:review.characterId,system:cost.cost.resourceKey,amount:cost.cost.amount});
+    paid.push({system:result.system,amount:cost.cost.amount,manaSpent:result.manaSpent,currentMana:result.currentMana});
+  }
+  return paid;
+}
+
+/** How someone in a tabletop fight can change their Form: what it costs, what only the G.O.D. can confirm, and what stands in the way.
+ * Without a cost the G.O.D. sets it. `owner` is the Campaign's G.O.D. */
+export async function readFormChoicesInFight(tx:Tx,characterId:number,encounterId:number,owner:Actor) {
+  const access=await authorize(tx,characterId,owner,true),entry=await currentEntry(tx,characterId);
+  const selections:FormRuntimeSelection[]=entry?[{characterId,encounterId,operation:'return'}]:(await normalForms(tx,access,owner))
+    .map(({definition:d})=>({characterId,encounterId,operation:'enter',sourceId:d.sourceId,formId:d.formId,formKey:d.key}));
+  const choices=[];
+  for(const selection of selections) {
+    const {definition,timing,manualSteps,blockers,costs,transformation:t}=await prepare(tx,selection,owner,undefined,true);
+    // In a few words: this is read in the middle of a fight.
+    const said=({key,label}:{key:string;label:string})=>{
+      if(key==='costs-unspecified')return 'No other cost is written down for it';
+      if(key==='cooldown')return t.cooldown;
+      if(key==='equipment')return 'Equipment: '+(selection.operation==='enter'?t.equipmentEntryNotes:t.equipmentExitNotes);
+      const cost=key.startsWith('cost-')?costs[Number(key.slice(5))]?.cost:undefined;
+      return cost?`It takes ${cost.amount} ${cost.resourceKey||cost.costType}`:label;
+    };
+    choices.push({selection,name:definition.name,blockers,confirm:manualSteps.filter(s=>s.key!=='timing').map(said),
+      cost:timing.mode==='initiative'?timing.initiativeCost??undefined:timing.mode==='instant'?0:undefined});
+  }
+  return choices;
+}
+/** The Initiative for it is spent, so the change happens now. Everything else is checked and paid for at this moment. */
+export async function changeFormInFight(tx:Tx,selection:FormRuntimeSelection&{encounterId:number},pendingActionId:number|null,owner:Actor,reason:string) {
+  return withoutRecursiveLifecycle(tx,async()=>{
+    await assertMechanicalWrite(tx,[selection.characterId]);
+    const review=await prepare(tx,selection,owner,undefined,true);
+    if(review.blockers.length) throw new Error(review.blockers.join(' '));
+    const {reviewToken,...reviewed}=review;
+    const command:FormRuntimeCommand={...selection,reviewToken,confirmTime:false,rulings:Object.fromEntries(review.manualSteps.map(s=>[s.key,reason])),
+      idempotencyKey:`fight-form-${selection.encounterId}-${pendingActionId??randomUUID()}`};
+    const evidence:FormTransitionEvidence={review:reviewed,command,initiatedByUserId:owner.userId,authorizedByUserId:owner.userId,authority:'god',costsPaid:await payCosts(tx,review),
+      completionContexts:[],initiator:'user',initiationReason:selection.operation==='return'?'god-return':'god-voluntary'};
+    const [request]=await tx.insert(formTransitionRequest).values({characterId:selection.characterId,campaignId:review.campaignId,actorUserId:owner.userId,idempotencyKey:command.idempotencyKey,
+      requestHash:hash(command),operation:selection.operation,status:'pending',encounterId:selection.encounterId,pendingActionId,evidence}).returning();
+    return applyTransition(tx,request,review.encounterContexts);
+  });
+}
+
 async function executeTransitionInTransaction(tx:Tx,input:FormRuntimeCommand,actor:Actor,requestHash:string,lifecycle?:FormLifecycleExecution):Promise<FormRuntimeReceipt> {
     if(lifecycle)await assertMechanicalWrite(tx,[input.characterId]);
     else await assertNoActiveCombatCharacters(tx,[input.characterId]);
@@ -338,12 +388,7 @@ async function executeTransitionInTransaction(tx:Tx,input:FormRuntimeCommand,act
       initiativeCost=input.manualTiming.mode==='initiative'?input.manualTiming.initiativeCost:null;
       if(input.manualTiming.mode==='initiative'&&(!review.encounterId||typeof initiativeCost!=='number'||!Number.isFinite(initiativeCost)||initiativeCost<=0)) throw new Error('Manual Initiative timing requires a positive cost and active Encounter.');
     } else if(input.manualTiming) throw new Error('Authored executable timing cannot be replaced with a manual override.');
-    const costsPaid:FormTransitionEvidence['costsPaid']=[];
-    for(const cost of review.costs) if(cost.status==='automatic'&&cost.cost.amount>0) {
-      if(cost.cost.costType!=='mana'||!isCharacterMagicSystem(cost.cost.resourceKey)) throw new Error('This resource has no exact supported spender.');
-      const result=await spendActiveManaInTransaction(tx,{characterId:input.characterId,system:cost.cost.resourceKey,amount:cost.cost.amount});
-      costsPaid.push({system:result.system,amount:cost.cost.amount,manaSpent:result.manaSpent,currentMana:result.currentMana});
-    }
+    const costsPaid=await payCosts(tx,review);
     const {reviewToken:_token,...reviewEvidence}=review;void _token;
     const initiationReason:FormTransitionEvidence['initiationReason']=lifecycle?'system/lifecycle':input.operation==='return'?review.authority==='god'?'god-return':'player-return':review.authority==='player'?'player-voluntary':review.transformation.entryMethod==='involuntary'?'god-involuntary':['voluntary','either'].includes(review.transformation.entryMethod??'')?'god-voluntary':'god-manual';
     const evidence:FormTransitionEvidence={review:reviewEvidence,command:input,initiatedByUserId:lifecycle?null:actor.userId,authorizedByUserId:actor.userId,authority:lifecycle?'system/lifecycle':review.authority,costsPaid,completionContexts:[],initiator:lifecycle?'system/lifecycle':'user',initiationReason,...(lifecycle?{lifecycle}:{})};

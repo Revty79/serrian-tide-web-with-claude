@@ -3,7 +3,7 @@ import {z} from "zod";
 import {db} from "@/db";
 import {sql} from "drizzle-orm";
 import {entries} from "./timeline";
-import type {Battle} from "./state";
+import {mayAct,type Battle} from "./state";
 import {requireSession} from "@/lib/server-access";
 import {envelope} from "@/features/tabletop-session/commands";
 import {authorize,ensure,one,rows,Refusal} from "@/features/tabletop-session/authority";
@@ -14,6 +14,7 @@ import {guardFight} from "./commands";
 import {current,history} from "./records";
 import {windows,prepareResponses} from "./response";
 import {inventory,checkHandling} from "./inventory";
+import {deeds,usually} from "./deeds";
 import {withBattleRules} from "./authority";
 import {optionsForRuling} from "./source-ruling";
 import {groups} from "./magic";
@@ -23,12 +24,12 @@ import {proposal} from "./automation";
 import {selection} from "./model";
 
 const query=envelope.pick({campaign:true,session:true,scene:true,player:true,playRevision:true}).extend({
-  token:z.uuid(),records:z.literal(true).optional(),wounds:z.literal(true).optional(),rulings:z.literal(true).optional(),spellKey:selection.shape.key.optional(),gear:z.literal(true).optional(),actor:z.int(),opportunity:z.int().positive().optional(),choice:selection.optional()
+  token:z.uuid(),records:z.literal(true).optional(),wounds:z.literal(true).optional(),rulings:z.literal(true).optional(),spellKey:selection.shape.key.optional(),gear:z.literal(true).optional(),deeds:z.literal(true).optional(),actor:z.int(),opportunity:z.int().positive().optional(),choice:selection.optional()
 }).strict();
 export async function reviewAction(input:unknown){
   const {user}=await requireSession();
   try{
-    const {token,records,wounds,rulings,spellKey,gear,actor:id,choice,opportunity,...scope}=query.parse(input);
+    const {token,records,wounds,rulings,spellKey,gear,deeds:other,actor:id,choice,opportunity,...scope}=query.parse(input);
     return await db.transaction(async tx=>{
       const c=await authorize(tx,{user:user.id,...scope},scope.player?"player":"owner",true);
       const b=(await current(tx,c,true))?.data;
@@ -57,6 +58,11 @@ export async function reviewAction(input:unknown){
         return {kind:"responses" as const,reach,choices:choices.map(({key,label,cost,rolls})=>({key,label,cost,rolls}))};
       }
       ensure(!b.ended&&!pending.length);
+      if(other){
+        ensure(mayAct(b,id));
+        const {options,bag}=await withBattleRules(tx,c,b,()=>deeds(tx,c,b,id));
+        return {kind:"deeds" as const,bag,options:options.map(({key,group,label,deed,max,carried,cost,confirm,blocked})=>({key,group,label,max,carried,cost,confirm,blocked,usual:c.player?undefined:b.usual?.[usually(deed)]}))};
+      }
       if(gear||choice?.gear){
         const {context,who}=await list(tx,c,b,id);
         if(choice?.gear){

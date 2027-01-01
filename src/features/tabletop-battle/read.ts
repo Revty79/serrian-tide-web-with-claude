@@ -20,6 +20,7 @@ import {readActiveManaInTransaction} from "@/features/active-state/active-mana-s
 import {blank} from "./policy";
 import {choices} from "./flow";
 import {otherModes} from "./modes";
+import {usually} from "./deeds";
 
 async function setup(tx:Tx,c:Context){
   const creatures=(await listCreatureCatalogInTransaction(tx,c.user,c.campaign)).map(({id,name,size})=>({id,name,size}));
@@ -154,12 +155,14 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   const records=await history(tx,c,b.encounter);
   const events=entries(records,b.actors,viewer);
   const costs=b.costs?.filter(r=>mayAct(b,r.actor)&&(viewer?r.actor===viewer:r.approved===undefined));
+  const asks=b.asks?.filter(r=>mayAct(b,r.actor)&&(viewer?r.actor===viewer:!r.declined)).map(({id,actor:who,label,deed,cost,confirm,declined})=>({id,actor:who,label,declined,
+    ...viewer?{}:{cost,confirm,usual:b.usual?.[usually(deed)]}}));
   const distances=b.distances?.filter(r=>mayAct(b,r.actor)&&(viewer?viewer===r.actor&&active.participants.some(a=>a.id===r.target):r.accepted===undefined));
   const control=b.control??blank();
   const mine=viewer?control.standing[viewer]:undefined;
   const standing=mine?.owner===c.user?{ordinary:mine.ordinary,reaction:mine.reaction}:undefined;
   const automation=viewer||aside?undefined:{revision:saved!.revision,settings:control.settings,actors:control.actors,
     permissions:Object.entries(control.standing).map(([id,s])=>({id:Number(id),ordinary:s.ordinary,reaction:s.reaction}))};
-  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),rolls:aside?[]:await fightRolls(tx,c,b,viewer),standing,automation,costs,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),held:held(b,viewer),setup:viewer||aside?undefined:await setup(tx,c),events,aside,elsewhere:others,...active};
+  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),rolls:aside?[]:await fightRolls(tx,c,b,viewer),standing,automation,costs,asks,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),held:held(b,viewer),setup:viewer||aside?undefined:await setup(tx,c),events,aside,elsewhere:others,...active};
 }
 export type BattleView=Awaited<ReturnType<typeof viewBattle>>;

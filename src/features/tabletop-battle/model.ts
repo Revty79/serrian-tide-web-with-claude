@@ -94,6 +94,11 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("sourceRule"),...change,key:selection.shape.key,cost:fact.optional(),
     foe:id.optional(),method:z.string().min(1).max(64),target:z.number().min(-100000).max(100000).optional(),usable:z.boolean()}),
   z.strictObject({op:z.literal("offer"),...change,label,cost:fact}),
+  // Something other than a blow: a door, a thing on the ground, something handed over or traded, or another Form.
+  // A player asks what it costs. The G.O.D. says so right away for those they play.
+  z.strictObject({op:z.literal("ask"),actor:id,key:z.string().regex(/^[a-f0-9]{64}$/),amount:positive.max(1000).optional(),
+    cargo:z.strictObject({item:positive,instance:positive.nullable(),amount:positive.max(1000)}).optional(),cost:z.number().min(0).max(1e9).optional(),reason:reason.optional()}),
+  z.strictObject({op:z.literal("allow"),request:z.uuid(),allow:z.boolean(),cost:z.number().min(0).max(1e9).optional(),reason:reason.optional()}),
   z.strictObject({op:z.literal("grappling"),...change,value:z.number().min(-100000).max(100000)}),
   z.strictObject({op:z.literal("grip"),work:positive,success:z.boolean(),reason}),
   z.strictObject({op:z.literal("hands"),...change,hands:z.enum(["one-handed","two-handed"])}),
