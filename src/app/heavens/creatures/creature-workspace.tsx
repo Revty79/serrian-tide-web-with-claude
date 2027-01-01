@@ -1,5 +1,6 @@
 "use client";
-import { AppearancePanel, SavedIllustration } from "@/features/appearances/appearance-panel";
+import { AppearancePanel } from "@/features/appearances/appearance-panel";
+import { SavedIllustration } from "@/features/appearances/saved-appearance";
 import { RowPicture, useCreatureIllustrations } from "@/features/appearances/record-pictures";
 import { suggestedCreatureArtwork } from "@/features/appearances/artwork-suggestions";
 import type { CreatedEvolutionDestination } from "@/features/evolutions/evolution-destination";

@@ -19,7 +19,7 @@ export function ArtworkLibraryIntake({actorId,official,appearanceOnly,disabled,o
   actorId:string;official:boolean;appearanceOnly:boolean;disabled:boolean;onUploaded:(artwork:ContextArtworkResult)=>void|Promise<void>;
 }){
   const [category,setCategory]=useState<Category>("body");
-  const [family,setFamily]=useState("humanoid");
+  const [family,setFamily]=useState("human");
   const [presentation,setPresentation]=useState<"Masculine"|"Feminine"|undefined>();
   const body = ["body","creature","preset","form"].includes(category);
   const part = parts.find(key=>key===category), matching = !!part||category==="gear";

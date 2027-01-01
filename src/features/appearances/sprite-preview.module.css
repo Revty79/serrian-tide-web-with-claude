@@ -16,6 +16,7 @@
   font-size: .875rem;
 }
 
+.tile { position: absolute; overflow: hidden; }
 .layer { position: absolute; image-rendering: pixelated; max-width: none; max-height: none; }
 .picture { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .frame[data-thumbnail] { width: 3.5rem; }

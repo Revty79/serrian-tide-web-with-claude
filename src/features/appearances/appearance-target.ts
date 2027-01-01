@@ -1,34 +1,7 @@
 import { z } from "zod";
-import { spriteCategories } from "./sprite-artwork";
-import type { RaceSpriteFoundation } from "./sprite-appearance";
 
 export const appearanceTargetKind = z.enum(["race", "character", "creature", "item"]);
 export type AppearanceTarget = { kind: z.infer<typeof appearanceTargetKind>; id: number };
-
-const reviewedFamilies: Readonly<Record<string, string>> = {
-  Human: "humanoid", "Devout Human": "humanoid", "Scholarly Human": "humanoid", "Versatile Human": "humanoid", "Wayfaring Human": "humanoid",
-  Elf: "elflike", "High Elf": "elflike", "Dark Elf": "elflike", "Night Elf": "elflike", "Moonshade Elf": "elflike", "Gold Elf": "elflike", "Grey Elf": "elflike", "Wild Elf": "elflike", "Harbinger Elf": "elflike",
-  Dwarf: "stocky", "Hill Dwarf": "stocky", "Mountain Dwarf": "stocky", "Forge Dwarf": "stocky", "Deep Dwarf": "stocky",
-  "Féarai Elf": "winged-elf", Gnome: "gnome", "Tinker Gnome": "gnome", "Trickwire Gnome": "gnome",
-  Goblin: "goblin", Smallfolk: "smallfolk", "Half-Elf": "half-elven", "Half-Orc": "half-orcish",
-  Orc: "orcish", "Naga Orang": "draconic", "Gold Naga Orang": "draconic", "Red Naga Orang": "draconic", "Black Naga Orang": "draconic", "Blue Naga Orang": "draconic", "Silver Naga Orang": "draconic", "Brass Naga Orang": "draconic", "Grey Naga Orang": "draconic",
-  Changeling: "humanoid", "Shift-Folk": "humanoid", "Shift-Folk (Feline)": "humanoid", "Shift-Folk (Lupine)": "humanoid", "Shift-Folk (Ursine)": "humanoid", "Shift-Folk (Vulpine)": "humanoid",
-};
-
-const reviewedScalePalettes: Readonly<Record<string, string>> = {
-  "Black Naga Orang": "Onyx", "Blue Naga Orang": "Cobalt", "Brass Naga Orang": "Brass",
-  "Gold Naga Orang": "Gold", "Grey Naga Orang": "Gunmetal", "Red Naga Orang": "Crimson",
-  "Silver Naga Orang": "Silver",
-};
-
-export function reviewedRaceScalePalette(name: string) {
-  return Object.hasOwn(reviewedScalePalettes, name) ? reviewedScalePalettes[name] : undefined;
-}
-
-export function reviewedRaceSpriteFoundation(name: string, sourceSystem: string | null, isSystemCanon = false): RaceSpriteFoundation | null {
-  if ((!isSystemCanon && sourceSystem !== "serrian-tide-race-sheet") || !Object.hasOwn(reviewedFamilies, name)) return null;
-  return { version: 1, bodyFamily: reviewedFamilies[name], defaultBody: null, optionalComponents: [...spriteCategories], forms: [] };
-}
 
 const reviewedFormFamilies: Readonly<Record<string, string>> = {
   "33f7dceb9ce4924aacab85954a847aed": "quadruped", // Shift-Folk Animalistic Form

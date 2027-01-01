@@ -11,7 +11,7 @@ import { SpritePicture } from "./sprite-preview";
 export type LibraryAsset = ResolvedSpriteArtwork & { canUse: boolean; pictures?: ResolvedSpriteArtwork[] };
 
 export function libraryImage(ref: SpriteReference, dye?: SpriteDye, small = false) {
-  return `/api/artwork/image?collection=${ref.collectionId}&collectionVersion=${ref.collectionVersion}&asset=${ref.assetId}&version=${ref.assetVersion}${dye ? `&dye=${dye}` : ""}${small ? "&small=1" : ""}`;
+  return `/api/artwork/image?collection=${ref.collectionId}&collectionVersion=${ref.collectionVersion}&asset=${ref.assetId}&version=${ref.assetVersion}${dye ? `&dye=${encodeURIComponent(dye)}` : ""}${small ? "&small=1" : ""}`;
 }
 export function LibraryChooser({ actorId, families, kind, alignment, component, gear, dyes, filter, choose }: { actorId: string; families?: readonly string[]; dyes?: Extract<SpriteAppearance, { kind: "modular" }>["dyes"]; kind: "body" | "layer" | "figure" | "complete"; alignment?: string; component?: string; gear?: boolean; filter?: (asset: LibraryAsset) => boolean; choose: (asset: LibraryAsset) => void }) {
   const descriptionId = useId();

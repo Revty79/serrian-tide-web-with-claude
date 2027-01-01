@@ -1,46 +1,29 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import manifest from "../../../data/sprites/starter-v1/manifest.json";
-import movementManifest from "../../../data/sprites/movement-v1/manifest.json";
-import movementParts from "../../../data/sprites/movement-v1/components.json";
-import movementWardrobe from "../../../data/sprites/movement-v1/wardrobe.json";
-import compactWardrobe from "../../../data/sprites/movement-v1/compact-wardrobe.json";
-import { artworkPackage, artworkPackageV3, packageSprite } from "../map-rendering/artwork-package";
-import { resolveSpriteComposition, spriteAppearanceSet, spriteFrame, spriteReferenceKey, type ResolvedSpriteArtwork } from "./sprite-appearance";
-import { reviewedRaceSpriteFoundation } from "./appearance-target";
+import test, { before } from "node:test";
+import { wardrobeFixture } from "../../../tests/fixtures/wardrobe";
+import { artworkPackage, packageSprite } from "../map-rendering/artwork-package";
+import { heldPlace, resolveSpriteComposition, spriteAppearanceSet, spriteFrame, spriteReferenceKey, spriteRoom, type ResolvedSpriteArtwork } from "./sprite-appearance";
 import { allSpriteDirections, spriteArtwork, spriteClip, spriteLayersForDirection, spriteRegistration, standardSpriteClips } from "./sprite-artwork";
 import { spriteImageIssue } from "./sprite-image-validation";
 
-const starter = artworkPackageV3.parse(manifest);
-const assets = new Map<string, ResolvedSpriteArtwork>();
-for (const asset of starter.assets) {
-  const ref = { collectionId: starter.collection.id, collectionVersion: starter.collection.version, assetId: asset.id, assetVersion: asset.version };
-  assets.set(spriteReferenceKey(ref), { ...asset, ref });
-}
-const find = (name: string) => [...assets.values()].find(asset => asset.name === name)!;
+let fixture: Awaited<ReturnType<typeof wardrobeFixture>>, art: typeof fixture.artworks, all: Map<string, ResolvedSpriteArtwork>;
+before(async () => { fixture = await wardrobeFixture({ size: 64 }); art = fixture.artworks; all = new Map(Object.values(art).map(asset => [spriteReferenceKey(asset.ref), asset])); });
+/** A figure that somebody drew in only two poses, without walking. */
+const still = (): ResolvedSpriteArtwork => ({ ...art.body, name: "Drawing", sprite: spriteArtwork.parse({ kind: "complete", bodyFamily: "human", alignment: "drawing", locomotion: "walk", visualWidth: 1, visualHeight: 1,
+  clips: [{ direction: "south", motion: "idle", frames: [0], milliseconds: 180 }, { direction: "north", motion: "idle", frames: [8], milliseconds: 180 }, { direction: "north", motion: "move", frames: [10, 9], milliseconds: 140 }] }) });
 
-test("starter art keeps modular parts registered, ordered, and distinct from race and mechanical data", () => {
-  const human = find("Copper complexion"), tunic = find("Blue road tunic"), hair = find("Copper swept hair");
-  const layers = resolveSpriteComposition({ kind: "modular", body: human.ref, components: [hair.ref, tunic.ref] }, assets);
-  assert.deepEqual(layers.map(asset => asset.name), [human.name, tunic.name, hair.name]);
-  const draconic = find("Bronze draconic wayfarer");
-  assert.throws(() => resolveSpriteComposition({ kind: "modular", body: draconic.ref, components: [hair.ref] }, assets), /alignment/);
-  assert.throws(() => resolveSpriteComposition({ kind: "modular", body: human.ref, components: [tunic.ref, find("Olive bomber jacket").ref] }, assets), /one permitted/);
-  assert.throws(() => resolveSpriteComposition({ kind: "complete", artwork: human.ref }, assets), /complete sprite/);
-  assert.equal(reviewedRaceSpriteFoundation("Naga Orang", "serrian-tide-race-sheet")?.bodyFamily, "draconic");
-  assert.equal(reviewedRaceSpriteFoundation("Naga Orang", null, true)?.bodyFamily, "draconic");
-  assert.equal(reviewedRaceSpriteFoundation("Naga Orang", "creator-source"), null);
-  assert.equal(reviewedRaceSpriteFoundation("Féarai Elf", "serrian-tide-race-sheet")?.bodyFamily, "winged-elf");
+test("the pieces of a figure are drawn in their order, and only on the body they fit", () => {
+  const { body, shirt, "long-hair": hair, robe } = art;
+  assert.deepEqual(resolveSpriteComposition({ kind: "modular", body: body.ref, components: [hair.ref, shirt.ref] }, all).filter(({ sprite }) => sprite.kind !== "layer" || !sprite.picture), [
+    { ...body, dye: "fair" }, { ...shirt, dye: "linen" }, { ...hair, dye: "brown" }]);
+  const other = { ...body, ref: { ...body.ref, assetVersion: 2 }, sprite: { ...body.sprite, alignment: "another-body" } };
+  assert.throws(() => resolveSpriteComposition({ kind: "modular", body: other.ref, components: [hair.ref] }, new Map([...all, [spriteReferenceKey(other.ref), other]])), /alignment/);
+  assert.throws(() => resolveSpriteComposition({ kind: "modular", body: body.ref, components: [shirt.ref, robe.ref] }, all), /one permitted/);
+  assert.throws(() => resolveSpriteComposition({ kind: "complete", artwork: body.ref }, all), /complete sprite/);
 });
 
-const animated = artworkPackageV3.parse(movementManifest);
-const parts = artworkPackageV3.parse(movementParts);
-
 test("a facial-hair layer can intentionally disappear from behind without accepting broken poses", () => {
-  const body = animated.assets.find(asset => asset.file.path === "images/male-guard.png")!;
-  const beard = {
-    ...body, sprite: spriteArtwork.parse({ ...body.sprite, kind: "layer", component: "facial-hair", hiddenFacings: ["north"] }),
-  };
+  const { body, beard } = art;
   assert.equal(spriteRegistration(beard.sprite, beard), spriteRegistration(body.sprite, body));
   assert.deepEqual(spriteLayersForDirection([body, beard], "north"), [body]);
   assert.deepEqual(spriteLayersForDirection([body, beard], "south"), [body, beard]);
@@ -55,63 +38,63 @@ test("a facial-hair layer can intentionally disappear from behind without accept
   assert.match(spriteImageIssue(beard.sprite, beard, rgba) ?? "", /needs visible artwork/);
 });
 
-test("new official figures and their actual layers register all cardinal poses", () => {
-  assert.equal(animated.assets.filter(asset => asset.sprite.kind === "body").length, 22);
-  const wardrobe = [movementWardrobe, compactWardrobe].flatMap(manifest => artworkPackageV3.parse(manifest).assets);
-  for (const asset of [...animated.assets, ...parts.assets, ...wardrobe]) {
-    assert.equal(asset.sprite.movementStandard, "cardinal-v1");
-    assert.equal(asset.sprite.clips.length, 8);
-    if (asset.sprite.kind === "layer") {
-      assert.ok(animated.assets.some(base => base.sprite.kind === "body" && spriteRegistration(base.sprite, base) === spriteRegistration(asset.sprite, asset)), asset.name);
-    }
-  }
-  const missingFacing = structuredClone(animated.assets[0]);
+test("a figure for the map needs every facing, one place to stand and the standard poses", () => {
+  const asset = () => structuredClone(fixture.manifest.assets[0]);
+  assert.equal(packageSprite.safeParse(asset()).success, true);
+  const missingFacing = asset();
   missingFacing.sprite.clips = missingFacing.sprite.clips.filter(sequence => sequence.direction !== "north");
   assert.equal(packageSprite.safeParse(missingFacing).success, false);
-  const driftingAnchor = structuredClone(animated.assets[0]);
+  const driftingAnchor = asset();
   driftingAnchor.frames[5].anchor = [.4, .9];
   assert.equal(packageSprite.safeParse(driftingAnchor).success, false);
-  const unregistered = structuredClone(animated.assets[0]);
+  const unregistered = asset();
   unregistered.sprite.clips[1].frames = [0, 3, 0];
   assert.equal(packageSprite.safeParse(unregistered).success, false);
   assert.equal(standardSpriteClips("eight-direction-v1").length, allSpriteDirections.length * 2);
-  assert.equal(spriteClip(animated.assets[0].sprite, "northeast", "move").direction, "north");
+  assert.equal(spriteClip(art.body.sprite, "northeast", "move").direction, "north");
 });
 
 test("a copied still image cannot pass as directional movement", () => {
-  const base = animated.assets[0];
-  const pixels = base.slicing.framePixels;
-  const rgba = Buffer.alloc(base.width * base.height * 4);
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) rgba[((y * pixels + 20) * base.width + x * pixels + 20) * 4 + 3] = 255;
-  assert.match(spriteImageIssue(base.sprite, base, rgba) ?? "", /three different visible movement poses/);
+  const { body } = art, pixels = body.slicing.framePixels, rgba = Buffer.alloc(body.width * body.height * 4);
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) rgba[((y * pixels + 20) * body.width + x * pixels + 20) * 4 + 3] = 255;
+  assert.match(spriteImageIssue(body.sprite, body, rgba) ?? "", /three different visible movement poses/);
 });
 
-test("head equipment hides hair and the same equipment changes occlusion by direction", () => {
-  const base = animated.assets.find(asset => asset.name === "Feminine, athletic")!;
-  const item = (key: string) => parts.assets.find(asset => asset.file.path === `images/warden-${key}.png`)!;
-  const helmet = item("helmet"), sword = item("sword"), hair = item("copper-topknot");
-  assert.deepEqual(spriteLayersForDirection([base, hair, sword, helmet], "south"), [base, sword, helmet]);
-  assert.deepEqual(spriteLayersForDirection([base, hair, sword, helmet], "north"), [sword, base, helmet]);
-  assert.deepEqual(spriteLayersForDirection([base, hair], "west"), [base, hair]);
+test("a helmet hides the hair, and a sword goes behind the body when somebody turns around", () => {
+  const { body, "gear-sword": sword } = art, hair = { ...art["long-hair"], name: "Hair" };
+  const helmet = { ...art["gear-cuirass"], sprite: { ...art["gear-cuirass"].sprite, equipment: { slot: "head", state: "worn", occludes: ["hair"] } } } as ResolvedSpriteArtwork;
+  assert.deepEqual(spriteLayersForDirection([body, hair, sword, helmet], "south"), [body, helmet, sword]);
+  assert.deepEqual(spriteLayersForDirection([body, hair, sword, helmet], "north"), [sword, body, helmet]);
+  assert.deepEqual(spriteLayersForDirection([body, hair], "west"), [body, hair]);
 });
 
-test("a frame plan uses exact direction and timing with a static creature fallback", () => {
-  const draconic = find("Bronze draconic wayfarer");
-  const pose = spriteFrame([draconic], "north", "move", 0)[0];
-  assert.deepEqual([pose.frame, pose.x, pose.y, pose.pixels, pose.anchor], [10, 128, 384, 128, [.5, .875]]);
-  assert.equal(spriteFrame([draconic], "north", "move", 145)[0].frame, 9);
-  const wolf = find("Wolf");
-  assert.equal(spriteFrame([wolf], "north", "move", 999)[0].frame, 0);
+test("a frame follows the facing and the time, and a figure without that facing stands still", () => {
+  const figure = still(), pose = spriteFrame([figure], "north", "move", 0)[0];
+  assert.deepEqual([pose.frame, pose.x, pose.y, pose.pixels, pose.anchor], [10, 256, 64, 64, [.5, .875]]);
+  assert.equal(spriteFrame([figure], "north", "move", 145)[0].frame, 9);
+  assert.equal(spriteFrame([figure], "west", "move", 999)[0].frame, 0);
+});
+
+test("something in the hand follows the hand in every pose, and gives the picture more room", () => {
+  const body = { ...art.body, slicing: { ...art.body.slicing, framePixels: 128 }, sprite: { ...art.body.sprite, alignment: "human-m" } }, held = { held: "right" as const, slicing: { columns: 4, rows: 1, framePixels: 192 } };
+  const places = [6, 7, 8, 9, 10, 11].map(frame => heldPlace(held, body, frame, "west"));
+  assert.ok(new Set(places.map(({ x, y }) => `${x} ${y}`)).size > 3);
+  for (const { x, y, size, flip } of places) assert.ok(size === 1.5 && !flip && x + size / 2 > 0 && x + size / 2 < 1 && y + size / 2 > 0 && y + size / 2 < 1);
+  // The same picture in the other hand is turned around, so a blade points outward on both sides.
+  assert.equal(heldPlace({ ...held, held: "left" }, body, 0, "south").flip, true);
+  assert.deepEqual([spriteRoom([{}]), spriteRoom([{}, { held: "right" }])], [1, 1.5]);
 });
 
 test("sprite packages reject unusable clips, unsupported files, and duplicate form identities", () => {
-  const copy = structuredClone(starter);
+  const copy = structuredClone(fixture.manifest);
   copy.assets[0].sprite.clips[0].frames = [63];
   assert.equal(artworkPackage.safeParse(copy).success, false);
-  copy.assets[0].sprite.clips[0].frames = [0];
+  copy.assets[0].sprite.clips[0].frames = [0, 5];
+  assert.equal(artworkPackage.safeParse(copy).success, true);
   copy.assets[0].file.path = "images/portrait.jpg";
   assert.equal(artworkPackage.safeParse(copy).success, false);
-  const form = { id: "d8b4a2dd-b802-4063-b74d-a5d09bd235e8", name: "Wolf shade", artwork: { kind: "complete", artwork: find("Wolf").ref } };
+  const form = { id: "d8b4a2dd-b802-4063-b74d-a5d09bd235e8", name: "Wolf shade", artwork: { kind: "complete", artwork: art.body.ref } };
+  assert.equal(spriteAppearanceSet.safeParse({ version: 1, primary: null, forms: [form] }).success, true);
   assert.equal(spriteAppearanceSet.safeParse({ version: 1, primary: null, forms: [form, form] }).success, false);
   assert.equal(spriteAppearanceSet.safeParse({ version: 1, primary: null, forms: [form], mechanicalSize: "Colossal" }).success, false);
 });

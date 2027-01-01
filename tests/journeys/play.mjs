@@ -193,6 +193,16 @@ step("each player builds a whole Character within the Campaign's limits and comp
     assert.ok(saved.credits >= 0 && saved.credits <= 500, JSON.stringify(saved));
   }
 });
+step("a Character looks like their Race from the start, and the player dresses them", async () => {
+  const page = await person("wren"), id = state.characters.wren, seen = [], keep = response => seen.push(`${response.status()} ${new URL(response.url()).pathname}`);
+  const { race } = await one("select r.name race from campaign_character_profile p join races r on r.id=p.race_id where p.character_id=$1", [id]);
+  const open = async () => { await page.goto("/realms/characters/" + id); await page.getByRole("tab", { name: "Appearance" }).click(); await page.getByText("On the character sheet").waitFor(); await page.getByRole("button", { name: "Clothes", exact: true }).click(); };
+  page.on("response", keep); await open(); await settled(page); page.off("response", keep);
+  assert.ok(seen.some(line => line.startsWith("200 /art/races/" + race.toLowerCase().replaceAll(" ", "-"))), race + ": " + seen.filter(line => line.includes("/art/")).join(", "));
+  const cloak = page.getByRole("button", { name: "Cloak", exact: true }); await cloak.click(); await shot(page, "play-dress", { fullPage: true });
+  await page.getByRole("button", { name: "Save appearance", exact: true }).first().click(); await page.getByText("Appearance saved.").waitFor();
+  await open(); await cloak.and(page.locator("[aria-pressed=true]")).waitFor();
+});
 const button = (within, name) => within.getByRole("button", { name, exact: true });
 const runs = tool => `/convergence/god/run-active?campaign=${state.campaign}&session=${state.session}&scene=${state.scene}${tool ? "&workspace=" + tool : ""}`;
 const plays = (key, tab) => `/convergence/play?campaign=${state.campaign}&character=${state.characters[key]}${tab ? "&tab=" + tab : ""}`;

@@ -85,7 +85,10 @@ const palettes = {
 
 export const spriteDyeGroup = z.enum(["skin", "hair", "eyes", "cloth", "leather", "metal"]);
 export type SpriteDyeGroup = z.infer<typeof spriteDyeGroup>;
-export const spriteDye = z.enum([...new Set(Object.values(palettes).flatMap(palette => Object.keys(palette)))] as [string, ...string[]]);
+const named = new Set<string>(Object.values(palettes).flatMap(palette => Object.keys(palette)));
+const anyColour = /^#[0-9a-f]{6}$/;
+/** A colour from the list, or any other as #rrggbb. */
+export const spriteDye = z.string().refine(key => named.has(key) || anyColour.test(key), "Choose a color.");
 export type SpriteDye = z.infer<typeof spriteDye>;
 
 const paletteOf = (group: SpriteDyeGroup): Readonly<Record<string, Dye>> => palettes[group];
@@ -94,16 +97,28 @@ export function dyesFor(group: SpriteDyeGroup) {
 }
 /** The colour a piece has before anyone chooses one. */
 export function usualDye(group: SpriteDyeGroup): SpriteDye { return Object.keys(paletteOf(group))[0]; }
-export function hasDye(group: SpriteDyeGroup, key: string) { return Object.hasOwn(paletteOf(group), key); }
+export function hasDye(group: SpriteDyeGroup, key: string) { return anyColour.test(key) || Object.hasOwn(paletteOf(group), key); }
+/** How a colour is shown on a button. */
+export const dyeSwatch = (group: SpriteDyeGroup, key: string) => anyColour.test(key) ? key : paletteOf(group)[key]?.tones[1] ?? key;
+
+const parts = (colour: string) => [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16));
+const between = (from: readonly number[], to: readonly number[], along: number) => from.map((value, i) => value + (to[i] - value) * along);
+/** The shades of one colour: what each grey becomes. A free colour gets its shadows and lights the way the art was drawn. */
+function shades(group: SpriteDyeGroup, key: string): (readonly [grey: number, colour: readonly number[]])[] {
+  if (!anyColour.test(key)) return paletteOf(group)[key].tones.map((tone, i) => [[0, 128, 255][i], parts(tone)]);
+  const colour = parts(key), dark = [14, 9, 26], shadow = [40, 24, 72];
+  return [[0, between(colour, dark, .95)], [26, between(colour, dark, .79)], [54, between(colour, shadow, .57)], [78, between(colour, shadow, .38)], [108, between(colour, shadow, .2)], [142, colour],
+    [184, colour.map((value, i) => value + [22, 22, 19][i])], [226, colour.map((value, i) => value * .906 + [65, 65, 52][i])], [255, colour.map((value, i) => value * .8 + [95, 95, 80][i])]];
+}
 
 /** Recolours the exactly grey pixels, by how bright they are. Every other pixel
  * keeps its colour, so buckles, trim and the whites of eyes stay as drawn. */
 export function dyePixels(rgba: Uint8Array, group: SpriteDyeGroup, key: string) {
-  if (!hasDye(group, key)) throw new Error("Choose a colour from the list.");
-  const tones = paletteOf(group)[key].tones.map(tone => [1, 3, 5].map(at => parseInt(tone.slice(at, at + 2), 16)));
+  if (!hasDye(group, key)) throw new Error("Choose a color from the list.");
+  const stops = shades(group, key);
   const ramp = Array.from({ length: 256 }, (_, grey) => {
-    const [from, to, along] = grey < 128 ? [tones[0], tones[1], grey / 128] : [tones[1], tones[2], (grey - 128) / 127];
-    return from.map((value, i) => Math.round(value + (to[i] - value) * along));
+    const next = Math.max(1, stops.findIndex(([at]) => at >= grey)), [[low, from], [high, to]] = [stops[next - 1], stops[next]];
+    return between(from, to, (grey - low) / (high - low)).map(value => Math.min(255, Math.max(0, Math.round(value))));
   });
   for (let i = 0; i < rgba.length; i += 4) {
     if (!rgba[i + 3] || rgba[i] !== rgba[i + 1] || rgba[i] !== rgba[i + 2]) continue;

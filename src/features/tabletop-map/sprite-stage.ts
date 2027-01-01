@@ -81,8 +81,8 @@ export async function createScene(canvas: HTMLCanvasElement): Promise<SpriteScen
       if(!body.visible)continue;
       body.position.set(Math.round(cx),Math.round(cy+size*.375));
       body.zIndex=cy;
-      body.width = body.height = Math.round(size * 1.45);
       const { sheet } = a.displayed!;
+      body.width = body.height = Math.round(size * 1.45 * (sheet.room ?? 1));
       const track = sheet.clips[p.direction]??Object.values(sheet.clips)[0];
       const clip = p.moving ? track.move : track.idle;
       const elapsed = reduced.matches || view.stopped ? 0 : now-(p.moving?a.gait.began:a.landed);

@@ -1,6 +1,6 @@
 import "server-only";
 import { bundledArtworkById, matchesBundledArtwork } from "@/features/map-rendering/bundled-artwork";
-import { bundledSpriteAsset, installedBundledSprites, readBundledSpriteImage, reservedSpriteArtworkId } from "@/features/appearances/bundled-sprite-artwork";
+import { readBundledSpriteImage, reservedSpriteArtworkId } from "@/features/appearances/bundled-sprite-artwork";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -396,7 +396,6 @@ export async function artworkCollectionImage(userId:string,collectionId:string,c
  if(reservedSpriteArtworkId(collectionId)||reservedSpriteArtworkId(assetId)){
   await actor(db,userId);
   const ref={collectionId,collectionVersion:collectionVersion??1,assetId,assetVersion};
-  if(!bundledSpriteAsset(ref)||!(await installedBundledSprites(db)).some(asset=>asset.id===assetId))unavailable();
   const image=await readBundledSpriteImage(ref);
   await actor(db,userId);
   return image;

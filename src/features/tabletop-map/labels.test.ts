@@ -24,3 +24,12 @@ test("a Creature that stands on several squares is drawn over all of them, with 
   const [{left,top}]=namePositions([dragon],cell);
   assert.ok(Math.abs(left)>=cell*1.4||Math.abs(top)>=cell*1.4,`${left}, ${top}`);
 });
+
+test("a name never covers the head of a figure, which is taller than its square",()=>{
+  const cell=35,art={} as NonNullable<Parameters<typeof namePositions>[0][number]["art"]>;
+  const party=[{x:4,y:3,name:"Alden Emberlane",art},{x:5,y:3,name:"Sable Brightwater",art}];
+  for(const [i,{left,top}] of namePositions(party,cell).entries())for(const p of party){
+    const across=Math.abs((party[i].x-p.x)*cell+left),down=(party[i].y-p.y)*cell+top;
+    assert.ok(across>=48||down>=11||down<=-cell*.73-11,party[i].name+" covered "+p.name);
+  }
+});

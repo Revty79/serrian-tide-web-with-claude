@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useRef,useState} from "react";
-import Image from "next/image";
+import {FacePicture} from "@/features/appearances/record-pictures";
 import {namePositions} from "./labels";
 import {middle,span} from "./sprite-token";
 import {MapCanvas} from "@/features/map-rendering/map-surface";
@@ -182,7 +182,7 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
     {mode==="walk"&&choices.map(t=>t.x!==undefined&&t.y!==undefined&&
       <button type="button" className="tt-action-dot" key={t.id} aria-label={"Select "+t.name} title={t.name} data-near={t.near}
         style={{left:`calc(50% + ${(t.x+.7-camera.x)*cell}px)`,top:`calc(50% + ${(t.y+.25-camera.y)*cell}px)`}}
-        onClick={()=>open(t.id)}>{t.portrait?<Image alt="" src={t.portrait} width={35} height={35} unoptimized/>:t.type==="person"?t.name.slice(0,1):t.near?"E":"·"}</button>)}
+        onClick={()=>open(t.id)}>{t.portrait?<FacePicture picture={t.portrait} size={35}/>:t.type==="person"?t.name.slice(0,1):t.near?"E":"·"}</button>)}
     {activity.marks.map(m=><div className="tt-danger" key={m.id} role="img" aria-label={"Your mark · "+m.name} title={m.name}
       style={{left:`calc(50% + ${(m.x+.25-camera.x)*cell}px)`,top:`calc(50% + ${(m.y+.25-camera.y)*cell}px)`}}>!</div>)}
     <InteractionPanel activity={activity} scope={scope} party={party} selection={data.selection} step={data.step}

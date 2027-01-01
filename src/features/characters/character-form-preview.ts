@@ -32,7 +32,7 @@ export function resolveCharacterFormPreview(draft: CharacterDraft, race: Charact
   });
   // Copies isolate consumers as well as this resolver from the authoritative draft/catalog.
   return structuredClone({
-    form: { id: form.id, name: form.name, description: form.description, notes: form.notes },
+    form: { id: form.id, key: form.key, name: form.name, description: form.description, notes: form.notes },
     size: effective.race.race.size,
     attributes: CHARACTER_ATTRIBUTE_KEYS.map(key => ({ key, stored: draft.attributes[key], adjustment: mechanics.attributeAdjustments[key], value: attributes[key], modifier: getAttributeModifier(attributes[key]), rollTarget: getAttributeRollTarget(attributes[key]) })),
     attributeReferences: CHARACTER_ATTRIBUTE_REFERENCE_KEYS.map(key => {

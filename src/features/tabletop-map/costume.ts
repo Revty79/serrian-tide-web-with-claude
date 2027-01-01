@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { castAppearance, liveAppearance } from "@/features/appearances/appearance-service";
 import { spriteReferenceKey } from "@/features/appearances/sprite-appearance";
-import { bundledSpriteAsset } from "@/features/appearances/bundled-sprite-artwork";
 import { drawPoses, keepPublicImage } from "@/features/appearances/sprite-render";
 import { WorldError } from "@/features/worlds/world-errors";
 import { rows, type Tx } from "@/features/tabletop-session/authority";
@@ -39,7 +38,7 @@ async function dress(find: () => ReturnType<typeof liveAppearance>, id: number, 
     const current = await find();
     if (!current) return null;
     const { revision, layers } = current;
-    const bundled = layers.every(layer => !!bundledSpriteAsset(layer.ref));
+    const bundled = layers.every(layer => !!layer.site);
     const version = hash(layers.map(layer => [spriteReferenceKey(layer.ref), layer.dye]));
     const identity = hash([scope,id,revision,version]);
     const key = bundled ? identity : hash([identity,facing]);

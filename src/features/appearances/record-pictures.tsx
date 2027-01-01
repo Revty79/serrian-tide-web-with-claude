@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import type { itemIllustrations } from "./appearance-service";
+import { faceSize } from "./sheet-figure";
+import type { SitePicture } from "./site-art";
 import { libraryImage } from "./sprite-library-chooser";
 
 type RecordPicture = Awaited<ReturnType<typeof itemIllustrations>>[number];
@@ -10,8 +12,9 @@ type RecordPicture = Awaited<ReturnType<typeof itemIllustrations>>[number];
 /** Pictures by record: what somebody uploaded, or else what comes with the site. */
 export const useItemIllustrations=(ids:readonly number[],campaignId?:number)=>useRecordPictures("item",ids,campaignId);
 export const useCreatureIllustrations=(ids:readonly number[])=>useRecordPictures("creature",ids);
+export const useRaceIllustrations=(ids:readonly number[])=>useRecordPictures("race",ids);
 
-function useRecordPictures(kind:"item"|"creature", ids: readonly number[], campaignId?:number) {
+function useRecordPictures(kind:"item"|"creature"|"race", ids: readonly number[], campaignId?:number) {
   const [loaded,setLoaded]=useState<{key:string; images:RecordPicture[]}>();
   const idKey = [...new Set(ids)].sort((a,b)=>a-b).join(",");
   const key = `${kind}:${campaignId ?? "catalog"}:${idKey}`;
@@ -50,9 +53,19 @@ function Picture({image,size,className}:{image:RecordPicture;size:number;classNa
     : <Image width={size} height={size} src={image.src} className={className} alt={image.name}/>;
 }
 
-/** A small picture at the start of a library row. The row says the name already. */
+/** A small picture at the start of a library row. The row says the name already. Of a whole person it shows the face. */
 export function RowPicture({image}:{image?:RecordPicture}) {
-  return image ? <span className="skill-library__row-picture"><Picture image={{...image,name:""}} size={40} className="h-10 w-10 shrink-0 object-contain"/></span> : null;
+  if (!image) return null;
+  return <span className="skill-library__row-picture">{image.src && image.face ? <FacePicture picture={{...image,face:image.face}} size={40}/>
+    : <Picture image={{...image,name:""}} size={40} className="h-10 w-10 shrink-0 object-contain"/>}</span>;
+}
+
+/** Head and shoulders, out of the picture of a whole person. Any other picture shows whole. */
+export function FacePicture({picture:{src,width,height,face},size}:{picture:Pick<SitePicture,"src"|"width"|"height"|"face">;size:number}) {
+  const scale=size/faceSize;
+  return <span aria-hidden="true" className="relative block shrink-0 overflow-hidden" style={{width:size,height:size}}>{face
+    ? <Image width={width} height={height} sizes={`${Math.ceil(width*scale)}px`} src={src} alt="" className="absolute max-w-none" style={{width:width*scale,height:height*scale,left:(size-width*scale)/2,top:size/2-(face+12)*scale}}/>
+    : <Image width={size} height={size} src={src} alt="" className="h-full w-full object-contain"/>}</span>;
 }
 
 export function CatalogItemIllustration({itemId}:{itemId:number}) {

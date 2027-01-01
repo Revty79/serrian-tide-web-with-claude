@@ -1,11 +1,13 @@
 import { allSpriteDirections, spriteClip, spriteMotions, type SpriteDirection, type SpriteMotion } from "@/features/appearances/sprite-artwork";
-import { spriteFrame, spriteReferenceKey, type ResolvedSpriteArtwork } from "@/features/appearances/sprite-appearance";
+import { spriteFrame, spriteReferenceKey, spriteRoom, type ResolvedSpriteArtwork } from "@/features/appearances/sprite-appearance";
 
 export type Track = { milliseconds: number; frames: number[] };
 export type MotionSheet = {
   pixels: number; columns: number; anchors: [number, number][];
   /** Larger art, made smaller for the map. It needs soft scaling, not hard pixels. */
   smooth?: true;
+  /** How much bigger than the figure its picture is, because somebody holds something long. */
+  room?: number;
   clips: Partial<Record<SpriteDirection, Record<SpriteMotion, Track>>>;
 };
 
@@ -34,8 +36,8 @@ export function storyboard(layers: ResolvedSpriteArtwork[], only?: SpriteDirecti
     });
     clips[direction] = { idle, move };
   }
-  const source = base.slicing.framePixels;
-  const sheet: MotionSheet = { pixels: Math.min(source, 128), columns: Math.min(8, frames.length),
-    anchors: frames.map(pose => pose[0].anchor), clips, ...(source > 128 ? { smooth: true } : {}) };
+  const source = base.slicing.framePixels, room = spriteRoom(layers), border = (room - 1) / 2;
+  const sheet: MotionSheet = { pixels: Math.min(source, 128) * room, columns: Math.min(8, frames.length),
+    anchors: frames.map(pose => pose.find(({ sprite }) => sprite.kind !== "layer")!.anchor.map(at => (at + border) / room) as [number, number]), clips, ...(source > 128 ? { smooth: true } : {}), ...(room > 1 ? { room } : {}) };
   return { sheet, frames };
 }

@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { allSpriteDirections, exactSpriteClip, spriteAnimationLabel, spriteClip, spriteLayersForDirection, type SpriteArtwork, type SpriteDirection, type SpriteMotion, type SpriteSheetLayout } from "./sprite-artwork";
+import { heldPlace, spriteRoom, type ResolvedSpriteArtwork } from "./sprite-appearance";
 import { fitSpriteBounds, visibleSpriteBounds } from "./sprite-visible-bounds";
 import styles from "./sprite-preview.module.css";
 
-export type SpritePreviewLayer = Pick<SpriteSheetLayout, "slicing"> & { name: string; sprite: SpriteArtwork; imageUrl: string };
+export type SpritePreviewLayer = Pick<SpriteSheetLayout, "slicing"> & Pick<ResolvedSpriteArtwork, "held"> & { name: string; sprite: SpriteArtwork; imageUrl: string };
 const directionNames: Record<SpriteDirection, string> = {
   south: "Front", west: "Left", east: "Right", north: "Back",
   southwest: "Southwest", southeast: "Southeast", northwest: "Northwest", northeast: "Northeast",
@@ -59,7 +60,7 @@ export function SpritePreview({ layers, label, controls = false, characterSheet 
     return () => window.clearInterval(timer);
   }, [playing, interval, speed]);
   useEffect(()=>{
-    if (!characterSheet || !layers.length) return;
+    if (!characterSheet || !layers.length || layers.some(layer => layer.held)) return;
     let current=true;
     // Use one crop for all poses so turning or moving never shifts the viewport.
     void Promise.all(layers.map(measureSpriteLayer)).then(bounds=>{
@@ -73,22 +74,21 @@ export function SpritePreview({ layers, label, controls = false, characterSheet 
   const canIdle = (exactSpriteClip(base.sprite, facing, "idle")?.frames.length ?? 0) > 1;
   const unavailable = failed.includes(base.imageUrl);
   const fit=characterSheet&&measured?.layers===layers ? measured.fit : null;
+  const room = spriteRoom(layers), border = (1 - 1 / room) / 2;
+  const pose = (sprite: SpriteArtwork) => { const { frames } = spriteClip(sprite, facing, motion ?? "idle"); return frames[(inspection || playing ? tick : 0) % frames.length]; };
   return <div className={styles.preview} data-character-sheet={characterSheet || undefined} data-inspection={inspection||undefined}>
     <div className={styles.frame} role={label && !unavailable ? "img" : undefined} aria-label={unavailable ? undefined : label || undefined}>
-      {unavailable ? <p>Sprite image unavailable</p> : spriteLayersForDirection(layers.filter(layer => !failed.includes(layer.imageUrl)), facing).map(part => {
-        const clip = spriteClip(part.sprite, facing, motion ?? "idle");
-        const selectedFrame = clip.frames[(inspection || playing ? tick : 0) % clip.frames.length];
-        const { columns, rows, framePixels } = part.slicing;
-        const column = selectedFrame % columns, row = Math.floor(selectedFrame / columns);
-        return <Image unoptimized alt="" aria-hidden="true" key={part.imageUrl} className={styles.layer} src={part.imageUrl} onError={() => setFailed(values => [...values, part.imageUrl])}
+      {unavailable ? <p>Sprite image unavailable</p> : spriteLayersForDirection(layers.filter(layer => !failed.includes(layer.imageUrl)), facing).map((part, index) => {
+        const frame = pose(part.sprite), { columns, rows, framePixels } = part.slicing;
+        // Only the tile of this pose shows. Something held is at the place of the hand, and may be larger than the figure.
+        const place = part.held ? heldPlace(part, base, pose(base.sprite), facing) : { x: 0, y: 0, size: 1, flip: false };
+        const scale = (fit?.scale ?? 1) / room, percent = (value: number) => `${100 * value}%`;
+        return <span key={`${index}:${part.imageUrl}`} aria-hidden="true" className={styles.tile} style={{
+          width: percent(place.size * scale), height: percent(place.size * scale), left: percent((fit?.left ?? border) + place.x * scale), top: percent((fit?.top ?? border) + place.y * scale),
+          transform: place.flip ? "scaleX(-1)" : undefined,
+        }}><Image unoptimized alt="" className={styles.layer} src={part.imageUrl} onError={() => setFailed(values => [...values, part.imageUrl])}
           width={columns * framePixels} height={rows * framePixels}
-          style={{
-            ...smoothing(framePixels),
-            width:`${columns*100}%`,height:`${rows*100}%`,
-            left:`${100*((fit?.left??0)-column*(fit?.scale??1))}%`,
-            top:`${100*((fit?.top??0)-row*(fit?.scale??1))}%`,
-            transform:fit ? `scale(${fit.scale})` : undefined, transformOrigin:fit ? "top left" : undefined,
-          }} />;
+          style={{ ...smoothing(framePixels), width: percent(columns), height: percent(rows), left: percent(-(frame % columns)), top: percent(-Math.floor(frame / columns)) }} /></span>;
       })}
     </div>
     {controls && !unavailable && <div className={styles.controls}>

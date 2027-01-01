@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { raceBodyFamilies } from "./body-builds";
+import shapes from "../../../data/art/shapes.json";
 import { hasDye, spriteDye, usualDye, type SpriteDye } from "./sprite-dyes";
 import { allowedCategories, spriteBodyFamily, spriteCategories, spriteClip, spriteDisplayName, spriteLayerDepth, spriteLayersForDirection, spritePictures, spriteRegistration, type SpriteArtwork, type SpriteDirection, type SpriteMotion, type SpriteSheetLayout } from "./sprite-artwork";
 
@@ -15,12 +15,11 @@ const illustration = spriteReference.nullable().optional();
 export const illustrationOnly = z.strictObject({ version: z.literal(1), illustration: spriteReference.nullable() });
 export type IllustrationOnly = z.infer<typeof illustrationOnly>;
 
-export const spriteAppearance = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("complete"), artwork: spriteReference }),
-  z.strictObject({ kind: z.literal("modular"), body: spriteReference, components: z.array(spriteReference).max(spriteCategories.length),
-    dyes: z.partialRecord(z.enum(["body", ...spriteCategories]), spriteDye).optional() }),
-]);
+const modularAppearance = z.strictObject({ kind: z.literal("modular"), body: spriteReference, components: z.array(spriteReference).max(spriteCategories.length),
+  dyes: z.partialRecord(z.enum(["body", ...spriteCategories]), spriteDye).optional() });
+export const spriteAppearance = z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("complete"), artwork: spriteReference }), modularAppearance]);
 export type SpriteAppearance = z.infer<typeof spriteAppearance>;
+export type ModularAppearance = z.infer<typeof modularAppearance>;
 
 export const spriteAppearanceSet = z.strictObject({
   version: z.literal(1),
@@ -58,11 +57,8 @@ export const raceSpriteFoundation = z.strictObject({
   version: z.literal(1),
   illustration,
   bodyFamily: spriteBodyFamily,
-  defaultBody: spriteReference.nullable(),
-  /** Whose bodies and clothes this Race shares. Left out, it follows the body
-   * family. Null means this Race only wears what was drawn for its own bodies. */
-  build: spriteBodyFamily.nullable().optional(),
-  defaultComponents: z.array(spriteReference).max(spriteCategories.length).optional(),
+  /** The looks someone of this Race starts with, such as a man and a woman. The first one is used when none fits better. */
+  looks: z.array(z.strictObject({ name: spriteDisplayName, sex: z.enum(["m", "f"]).optional(), look: modularAppearance })).max(12),
   library: z.array(spriteReference).max(128).optional(),
   optionalComponents: z.array(z.enum(spriteCategories)).max(spriteCategories.length),
   forms: z.array(z.strictObject({
@@ -72,8 +68,8 @@ export const raceSpriteFoundation = z.strictObject({
   if (new Set(foundation.optionalComponents).size !== foundation.optionalComponents.length || new Set(foundation.forms.map(form => form.formKey)).size !== foundation.forms.length) {
     context.addIssue({ code: "custom", message: "List each appearance category and form only once." });
   }
-  if (!foundation.defaultBody && foundation.defaultComponents?.length) {
-    context.addIssue({ code: "custom", message: "Choose a body before choosing default appearance parts." });
+  if (new Set(foundation.looks.map(({ name }) => name.toLowerCase())).size !== foundation.looks.length) {
+    context.addIssue({ code: "custom", message: "Give each starting look a different name.", path: ["looks"] });
   }
   if (foundation.library && new Set(foundation.library.map(spriteReferenceKey)).size !== foundation.library.length) {
     context.addIssue({ code: "custom", message: "Keep each artwork version once in the race library.", path: ["library"] });
@@ -81,9 +77,20 @@ export const raceSpriteFoundation = z.strictObject({
 });
 export type RaceSpriteFoundation = z.infer<typeof raceSpriteFoundation>;
 
-export function raceStartingSprite(foundation: RaceSpriteFoundation | null | undefined): SpriteAppearance | null {
-  if (!foundation?.defaultBody) return null;
-  return { kind: "modular", body: foundation.defaultBody, components: foundation.defaultComponents ?? [] };
+/** The look a Character of this Race starts with. Sex is a free text, so only a clear answer chooses between a man and a woman. */
+export function raceStartingLook(foundation: RaceSpriteFoundation | null | undefined, sex = ""): ModularAppearance | null {
+  const wanted = /^\s*(f|w)/i.test(sex) ? "f" : /^\s*m/i.test(sex) ? "m" : undefined;
+  return (foundation?.looks.find(entry => wanted && entry.sex === wanted) ?? foundation?.looks[0])?.look ?? null;
+}
+
+/** What is left of a chosen look when somebody changes to another Race. A body belongs to its Race, so the same body of the
+ * new Race takes its place. Hair and clothes stay, because they fit every Race of this shape. */
+export function lookForRace(look: SpriteAppearance | null, from: RaceSpriteFoundation | null | undefined, to: RaceSpriteFoundation | null | undefined): SpriteAppearance | null {
+  if (!look || !to || from?.bodyFamily !== to.bodyFamily) return null;
+  const is = (body: SpriteReference) => look.kind === "modular" && spriteReferenceKey(look.body) === spriteReferenceKey(body), was = from.looks.find(entry => is(entry.look.body));
+  if (look.kind === "complete" || !was || to.looks.some(entry => is(entry.look.body))) return look;
+  const now = to.looks.find(({ sex, look: { body } }) => sex === was.sex && body.collectionId === look.body.collectionId);
+  return now ? { ...look, body: now.look.body } : null;
 }
 
 export function spriteReferenceKey(reference: SpriteReference) {
@@ -101,18 +108,31 @@ export function spritePictureReferences(ref: SpriteReference, sprite: SpriteArtw
   return spritePictures.flatMap(role => pictures[role] ? [{ ...ref, assetId: pictures[role].id, assetVersion: pictures[role].version }] : []);
 }
 
+/** Where the pictures of a piece are that comes with the site. Its sheet pictures are for the realistic figure of the character sheet. */
+export type SiteArt = {
+  map: string;
+  sheet?: { front?: string; back?: string; hand?: string; size?: [width: number, height: number]; grip?: [x: number, y: number]; coversHand?: boolean };
+  /** A Race's standard look on one picture, for lists. */
+  face?: string;
+};
 export type ResolvedSpriteArtwork = SpriteSheetLayout & {
   ref: SpriteReference;
   name: string;
   sprite: SpriteArtwork;
   dye?: SpriteDye;
+  site?: SiteArt;
+  /** Held in this hand, so it follows the hand in every pose. */
+  held?: "left" | "right";
 };
 
-export type AppearanceRules = Pick<RaceSpriteFoundation, "bodyFamily" | "build" | "optionalComponents">;
+export type AppearanceRules = Pick<RaceSpriteFoundation, "bodyFamily" | "optionalComponents">;
 
 /** Whether a Race can wear this body or piece at all. */
-export function fitsRace(sprite: SpriteArtwork, rules: Pick<AppearanceRules, "bodyFamily" | "build">) {
-  return raceBodyFamilies(rules).includes(sprite.bodyFamily) && (sprite.kind !== "layer" || !sprite.onlyFor || sprite.onlyFor.includes(rules.bodyFamily));
+export function fitsRace(sprite: SpriteArtwork, rules: Pick<AppearanceRules, "bodyFamily">) { return sprite.bodyFamily === rules.bodyFamily; }
+
+/** Whether a piece of gear was drawn for this body. What is held fits every pose of its body shape. */
+export function fitsBody(gear: ResolvedSpriteArtwork, body: ResolvedSpriteArtwork) {
+  return gear.held ? gear.sprite.alignment === body.sprite.alignment && !!body.site : spriteRegistration(gear.sprite, gear) === spriteRegistration(body.sprite, body);
 }
 
 type Dyes = Extract<SpriteAppearance, { kind: "modular" }>["dyes"];
@@ -123,7 +143,7 @@ export function chosenDye(sprite: SpriteArtwork, dyes: Dyes): SpriteDye | undefi
   const group = sprite.dyeGroup;
   const own = dyes?.[sprite.kind === "body" ? "body" : sprite.component];
   const shared = group === "skin" ? dyes?.body : group === "hair" ? dyes?.hair : undefined;
-  return own ?? (shared && hasDye(group, shared) ? shared : usualDye(group));
+  return own ?? (shared && hasDye(group, shared) ? shared : (sprite.kind === "layer" ? sprite.usualDye : undefined) ?? usualDye(group));
 }
 
 /** Drops colours that no longer belong to a chosen piece. */
@@ -149,7 +169,7 @@ export function resolveSpriteComposition(appearance: SpriteAppearance, artworks:
   });
   const dyes = appearance.kind === "modular" ? appearance.dyes : undefined;
   for (const [place, key] of Object.entries(dyes ?? {})) {
-    if (!layers.some(({ sprite }) => takesDye(sprite, place, key))) throw new Error("Choose a colour that this piece can take.");
+    if (!layers.some(({ sprite }) => takesDye(sprite, place, key))) throw new Error("Choose a color that this piece can take.");
   }
   const dyed = (asset: ResolvedSpriteArtwork) => {
     const dye = chosenDye(asset.sprite, dyes);
@@ -186,11 +206,25 @@ export function withPictures(asset: ResolvedSpriteArtwork, artworks: ReadonlyMap
   })];
 }
 
+/** How much wider and higher the picture of a figure gets, so that a long weapon fits in it. The figure stays in the middle. */
+export const spriteRoom = (layers: readonly Pick<ResolvedSpriteArtwork, "held">[]) => layers.some(layer => layer.held) ? 1.5 : 1;
+
+/** Where something held is drawn in one pose, in parts of the figure's own frame: its corner, its size, and whether it is mirrored. */
+export function heldPlace({ held, slicing }: Pick<ResolvedSpriteArtwork, "held" | "slicing">, body: Pick<ResolvedSpriteArtwork, "slicing" | "sprite">, frame: number, direction: SpriteDirection) {
+  const hands = (shapes as unknown as Record<string, { hands: Record<"L" | "R", number[][][]> }>)[body.sprite.alignment].hands[held === "left" ? "L" : "R"];
+  const { columns, framePixels } = body.slicing, [x, y] = hands[Math.floor(frame / columns)][frame % columns], size = slicing.framePixels / framePixels;
+  return { x: x / framePixels - size / 2, y: y / framePixels - size / 2, size, flip: held === "left" && (direction === "south" || direction === "north") };
+}
+
 export function spriteFrame(layers: readonly ResolvedSpriteArtwork[], direction: SpriteDirection, motion: SpriteMotion, elapsedMs: number) {
-  return spriteLayersForDirection(layers, direction).map(({ ref, sprite, slicing, frames, dye }) => {
+  const at = ({ sprite }: Pick<ResolvedSpriteArtwork, "sprite">) => {
     const clip = spriteClip(sprite, direction, motion);
-    const frame = clip.frames[Math.floor(Math.max(0, elapsedMs) / clip.milliseconds) % clip.frames.length];
-    const pixels = slicing.framePixels;
-    return { ref, sprite, dye, frame, x: (frame % slicing.columns) * pixels, y: Math.floor(frame / slicing.columns) * pixels, pixels, anchor: frames.find(candidate => candidate.index === frame)!.anchor };
+    return clip.frames[Math.floor(Math.max(0, elapsedMs) / clip.milliseconds) % clip.frames.length];
+  };
+  const body = layers.find(({ sprite }) => sprite.kind !== "layer");
+  return spriteLayersForDirection(layers, direction).map(layer => {
+    const { ref, sprite, slicing, frames, dye, site } = layer, frame = at(layer), pixels = slicing.framePixels;
+    return { ref, sprite, dye, site, frame, x: (frame % slicing.columns) * pixels, y: Math.floor(frame / slicing.columns) * pixels, pixels, anchor: frames.find(candidate => candidate.index === frame)!.anchor,
+      ...(layer.held && body ? { place: heldPlace(layer, body, at(body), direction) } : {}) };
   });
 }

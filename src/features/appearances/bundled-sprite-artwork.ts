@@ -1,37 +1,21 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { inArray, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { spriteBundledAsset } from "@/db/sprite-appearance-schema";
-import { artworkPackageV3 } from "@/features/map-rendering/artwork-package";
 import { WorldError } from "@/features/worlds/world-errors";
 import type { WorldConnection } from "@/features/worlds/world-access-service";
-import starterManifest from "../../../data/sprites/starter-v1/manifest.json";
-import movementManifest from "../../../data/sprites/movement-v1/manifest.json";
-import movementParts from "../../../data/sprites/movement-v1/components.json";
-import movementWardrobe from "../../../data/sprites/movement-v1/wardrobe.json";
-import compactWardrobe from "../../../data/sprites/movement-v1/compact-wardrobe.json";
-import { siteFigureEdition, siteFigureImage } from "./site-figures";
-import type { SpriteReference } from "./sprite-appearance";
+import { readSiteImage, siteArt, siteEditions, type SiteAsset } from "./site-figures";
+import type { ResolvedSpriteArtwork, SpriteReference } from "./sprite-appearance";
 
-const editions = [
-  { directory: "starter-v1", ...artworkPackageV3.parse(starterManifest) },
-  { directory: "movement-v1", ...artworkPackageV3.parse(movementManifest) },
-  { directory: "movement-v1", ...artworkPackageV3.parse(movementParts) },
-  { directory: "movement-v1", ...artworkPackageV3.parse(movementWardrobe) },
-  { directory: "movement-v1", ...artworkPackageV3.parse(compactWardrobe) },
-  { directory: "", ...siteFigureEdition },
-];
-type BundledAsset = ReturnType<typeof artworkPackageV3.parse>["assets"][number];
-const byId = new Map(editions.flatMap(edition => edition.assets.map(asset => [asset.id, { asset, edition }] as const)));
-const collectionIds = editions.map(edition => edition.collection.id);
-export const bundledSpriteAssets = editions.flatMap(edition => edition.assets);
+// The figures, clothes and hair that come with the site, as collections of the artwork library. They are there on every site,
+// whatever its database knows.
+const byId = new Map(siteEditions.flatMap(edition => edition.assets.map(asset => [asset.id, { asset, edition }] as const)));
+const collectionIds = siteEditions.map(edition => edition.collection.id);
+export const bundledSpriteAssets = siteEditions.flatMap(edition => edition.assets);
 
 export function reservedSpriteArtworkId(id: string) { return byId.has(id) || collectionIds.includes(id); }
 
-export function bundledSpriteReference(asset: BundledAsset): SpriteReference {
+export function bundledSpriteReference(asset: SiteAsset): SpriteReference {
   const { edition } = byId.get(asset.id)!;
   return { collectionId: edition.collection.id, collectionVersion: edition.collection.version, assetId: asset.id, assetVersion: asset.version };
 }
@@ -44,31 +28,19 @@ export function bundledSpriteAsset(ref: SpriteReference) {
   return asset.version === ref.assetVersion ? asset : undefined;
 }
 
-export function bundledSpriteImage(asset: BundledAsset) {
-  return siteFigureImage(asset.id) ?? `/sprites/${byId.get(asset.id)!.edition.directory}/${asset.id}-v${asset.version}-render.png`;
+/** The same piece, the way a look uses it. */
+export function bundledSprite(asset: SiteAsset): ResolvedSpriteArtwork {
+  const { name, sprite, width, height, slicing, frames } = asset;
+  return { ref: bundledSpriteReference(asset), name, sprite, width, height, slicing, frames, site: siteArt(asset.id) };
 }
 
-export function bundledSpriteCollection(asset: BundledAsset) {
-  return byId.get(asset.id)!.edition.collection;
-}
-
-/** The Creatures and Race forms need no record of their own in the database: they are there as soon as the site has them. */
-export async function installedBundledSprites(tx: WorldConnection) {
-  const rows = await tx.select().from(spriteBundledAsset).where(inArray(spriteBundledAsset.collectionId, collectionIds));
-  const byVersion = new Map(rows.map(row => [`${row.assetId}:${row.version}`, row]));
-  return bundledSpriteAssets.filter(asset => {
-    if (siteFigureImage(asset.id)) return true;
-    const installed = byVersion.get(`${asset.id}:${asset.version}`);
-    const { collectionId, collectionVersion } = bundledSpriteReference(asset);
-    return asset.render && installed?.collectionId === collectionId && installed.collectionVersion === collectionVersion
-      && installed.sha256 === asset.render.sha256 && installed.bytes === asset.render.bytes;
-  });
-}
+export const bundledSpriteImage = (asset: SiteAsset) => siteArt(asset.id)!.map;
+export const bundledSpriteCollection = (asset: SiteAsset) => byId.get(asset.id)!.edition.collection;
 
 /** A saved look can only point to artwork that the database knows, so a figure is made known when somebody saves it. */
 export async function registerSiteFigures(tx: WorldConnection, refs: readonly SpriteReference[]) {
   const figures = refs.flatMap(ref => {
-    const asset = siteFigureImage(ref.assetId) ? bundledSpriteAsset(ref) : undefined;
+    const asset = bundledSpriteAsset(ref);
     return asset?.render ? [{ ...ref, version: ref.assetVersion, sha256: asset.render.sha256, bytes: asset.render.bytes }] : [];
   });
   if (figures.length) await tx.insert(spriteBundledAsset).values(figures).onConflictDoUpdate({ target: [spriteBundledAsset.assetId, spriteBundledAsset.version],
@@ -77,12 +49,6 @@ export async function registerSiteFigures(tx: WorldConnection, refs: readonly Sp
 
 export async function readBundledSpriteImage(ref: SpriteReference) {
   const asset = bundledSpriteAsset(ref);
-  if (!asset?.render) throw new WorldError("This built-in sprite version is unavailable.", 404);
-  // Only sealed public assets have a path here. Private sheets use the artwork store.
-  if (asset.render.path !== `images/${asset.id}-v${asset.version}-render.png`) throw new WorldError("The installed sprite file does not match its registered identity.", 503);
-  const bytes = await readFile(path.join(process.cwd(), "public", bundledSpriteImage(asset).slice(1)));
-  if (bytes.length !== asset.render.bytes || createHash("sha256").update(bytes).digest("hex") !== asset.render.sha256) {
-    throw new WorldError("The built-in sprite did not match the installed artwork version.", 503);
-  }
-  return bytes;
+  if (!asset) throw new WorldError("This built-in sprite version is unavailable.", 404);
+  return readSiteImage(bundledSpriteImage(asset));
 }

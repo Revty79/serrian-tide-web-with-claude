@@ -2,7 +2,7 @@ import "server-only";
 
 import {sql} from "drizzle-orm";
 import {db} from "@/db";
-import {bundledSpriteCollection, bundledSpriteImage, bundledSpriteReference, installedBundledSprites} from "@/features/appearances/bundled-sprite-artwork";
+import {bundledSpriteAssets, bundledSpriteCollection, bundledSpriteImage, bundledSpriteReference} from "@/features/appearances/bundled-sprite-artwork";
 import {spriteRegistration} from "@/features/appearances/sprite-artwork";
 import type {PackageAsset} from "@/features/map-rendering/artwork-package";
 import {bundledArtwork, bundledArtworkImage} from "@/features/map-rendering/bundled-artwork";
@@ -23,7 +23,8 @@ export function artworkImage(collectionId:string,collectionVersion:number,assetI
 }
 
 async function builtInArtwork(tx:WorldConnection) {
-  const sprites = await installedBundledSprites(tx);
+  // The part of a cloak behind the body belongs to the cloak, so it isn't listed by itself.
+  const sprites = bundledSpriteAssets.filter(({sprite})=>sprite.kind!=="layer"||!sprite.picture);
   const maps = (await tx.execute<{id:string;version:number}>(sql
     `select asset_id id,version from atlas_pixel_bundled_artwork`)).rows;
   return [
@@ -261,7 +262,7 @@ async function compatibleBodies(asset:PackageAsset|null) {
   const registration=spriteRegistration(asset.sprite,asset);
   const filters=officialArtworkFilters.parse({category:"body",compatibility:asset.sprite.bodyFamily});
   const rows=await gallery(db,filters,undefined,false,asset);
-  const bodies:ArtworkInspector["bodies"]=(await installedBundledSprites(db))
+  const bodies:ArtworkInspector["bodies"]=bundledSpriteAssets
     .filter(source=>source.sprite.kind==="body"&&spriteRegistration(source.sprite,source)===registration)
     .map(source=>({name:source.name,image:bundledSpriteImage(source),slicing:source.slicing,sprite:source.sprite}));
   for (const row of rows) {

@@ -75,7 +75,7 @@ test("an Item shows its own picture, or else the one that comes with the site", 
 test("a Creature, and an NPC made from it, look like the site's figure until somebody chooses another", async () => {
   const { castAppearance, creatureIllustrations, readAppearance, readSmallFigure, saveAppearance } = await import("@/features/appearances/appearance-service"), { db } = await import("@/db");
   const [{ id: wolf }] = await rows<{ id: number }>("select id from creatures where canonical_name='Wolf'"), [{ id: bear }] = await rows<{ id: number }>("select id from creatures where canonical_name='Black Bear'"); await publish({ creature: [wolf, bear] });
-  const look = await as("painter", () => readAppearance("painter", { kind: "creature", id: wolf })), figure = look.creatureDefault!.primary;
+  const look = await as("painter", () => readAppearance("painter", { kind: "creature", id: wolf })), figure = look.standard!.primary;
   assert.equal(look.document, null); assert.equal(look.picture?.src, "/art/creatures/CR-WOLF.webp"); assert.ok(figure.kind === "complete");
   assert.deepEqual((await as("painter", () => creatureIllustrations("painter", [wolf]))).map(({ src }) => src), ["/art/creatures/CR-WOLF.webp"]);
   assert.equal((await sharp(await as("painter", () => readSmallFigure("painter", { kind: "creature", id: wolf }))).metadata()).width, 128);
@@ -87,7 +87,7 @@ test("a Creature, and an NPC made from it, look like the site's figure until som
   assert.deepEqual([(await seen(wolf))!.layers[0].ref, (await seen(wolf, npc))!.layers[0].ref], [figure.artwork, figure.artwork]); assert.equal(await seen(null, npc), null);
 
   // Saving a figure of the site for somebody keeps it, like any other artwork.
-  const other = (await as("painter", () => readAppearance("painter", { kind: "creature", id: bear }))).creatureDefault!.primary;
+  const other = (await as("painter", () => readAppearance("painter", { kind: "creature", id: bear }))).standard!.primary;
   await as("painter", () => db.transaction(tx => saveAppearance(tx, "painter", { kind: "character", id: npc }, 0, { version: 1, primary: other, forms: [] })));
   assert.ok(other.kind === "complete"); assert.deepEqual((await seen(wolf, npc))!.layers[0].ref, other.artwork);
   assert.equal((await rows("select 1 from sprite_bundled_asset where asset_id=$1", [other.artwork.assetId])).length, 1);

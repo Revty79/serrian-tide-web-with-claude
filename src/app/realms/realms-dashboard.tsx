@@ -12,7 +12,7 @@ import {
   type PlayerCampaignSummary,
 } from "@/app/characters/actions";
 import { generateCompleteRandomCharacter } from "@/app/realms/characters/random-actions";
-import { SavedAppearance } from "@/features/appearances/appearance-panel";
+import { SavedAppearance } from "@/features/appearances/saved-appearance";
 
 export function RealmsDashboard({
   initialCampaigns,

@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {SavedAppearance,SavedIllustration} from "@/features/appearances/appearance-panel";
+import {SavedAppearance,SavedIllustration} from "@/features/appearances/saved-appearance";
 import {RowPicture,useCreatureIllustrations} from "@/features/appearances/record-pictures";
 import type {CreatureCatalog} from "@/features/campaigns/campaign-creature-service";
 import {previewCampaignCreature} from "./actions";

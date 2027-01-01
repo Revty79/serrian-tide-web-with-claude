@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SavedAppearance } from "@/features/appearances/appearance-panel";
+import { SavedAppearance } from "@/features/appearances/saved-appearance";
 import { useEffect, useState } from "react";
 
 import { createCharacterForPlayer } from "@/app/characters/actions";

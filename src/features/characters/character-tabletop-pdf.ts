@@ -201,22 +201,24 @@ function drawBob(p: Painter, data: PaperCharacterData, box: Box, headingHeight: 
   p.region("Hit Locations", box); p.rect(box, PAPER); p.heading("Hit Locations", { ...box, height: headingHeight });
   const scale = Math.min((box.width * .57) / 420, (box.height - headingHeight - 20) / 610);
   const x = box.x + 2, top = box.top + headingHeight + 4;
-  const circle = (cx: number, cy: number, radius: number, fill?: ReturnType<typeof rgb>) => p.page.drawCircle({ x: x + cx * scale, y: p.height - top - cy * scale, size: radius * scale, color: fill, borderColor: p.ink, borderWidth: .75 });
+  const circle = (cx: number, cy: number, radius: number, fill?: ReturnType<typeof rgb>) => p.page.drawCircle({ x: cx, y: p.height - top - cy, size: radius, color: fill, borderColor: p.ink, borderWidth: .75 });
+  const number = (result: string, cx: number, cy: number, radius: number) => {
+    circle(cx, cy, radius, p.paper);
+    const size = radius * 1.44;
+    p.page.drawText(result, { x: cx - p.fonts.regular.widthOfTextAtSize(result, size) / 2, y: p.height - top - cy - radius * .48, size, font: p.fonts.regular, color: p.ink });
+  };
   if (portrait) {
-    const size = portrait.scaleToFit(box.width * .57, box.height - headingHeight - 20);
-    p.page.drawImage(portrait, { x: x + (box.width * .57 - size.width) / 2, y: p.height - top - size.height, ...size });
+    const size = portrait.scaleToFit(box.width * .57, box.height - headingHeight - 20), left = x + (box.width * .57 - size.width) / 2, shown = size.width / portrait.width;
+    p.page.drawImage(portrait, { x: left, y: p.height - top - size.height, ...size });
+    if (data.health.anatomy.kind === "humanoid") data.figure?.hits?.forEach(([cx, cy], result) => number(String(result), left + cx * shown, cy * shown, 25 * scale));
   } else {
-    circle(210, 62, 46);
+    circle(x + 210 * scale, 62 * scale, 46 * scale);
     for (const path of BODY_SHOT_BOB_PATHS) p.page.drawSvgPath(path, { x, y: p.height - top, scale, borderColor: p.ink, borderWidth: 5 });
-    for (const [result, target] of Object.entries(BODY_SHOT_BOB_TARGETS)) {
-      circle(target.x, target.y, 25, p.paper);
-      const size = 36 * scale, textWidth = p.fonts.regular.widthOfTextAtSize(result, size);
-      p.page.drawText(result, { x: x + target.x * scale - textWidth / 2, y: p.height - top - (target.y + 12) * scale, size, font: p.fonts.regular, color: p.ink });
-    }
+    for (const [result, target] of Object.entries(BODY_SHOT_BOB_TARGETS)) number(result, x + target.x * scale, target.y * scale, 25 * scale);
   }
   const keyBox = { x: box.x + box.width * .59, top: top - 2, width: box.width * .41 - 2, height: box.height - headingHeight - 8 };
   p.text(data.health.anatomy.hitLocations.map(hit => `${hit.result} - ${hit.name}`).join("\n"), keyBox, 7.5, false, "left", 7.5);
-  p.text(portrait ? "Saved appearance" : data.health.anatomy.kind === "humanoid" ? "Body Shot Bob" : "Body Shot Bob\nHumanoid reference", { x, top: box.top + box.height - (portrait || data.health.anatomy.kind === "humanoid" ? 12 : 23), width: box.width * .59, height: 24 }, 7.5, false, "center", 7.5);
+  p.text(portrait ? data.name : data.health.anatomy.kind === "humanoid" ? "Body Shot Bob" : "Body Shot Bob\nHumanoid reference", { x, top: box.top + box.height - (portrait || data.health.anatomy.kind === "humanoid" ? 12 : 23), width: box.width * .59, height: 24 }, 7.5, false, "center", 7.5);
 }
 
 /** Preserve the owner's 60-row front proportions as PDF sections, without spreadsheet cells. */
@@ -397,7 +399,7 @@ export async function createCharacterTabletopPdf(data: PaperCharacterData, reque
   if (appearance) { if (!bytes.serif) throw new Error("The paper style heading font could not be loaded. Retry printing."); fonts.serif = await document.embedFont(bytes.serif, { subset: true }); }
   if (appearance && appearance.theme !== "Plain" && !appearance.masthead) throw new Error("The selected paper style artwork could not be loaded. Retry printing or select Plain.");
   const masthead = appearance?.theme !== "Plain" && appearance?.masthead ? await document.embedPng(appearance.masthead) : undefined;
-  const portrait = data.spritePng && requested.includes("Character Front") ? await document.embedPng(data.spritePng) : undefined;
+  const portrait = data.figure && requested.includes("Character Front") ? await document.embedPng(data.figure.image) : undefined;
   document.setTitle(`${data.name} - Tabletop Character Sheets`);
   document.setAuthor("Serrian Tide"); document.setSubject("Saved Character tabletop reference");
   document.catalog.getOrCreateViewerPreferences().setPickTrayByPDFSize(true);

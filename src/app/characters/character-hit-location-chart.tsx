@@ -4,7 +4,7 @@ import {
 } from "@/features/characters/character-rules";
 import type { ActiveHealthAnatomy } from "@/features/active-state/models";
 import { BODY_SHOT_BOB_PATHS, BODY_SHOT_BOB_TARGETS } from "@/features/characters/body-shot-bob";
-import { SavedAppearance } from "@/features/appearances/appearance-panel";
+import { SavedAppearance } from "@/features/appearances/saved-appearance";
 
 type Props = {
   totalHp: number;
@@ -120,7 +120,7 @@ export function CharacterHitLocationChart({ totalHp, anatomy, subject }: Props) 
 
       <div className="character-hit-chart__layout">
         <figure>
-          {subject ? <SavedAppearance key={subject.characterId} actorId={subject.actorId} subject={{ kind: "character", id: subject.characterId }} characterSheet controls equipmentVersion={subject.equipmentVersion} fallback={guide} withArtwork={<details><summary>Show numbered hit-location diagram</summary>{guide}</details>} /> : guide}
+          {subject ? <SavedAppearance key={subject.characterId} actorId={subject.actorId} subject={{ kind: "character", id: subject.characterId }} characterSheet hitNumbers controls equipmentVersion={subject.equipmentVersion} fallback={guide} /> : guide}
           <figcaption>
             Character right appears on the viewer&apos;s left. Numbers identify hit
             results; HP is assigned once to each complete body region.

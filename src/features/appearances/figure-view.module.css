@@ -1,0 +1,3 @@
+.figure { display: block; width: 100%; height: auto; max-width: 100%; }
+.number circle { fill: color-mix(in srgb, var(--st-page) 82%, transparent); stroke: var(--st-secondary-soft-text); stroke-width: 2.5; }
+.number text { fill: var(--st-text-strong); font: 700 28px "Segoe UI", sans-serif; }

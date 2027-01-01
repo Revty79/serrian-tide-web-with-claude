@@ -5,7 +5,9 @@ import { CatalogBrowseControl } from "@/features/catalog-visibility/catalog-brow
 import { CatalogSourceBadge } from "@/features/catalog-visibility/catalog-source-badge";
 
 import { GuidedField } from "@/components/field-guidance";
-import { AppearancePanel, SavedIllustration } from "@/features/appearances/appearance-panel";
+import { AppearancePanel } from "@/features/appearances/appearance-panel";
+import { RowPicture, useRaceIllustrations } from "@/features/appearances/record-pictures";
+import { SavedIllustration } from "@/features/appearances/saved-appearance";
 import { fieldHelp } from "@/features/guidance/field-help";
 
 import { InteractionRulesEditor } from "@/app/heavens/interaction-rules-editor";
@@ -121,6 +123,7 @@ export function RaceWorkspace({
 }) {
   const [filters, setFilters] = useState<RaceLibraryFilters>({ page: 1, pageSize: 40 });
   const [library, setLibrary] = useState(initialLibrary);
+  const pictures = useRaceIllustrations(library.items.map(({ id }) => id));
   const libraryRequest = useRef(0);
   const [draft, setDraft] = useState<RaceDraft | RaceAggregate | null>(null);
   const [evolutionContext, setEvolutionContext] = useState<CreatedEvolutionDestination | null>(null);
@@ -340,9 +343,10 @@ export function RaceWorkspace({
             </div>
             <span>{library.total.toLocaleString()} races</span>
           </div>
-          <div data-preserve-scroll="race-library-results" className={`skill-library__results${loadingLibrary ? " is-loading" : ""}`}>
+          <div data-preserve-scroll="race-library-results" className={`skill-library__results${loadingLibrary ? " is-loading" : ""}${pictures.size ? " has-pictures" : ""}`}>
             {library.items.map((entry) => (
               <button key={entry.id} type="button" style={{ paddingInlineStart: `${1 + Math.min(entry.depth, 4) * 0.6}rem` }} className={`skill-library__row${draft?.id === entry.id ? " is-selected" : ""}`} onClick={() => chooseRace(entry)}>
+                <RowPicture image={pictures.get(entry.id)} />
                 <span className="skill-library__row-name">{entry.name}</span>
                 <CatalogSourceBadge source={entry.catalogSource} creatorLabel={entry.creatorLabel} />
                 {entry.parentName ? <span className="skill-library__row-parents">Variant of {entry.parentName}</span> : null}
@@ -383,7 +387,7 @@ export function RaceWorkspace({
             <fieldset className="skill-editor__content race-editor__content lifecycle-editor-fields" disabled={isArchived || busy} hidden={activeTab === "variants" || activeTab === "evolutions"}>
               {activeTab === "overview" ? <Overview draft={draft} onChange={change} /> : null}
               {activeTab === "overview" && draft.id && <SavedIllustration actorId={actorId} subject={{ kind:"race",id:draft.id }}/>}
-          {activeTab === "appearance" && (draft.id ? <AppearancePanel key={draft.id} actorId={actorId} subject={{ kind: "race", id: draft.id }} disabled={busy || isArchived} /> : <p>Save the race to give it a sprite foundation.</p>)}
+              {activeTab === "appearance" && (draft.id ? <AppearancePanel key={draft.id} actorId={actorId} subject={{ kind: "race", id: draft.id }} title={draft.core.name} disabled={busy || isArchived} /> : <p>Save the Race first. Then you can choose how it looks.</p>)}
               {activeTab === "mechanics" ? <Mechanics draft={draft} onChange={change} /> : null}
               {activeTab === "anatomy" ? <RaceAnatomyEditor value={draft.core.anatomy ?? null} onChange={(anatomy) => change({ ...draft, core: { ...draft.core, anatomy } })} /> : null}
               {activeTab === "attacks" ? <RaceNaturalAttacksEditor value={draft.naturalAttacks ?? []} anatomy={draft.core.anatomy ?? null} skillOptions={draft.skillLinks.map(row => ({ id: row.skillId, name: row.skillName }))} onChange={naturalAttacks => change({ ...draft, naturalAttacks })} /> : null}

@@ -2,7 +2,7 @@ import "server-only";
 
 import sharp from "sharp";
 import {db} from "@/db";
-import {bundledSpriteAsset, bundledSpriteReference, installedBundledSprites, readBundledSpriteImage} from "@/features/appearances/bundled-sprite-artwork";
+import {bundledSpriteAsset, bundledSpriteReference, readBundledSpriteImage} from "@/features/appearances/bundled-sprite-artwork";
 import {spriteClip} from "@/features/appearances/sprite-artwork";
 import {visibleSpriteBounds} from "@/features/appearances/sprite-visible-bounds";
 import type {PackageAsset} from "@/features/map-rendering/artwork-package";
@@ -58,7 +58,6 @@ export async function officialArtworkPreview(userId:string,identity:ArtworkIdent
     const asset:PackageAsset|undefined=sprite??environment?.asset??access?.saved.manifest.assets.find(row=>row.id===identity.id&&row.version===version);
     if(!asset) throw new WorldError("This exact artwork is unavailable.",404);
     if(sprite) {
-      if (!(await installedBundledSprites(db)).some(item=>item.id===sprite.id&&item.version===sprite.version)) throw new WorldError("The built-in edition is unavailable.",404);
       bytes=await readBundledSpriteImage(bundledSpriteReference(sprite));
     } else if(environment) bytes=await readBuiltInPixelArtwork({id:asset.id,version:asset.version,...environment.asset.slicing});
     else bytes=await artworkCollectionImage(userId,identity.collectionId,collectionVersion,identity.id,version);

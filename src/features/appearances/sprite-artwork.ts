@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { spriteDyeGroup } from "./sprite-dyes";
+import { spriteDye, spriteDyeGroup } from "./sprite-dyes";
 
 export const spriteDirections = ["south", "west", "east", "north"] as const;
 export const allSpriteDirections = [...spriteDirections, "southwest", "southeast", "northwest", "northeast"] as const;
@@ -11,13 +11,13 @@ export const spriteCategories = [
   "behind", "coloration", "markings", "eyes", "eyebrows", "tail", "wings", "ears", "hair", "facial-hair", "horns", "crest",
   "clothing", "legwear", "footwear", "gloves", "belt", "outerwear", "headwear", "armor", "accessory", "equipment",
 ] as const;
-export const spriteEquipmentSlots = ["head", "torso", "legs", "feet", "hands", "arms", "waist", "back", "main-hand", "off-hand"] as const;
+export const spriteEquipmentSlots = ["head", "torso", "clothes", "legs", "feet", "hands", "arms", "waist", "back", "accessory", "main-hand", "off-hand"] as const;
 /** Everything drawn over the body, from the skin outward. Equipped gear is named by its slot. */
 const spriteDepth: readonly (typeof spriteCategories[number] | `gear ${typeof spriteEquipmentSlots[number]}`)[] = [
   "coloration", "markings", "eyes", "eyebrows", "tail", "wings", "ears",
-  "legwear", "gear legs", "footwear", "gear feet", "clothing", "armor", "gear torso", "belt", "gear waist",
-  "gear arms", "gloves", "gear hands", "outerwear", "gear back",
-  "hair", "facial-hair", "horns", "crest", "headwear", "gear head", "accessory", "equipment", "gear main-hand", "gear off-hand",
+  "legwear", "gear legs", "footwear", "gear feet", "clothing", "gear clothes", "belt", "gear waist", "armor", "gear torso",
+  "gear arms", "gloves", "gear hands", "gear accessory", "outerwear", "gear back",
+  "facial-hair", "hair", "horns", "crest", "headwear", "gear head", "accessory", "equipment", "gear main-hand", "gear off-hand",
 ];
 /** Pieces that something worn over them can hide. The choice itself is kept. */
 export const hideableCategories = ["hair", "facial-hair", "crest", "ears", "clothing", "eyes", "eyebrows", "legwear", "footwear", "gloves", "belt", "outerwear", "headwear"] as const;
@@ -79,8 +79,8 @@ export const spriteArtwork = z.discriminatedUnion("kind", [
     // hair for under a hat. They are pieces of the same collection.
     pictures: z.partialRecord(z.enum(spritePictures), picture).optional(), picture: z.enum(spritePictures).optional(),
     hides: z.array(z.enum(hideableCategories)).max(hideableCategories.length).optional(), shortHair: z.literal(true).optional(),
-    // Ears, tusks and scales fit a shared body, but belong to these body families.
-    onlyFor: z.array(spriteBodyFamily).min(1).max(24).optional() }),
+    /** The colour before anyone chooses one. Left out, it is the usual one of its group. */
+    usualDye: spriteDye.optional() }),
   z.strictObject({ ...shared, kind: z.literal("complete"), creatureType: spriteDisplayName.optional() }),
 ]).superRefine((sprite, context) => {
   const clipKeys = new Set(sprite.clips.map(({ direction, motion }) => `${direction}:${motion}`));
@@ -107,7 +107,7 @@ export const spriteArtwork = z.discriminatedUnion("kind", [
     if (hides && (sprite.equipment || picture || hides.includes(component as typeof hides[number]))) {
       context.addIssue({ code: "custom", message: "Only a worn piece can hide other pieces, and never its own category.", path: ["hides"] });
     }
-    if (picture && (pictures || sprite.shortHair || sprite.onlyFor)) {
+    if (picture && (pictures || sprite.shortHair)) {
       context.addIssue({ code: "custom", message: "Describe an extra picture on the piece it belongs to.", path: ["picture"] });
     }
     if ((pictures?.short || pictures?.["short-back"] || picture?.startsWith("short")) && component !== "hair" || pictures?.["short-back"] && !pictures.short) {
@@ -192,12 +192,8 @@ export function spriteLayerDepth(sprite: SpriteArtwork) {
   return 1 + spriteDepth.indexOf(sprite.equipment ? `gear ${sprite.equipment.slot}` : sprite.component);
 }
 
-/** The layers to draw for one facing, from back to front. */
-export function spriteLayersForDirection<Layer extends { sprite: SpriteArtwork }>(layers: readonly Layer[], direction: SpriteDirection): Layer[] {
-  const backs: Layer[] = [];
-  const behind: Layer[] = [];
-  const normal: Layer[] = [];
-  const foreground: Layer[] = [];
+/** The layers that can be seen from one side. What covers a piece hides it, and the choice itself is kept. */
+export function visibleSpriteLayers<Layer extends { sprite: SpriteArtwork }>(layers: readonly Layer[], direction: SpriteDirection): Layer[] {
   const visible = layers.filter(({ sprite }) => sprite.kind !== "layer" || !sprite.hiddenFacings?.includes(spriteClip(sprite, direction, "idle").direction));
   const occluded = new Set<SpriteComponent>(visible.flatMap(({ sprite }) => sprite.kind === "layer" ? sprite.equipment?.occludes ?? [] : []));
   // From the outside in, because a robe that is covered itself hides nothing.
@@ -206,11 +202,19 @@ export function spriteLayersForDirection<Layer extends { sprite: SpriteArtwork }
   }
   const underHat = layers.some(({ sprite }) => sprite.kind === "layer" && sprite.picture === "short")
     && visible.some(({ sprite }) => sprite.kind === "layer" && sprite.shortHair && (sprite.equipment || !occluded.has(sprite.component)));
-  for (const layer of visible) {
+  return visible.filter(({ sprite }) => sprite.kind !== "layer" || (sprite.equipment || !occluded.has(sprite.component))
+    && (sprite.component !== "hair" || !!sprite.picture?.startsWith("short") === underHat));
+}
+
+/** The layers to draw for one facing, from back to front. */
+export function spriteLayersForDirection<Layer extends { sprite: SpriteArtwork }>(layers: readonly Layer[], direction: SpriteDirection): Layer[] {
+  const backs: Layer[] = [];
+  const behind: Layer[] = [];
+  const normal: Layer[] = [];
+  const foreground: Layer[] = [];
+  for (const layer of visibleSpriteLayers(layers, direction)) {
     const { sprite } = layer;
     if (sprite.kind === "layer") {
-      if (!sprite.equipment && occluded.has(sprite.component)) continue;
-      if (sprite.component === "hair" && !!sprite.picture?.startsWith("short") !== underHat) continue;
       if (sprite.picture?.endsWith("back")) { backs.push(layer); continue; }
       const placement = sprite.placement?.[direction] ?? sprite.placement?.[adjacentCardinal[direction] ?? direction];
       if (placement === "behind") { behind.push(layer); continue; }

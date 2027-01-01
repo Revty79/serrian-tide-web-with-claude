@@ -9,12 +9,13 @@ import { CHARACTER_ATTRIBUTE_LABELS, type CharacterAggregate, type CharacterDraf
 import { availableCharacterForms, resolveCharacterFormPreview } from "@/features/characters/character-form-preview";
 import { FORM_EQUIPMENT, FORM_MANIPULATION, FORM_SPEECH } from "@/features/races/race-form-mechanics";
 import { FormAuthoredDetails, formLabel as label, FormPreviewSection as Section, FormPreviewDefinition as Definition, interactionCondition, TransformationSummary as Transformation } from "@/components/forms/form-preview";
+import { FormPicture } from "@/features/appearances/saved-appearance";
 import styles from "@/components/forms/form-preview.module.css";
 
 const signed = (value: number) => value > 0 ? `+${value}` : String(value);
 
 /** Deliberately accepts no mutation callback. Its selection is local to this mount. */
-export function CharacterFormPreviewViewer({ aggregate, draft, race }: { aggregate: CharacterAggregate; draft: CharacterDraft; race: CharacterRaceAggregate | null }) {
+export function CharacterFormPreviewViewer({ actorId, aggregate, draft, race }: { actorId: string; aggregate: CharacterAggregate; draft: CharacterDraft; race: CharacterRaceAggregate | null }) {
   const [formId, setFormId] = useState<number | null>(null);
   const forms = availableCharacterForms(draft, race);
   if (!forms.length) return null;
@@ -23,7 +24,7 @@ export function CharacterFormPreviewViewer({ aggregate, draft, race }: { aggrega
   return <section className={styles.viewer} aria-label="Character Form viewer">
     <GuidedField className="st-field" label="View Form" help="Preview a Form owned by this exact selected Race. Selection changes only this display and resets to Normal when the sheet reopens. Character saving, creation budgets and live state keep the normal values. Normal printing stays unchanged; choose optional Form reference pages separately under Print options."><select className="st-control" value={preview?.form.id ?? ""} onChange={event => setFormId(event.target.value ? Number(event.target.value) : null)}><option value="">Normal</option>{forms.map(form => <option key={form.id} value={form.id}>{form.name} — {FORM_ACCESS_LABELS[access.get(form.id)!.status]}</option>)}</select></GuidedField>
     {preview && <div className={styles.body} data-form-preview>
-      <header><h2>{preview.form.name}</h2><p className={styles.notice}><strong>Form Preview — viewing this Form does not change the Character&apos;s actual state.</strong></p><p>Normal Character editing and live controls remain below. Saving and the normal Character print use Normal values. Form references are selected separately under Print options.</p><p>{preview.form.description}</p>{preview.form.notes && <p>{preview.form.notes}</p>}<p><strong>Size:</strong> {preview.size} · <strong>Base Initiative:</strong> {preview.baseInitiative} · <strong>Maximum HP:</strong> {preview.hp}</p></header>
+      <header><h2>{preview.form.name}</h2><FormPicture actorId={actorId} subject={{ kind: "character", id: aggregate.character.id }} formKey={preview.form.key} name={preview.form.name} /><p className={styles.notice}><strong>Form Preview — viewing this Form does not change the Character&apos;s actual state.</strong></p><p>Normal Character editing and live controls remain below. Saving and the normal Character print use Normal values. Form references are selected separately under Print options.</p><p>{preview.form.description}</p>{preview.form.notes && <p>{preview.form.notes}</p>}<p><strong>Size:</strong> {preview.size} · <strong>Base Initiative:</strong> {preview.baseInitiative} · <strong>Maximum HP:</strong> {preview.hp}</p></header>
       <FormAccessSummary evaluation={access.get(preview.form.id)!} entity="Character" />
       <CharacterFormMechanicsView preview={preview} />
     </div>}

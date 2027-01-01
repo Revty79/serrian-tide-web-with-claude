@@ -1,6 +1,6 @@
 import "server-only";
 import {sql} from "drizzle-orm";
-import {bundledSpriteAssets,bundledSpriteImage} from "@/features/appearances/bundled-sprite-artwork";
+import {sitePeople} from "@/features/appearances/site-art";
 import {creature} from "@/db/creature-schema";
 import {assertCampaignCreature,campaignCreatureWhere} from "@/features/campaigns/campaign-creature-service";
 import {ensure,notify,one,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
@@ -11,10 +11,9 @@ import type {Source} from "@/features/tabletop-map/source";
 import {includes,type Audience,type Intent,type Scene,type Target,type Command} from "./model";
 import {logEvent} from "./records";
 
-const appearances=bundledSpriteAssets.filter(a=>a.frames.length===1&&a.slicing.columns===1&&a.slicing.rows===1)
-  .map(a=>({id:a.id,name:a.name,url:bundledSpriteImage(a)}));
+const pictures=new Map(sitePeople.map(a=>[a.id,a.picture]));
 export function portrait(t:Target){
-  return appearances.find(a=>a.id===t.person?.look)?.url;
+  return t.person?.look?pictures.get(t.person.look):undefined;
 }
 type MapSource={pin:Pin;source:Source};
 async function contacts(tx:Tx,{pin,source}:MapSource){
@@ -35,7 +34,7 @@ export async function people(tx:Tx,c:Context,field?:MapSource){
       and (n.npc_kind<>'creature' or p.creature_id in ${allowed}) order by prepared desc,n.name,n.id`);
   const handouts=await rows<{id:number;title:string}>(tx,sql`select id,title from tabletop_preparation
     where campaign_id=${c.campaign} and session_id=${c.session} and kind='handout' and (scene_id is null or scene_id=${c.scene}) order by title`);
-  return {records,contacts:field?await contacts(tx,field):[],looks:appearances.map(({id,name})=>({id,name})),handouts};
+  return {records,contacts:field?await contacts(tx,field):[],looks:sitePeople.map(({id,name})=>({id,name})),handouts};
 }
 export async function validatePerson(tx:Tx,c:Context,t:Target,data:Scene,prior?:Target,field?:MapSource){
   const person=t.person;
@@ -45,7 +44,8 @@ export async function validatePerson(tx:Tx,c:Context,t:Target,data:Scene,prior?:
     ensure(person.npc===prior.person?.npc&&person.contact===prior.person?.contact);
     t.saved=prior.saved;t.talks=prior.talks;
   }
-  if(person.look)ensure(portrait(t));
+  // A picture that no longer comes with the site stands in nobody's way.
+  if(person.look&&!portrait(t)){ensure(person.look===prior?.person?.look);person.look=undefined;}
   if(person.handout)await one(tx,sql`select 1 from tabletop_preparation where id=${person.handout} and campaign_id=${c.campaign}
     and session_id=${c.session} and (scene_id is null or scene_id=${c.scene}) and kind='handout'`);
   if(person.npc){

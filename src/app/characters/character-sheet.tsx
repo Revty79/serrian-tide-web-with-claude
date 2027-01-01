@@ -51,7 +51,7 @@ import { ActiveHealthPanel } from "./active-health-panel";
 import { ActiveManaPanel } from "./active-mana-panel";
 import { ActiveEffectsPanel } from "./active-effects-panel";
 import { CharacterHitLocationChart } from "./character-hit-location-chart";
-import { SavedAppearance } from "@/features/appearances/appearance-panel";
+import { SavedAppearance } from "@/features/appearances/saved-appearance";
 import { resolveRaceHealthAnatomy } from "@/features/active-state/anatomy";
 import { OwnedEquipmentList } from "./owned-equipment-list";
 import { FirearmSetupPanel } from "./firearm-setup-panel";

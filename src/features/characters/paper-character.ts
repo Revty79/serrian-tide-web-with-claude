@@ -160,7 +160,10 @@ export function buildPaperCharacter(aggregate: CharacterAggregate, runtime: Pape
     gaps: [...runtime.gaps, ...runtime.protection.issues, ...(!purse.balanced ? [purse.formatted] : []), ...invalidSpells.map((name) => `The saved spell “${name}” could not be decoded. Its rules are unavailable; review its saved definition.`)],
   };
 }
-export type PaperCharacterData = ReturnType<typeof buildPaperCharacter> & { spritePng?: string };
+export type PaperCharacterData = ReturnType<typeof buildPaperCharacter> & {
+  /** How the Character looks. The places of the hit numbers are in the picture's own pixels. */
+  figure?: { image: string; width: number; height: number; hits?: readonly (readonly [x: number, y: number])[] };
+};
 
 /** Keep parent paths unambiguous even when allocations were purchased out of order. */
 export function arrangePaperSkillGroups<T extends {id:number;parentId:number|null;name:string;depth:number;special:boolean;system:string|null}>(skills: readonly T[]) {

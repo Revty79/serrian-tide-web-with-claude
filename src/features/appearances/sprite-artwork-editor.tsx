@@ -7,30 +7,26 @@ import { LibraryChooser, libraryImage, type LibraryAsset } from "./sprite-librar
 import { SpritePreview } from "./sprite-preview";
 
 export const spriteBodyFamilies = {
-  humanoid: "Humanlike",
-  elflike: "Elflike",
-  stocky: "Short and broad",
-  "half-elven": "Human and elven ancestry",
-  "half-orcish": "Human and orc ancestry",
-  "winged-elf": "Small winged elf",
-  gnome: "Gnome",
-  goblin: "Goblin",
-  smallfolk: "Smallfolk",
-  bestial: "Bestial humanoid",
-  "beast-form": "Large upright beast form",
-  orcish: "Orcish",
-  draconic: "Draconic humanoid",
-  serpentine: "Serpentine",
+  human: "Human",
+  elf: "Elf",
+  dwarf: "Dwarf",
+  small: "Small and slight, such as Gnomes and Goblins",
+  orc: "Orc",
+  naga: "Scaled, such as Naga Orang",
+  bestial: "Half beast, such as a hybrid form",
+  "beast-form": "Large upright beast",
+  quadruped: "Four-legged animal",
+  humanoid: "Humanlike creature",
+  serpentine: "Snake",
   primate: "Primate",
-  quadruped: "Four-legged creature",
-  arachnid: "Arachnid",
+  arachnid: "Spider or scorpion",
   flying: "Flying creature",
   unusual: "Unusual creature",
 } as const;
 
 export function starterSpriteArtwork(): SpriteArtwork {
   return {
-    kind: "complete", bodyFamily: "humanoid", alignment: "human-standard-v1", locomotion: "none",
+    kind: "complete", bodyFamily: "human", alignment: "human-standard-v1", locomotion: "none",
     visualWidth: 1, visualHeight: 1.4, clips: [{ direction: "south", motion: "idle", frames: [0], milliseconds: 180 }],
   };
 }

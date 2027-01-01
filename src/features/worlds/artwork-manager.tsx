@@ -12,7 +12,7 @@ import {ArtworkLibraryIntake} from "./artwork-library-intake";
 import {ArtworkAssignmentList} from "./artwork-assignment-list";
 import {artworkApi} from "./artwork-client";
 import {SpriteArtworkEditor,starterSpriteArtwork} from "@/features/appearances/sprite-artwork-editor";
-import {spriteWorkshopDirectory,spriteWorkshopExamples,spriteWorkshopGuide} from "@/features/appearances/sprite-workshop-examples";
+import {spriteExamplePath,spriteWorkshopExamples,spriteWorkshopGuides} from "@/features/appearances/sprite-workshop-examples";
 type Collection={id:string;revision:number;headVersion:number;publishedVersion:number|null;archived:boolean;official:boolean;ownerId:string;manifest:ArtworkPackage;canUse:boolean;retiredSpriteIds?:string[];versions:number[];hasMoreVersions:boolean};
 type Preview={id:string;stage:{manifest:ArtworkPackage;importOriginal:boolean}|null};
 const button="st-button is-secondary";
@@ -194,11 +194,11 @@ export function ArtworkManager({actorId,official=false,canManage=true,privateSpr
  <details className="mt-3"><summary>Retained imports ({pending.length})</summary>{pending.map(p=><div key={p.id}><button className={button} disabled={busy} onClick={()=>{setSelected(undefined);if(p.stage){setPreview(p);setManifest(p.stage.manifest);setAssetIndex(0);setFramePage(0);}}}>{p.stage?.manifest.collection.name??"Interrupted import reservation"}</button><button className={button} disabled={busy} onClick={()=>{void run(async()=>{await artworkApi(actorId,"/api/artwork/collections","POST",{action:"discard",requestId:crypto.randomUUID(),previewId:p.id});if(preview?.id===p.id)setPreview(undefined);await refresh();});}}>Discard this import</button></div>)}</details><p className="text-sm">Retained imports and historical versions keep their files within your storage allowance, including discarded previews. Discard closes a pending import; it does not delete its original files.</p></CardPanel>}
  <CardPanel><details><summary className="font-semibold">Sprite authoring guide and examples</summary>
    <p className="my-2">Start with a transparent sheet or import one of these examples. Each ZIP contains the source PNG and its settings.</p>
-   <a className={button} href="/sprites/workshop/add-artwork.md" download>Download the quick upload guide</a>
-   <a className={button} href={spriteWorkshopGuide} download>Download the sprite authoring guide</a>
+   <a className={button} href={`${spriteWorkshopGuides}/add-artwork.md`} download>Download the quick upload guide</a>
+   <a className={button} href={`${spriteWorkshopGuides}/sprite-authoring-guide.md`} download>Download the sprite authoring guide</a>
    <ul className="my-2 grid gap-2 sm:grid-cols-2">
      {spriteWorkshopExamples.map(([key,label,description])=><li className="flex flex-col items-start" key={key}>
-       <a className="underline" href={`${spriteWorkshopDirectory}/${key}.zip`} download>{label} example ZIP</a>
+       <a className="underline" href={spriteExamplePath(key)} download>{label} example ZIP</a>
        <span className="text-sm">{description}</span>
      </li>)}
    </ul>

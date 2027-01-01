@@ -97,7 +97,7 @@ import type {
 } from "@/features/items/weapon-skill-governance-service";
 import { createItemWorkspaceOperationGuard, type ItemWorkspaceOperation, type ItemWorkspaceOperationKind } from "@/features/items/item-workspace-operation";
 import { shouldApplyGovernanceRead } from "@/features/items/weapon-governance-draft";
-import { EquipmentAppearancePanel } from "@/features/appearances/appearance-panel";
+import { EquipmentAppearancePanel } from "@/features/appearances/equipment-appearance-panel";
 import { CatalogItemIllustration, RowPicture, useItemIllustrations } from "@/features/appearances/record-pictures";
 import { suggestedEquippedArtwork } from "@/features/appearances/artwork-suggestions";
 

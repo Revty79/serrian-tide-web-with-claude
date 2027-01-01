@@ -7,6 +7,7 @@ import {
   type CampaignRaceNode,
 } from "@/features/campaigns/campaign-race-tree";
 import styles from "./campaign-race-selector.module.css";
+import { RowPicture, useRaceIllustrations } from "@/features/appearances/record-pictures";
 import { CatalogSourceBadge } from "@/features/catalog-visibility/catalog-source-badge";
 
 function countRaces(nodes: CampaignRaceNode[], selected?: ReadonlySet<number>): number {
@@ -28,7 +29,7 @@ export function CampaignRaceSelector({
 }) {
   const headingId = useId();
   const nodes = useMemo(() => buildCampaignRaceTree(races, availableIds, search), [races, availableIds, search]);
-  const selected = new Set(selectedIds);
+  const selected = new Set(selectedIds), pictures = useRaceIllustrations(races.map(({ id }) => id));
   return <section className={styles.column} aria-labelledby={headingId}>
     <header>
       <h4 id={headingId}>{title} <span className={styles.count}>{countRaces(nodes)}</span></h4>
@@ -36,13 +37,14 @@ export function CampaignRaceSelector({
     </header>
     {nodes.length ? <ul className={styles.list}>
       {nodes.map((node) => <RaceBranch key={`${node.race.id}:${search.trim().toLowerCase()}`}
-        node={node} selected={selected} initiallyOpen={Boolean(search.trim())} onToggle={onToggle} />)}
+        node={node} selected={selected} pictures={pictures} initiallyOpen={Boolean(search.trim())} onToggle={onToggle} />)}
     </ul> : <p className={styles.empty}>No races match this filter.</p>}
   </section>;
 }
 
-function RaceBranch({ node, selected, initiallyOpen, onToggle }: {
+function RaceBranch({ node, selected, pictures, initiallyOpen, onToggle }: {
   node: CampaignRaceNode;
+  pictures: ReturnType<typeof useRaceIllustrations>;
   selected: ReadonlySet<number>;
   initiallyOpen: boolean;
   onToggle: (raceId: number) => void;
@@ -52,11 +54,14 @@ function RaceBranch({ node, selected, initiallyOpen, onToggle }: {
   const { race, children, selectable } = node;
   const checked = selected.has(race.id);
   const selectedVariants = countRaces(children, selected);
-  const label = <span className={styles.identity}>
-    <strong>{race.name}</strong>
-    <small>{race.size || "Size not recorded"}</small>
-    {race.existingSelection ? <small>Existing Campaign selection</small> : <CatalogSourceBadge source={race.catalogSource} />}
-  </span>;
+  const label = <>
+    <RowPicture image={pictures.get(race.id)} />
+    <span className={styles.identity}>
+      <strong>{race.name}</strong>
+      <small>{race.size || "Size not recorded"}</small>
+      {race.existingSelection ? <small>Existing Campaign selection</small> : <CatalogSourceBadge source={race.catalogSource} />}
+    </span>
+  </>;
   return <li className={styles.branch}>
     <div className={`${styles.row} ${selectable && checked ? styles.selected : ""}`}>
       {selectable ? <label className={styles.check}>
@@ -74,7 +79,7 @@ function RaceBranch({ node, selected, initiallyOpen, onToggle }: {
       </button> : <label htmlFor={`${id}-select`} className={styles.leaf}>{label}</label>}
     </div>
     {children.length ? <ul id={`${id}-variants`} className={styles.children} hidden={!open}>
-      {children.map((child) => <RaceBranch key={child.race.id} node={child} selected={selected}
+      {children.map((child) => <RaceBranch key={child.race.id} node={child} selected={selected} pictures={pictures}
         initiallyOpen={initiallyOpen} onToggle={onToggle} />)}
     </ul> : null}
   </li>;

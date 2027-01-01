@@ -9,11 +9,12 @@ import { FormAuthoredDetails as AuthoredDetails, FormPreviewSection as Section, 
 import { availableCreatureForms, resolveCreatureFormPreview } from "@/features/creatures/creature-form-preview";
 import { CREATURE_FORM_EQUIPMENT, CREATURE_FORM_MANIPULATION, CREATURE_FORM_SPEECH } from "@/features/creatures/creature-forms";
 import type { CreatureDraft } from "@/features/creatures/models";
+import { FormPicture } from "@/features/appearances/saved-appearance";
 import styles from "@/components/forms/form-preview.module.css";
 
 const number = (value: number | null | undefined) => value == null ? "Unspecified" : String(Number(value.toFixed(4)));
 /** No mutation callback: selected Form never enters the editable Creature NPC draft. */
-export function CreatureFormPreviewViewer({ snapshot, normalSnapshot = snapshot, hpAdjustment }: { snapshot: CreatureDraft; normalSnapshot?: CreatureDraft; hpAdjustment: number }) {
+export function CreatureFormPreviewViewer({ actorId, characterId, snapshot, normalSnapshot = snapshot, hpAdjustment }: { actorId: string; characterId: number; snapshot: CreatureDraft; normalSnapshot?: CreatureDraft; hpAdjustment: number }) {
   const [formId, setFormId] = useState<number | null>(null);
   const forms = availableCreatureForms(snapshot);
   if (!forms.length) return null;
@@ -25,7 +26,7 @@ export function CreatureFormPreviewViewer({ snapshot, normalSnapshot = snapshot,
   return <section className={styles.viewer} aria-label="Creature Form viewer">
     <GuidedField className="st-field" label="View Form" help="Preview Forms captured from this exact Creature when the NPC was created. Selection changes only this display; refresh or reopening returns to Normal. Library edits do not change these frozen definitions."><select className="st-control" value={preview?.form.id ?? ""} onChange={event => setFormId(event.target.value ? Number(event.target.value) : null)}><option value="">Normal</option>{forms.map(form => <option key={form.id} value={form.id}>{form.name} — {FORM_ACCESS_LABELS[access.get(form.id)!.status]}</option>)}</select></GuidedField>
     {preview && definition && m && <div className={styles.body} data-creature-form-preview>
-      <header><h2>{preview.form.name}</h2><p className={styles.notice}><strong>Form Preview — viewing this Form does not change the Creature NPC&apos;s actual state.</strong></p><p>Normal editing and live controls remain below. Saving uses the normal Creature values. These are maximums, not current health; stored damage is never redistributed.</p><p>{preview.form.description}</p><p>{preview.form.notes}</p><p>Size: {definition.core.size} · Maximum HP: {number(preview.hp.finalTotalHp)} · Individual HP adjustment: {number(hpAdjustment)} · Normal CR: {definition.core.challengeRating ?? "Unspecified"} · Normal XP: {definition.core.killXp ?? "Unspecified"}</p></header>
+      <header><h2>{preview.form.name}</h2><FormPicture actorId={actorId} subject={{ kind: "character", id: characterId }} formKey={preview.form.key} name={preview.form.name} /><p className={styles.notice}><strong>Form Preview — viewing this Form does not change the Creature NPC&apos;s actual state.</strong></p><p>Normal editing and live controls remain below. Saving uses the normal Creature values. These are maximums, not current health; stored damage is never redistributed.</p><p>{preview.form.description}</p><p>{preview.form.notes}</p><p>Size: {definition.core.size} · Maximum HP: {number(preview.hp.finalTotalHp)} · Individual HP adjustment: {number(hpAdjustment)} · Normal CR: {definition.core.challengeRating ?? "Unspecified"} · Normal XP: {definition.core.killXp ?? "Unspecified"}</p></header>
       <FormAccessSummary evaluation={access.get(preview.form.id)!} entity="Creature NPC" />
       <CreatureFormMechanicsView preview={preview} />
     </div>}

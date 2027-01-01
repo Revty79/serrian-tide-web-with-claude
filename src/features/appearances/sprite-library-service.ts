@@ -11,7 +11,7 @@ import { currentWorldUsageActor } from "@/features/worlds/world-usage-service";
 import type { WorldConnection } from "@/features/worlds/world-access-service";
 import { spriteArtwork, type SpriteComponent } from "./sprite-artwork";
 import { spritePictureReferences, type ResolvedSpriteArtwork, type SpriteReference } from "./sprite-appearance";
-import { bundledSpriteAsset, bundledSpriteReference, installedBundledSprites, reservedSpriteArtworkId } from "./bundled-sprite-artwork";
+import { bundledSprite, bundledSpriteAsset, bundledSpriteAssets, reservedSpriteArtworkId } from "./bundled-sprite-artwork";
 import type { SpriteDye } from "./sprite-dyes";
 import { keepPublicImage, smallSprite, spriteSheet } from "./sprite-render";
 
@@ -19,8 +19,8 @@ import { keepPublicImage, smallSprite, spriteSheet } from "./sprite-render";
 export async function resolveSpriteArtwork(tx: WorldConnection, userId: string, ref: SpriteReference, purpose: "assign" | "saved-view" | "retained-equipment"): Promise<ResolvedSpriteArtwork> {
   if (reservedSpriteArtworkId(ref.assetId) || reservedSpriteArtworkId(ref.collectionId)) {
     const asset = bundledSpriteAsset(ref);
-    if (!asset || !(await installedBundledSprites(tx)).some(installed => installed.id === asset.id)) throw new WorldError("This built-in sprite requires the matching reviewed website release.", 409);
-    return { ref, name: asset.name, sprite: asset.sprite, width: asset.width, height: asset.height, slicing: asset.slicing, frames: asset.frames } satisfies ResolvedSpriteArtwork;
+    if (!asset) throw new WorldError("This built-in sprite is from another version of the website.", 409);
+    return bundledSprite(asset);
   }
   if (purpose !== "saved-view") {
     const { collection, saved, canUse, retiredSpriteIds } = await collectionAccess(tx, userId, ref.collectionId, ref.collectionVersion, true, purpose === "assign");
@@ -73,7 +73,7 @@ export async function listSpriteArtwork(userId: string, filter: { families?: rea
   await currentWorldUsageActor(db, userId);
   const match = filter.search.trim().toLowerCase();
   const kind = filter.kind === "figure" ? ["body", "complete"] : filter.kind ? [filter.kind] : ["body", "layer", "complete"];
-  const builtIn = filter.uploaded ? [] : await installedBundledSprites(db);
+  const builtIn = filter.uploaded ? [] : bundledSpriteAssets;
   const { families } = filter;
   const bundled = builtIn.filter(asset => kind.includes(asset.sprite.kind) && (!families || families.includes(asset.sprite.bodyFamily))
     && !(asset.sprite.kind === "layer" && asset.sprite.picture)
@@ -82,14 +82,8 @@ export async function listSpriteArtwork(userId: string, filter: { families?: rea
     && (filter.gear === undefined || (asset.sprite.kind === "layer" && !!asset.sprite.equipment) === filter.gear)
     && (!match || [asset.name, asset.sprite.bodyFamily, ...asset.tags, ...asset.genres, asset.sprite.kind === "complete" ? asset.sprite.creatureType : ""].join(" ").toLowerCase().includes(match)))
     .sort((a, b) => Number(!!b.sprite.movementStandard) - Number(!!a.sprite.movementStandard) || a.name.localeCompare(b.name));
-  const describe = (asset: typeof bundled[number]) => ({
-    ref: bundledSpriteReference(asset), name: asset.name, sprite: asset.sprite, width: asset.width, height: asset.height, slicing: asset.slicing, frames: asset.frames,
-  });
-  const first = bundled.slice(filter.offset, filter.offset + 24).map(asset => ({
-    ...describe(asset), canUse: true, pictures: spritePictureReferences(bundledSpriteReference(asset), asset.sprite).flatMap(ref => {
-      const picture = bundledSpriteAsset(ref);
-      return picture ? [describe(picture)] : [];
-    }),
+  const first = bundled.slice(filter.offset, filter.offset + 24).map(bundledSprite).map(piece => ({
+    ...piece, canUse: true, pictures: spritePictureReferences(piece.ref, piece.sprite).map(ref => bundledSprite(bundledSpriteAsset(ref)!)),
   }));
   const remaining = 24 - first.length;
   const rows = (await db.execute<{ collectionId: string; collectionVersion: number; assetId: string; assetVersion: number; name: string; canUse: boolean }>(sql`

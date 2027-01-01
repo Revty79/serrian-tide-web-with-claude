@@ -8,7 +8,7 @@ import { libraryImage } from "@/features/appearances/sprite-library-chooser";
 import { SpritePreview } from "@/features/appearances/sprite-preview";
 import { spriteDirections, spriteEquipmentSlots, type SpriteArtwork } from "@/features/appearances/sprite-artwork";
 import type { SpriteReference } from "@/features/appearances/sprite-appearance";
-import { spriteWorkshopDirectory } from "@/features/appearances/sprite-workshop-examples";
+import { spriteExamplePath } from "@/features/appearances/sprite-workshop-examples";
 import { artworkApi } from "./artwork-client";
 import { buildContextArtwork, connectionPieces, ownArtworkLicense, recognizedSpriteGrid, suggestedMapGrids, type ArtworkFile, type ArtworkGrid, type ArtworkPurpose } from "./artwork-intake";
 
@@ -156,7 +156,7 @@ export function ContextArtworkUpload({ actorId, action, destination, purpose, al
     || (map?.use === "tiles" && !grid && choices.length !== 1) || (map?.use === "connected" && (!grid && choices.length !== 1 || !confirmedConnections))
     || (!!prepared?.asset.sprite?.movementStandard && "locomotion" in configured && configured.locomotion === "none")
     || (!!prepared?.asset.sprite && !!official && !prepared.asset.sprite.movementStandard);
-  const partLink = purpose.kind === "part" ? ({ hair:"hairstyles", "facial-hair":"facial-hair", clothing:"clothing", coloration:"coloration", accessory:"accessories" } as Record<string,string>)[purpose.component] : undefined;
+  const partLink = purpose.kind === "part" ? ({ hair:"hairstyles", "facial-hair":"facial-hair", clothing:"clothing", headwear:"accessories", accessory:"accessories" } as Record<string,string>)[purpose.component] : undefined;
   const example = partLink ?? template[purpose.kind];
 
   async function choose(file: File) {
@@ -234,7 +234,7 @@ export function ContextArtworkUpload({ actorId, action, destination, purpose, al
         {picked ? <p className="break-words text-sm">{picked.file.name} · {picked.source.width} × {picked.source.height} pixels</p> : <p className="text-sm">Or drop one PNG, WebP or JPEG here.</p>}
         {work === "reading" && <p role="status">Opening image…</p>}
       </div>
-      {example && <a className="text-sm underline" download href={`${spriteWorkshopDirectory}/${example}.zip`}>Download an artwork template</a>}
+      {example && <a className="text-sm underline" download href={spriteExamplePath(example)}>Download an artwork template</a>}
       {picked && <>
         <label className="block">Artwork name <input className="st-control" maxLength={100} value={name} disabled={blocked||locked} onChange={event => setName(event.target.value)}/></label>
         {body ? <p className="text-sm">Matched to {body.name}. Check the fit as the body turns and moves.</p> : spritesheet && prepared?.asset.sprite?.movementStandard ? <p role="status">Recognized {spritesheet.grid.rows === 4 ? "four" : "eight"} directions with six poses per row. Check that the sprite faces the right way as you switch views.</p> : prepared?.asset.sprite ? <p className="text-sm">This image will be a still sprite.</p> : null}

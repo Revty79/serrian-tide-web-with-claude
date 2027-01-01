@@ -75,7 +75,7 @@ const drawings: Record<string, Drawing> = {
   "cloak.back": { sprite: { component: "outerwear", dyeGroup: "cloth", picture: "back", ...back }, draw(pen, { side, bob }) { pen.box((side > 0 ? 84 : 74), 94 + bob, (side < 0 ? 172 : 182), 208 + bob, [40, 120]); } },
   hat: { sprite: { component: "headwear", dyeGroup: "leather", shortHair: true }, draw(pen, { bob }) { pen.oval(128, 46 + bob, 48, 9, [60, 190]); pen.box(104, 20 + bob, 152, 46 + bob, [60, 190]); } },
   hood: { sprite: { component: "headwear", dyeGroup: "cloth", hides: ["hair"] }, draw(pen, { bob }) { pen.oval(128, 44 + bob, 36, 24, [70, 200]); } },
-  "elf-ears": { sprite: { component: "ears", dyeGroup: "skin", onlyFor: ["elflike", "half-elven", "winged-elf"] }, draw(pen, { bob }) {
+  "pointed-ears": { sprite: { component: "ears", dyeGroup: "skin" }, draw(pen, { bob }) {
     for (const ear of [-1, 1]) pen.box(128 + ear * 32 - 8, 56 + bob, 128 + ear * 32 + 8, 66 + bob, [120, 210]);
   } },
   "gear-cuirass": { sprite: { component: "equipment", equipment: { slot: "torso", state: "worn" } }, draw(pen, pose) { torso(pen, pose, 7, 94, 144, [74, 96, 128]); } },
@@ -114,7 +114,7 @@ const uuid = (text: string) => {
 };
 
 /** One body with something for every place, as a collection that can be imported. */
-export async function wardrobeFixture({ family = "standard-build", seed = "wardrobe", size = 256 as 64 | 128 | 256 } = {}) {
+export async function wardrobeFixture({ family = "human", seed = "wardrobe", size = 256 as 64 | 128 | 256 } = {}) {
   const files = new Map<string, Buffer>(), id = (key: string) => uuid(`${seed} ${family} ${key}`);
   const assets = await Promise.all(Object.entries(drawings).map(async ([key, { sprite, draw }]) => {
     const shared = { bodyFamily: family, alignment: `placeholder-${family}`, locomotion: "walk" as const, visualWidth: 1, visualHeight: 1.4, movementStandard: "cardinal-v1" as const, clips: standardSpriteClips("cardinal-v1") };

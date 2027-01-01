@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { requireSession } from "@/lib/server-access";
 import { readPaperCharacterRuntime } from "@/features/characters/paper-character-service";
 import { buildPaperCharacter } from "@/features/characters/paper-character";
-import { readPrintableSprite } from "@/features/appearances/appearance-service";
+import { readPrintableFigure } from "@/features/appearances/appearance-service";
 
 /** Uses the same saved-character authorization as the two existing sheet views. */
 export async function getPaperCharacterSheet(characterId: number, godMode = false) {
@@ -16,6 +16,6 @@ export async function getPaperCharacterSheet(characterId: number, godMode = fals
     isolationLevel: "repeatable read", accessMode: "read only",
   });
   const snapshot = buildPaperCharacter(aggregate, runtime, new Date().toISOString());
-  const sprite = aggregate.spriteAppearance?.document?.primary ? await readPrintableSprite(session.user.id, characterId) : null;
-  return { ...snapshot, ...(sprite ? { spritePng: `data:image/png;base64,${sprite.toString("base64")}` } : {}) };
+  const figure = await readPrintableFigure(session.user.id, characterId);
+  return { ...snapshot, ...(figure ? { figure: { ...figure, image: `data:image/png;base64,${figure.image.toString("base64")}` } } : {}) };
 }
