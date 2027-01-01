@@ -95,3 +95,16 @@ Code: `src/features/tabletop-operations/combat-recovery-spells.ts`, `combat-spel
 - **Not yet:** rolls that count in the same moment they are made can't be made again. Those are both sides of a hold, two who want the same square, waking up, hit locations, and Spells outside a fight.
 
 Code: `src/features/tabletop-multiplayer/reroll.ts`. The tests are named "Second roll".
+
+## Creature abilities with a limit
+
+Nearly every ability in the Creature library says how often it works, most of them once in a fight. A live fight refused them all, because nobody counted.
+
+- **The list of actions says what is left**, such as "1 left · once in a fight". When nothing is left, it can't be chosen. Every limit of an ability counts, and the tightest decides.
+- A limit for a Round, a fight or a Scene opens again by itself with the next one. A limit "in all", "until the G.O.D. gives it back" or "until something happens" counts every use, in any fight.
+- Beginning the action uses it. Giving the action up doesn't bring it back.
+- **Give back a used ability** is under **Manage participant**. The G.O.D. picks the use and writes why.
+- What most of these abilities do is written in words only. The G.O.D. carries it out, as with a Spell that is written in words.
+- **Not yet:** an ability with a limit that answers somebody else's action, and one used outside a fight.
+
+Code: `src/features/creatures/ability-limits.ts` and `src/features/tabletop-operations/creature-ability-uses-service.ts`.

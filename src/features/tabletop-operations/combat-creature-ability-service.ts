@@ -2,8 +2,10 @@ import "server-only";
 import { readAbilityFactsInTransaction } from "@/features/ability-use-conditions/fact-service";
 import { evaluateAbilityUseCondition } from "@/features/ability-use-conditions/facts";
 import { normalizeCreatureAbilityDefinition } from "@/features/creatures/creature-ability";
+import { usesLeft } from "@/features/creatures/ability-limits";
 import type { LockedActionDeclarationSnapshot } from "./action-declaration";
 import type { ActionDeclarationActor } from "./action-declaration-service";
+import { readCreatureAbilityUsesInTransaction } from "./creature-ability-uses-service";
 import type { OwnedEncounterRuntimeContext, RuntimeIntegrationTransaction } from "./runtime-integration-service";
 
 export async function assertCombatCreatureAbilityUseInTransaction(tx: RuntimeIntegrationTransaction, context: OwnedEncounterRuntimeContext,
@@ -24,6 +26,10 @@ export async function assertCombatCreatureAbilityUseInTransaction(tx: RuntimeInt
   if (results.some(({ result }) => result === "unsatisfied")) throw new Error("The Creature Ability's Use Conditions are not satisfied.");
   if (results.some(({ result }) => result === "manual") && !reason) throw new Error("Unknown Creature Ability Use Conditions require an explicit G.O.D. use-requirements ruling.");
   if (["triggered", "reaction"].includes(authoring?.activationType ?? "") && !eventKey) throw new Error("This Creature Ability requires an authoritative response window or an explicit G.O.D. manual event ruling.");
-  if (authoring?.useLimits.length && !reason) throw new Error("Creature Ability use limits have no persistent ledger yet; record an explicit G.O.D. use-requirements ruling.");
+  if (authoring?.useLimits.length) {
+    const uses = await readCreatureAbilityUsesInTransaction(tx, { participant: snapshot.actorCharacterId, ability: ability.canonicalId });
+    const limit = usesLeft(authoring.useLimits, uses, { encounter: context.encounterId, scene: context.sceneId, round: snapshot.context.roundNumber });
+    if (limit?.left === 0) throw new Error(`${ability.abilityName} is used up: ${limit.rule}.`);
+  }
   if (authoring?.costs.some(({ costType }) => costType !== "mana" || snapshot.actorCharacterId < 0) && !reason) throw new Error("This Creature Ability resource cost requires an explicit G.O.D. resource ruling.");
 }

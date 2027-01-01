@@ -9,6 +9,7 @@ import {interactions} from "@/features/tabletop-interaction/records";
 import {lastFightRoll,shareFightRolls} from "@/features/tabletop-multiplayer/privacy";
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
 import {readBorrowedLivesInTransaction} from "@/features/tabletop-operations/combat-spell-recovery-service";
+import {restoreCreatureAbilityUseInTransaction} from "@/features/tabletop-operations/creature-ability-uses-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import type {Command,Order} from "./model";
 import {actor,adjust,boundary,finish,rawMagic,unresolved,type Battle,type Entry} from "./state";
@@ -43,7 +44,7 @@ const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award
 
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
-  "release","stop","cure","affect","unaffect","side","reveal"]);
+  "release","stop","cure","giveBack","affect","unaffect","side","reveal"]);
 const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range"]);
 
 /** Everyone shares one clock, so a paused Scene, a paused fighter or an undecided trap holds the fight.
@@ -127,6 +128,10 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     case "giveLife":return giveLife(tx,b,o);
     case "poison":return poison(tx,c,b,o);
     case "cure":return cure(tx,c,b,o);
+    case "giveBack":{
+      const ability=await restoreCreatureAbilityUseInTransaction(tx,b.encounter,o.actor,o.use,c.user,o.reason);
+      return [{summary:actor(b,o.actor).name+" can use "+ability+" once more.",actors:[o.actor],private:true,evidence:o}];
+    }
     case "sourceRule":return ruleSource(tx,c,b,o);
     case "choose":return choose(tx,c,b,{actor:o.actor,pick:o.pick});
     case "step":return [...advance(b),...await settlePaths(tx,c,b),...await settleContests(tx,c,b)];

@@ -626,3 +626,65 @@ test("During a fight a player still rolls freely, answers a check and calls High
   assert.ok(fought.length);
   for (const roll of fought) await assert.rejects(mayChange(roll.id), /fight/);
 });
+
+const ability = async (name: string, effect: string, limits: { maximumUses: number; refreshScope: string }[]) => insert("creature_abilities", { creature_id: horse, canonical_id: `ABL-${crypto.randomUUID().toUpperCase()}`, ability_name: name, ability_type: "Natural", activation: "Activated", mechanical_effect: effect, authoring_json: JSON.stringify({
+  schemaVersion: 1, activationType: "activated", initiativeCost: 2, resolutionMode: "automatic", fixedRollTarget: null, targeting: "Self", costs: [], useConditions: [], magical: false, magic: null, useLimits: limits.map((limit, sortOrder) => ({ refreshKey: null, notes: "", sortOrder, ...limit })) }) });
+
+test("M10: a Creature's ability works as often as it says, in a fight, and the G.O.D. can give a use back", async () => {
+  const { ordinary, unresolved } = await import("@/features/tabletop-battle/state"), names = ["Warm Curl", "Second Wind"], id = await character("Rider", "ann");
+  await ability(names[0], "Heal 5 full-body damage.", [{ maximumUses: 1, refreshScope: "encounter" }]);
+  await ability(names[1], "Heal 1 full-body damage.", [{ maximumUses: 1, refreshScope: "round" }, { maximumUses: 2, refreshScope: "encounter" }]);
+  await open(id); await start({ character: id, side: "ally" }, { creature: horse, side: "enemy" });
+  const beast = who(await battle(), "Horse").id;
+  await order({ op: "balance", actor: beast, value: 90, reason: "First" });
+  const turn = async () => { if (!ordinary(await battle()).includes(beast)) await order({ op: "step" }); };
+  const look = async (name: string) => { await turn(); const found = (await seen((tx, c, b) => list(tx, c, b, beast))).options.find(o => o.name === name)!; return [found.uses, found.unavailable]; };
+  const use = async (name: string, givesUp = false) => {
+    await turn();
+    const found = await seen(async (tx, c, b) => {
+      const choice: Use = { key: (await list(tx, c, b, beast)).options.find(o => o.name === name)!.key, target: beast };
+      return { ...choice, review: (await inspectSource(tx, c, b, beast, choice)).review.review };
+    });
+    await order({ op: "choose", actor: beast, pick: { source: "authored", use: found } });
+    if (givesUp) return order({ op: "giveUp", actor: beast });
+    await land(beast, beast);
+    // What it does is written in words, so the G.O.D. carries it out.
+    const [open] = unresolved(await battle());
+    await order({ op: "ruleEffect", work: open.id, decision: "record", outcome: "It rests", reason: "As written" });
+  };
+  assert.deepEqual(await look(names[0]), ["1 left · once in a fight", undefined]);
+  await use(names[0]);
+  assert.deepEqual(await look(names[0]), ["used up · once in a fight", "Used up: once in a fight. You can give a use back under Manage participant."]);
+  await assert.rejects(use(names[0]), /unavailable/);
+
+  // The tightest limit decides, and the next Round opens it again. Giving the action up doesn't.
+  const again = async () => (await look(names[1]))[0], round = async () => {
+    const before = (await battle()).engine.runtime.roundNumber;
+    for (let b = await battle(); b.engine.runtime.roundNumber === before; b = await battle()) {
+      const idle = ordinary(b)[0];
+      if (idle) await order({ op: "choose", actor: idle, pick: { source: "pass" } }, idle === id ? { id, user: "ann" } : undefined);
+      else await order({ op: "round" }).catch(() => order({ op: "step" }));
+    }
+    await order({ op: "balance", actor: beast, value: 90, reason: "First" });
+  };
+  await use(names[1]);
+  assert.equal(await again(), "used up · once each Round");
+  await round();
+  assert.equal(await again(), "1 left · once each Round");
+  await use(names[1], true);
+  assert.equal(await again(), "used up · once each Round");
+  await round();
+  assert.equal(await again(), "used up · twice in a fight");
+
+  // Only the G.O.D. reads what was used, and gives one use back with a reason.
+  const used = async () => (await table.views()).map(view => view?.kind === "battle" ? view.participants.flatMap(p => p.detail?.used.map(u => `${u.name} ${u.round}`) ?? []) : []);
+  assert.deepEqual(await used(), [["Warm Curl 1", "Second Wind 1", "Second Wind 2"], []]);
+  const [view] = await table.views(), curl = view?.kind === "battle" ? view.participants.flatMap(p => p.detail?.used ?? []).find(u => u.name === names[0])! : undefined;
+  await assert.rejects(order({ op: "giveBack", actor: beast, use: curl!.id, reason: "Please" }, { id, user: "ann" }));
+  await assert.rejects(order({ op: "giveBack", actor: id, use: curl!.id, reason: "Not theirs" }), /no such use/);
+  await order({ op: "giveBack", actor: beast, use: curl!.id, reason: "It slept by the fire" });
+  assert.equal((await look(names[0]))[0], "1 left · once in a fight");
+  await assert.rejects(order({ op: "giveBack", actor: beast, use: curl!.id, reason: "Twice" }), /no such use/);
+  await use(names[0]);
+  await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
+});

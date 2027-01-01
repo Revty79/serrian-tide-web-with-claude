@@ -90,6 +90,7 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("poison"),...change,name:label,amount:fact,every:z.enum(["combat-rounds","combat-steps"]),times:positive.max(1000),
     first:z.enum(["immediate","next-interval"]),location:z.int().min(0).max(9).optional(),checked:z.boolean()}),
   z.strictObject({op:z.literal("cure"),...change,poison:positive}),
+  z.strictObject({op:z.literal("giveBack"),...change,use:positive}),
   z.strictObject({op:z.literal("affect"),...change,name:label,what:z.enum(lastingChanges),amount:z.int().min(-1000).max(1000).refine(x=>x!==0).optional(),
     note:reason.optional(),lasts:z.enum(RUNTIME_DURATION_KINDS),times:positive.max(1000).optional()}),
   z.strictObject({op:z.literal("unaffect"),...change,effect:z.string().regex(/^(modifier|condition):\d{1,10}$/)}),

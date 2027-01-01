@@ -14,6 +14,7 @@ import {combatConditionAlerts} from "@/features/tabletop-operations/combat-condi
 import {readActivePoisons} from "@/features/poison/poison-service";
 import {pace,type Burden} from "./load";
 import {readLasting,type Lasting} from "./lasting";
+import {readCreatureAbilityUsesInTransaction} from "@/features/tabletop-operations/creature-ability-uses-service";
 import {readActiveManaInTransaction} from "@/features/active-state/active-mana-service";
 import {blank} from "./policy";
 import {choices} from "./flow";
@@ -66,7 +67,7 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
       current:b.responding?.prior[a.id]!==undefined||pending.includes(a.id)||b.sealed.some(s=>s.actor===a.id),controls,decide:(controls||!viewer&&rawMagic(b,a.id))&&!!a.disposition,
       /** They can do something of their own now, be it their turn or a step in after a Hold. */
       options,acts:options.some(o=>o.source!=="pass"),
-      detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],movement:a.capacity.movementMode,modes:[] as Awaited<ReturnType<typeof otherModes>>,newPool:!!a.newPool,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
+      detail:!viewer||own?{magic:false,load:undefined as Burden|undefined,poisons:[] as {id:number;name:string;about?:string}[],lasting:[] as Omit<Lasting,"actor">[],used:[] as {id:number;name:string;round:number}[],movement:a.capacity.movementMode,modes:[] as Awaited<ReturnType<typeof otherModes>>,newPool:!!a.newPool,speed:a.capacity.baseMovement,allocation:row?.normalTotalInitiative??a.capacity.normalTotalInitiative,
         locked:b.responding?.prior[a.id]!==undefined||b.sealed.some(s=>s.actor===a.id),pending:span?{moving:span.actionKind==="tactical-move"&&span.status==="active",label:span.label,spent:span.initiativeSpent,left:span.remainingInitiativeCost,
           life:b.work.find(w=>w.id===span.id)?.review?.life?.hitPoints,raw:!!a.player&&rawMagic(b,a.id)}:undefined}:undefined};
   });
@@ -144,6 +145,8 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
       (poison.frequency==="combat-rounds"?" each Round":" each step")+", "+poison.left+" more"});
   }
   for(const {actor:id,...effect} of await readLasting(tx,b.encounter))active.participants.find(p=>p.id===id)?.detail?.lasting.push(effect);
+  if(!viewer)for(const {actor:id,id:use,name,round} of await readCreatureAbilityUsesInTransaction(tx,{encounter:b.encounter}))
+    active.participants.find(p=>p.id===id)?.detail?.used.push({id:use,name,round});
   const records=await history(tx,c,b.encounter);
   const events=entries(records,b.actors,viewer);
   const costs=b.costs?.filter(r=>mayAct(b,r.actor)&&(viewer?r.actor===viewer:r.approved===undefined));

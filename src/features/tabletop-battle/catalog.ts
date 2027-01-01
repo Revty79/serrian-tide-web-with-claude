@@ -1,7 +1,7 @@
 import "server-only";
 import {createHash} from "node:crypto";
 import {and,eq,isNull,sql} from "drizzle-orm";
-import {campaignSessionEncounterParticipant as participant} from "@/db/tabletop-operations-schema";
+import {campaignSessionEncounterInitiative,campaignSessionEncounterParticipant as participant} from "@/db/tabletop-operations-schema";
 import {campaignCharacter,campaignCharacterItem,campaignCharacterItemInstance,campaignCreatureNpcProfile,campaignCharacterSkillAllocation as allocation,campaignCharacterTableSpell as readied} from "@/db/realm-schema";
 import {item,itemPower,itemRuntimeProfile,weaponProfile} from "@/db/item-schema";
 import {skill,skillExtension} from "@/db/skill-schema";
@@ -13,12 +13,19 @@ import {weaponAttackMode} from "@/features/items/weapon-range";
 import {authoritativeCreatureSnapshot,creatureAttackRuntime} from "@/features/tabletop-operations/creature-attack-runtime";
 import {abilityRoll} from "@/features/tabletop-operations/ability-roll";
 import {readRaceAttackSourcesInTransaction} from "@/features/tabletop-operations/race-natural-attack-service";
+import {readCreatureAbilityUsesInTransaction} from "@/features/tabletop-operations/creature-ability-uses-service";
+import {normalizeCreatureAbilityAuthoring} from "@/features/creatures/creature-authoring";
+import {usesLeft} from "@/features/creatures/ability-limits";
 import type {CombatSourceChoice} from "@/features/tabletop-operations/authored-choice";
 import type {OwnedEncounterRuntimeContext} from "@/features/tabletop-operations/runtime-integration-service";
 import {ensure,type Tx} from "@/features/tabletop-session/authority";
 
 export type Missing={cost:boolean;check:"choice"|"automatic"|"opposed"|"natural";anatomy?:boolean;unarmed?:boolean;existing?:string};
-export type Option=CombatSourceChoice&{key:string;position?:boolean;missing?:Missing;preparation?:import("./equipment").Preparation;reach?:number|null;modes?:{id:number;name:string;sustained:boolean}[]};
+export type Option=CombatSourceChoice&{key:string;position?:boolean;missing?:Missing;
+  /** How often they can still use it, when it has a limit. */
+  uses?:string;preparation?:import("./equipment").Preparation;reach?:number|null;modes?:{id:number;name:string;sustained:boolean}[]};
+const roundOf=async(tx:Tx,encounter:number)=>(await tx.select({round:campaignSessionEncounterInitiative.roundNumber}).from(campaignSessionEncounterInitiative)
+  .where(eq(campaignSessionEncounterInitiative.encounterId,encounter)))[0].round;
 const records=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(r=>r&&typeof r==="object"):[];
 export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:number,user:string){
   const list:Option[]=[];
@@ -32,6 +39,7 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     .leftJoin(campaignCreatureNpcProfile,eq(campaignCreatureNpcProfile.characterId,participant.characterId))
     .where(and(eq(participant.encounterId,context.encounterId),eq(participant.characterId,id)));
   ensure(m);
+  let round:number|undefined;
   const creature=await effectiveCreatureSnapshotInTransaction(tx,id,authoritativeCreatureSnapshot({...m,participantId:id}));
   if(creature&&typeof creature==="object"){
     for(const attack of records("attacks" in creature&&creature.attacks)){
@@ -50,7 +58,11 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
       const mode=data.resolutionMode==="automatic"||data.resolutionMode==="fixed-roll"?data.resolutionMode:"manual";
       const roll=abilityRoll(rule?{resolutionMode:mode,fixedRollTarget:target}:null,
         ...[ability.activation,ability.requirements,ability.description,ability.mechanicalEffect].map(text=>String(text??"")));
-      add({name:String(ability.abilityName),kind:"creature-ability",ref:String(ability.canonicalId),
+      const ref=String(ability.canonicalId),limits=rule?normalizeCreatureAbilityAuthoring(rule)?.useLimits??[]:[];
+      const limit=limits.length?usesLeft(limits,await readCreatureAbilityUsesInTransaction(tx,{participant:id,ability:ref}),
+        {encounter:context.encounterId,scene:context.sceneId,round:(round??=await roundOf(tx,context.encounterId))}):undefined;
+      add({name:String(ability.abilityName),kind:"creature-ability",ref,uses:limit&&(limit.left?limit.left+" left":"used up")+" · "+limit.rule,
+        unavailable:limit?.left===0?"Used up: "+limit.rule+". You can give a use back under Manage participant.":undefined,
         missing:roll!=="fixed-roll"&&(cost||roll==="manual")?{cost,check:roll==="manual"?"choice":"automatic"}:undefined});
     }
   }

@@ -135,7 +135,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         <label className="st-field">Action source<select className="st-control" required disabled={pending} value={chosen?.key??""}
           onChange={e=>{const next=list.find(s=>s.key===e.target.value);plan.settle();select(next);setMagic(undefined);if(next?.grouped)void inspect(undefined,next.key);changeMode("melee");changeFiring(next?.modes?.[0]?.id??0);warn("");}}>
           <option value="">Choose a weapon, item or power</option>
-          {list.map(s=><option key={s.key} value={s.key}>{s.name}{s.instanceId?" · copy "+s.instanceId:""}</option>)}
+          {list.map(s=><option key={s.key} value={s.key}>{s.name}{s.instanceId?" · copy "+s.instanceId:""}{s.uses?" · "+s.uses:""}</option>)}
         </select></label>
         {chosen?.unavailable?<p>{chosen.unavailable}</p>:chosen&&<>
           {chosen.position&&<label className="st-field">How is the target within melee reach?
