@@ -195,12 +195,29 @@ step("points run out and a Race's maximum holds while a Character is made, for t
   await button(god, "Set the limits aside").click(); await score(god, "Strength").fill("99"); await score(god, "Dexterity").fill("70");
   await button(god, "Save Character").first().click(); await god.getByText("G.O.D. changes were saved to the Character record.").waitFor();
   assert.equal((await saved()).strength, 99); await shot(god, "play-limits-aside");
-  // Following the limits again, the server refuses what is still too much, and the points can be taken back.
-  await button(god, "Follow the limits again").click(); await score(god, "Dexterity").fill("69"); await button(god, "Save Character").first().click();
-  await god.getByText("Character Attributes exceed the Campaign Attribute Point budget.").waitFor();
-  expected.push(`god: 500 ${origin}/heavens/characters/${id}`, "god: console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)");
+  // What the G.O.D. gave stays with this Character, and the limits hold from there, for the player too.
+  await button(god, "Follow the limits again").click(); await score(god, "Strength").fill("100"); await says(god, "99 is the highest Strength");
+  await visit(wren, "/realms/characters/" + id); await wren.getByRole("tab", { name: /^Attributes/ }).first().click();
+  await score(wren, "Dexterity").fill("80"); await says(wren, "70 is the highest Dexterity"); assert.equal(await score(wren, "Dexterity").inputValue(), "70");
+  await score(wren, "Constitution").fill("5"); await says(wren, "No Attribute Points are left."); assert.equal(await score(wren, "Constitution").inputValue(), "0");
+  // The G.O.D. takes it back, and the Campaign's own points count again.
+  await visit(god, "/heavens/characters/" + id); await god.getByRole("tab", { name: /^Attributes/ }).first().click(); await button(god, "Set the limits aside").click();
   await score(god, "Dexterity").fill("0"); await score(god, "Strength").fill(String(cap)); await button(god, "Save Character").first().click(); await god.getByText("G.O.D. changes were saved to the Character record.").waitFor();
-  assert.equal((await saved()).strength, cap);
+  assert.equal((await saved()).strength, cap); assert.equal((await one("select creation_given given from campaign_character_profile where character_id=$1", [id])).given, null);
+});
+step("a player rolls their Fate Points once, and the G.O.D. can change them and put the roll back", async () => {
+  const wren = await person("wren"), god = await person("god"), id = state.characters.wren, kept = () => one("select fate_roll::int roll, fate_points::int points from campaign_character_profile where character_id=$1", [id]);
+  const before = await kept(), setup = await one("select fate_point_method method, assigned_fate_points assigned, fate_point_share share, fate_point_rounding rounding from campaign where id=$1", [state.campaign]);
+  await pool.query("update campaign set fate_point_method='Rolled', assigned_fate_points=null, fate_point_share='half', fate_point_rounding='up' where id=$1", [state.campaign]);
+  await pool.query("update campaign_character_profile set fate_points=null where character_id=$1", [id]);
+  await visit(wren, "/realms/characters/" + id); await button(wren, "Roll 1d10").scrollIntoViewIfNeeded(); await shot(wren, "play-fate-before"); await button(wren, "Roll 1d10").click();
+  await wren.getByText(/^.*You rolled \d+, which gives \d+\./).waitFor(); const { roll, points } = await kept(); assert.equal(points, Math.ceil(roll / 2));
+  assert.equal(await button(wren, "Roll 1d10").count(), 0); assert.equal(await wren.getByLabel("Fate Points", { exact: true }).count(), 0); await shot(wren, "play-fate-rolled");
+  await visit(god, "/heavens/characters/" + id); await god.getByLabel(/^Fate Points/).fill("9"); await button(god, "Put back the rolled " + points).scrollIntoViewIfNeeded(); await shot(god, "play-fate-god");
+  await button(god, "Save Character").first().click(); await god.getByText("G.O.D. changes were saved to the Character record.").waitFor(); assert.deepEqual(await kept(), { roll, points: 9 });
+  await button(god, "Put back the rolled " + points).click(); await button(god, "Save Character").first().click(); await god.getByText("G.O.D. changes were saved to the Character record.").waitFor(); await god.waitForTimeout(1500); assert.deepEqual(await kept(), { roll, points });
+  await pool.query("update campaign set fate_point_method=$2, assigned_fate_points=$3, fate_point_share=$4, fate_point_rounding=$5 where id=$1", [state.campaign, setup.method, setup.assigned, setup.share, setup.rounding]);
+  await pool.query("update campaign_character_profile set fate_roll=$2, fate_points=$3 where character_id=$1", [id, before.roll, before.points]);
 });
 step("each player builds a whole Character within the Campaign's limits and completes it", async () => {
   for (const key of ["wren", "tam"]) {
@@ -313,7 +330,7 @@ step("a player changes a Spell they know during play and casts it, and makes up 
   await button(ready, "Use Scorching Ray").waitFor();
   // Changed once more: now it heals, so nobody is hurt before the fight.
   await button(ready, "Change it").click();
-  await button(tool, "Take out Damage").click(); await tool.getByLabel("Add a part").selectOption("effect healing"); await choice("Healing Application").selectOption("full-body");
+  await button(tool, "Take out Damage").click(); await tool.getByLabel("Add a part").selectOption("effect healing"); await choice("Where this Healing goes").selectOption("full-body");
   await button(tool, "Ready this Spell").click(); await tool.getByText("What is different").waitFor({ state: "detached" });
   const cost = Number(/(\d+) Mana/.exec(await ready.innerText())[1]);
   await button(ready, "Use Scorching Ray").click();
@@ -693,6 +710,252 @@ step("a prepared group and several of one Creature join a fight, each on its own
   await closing(god, "Reconcile and return to exploration", "Resume exploration");
   await button(god, "Start a fight").first().waitFor({ timeout: 60000 });
 });
+// The fight rules of January 1, 2027, each through the button that stands for it.
+const plain = name => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+const member = (page, name) => panel(page).locator(".tb-list").getByRole("button", { name: plain(name) }).first();
+const opened = async details => { if (!await details.evaluate(element => element.open)) await details.locator("summary").first().click(); return details; };
+const folded = (within, text) => within.locator("details").filter({ has: within.page().locator("summary", { hasText: text }) }).last();
+/** One change under Manage participant, with its fields filled in. */
+async function manage(god, name, change, fields = {}, picture) {
+  await member(god, name).click();
+  const form = await opened(panel(god).locator("details").filter({ has: god.locator("summary", { hasText: "Manage participant" }) }).first());
+  await form.getByRole("combobox", { name: "Change", exact: true }).selectOption(change);
+  for (const [field, value] of Object.entries({ ...fields, reason: "As the table agreed." })) {
+    const input = form.locator(`[name=${field}]`);
+    if (await input.evaluate(element => element.tagName) === "SELECT") await input.selectOption(value); else await input.fill(value);
+  }
+  if (picture) { await form.locator("[name=reason]").scrollIntoViewIfNeeded(); await shot(god, picture); }
+  // Right after another change the screen may still show the moment before it. The site says so, and the same click works a moment later.
+  const done = form.locator("[name=reason]"), early = form.getByText("The encounter changed. Review the table before acting.");
+  for (let i = 0; i < 5; i++) {
+    await button(form, "Record change").click(); await done.or(early).first().waitFor({ state: "attached" });
+    await Promise.race([done.waitFor({ state: "detached" }), early.waitFor()]);
+    if (!await done.count()) return;
+    await god.waitForTimeout(1500);
+  }
+  assert.fail("The change is never recorded.");
+}
+/** Waiting for a turn may have left another action open. */
+async function shuts(page) { const other = button(panel(page), "Cancel"); if (await other.count()) await other.first().click(); }
+/** Opens what someone can use and picks one of them. News from the table starts the choice over, so it may take a second click. */
+async function chooses(page, name, source) {
+  await member(page, name).click();
+  await shuts(page);
+  const offered = button(panel(page), "Weapons, items & powers"), choice = panel(page).getByRole("combobox", { name: "Action source" });
+  for (let i = 0; i < 20 && !await choice.count(); i++) { if (await offered.count()) await offered.click(); await page.waitForTimeout(700); }
+  await choice.selectOption(await choice.locator("option").filter({ hasText: new RegExp("^" + plain(source).source) }).first().getAttribute("value"));
+}
+/** Waits for now. Their screen may still show a turn that is over, and then there is nothing to confirm. */
+async function holds(page) {
+  const hold = button(panel(page), "Hold"), confirm = button(panel(page), "Confirm Hold");
+  // An earlier try can have stopped halfway.
+  const begun = await confirm.count(); if (!begun && !await hold.count()) return;
+  await (begun ? Promise.resolve() : hold.click({ timeout: 3000 })).then(() => confirm.click({ timeout: 3000 })).then(() => confirm.waitFor({ state: "detached" })).catch(() => {});
+}
+/** Lets time pass until something shows. Nobody else does anything about it meanwhile. */
+async function passes(god, shown, players) {
+  const advance = button(panel(god), "Advance Initiative"), asked = button(panel(god), "Review responses"), aware = button(panel(god), "Record eligibility");
+  for (let i = 0; i < 90; i++) {
+    if (await shown.count()) return;
+    // Several can be due at the same moment, and it goes on once each of them has chosen.
+    const turns = (await panel(god).locator(".tb-list button").allInnerTexts()).map(text => text.split("\n")[0]).filter(text => text.startsWith("▶")).map(text => text.slice(2).replace(" · hidden", ""));
+    if (await asked.count()) {
+      // A player who is being waited for answers on their own screen, which may follow a moment later.
+      await god.waitForTimeout(3000); if (await shown.count()) return;
+      await asked.first().click(); await panel(god).getByRole("button", { name: /^No defense/ }).first().click(); await panel(god).getByRole("button", { name: /^Confirm No defense/ }).click(); }
+    // Whether somebody who isn't the target can step in is for the G.O.D. to say.
+    else if (await aware.count()) { await panel(god).getByLabel("Can they respond?").first().selectOption("no"); await panel(god).locator("form").filter({ has: god.getByRole("button", { name: "Record eligibility", exact: true }) }).first().locator("[name=reason]").fill("They are too far away."); await aware.first().click(); }
+    else if (await advance.isEnabled()) await advance.click();
+    else for (const turn of turns) {
+      const player = players.find(({ name }) => name === turn);
+      if (player) await holds(player.page); else { await member(god, turn).click(); await holds(god); }
+    }
+    await god.waitForTimeout(500);
+  }
+  assert.fail("It never happens.");
+}
+/** Resolves what has just landed, and confirms whatever the G.O.D. is asked about it. */
+async function resolves(god, before = () => {}) {
+  const go = button(panel(god), "Resolve actions");
+  await before(); await go.click(); await go.waitFor({ state: "detached" }); await decides(god);
+}
+async function decides(god) {
+  const fight = panel(god), decide = button(fight, "Confirm decision");
+  for (let i = 0; i < 6; i++) {
+    await god.waitForTimeout(1200);
+    if (!await decide.count()) return;
+    const form = fight.locator("form").filter({ has: god.getByRole("button", { name: "Confirm decision", exact: true }) }).first(), choice = form.locator("[name=decision]");
+    await choice.selectOption(await choice.locator("option[value=record]").count() ? "record" : "approve");
+    await form.locator("[name=reason]").fill("It happens as it says."); await button(form, "Confirm decision").click();
+  }
+  assert.fail("There is always something left to decide.");
+}
+/** Makes up a Spell in the calculator and readies it. */
+async function makes(page, name, parts, sizes = []) {
+  const { tool, choice, ready } = await calculator(page);
+  await choice("Spell").selectOption("new"); await tool.getByLabel("Name", { exact: true }).fill(name); await choice("Sphere").selectOption({ label: "Fire" });
+  for (const [list, value] of parts) await (["Range"].includes(list) ? choice(list) : tool.getByLabel(list)).selectOption(value);
+  for (const more of sizes) await button(tool, "More: " + more).click();
+  await button(tool, "Ready this Spell").click(); await ready.getByText("Ready: " + name).waitFor();
+  await page.locator(".ct-tool").filter({ hasText: "Spell calculator" }).getByRole("button", { name: /^Close / }).dispatchEvent("click");
+}
+const spot = page => page.locator(".tt-map footer").innerText().then(text => text.split(" · ").find(part => /^\d+, \d+$/.test(part)).split(", ").map(Number));
+async function ends(god) {
+  const onward = button(panel(god), "Advance continued actions");
+  await panel(god).getByText(/^Round \d+/).first().waitFor(); await god.waitForTimeout(1000);
+  if (await button(panel(god), "Resolve actions").count()) await resolves(god);
+  if (await panel(god).locator("summary", { hasText: "End encounter" }).count()) await closing(god, "End encounter", "End combat");
+  const last = panel(god).locator("summary", { hasText: "Reconcile and return to exploration" });
+  for (let i = 0; i < 12; i++) { await onward.or(last).first().waitFor(); if (!await onward.count()) break; await onward.click(); await god.waitForTimeout(800); }
+  await closing(god, "Reconcile and return to exploration", "Resume exploration"); await button(god, "Start a fight").first().waitFor({ timeout: 60000 });
+}
+step("a called shot, a Dodge with a step and a second roll, and an NPC gives up", async () => {
+  const god = await person("god"), wren = await person("wren"), tam = await person("tam"), who = await names(), [mage, other] = [state.characters.wren, state.characters.tam];
+  // A run that is taken up again first ends the fight the last one left.
+  await onMap(god, runs()); await button(god, /^(Combat · Round|Start a fight)/).first().waitFor();
+  if (await button(god, /^Combat · Round/).count()) await ends(god);
+  // A Grand Master of Fire and Life with all their Mana, two Quintessence each, someone who can fly, a guard, and a snake with an ability it can use once.
+  await pool.query("update campaign_character_active_mana set mana_spent=0 where character_id=$1", [mage]);
+  await pool.query("update campaign_character_active_health set burned_hp=0 where character_id=$1", [mage]);
+  await pool.query("update campaign_character_profile set quintessence=2, total_quintessence=greatest(total_quintessence, 2) where character_id=any($1)", [[mage, other]]);
+  const { race: folk } = await one("select race_id race from campaign_character_profile where character_id=$1", [other]);
+  await pool.query("delete from race_movement_modes where race_id=$1 and movement_mode='Fly'", [folk]);
+  await pool.query("insert into race_movement_modes (race_id, movement_mode, base_value, sort_order) values ($1, 'Fly', 9, 9)", [folk]);
+  // Two Races walk 2 ft for a point of Initiative, which is less than a square. The others walk 3.
+  await pool.query("update race_movement_modes set base_value=greatest(base_value, 3) where race_id=$1 and movement_mode='Land'", [folk]);
+  await pool.query("update campaign_character_skill_allocation a set points=80 from skill s where s.id=a.skill_id and a.character_id=$1 and s.name in ('Channeling','Fire','Spellcraft')", [mage]);
+  const snake = await one("select id from creatures where canonical_name='Rattlesnake'");
+  await pool.query("delete from creature_abilities where canonical_id='ABL-JOURNEY-COIL'");
+  await pool.query(`insert into creature_abilities (creature_id, canonical_id, ability_name, ability_type, activation, mechanical_effect, authoring_json) values ($1,'ABL-JOURNEY-COIL','Tight Coil','Natural','Activated','It coils up and is harder to reach.',$2)`, [snake.id, JSON.stringify({ schemaVersion: 1, activationType: "activated", initiativeCost: 2, resolutionMode: "automatic", fixedRollTarget: null, targeting: "Self", costs: [], useConditions: [], magical: false, magic: null, useLimits: [{ maximumUses: 1, refreshScope: "encounter", refreshKey: null, notes: "", sortOrder: 0 }] })]);
+  await pool.query("insert into campaign_player (campaign_id, user_id, is_npc_controller) select id, created_by_user_id, true from campaign where id=$1 on conflict do nothing", [state.campaign]);
+  await pool.query("update campaign_character set archived_at=now() where name='Harbor Guard' and campaign_id=$1", [state.campaign]);
+  const { id: guard } = await one("insert into campaign_character (campaign_id, player_user_id, name, is_npc, npc_build_mode) select $1, created_by_user_id, 'Harbor Guard', true, 'simple' from campaign where id=$1 returning id", [state.campaign]);
+  await pool.query("insert into campaign_character_profile (character_id, race_id) select $1, race_id from campaign_character_profile where character_id=$2", [guard, other]);
+  for (const key of ["STR", "DEX", "CON", "INT", "WIS", "CHR"]) await pool.query("insert into campaign_character_attribute (character_id, attribute_key, value) values ($1,$2,25)", [guard, key]);
+  // They know one Spell that raises the dead.
+  const known = async (name, parent) => (await one("insert into campaign_character_skill_allocation (character_id, skill_id, points, parent_allocation_id) select $1, id, 25, $3 from skill where name=$2 and created_by_user_id is null on conflict do nothing returning id", [mage, name, parent]))?.id
+    ?? (await one("select a.id from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name=$2 and a.parent_allocation_id=$3", [mage, name, parent])).id;
+  await known("Vital Wellspring", await known("Life", (await one("select a.id from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name='Spellcraft'", [mage])).id));
+
+  await onMap(wren, plays("wren")); await onMap(tam, plays("tam")); await onMap(god, runs());
+  const at = await spot(tam), taken = await spot(wren), [beside, apart] = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [at[0] + dx, at[1] + dy]).filter(([cx, cy]) => cx >= 0 && cy >= 0 && String([cx, cy]) !== String(taken));
+  await button(god, "Start a fight").first().click();
+  const fight = panel(god);
+  for (const name of Object.values(who)) await fight.getByRole("checkbox", { name, exact: true }).check();
+  await fight.getByRole("checkbox", { name: "Harbor Guard", exact: true }).check();
+  await fight.getByLabel("Find a participant").fill("rattlesnake"); await fight.getByRole("checkbox", { name: "Rattlesnake", exact: true }).check();
+  for (const [name, [x, y]] of [["Harbor Guard", apart], ["Rattlesnake", beside]]) { const row = fight.locator(".tb-person").filter({ has: god.getByRole("checkbox", { name, exact: true }) }); await row.getByLabel("X", { exact: true }).fill(String(x)); await row.getByLabel("Y", { exact: true }).fill(String(y)); }
+  await shot(god, "play-rules-start");
+  await button(fight, "Start combat").click(); await fight.getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
+  await onMap(wren, plays("wren")); await onMap(tam, plays("tam"));
+  await manage(god, "Rattlesnake", "balance", { value: "60" });
+
+  // Its ability works once, and the G.O.D. can give that use back.
+  const review = async page => { await button(panel(page), "Review action").click(); await button(panel(page), "Commit action").waitFor(); }, commit = async page => { await button(panel(page), "Commit action").click(); await button(panel(page), "Commit action").waitFor({ state: "detached" }); };
+  const players = [{ name: who.wren, page: wren }, { name: who.tam, page: tam }], landed = button(fight, "Resolve actions");
+  await chooses(god, "Rattlesnake", "Tight Coil"); await fight.getByRole("combobox", { name: "Target" }).selectOption({ label: "Rattlesnake 1" }); await review(god); await commit(god); await passes(god, landed, players); await resolves(god);
+  await manage(god, "Rattlesnake", "giveBack", {}, "play-rules-give-back");
+
+  // The bite is aimed at the head. Tam dodges one step aside, and pays Quintessence to roll it again.
+  // Tam still has Initiative left when it lands, or they couldn't defend themselves.
+  await manage(god, who.tam, "balance", { value: "59" }); await manage(god, "Rattlesnake", "balance", { value: "60" });
+  // A random Character can start with a raft that nobody could walk with. The G.O.D. says they left it behind.
+  await manage(god, who.tam, "load", { movement: "100" });
+  await chooses(god, "Rattlesnake", "Venomous Bite"); await fight.getByRole("combobox", { name: "Target" }).selectOption({ label: who.tam });
+  if (await fight.locator("[name=position]").count()) await fight.locator("[name=position]").fill("Right beside them");
+  await review(god); const aim = fight.getByLabel("Where to aim"); await aim.selectOption(await aim.locator("option").filter({ hasText: /^Head · −10% to hit$/ }).getAttribute("value"));
+  await fight.getByText(/^Called shot/).waitFor(); await aim.scrollIntoViewIfNeeded(); await shot(god, "play-rules-aim"); await commit(god);
+  const asked = button(panel(tam), "Review responses"); await passes(god, asked, players); await asked.click();
+  await panel(tam).getByRole("button", { name: /^Dodge · / }).click(); await button(panel(tam), "Move while dodging").click();
+  const moves = panel(tam).getByText(/^Moves \d/);
+  for (const arrow of ["←", "→", "↑", "↓"]) { await button(panel(tam), arrow).click(); await tam.waitForTimeout(1500); if (await moves.count()) break; await button(panel(tam), "Undo step").click(); }
+  await moves.scrollIntoViewIfNeeded(); await shot(tam, "play-rules-dodge"); await button(panel(tam), "Confirm Dodge").click();
+  const again = panel(tam).getByRole("button", { name: "Roll again for 1 Quintessence", exact: true }).first();
+  await again.waitFor(); await again.scrollIntoViewIfNeeded(); await shot(tam, "play-rules-second-roll"); await again.click();
+  await panel(tam).getByText("Choose which roll counts.").waitFor(); await shot(tam, "play-rules-which-roll"); await panel(tam).getByRole("button", { name: /^Keep / }).first().click();
+  await panel(tam).getByText("Choose which roll counts.").waitFor({ state: "detached" });
+  assert.equal((await one("select quintessence::int q from campaign_character_profile where character_id=$1", [other])).q, 1);
+  await passes(god, landed, players); await resolves(god, () => shot(god, "play-rules-bite-lands"));
+  assert.notDeepEqual(await spot(tam), at, "the step was taken");
+
+  // The guard gives up, and Tam takes to the air.
+  await manage(god, "Harbor Guard", "yield", {}, "play-rules-gives-up"); await fight.getByRole("heading", { name: "Harbor Guard · Gave up" }).waitFor();
+  await manage(god, who.tam, "balance", { value: "50" }); const fly = button(panel(tam), "Change movement"); await passes(god, fly, [players[0]]); await fly.click();
+  await panel(tam).getByLabel("How they move from then on").selectOption("Fly"); await shot(tam, "play-rules-fly"); await button(panel(tam), "Confirm Change movement").click();
+  await passes(god, panel(tam).getByText(/^Fly · .* from the next Round on$/), players); await shot(tam, "play-rules-flies");
+});
+step("a Spell waits for its moment, its caster moves and withdraws it, and the surroundings change another", async () => {
+  const god = await person("god"), wren = await person("wren"), tam = await person("tam"), who = await names(), id = state.characters.wren;
+  await onMap(god, runs()); await onMap(wren, plays("wren")); await onMap(tam, plays("tam"));
+  const fight = panel(god), mine = panel(wren), players = [{ name: who.wren, page: wren }, { name: who.tam, page: tam }];
+  const resolve = button(fight, "Resolve actions");
+  const spent = async () => (await one("select mana_spent::float n from campaign_character_active_mana where character_id=$1 and system='Spellcraft'", [id])).n;
+  /** Wren casts a made-up Spell at the snake, to go off in another Round. */
+  const casts = async (name, picture) => {
+    await makes(wren, name, [["Range", "short"], ["Add a part", "effect damage"], ...["release-delayed", "component-requirement", "environmental-dependency", "backlash-risk"].map(modifier => ["Add a modifier", modifier])], Array(6).fill("Damage points"));
+    await shuts(wren); await manage(god, who.wren, "balance", { value: "80" }); await passes(god, button(mine, "Weapons, items & powers"), [players[1]]);
+    await chooses(wren, who.wren, name); await mine.getByRole("radio", { name: plain("Rattlesnake") }).check();
+    await mine.getByLabel("When does it go off?").selectOption("round"); if (picture) { await mine.getByLabel("When does it go off?").scrollIntoViewIfNeeded(); await shot(wren, picture); }
+    await button(mine, "Review action").click(); await mine.getByText(/^Goes off · as Round \d+ begins$/).waitFor();
+    if (picture) { await mine.getByText(/^Goes off ·/).scrollIntoViewIfNeeded(); await shot(wren, picture + "-review"); }
+    await button(mine, "Commit action").click();
+    const held = mine.locator("details").filter({ has: wren.locator("summary", { hasText: new RegExp(name + ".* waits · goes off ") }) }).last();
+    await passes(god, resolve, players); await resolves(god); await held.waitFor(); return opened(held);
+  };
+  const first = await casts("Slow Ember", "play-rules-delay"), paid = await spent();
+  assert.ok(paid > 0); await shot(wren, "play-rules-held");
+  await opened(folded(first, "Change the moment")); await first.getByLabel("When does it go off?").selectOption("now"); await first.getByLabel("At which Initiative?").fill("1"); await shot(wren, "play-rules-moment");
+  await button(first, "Change the moment").click(); const later = mine.getByText(/Slow Ember.* waits · goes off this Round, at Initiative 1$/); await later.waitFor();
+  await opened(first); await opened(folded(first, "Withdraw the Spell")); await button(first, "Withdraw the Spell").click(); await later.waitFor({ state: "detached" });
+  assert.equal(await spent(), paid, "no Mana comes back");
+
+  const second = await casts("Late Ember"); await button(second, "Let it go off now").click();
+  const place = fight.getByLabel("What do they do to it?"); await passes(god, resolve, players);
+  await resolves(god, async () => {
+    // A failed roll leaves nothing for the surroundings to change.
+    if (!await place.count()) return console.log("   Late Ember failed.");
+    await place.selectOption("some"); await fight.getByLabel("How strong is it here, in percent?").fill("50"); await fight.getByLabel("What in the surroundings does that?").fill("Sea spray"); await place.scrollIntoViewIfNeeded(); await shot(god, "play-rules-surroundings");
+  });
+});
+step("a Spell brings someone back to life, and another strikes back at its caster", async () => {
+  const god = await person("god"), wren = await person("wren"), tam = await person("tam"), who = await names();
+  await onMap(god, runs()); await onMap(wren, plays("wren")); await onMap(tam, plays("tam"));
+  const fight = panel(god), mine = panel(wren), players = [{ name: who.wren, page: wren }, { name: who.tam, page: tam }], resolve = button(fight, "Resolve actions"), turn = async () => { await shuts(wren); await manage(god, who.wren, "balance", { value: "80" }); await passes(god, button(mine, "Weapons, items & powers"), [players[1]]); };
+  const commit = async () => { await button(mine, "Review action").click(); await button(mine, "Commit action").click(); await passes(god, resolve, players); };
+  await manage(god, "Harbor Guard", "condition", { condition: "dead" }); await fight.getByText(/^Harbor Guard · /).first().waitFor(); await shot(god, "play-rules-fall");
+  await turn(); await chooses(wren, who.wren, "Vital Wellspring");
+  // Its area goes on the map, here with the keyboard.
+  await button(mine, "Choose on the map").click(); await wren.getByLabel("Exploration map").press("ArrowUp"); await button(mine, "Choose another place").waitFor(); await shot(wren, "play-rules-area"); await commit();
+  const back = fight.locator("form").filter({ has: god.getByRole("button", { name: "Confirm who comes back", exact: true }) });
+  await fight.getByLabel("How far does it reach from its middle, in feet?").fill("5");
+  await resolve.click(); await fight.getByText(/^Back to life/).click(); await back.getByRole("radio", { name: plain("Harbor Guard") }).check(); await back.locator("[name=reason]").fill("The Spell worked."); await back.scrollIntoViewIfNeeded(); await shot(god, "play-rules-revive");
+  await button(back, "Confirm who comes back").click(); await back.waitFor({ state: "detached" }); await member(god, "Harbor Guard").filter({ hasText: /\d$/ }).waitFor(); await decides(god);
+
+  // Smoke makes sure the next one fails. It did no damage, so the G.O.D. says what it does to its caster.
+  await manage(god, who.wren, "affect", { name: "Smoke in the eyes", way: "less", amount: "300", times: "5" });
+  await makes(wren, "Hollow Bell", [["Range", "self"], ["Add a part", "effect buff"], ["Add a modifier", "backlash-risk"]]);
+  await turn(); await chooses(wren, who.wren, "Hollow Bell"); await commit(); await resolve.click();
+  const strikes = fight.locator("form").filter({ has: god.getByRole("button", { name: "Confirm the Backlash", exact: true }) });
+  await fight.locator("summary").filter({ hasText: /^Backlash/ }).first().click(); await strikes.getByLabel("Their Mana is gone").check(); await strikes.getByLabel("They pass out").check(); await strikes.locator("[name=reason]").fill("The bell rings in their head."); await strikes.scrollIntoViewIfNeeded(); await shot(god, "play-rules-backlash");
+  await button(strikes, "Confirm the Backlash").click(); await strikes.waitFor({ state: "detached" });
+  await mine.getByText(/^You · /).first().waitFor(); await shot(wren, "play-rules-passed-out");
+});
+const elsewhere = steps.length + 1;
+step("the G.O.D. sets the fight aside, plays another Scene and comes back to it", async () => {
+  const god = await person("god"), wren = await person("wren"), fight = panel(god), road = state.scene;
+  await onMap(god, runs()); await onMap(wren, plays("wren"));
+  await opened(folded(fight, "Set this fight aside")); await button(fight, "Set it aside").click(); await button(fight, "Come back to this fight").waitFor(); await shot(god, "play-rules-aside");
+  await panel(wren).getByText("This fight is set aside.", { exact: false }).waitFor(); assert.equal(await button(panel(wren), "Come back to this fight").count(), 0);
+  await visit(god, runs("scenes")); await button(god, "New Scene").click(); await god.getByPlaceholder("The Bridge").fill("The old chapel"); await button(god, "Create Planned Scene").click();
+  await button(god, "Start Scene").click(); const sure = god.getByRole("dialog"); await button(sure, "Start Scene").click(); await sure.waitFor({ state: "hidden" });
+  const { id: chapel } = await one("select id from campaign_session_scene where session_id=$1 and title='The old chapel' and status='active'", [state.session]);
+  state.scene = chapel; await onMap(god, runs()); await button(god, "Start a fight").first().click(); await fight.getByText(/^Set aside in/).waitFor(); await shot(god, "play-rules-elsewhere");
+  state.scene = road; await fight.getByRole("link").first().click(); await god.waitForURL(url => url.searchParams.get("scene") === String(road)); await onMap(god, runs());
+  await button(fight, "Come back to this fight").click(); await button(fight, "Pause fight").waitFor();
+  await panel(wren).getByText("This fight is set aside.", { exact: false }).waitFor({ state: "detached" });
+  await ends(god);
+  await visit(god, runs("scenes").replace("scene=" + road, "scene=" + chapel)); await button(god, "Complete Scene").first().click(); const end = god.getByRole("dialog"); await button(end, "Complete Scene").click(); await end.waitFor({ state: "hidden" });
+});
 step("the Session is finalized and its history stays", async () => {
   const god = await person("god"), wren = await person("wren");
   for (const [tool, name] of [["scenes", "Complete Scene"], ["closeout", "Finalize Session"]]) {
@@ -758,8 +1021,8 @@ try {
     console.log(`${index + 1}. ${title} (${((Date.now() - began) / 1000).toFixed(1)}s)`);
   }
   const seen = problems.flatMap(([who, list]) => list.map(text => `${who}: ${text}`));
-  // Tables still open when the Session is finalized ask once more for its live map, and are told it has ended.
-  assert.deepEqual(missing.filter(text => !(text.endsWith(": /api/tabletop/atlas") && Number(/\d+/.exec(text)[0]) >= finalized)), []);
+  // A planned or finished Scene has no live map, and neither does a finalized Session. A table that is open on one is told so.
+  assert.deepEqual(missing.filter(text => { const at = Number(/\d+/.exec(text)[0]); return !(text.endsWith(": /api/tabletop/atlas") && (at === elsewhere || at >= finalized)); }), []);
   assert.deepEqual(seen.filter(text => !expected.includes(text) && !/status of 404/.test(text)), []);
   console.log("Play journey passed.");
 } catch (error) {

@@ -56,6 +56,12 @@ try {
   await bonuses.locator("summary").click(); await bonuses.getByRole("row", { name: /^Force Buckler 50% bonus \+10% to defense and blocks\. In a fight: \+10% · defense rolls 15 7 7$/ }).waitFor(); await bonuses.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-bonuses");
   await bonuses.getByRole("button", { name: "Correct bonuses and penalties" }).click(); await bonuses.getByRole("button", { name: /^Yes/ }).click(); await bonuses.waitFor({ state: "detached", timeout: 120_000 });
 
+  // A Rattlesnake that came over with only the word gets its venom with one button.
+  await pool.query("update creature_attacks set authoring_json=null, special_effect='Venom' where canonical_id='ATK-RATTLESNAKE-VENOMOUS-BITE'");
+  await owner.page.reload(); await owner.page.waitForLoadState("networkidle"); const venoms = owner.page.locator("#venoms");
+  await venoms.getByRole("row", { name: /^Rattlesnake Venomous Bite/ }).waitFor(); await venoms.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-venom");
+  await venoms.getByRole("button", { name: "Let the venom work" }).click(); await venoms.getByRole("button", { name: /^Yes/ }).click(); await venoms.waitFor({ state: "detached", timeout: 120_000 });
+
   await owner.page.goto("/admin/staff");
   const support = owner.page.locator("section", { has: owner.page.getByRole("heading", { name: "Customer Support" }) }).first();
   await support.getByLabel("Add a person by username").fill(person.username);
