@@ -166,6 +166,42 @@ step("a player is told plainly why something can't be done, and the G.O.D. fixes
   await god.locator(".campaign-editor-header").getByText(/^Saved/).waitFor();
   await shot(god, "play-campaign-races");
 });
+step("points run out and a Race's maximum holds while a Character is made, for the player and for the G.O.D.", async () => {
+  const wren = await person("wren"), god = await person("god"), id = state.characters.wren;
+  const score = (page, name) => page.getByLabel(name + " Score", { exact: true }), says = (page, text) => page.getByRole("status").filter({ hasText: text }).first().waitFor();
+  const saved = () => one(`select sum(value)::int total, max(value) filter (where attribute_key='STR')::int strength from campaign_character_attribute where character_id=$1`, [id]);
+  const { id: race, cap } = await one("select r.id, c.max_value::int cap from races r join race_attribute_caps c on c.race_id=r.id and c.attribute_key in ('STR','Strength') where r.name='High Elf'");
+  await visit(wren, "/realms/characters/" + id);
+  await wren.getByLabel(/^Race/).first().selectOption(String(race)); await wren.getByText("RACE RECORD").waitFor();
+  await wren.getByRole("tab", { name: /^Attributes/ }).first().click();
+  // All 150 points are used: six Attributes at 25.
+  await score(wren, "Strength").fill("90"); await says(wren, "No Attribute Points are left. Take some from another Attribute to raise Strength."); assert.equal(await score(wren, "Strength").inputValue(), "25");
+  for (const name of ["Dexterity", "Constitution", "Charisma"]) await score(wren, name).fill("0");
+  await score(wren, "Strength").fill("99"); await says(wren, `${cap} is the highest Strength for High Elf. After creation, only Quintessence goes past it.`); assert.equal(await score(wren, "Strength").inputValue(), String(cap));
+  await score(wren, "Strength").scrollIntoViewIfNeeded(); await shot(wren, "play-limits-attributes");
+  await wren.getByRole("tab", { name: /^Skills/ }).first().click();
+  const skills = wren.getByLabel(/ Points Invested$/), name = async index => (await skills.nth(index).getAttribute("aria-label")).replace(" Points Invested", "");
+  const first = await name(0); await wren.getByLabel(first + " Points Invested", { exact: true }).fill("90"); await says(wren, `50 is the most ${first} can have at the start.`);
+  // Its branches are open now, so the next ones are found by name.
+  const roots = await wren.locator(".character-skill-groups .character-skill-group > div > .character-skill-branch > .character-skill-row").getByLabel(/ Points Invested$/).evaluateAll(inputs => inputs.map(input => input.getAttribute("aria-label")));
+  await wren.getByLabel(roots[1], { exact: true }).fill("90"); assert.equal(await wren.getByLabel(roots[1], { exact: true }).inputValue(), "50");
+  await wren.getByLabel(roots[2], { exact: true }).fill("1"); await says(wren, "No Skill Points are left. Take some from another Skill first."); assert.equal(await wren.getByLabel(roots[2], { exact: true }).inputValue(), "0");
+  await wren.getByText("100 / 100 points · 0 left").waitFor(); await wren.getByLabel(roots[2], { exact: true }).scrollIntoViewIfNeeded(); await shot(wren, "play-limits-skills");
+  await button(wren, "Save Character").first().click(); await wren.getByText("Character draft saved.").waitFor();
+  assert.ok((await saved()).total <= 150); assert.equal((await saved()).strength, cap);
+  // The G.O.D. is held to the same limits until they set them aside.
+  await visit(god, "/heavens/characters/" + id); await god.getByRole("tab", { name: /^Attributes/ }).first().click();
+  await score(god, "Strength").fill("99"); await says(god, `${cap} is the highest Strength`); await shot(god, "play-limits-god");
+  await button(god, "Set the limits aside").click(); await score(god, "Strength").fill("99"); await score(god, "Dexterity").fill("70");
+  await button(god, "Save Character").first().click(); await god.getByText("G.O.D. changes were saved to the Character record.").waitFor();
+  assert.equal((await saved()).strength, 99); await shot(god, "play-limits-aside");
+  // Following the limits again, the server refuses what is still too much, and the points can be taken back.
+  await button(god, "Follow the limits again").click(); await score(god, "Dexterity").fill("69"); await button(god, "Save Character").first().click();
+  await god.getByText("Character Attributes exceed the Campaign Attribute Point budget.").waitFor();
+  expected.push(`god: 500 ${origin}/heavens/characters/${id}`, "god: console: Failed to load resource: the server responded with a status of 500 (Internal Server Error)");
+  await score(god, "Dexterity").fill("0"); await score(god, "Strength").fill(String(cap)); await button(god, "Save Character").first().click(); await god.getByText("G.O.D. changes were saved to the Character record.").waitFor();
+  assert.equal((await saved()).strength, cap);
+});
 step("each player builds a whole Character within the Campaign's limits and completes it", async () => {
   for (const key of ["wren", "tam"]) {
     const page = await person(key), id = state.characters[key];

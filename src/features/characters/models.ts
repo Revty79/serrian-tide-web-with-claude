@@ -341,6 +341,8 @@ export type CharacterDraft = {
   items: Array<{ itemId: number; quantity: number; unitCostCredits: number }>;
   itemInstances: DraftOwnedItemInstance[];
   currencyHoldings: Array<{ currencyId: number; quantity: number }>;
+  /** The G.O.D. goes past the points and the Race's maximum on purpose. It isn't saved, and it does nothing for a player. */
+  limitsSetAside?: boolean;
 };
 
 export type CharacterReadiness = {
@@ -356,5 +358,7 @@ export type CharacterReadiness = {
   fundsRemaining: number;
   /** More Spheres, Disciplines or Resonances than their Intelligence allows. */
   frameworkIssues: string[];
+  /** Each Skill that breaks a rule of this Campaign, and which one. */
+  skillIssues: string[];
   issues: string[];
 };

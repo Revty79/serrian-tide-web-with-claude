@@ -500,7 +500,7 @@ test("Character editor uses the recursive final workflow, authorized store, and 
   assert.match(actions, /requireCharacterAccess/);
   assert.match(actions, /if \(!canEditRecord && aggregate\.profile\.creationCompletedAt\)/);
   assert.match(actions, /if \(completeCreation && !readiness\.ready\)/);
-  assert.match(actions, /if \(readiness\.frameworkIssues\.length\) throw/);
+  assert.match(actions, /if \(broken\) throw new Error\(broken\)/);
   assert.match(actions, /tx\.delete\(campaignCharacterSkillAllocation\)/);
   assert.match(actions, /tx\.insert\(campaignCharacterSkillAllocation\)/);
   assert.match(guided, />Surprise Me<\/option>/);

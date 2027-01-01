@@ -5,6 +5,7 @@ import {getAttributeModifier,getAttributeRollTarget,getBaseInitiative,getCharact
   getCharacterManaProfiles,getCharacterMovementBaseValue,getCharacterSkillRanks,getCreationPurchasedSkillMaximum,getEffectiveSkillPoints,
   getMovementInitiative,getPurchasedSkillMaximum,getSkillRank,getSkillRollTarget,getSkillUnlockThreshold,getSpecialAbilityRollTarget,
   getSpellAccessLevelForManaPool,canAccessSupernaturalSkillAtLevel,evaluateCharacterReadiness} from "@/features/characters/character-rules";
+import {describeBrokenLimit} from "@/features/characters/creation-limits";
 import {getPrintableCharacterSkillRows} from "@/features/characters/character-print";
 import {buildCharacterAdvancementTree,canPlayerAdvanceSkillWithExperience,getExperienceSpendingLedger,getInitialAdvancementAllocations,
   getMaximumAffordableSkillPoints,getSkillAdvancementCost} from "@/features/characters/character-advancement-rules";
@@ -126,6 +127,26 @@ test("a new Character may not go over a Race cap, the points allowed, or open a 
   assert.ok(!full({},[{...good[0],points:4},{...good[1],points:8}]).skillsComplete); // 4 does not open tier 2 (5 needed)
   assert.ok(!full({},[{...good[0],points:11},{...good[1],points:1}]).skillsComplete); // over the starting limit of 10
   assert.ok(!full({},[{id:2,skillId:2,parent:null,points:12}]).skillsComplete);       // tier 2 without its parent
+  // The page and the server say which Skill it is, and why.
+  assert.deepEqual(full({},[{...good[0],points:4},{...good[1],points:8}]).skillIssues,["Climbing needs 5 points in Athletics first."]);
+  assert.deepEqual(full({},[{...good[0],points:11},{...good[1],points:1}]).skillIssues,["Athletics has 11 points. 10 is the most at the start."]);
+  assert.deepEqual(full({},[{id:2,skillId:2,parent:null,points:12}]).skillIssues,["Climbing: The Skill path is missing, cyclic, or no longer matches the Skill library."]);
+});
+test("a sheet isn't saved past the points, the Race's maximum or the prices, unless the G.O.D. sets the limits aside",()=>{
+  const people=race([],3,40),saved=(more:Partial<CharacterDraft["attributes"]>)=>aggregate({attributes:Object.entries({...draft([],more).attributes}).map(([attributeKey,value])=>({characterId:9,attributeKey,value})) as CharacterAggregate["attributes"]},{attributePoints:150,skillPoints:12});
+  const refused=(limits:"creation"|"maximum"|"none",more:Partial<CharacterDraft["attributes"]>,rows:Row[]=[],stored:Partial<CharacterDraft["attributes"]>={})=>
+    describeBrokenLimit(limits,{...draft(rows,more),items:[],itemInstances:[],currencyHoldings:[]} as unknown as CharacterDraft,saved(stored),people,{skillIssues:[],frameworkIssues:[]});
+  const points=(n:number)=>[{id:1,skillId:1,parent:null,points:n}];
+  assert.equal(refused("creation",{}),null);
+  assert.equal(refused("creation",{STR:26}),"Character Attributes exceed the Campaign Attribute Point budget.");
+  assert.equal(refused("creation",{STR:41,DEX:9}),"STR exceeds the selected Race maximum.");
+  assert.equal(refused("creation",{},points(13)),"Character Skill allocations exceed the Campaign Skill Point budget.");
+  assert.equal(refused("none",{STR:90},points(99)),null);
+  // A finished Character has grown past the starting points. Only the Race's maximum holds, and what Quintessence bought past it stays.
+  assert.equal(refused("maximum",{STR:40,DEX:40},points(99)),null);
+  assert.equal(refused("maximum",{STR:41}),"Strength stops at 40 for this Race. Only Quintessence goes past it.");
+  assert.equal(refused("maximum",{STR:43},[],{STR:43}),null);
+  assert.equal(refused("maximum",{STR:44},[],{STR:43}),"Strength stops at 43 for this Race. Only Quintessence goes past it.");
 });
 test("a random Character spends exactly the Campaign's points and breaks none of its limits",()=>{
   let seed=7;const random=()=>(seed=(seed*48271)%2147483647)/2147483647;

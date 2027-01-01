@@ -809,6 +809,12 @@ export function getCharacterSkillPointsById(
   return values;
 }
 
+const misplaced = (skill: CharacterSkillReference) => `${skill.name} isn't under the Skill it grows from.`;
+
+/** Why a Spell that someone has points in can't stay on the sheet of a new Character. */
+export const describeSpellTooHigh = (skill: CharacterSkillReference, accessLevel: CharacterSpellAccessLevel | null) =>
+  `${skill.name} needs ${getRecordedSpellLevel(skill) ?? "a recorded level of"} Spell access. This Character has ${accessLevel ?? "less than Apprentice"}.`;
+
 export function evaluateCharacterReadiness(
   draft: CharacterDraft,
   aggregate: CharacterAggregate,
@@ -881,7 +887,9 @@ export function evaluateCharacterReadiness(
     race,
     draft.profile.baseMagicSteps,
   );
-  let skillRulesValid = true;
+  // One reason for each Skill, the first that is found.
+  const skillIssues = new Map<number, string>();
+  const fault = (draftId: number, why: string) => { if (!skillIssues.has(draftId)) skillIssues.set(draftId, why); };
   const pathKeys = new Set<string>();
   const childCounts = new Map<number, number>();
   for (const allocation of draft.skillAllocations) {
@@ -896,7 +904,7 @@ export function evaluateCharacterReadiness(
   for (const allocation of draft.skillAllocations) {
     const skill = skillCatalog.get(allocation.skillId);
     if (!skill || allocation.points < 0) {
-      skillRulesValid = false;
+      fault(allocation.draftId, skill ? `${skill.name} has fewer than 0 points.` : "A Skill that is no longer in the library still has points.");
       continue;
     }
 
@@ -904,7 +912,7 @@ export function evaluateCharacterReadiness(
     if (!campaignAccess.allowed) {
       const retained = aggregate.skillAllocations.find(row => row.id === allocation.draftId);
       if (retained && retained.skillId === allocation.skillId && retained.parentAllocationId === allocation.parentDraftId && retained.points === allocation.points) continue;
-      skillRulesValid = false;
+      fault(allocation.draftId, `${skill.name}: ${campaignAccess.reason}`);
     }
     const racial = getRacialSkillGrant(race, allocation.skillId);
     const maximum = getCreationPurchasedSkillMaximum(
@@ -914,7 +922,7 @@ export function evaluateCharacterReadiness(
       racial.minimum,
     );
     if (allocation.points > maximum + EPSILON) {
-      skillRulesValid = false;
+      fault(allocation.draftId, `${skill.name} has ${allocation.points} points. ${maximum} is the most at the start.`);
     }
     if (
       allocation.points <= EPSILON &&
@@ -922,11 +930,11 @@ export function evaluateCharacterReadiness(
       !allocation.specialAbilityGranted &&
       !childCounts.has(allocation.draftId)
     ) {
-      skillRulesValid = false;
+      fault(allocation.draftId, `${skill.name} is listed without points.`);
     }
 
     const pathKey = `${allocation.parentDraftId ?? "root"}:${allocation.skillId}`;
-    if (pathKeys.has(pathKey)) skillRulesValid = false;
+    if (pathKeys.has(pathKey)) fault(allocation.draftId, `${skill.name} is listed twice.`);
     pathKeys.add(pathKey);
 
     if (
@@ -934,7 +942,7 @@ export function evaluateCharacterReadiness(
       skill.tier !== null &&
       skill.tier > 1 && skill.tier <= 3
     ) {
-      skillRulesValid = false;
+      fault(allocation.draftId, misplaced(skill));
     }
 
     let cursor = allocation;
@@ -947,7 +955,7 @@ export function evaluateCharacterReadiness(
 
     while (cursor.parentDraftId !== null) {
       if (visited.has(cursor.draftId)) {
-        skillRulesValid = false;
+        fault(allocation.draftId, misplaced(skill));
         break;
       }
       visited.add(cursor.draftId);
@@ -956,14 +964,14 @@ export function evaluateCharacterReadiness(
         !parent ||
         !relationshipKeys.has(`${cursor.skillId}:${parent.skillId}`)
       ) {
-        skillRulesValid = false;
+        fault(allocation.draftId, misplaced(skill));
         break;
       }
       parentEdges.push({ child: cursor, parent });
       const parentSkill = skillCatalog.get(parent.skillId);
       const cursorSkill = skillCatalog.get(cursor.skillId);
       if (!parentSkill) {
-        skillRulesValid = false;
+        fault(allocation.draftId, misplaced(skill));
         break;
       }
       if (
@@ -972,25 +980,25 @@ export function evaluateCharacterReadiness(
         cursorSkill?.tier !== undefined &&
         cursorSkill.tier !== parentSkill.tier + 1
       ) {
-        skillRulesValid = false;
+        fault(allocation.draftId, misplaced(skill));
       }
       cursor = parent;
       rootSkill = parentSkill;
     }
 
-    if (
-      parentEdges.some(
-        ({ child, parent }) =>
-          !getRacialSkillGrant(race, child.skillId).granted &&
-          getEffectiveSkillPoints(parent.points, race, parent.skillId) +
-            EPSILON <
-            getSkillUnlockThreshold(
-              rootSkill,
-              aggregate.campaign.pointsToUnlockNextTier,
-            ),
-      )
-    ) {
-      skillRulesValid = false;
+    const unlock = getSkillUnlockThreshold(
+      rootSkill,
+      aggregate.campaign.pointsToUnlockNextTier,
+    );
+    const locked = parentEdges.find(
+      ({ child, parent }) =>
+        !getRacialSkillGrant(race, child.skillId).granted &&
+        getEffectiveSkillPoints(parent.points, race, parent.skillId) +
+          EPSILON <
+          unlock,
+    );
+    if (locked) {
+      fault(allocation.draftId, `${skill.name} needs ${unlock} ${unlock === 1 ? "point" : "points"} in ${skillCatalog.get(locked.parent.skillId)?.name ?? "the Skill above it"} first.`);
     }
 
     if (
@@ -1002,7 +1010,7 @@ export function evaluateCharacterReadiness(
         racial.granted,
       )
     ) {
-      skillRulesValid = false;
+      fault(allocation.draftId, `${skill.name} isn't allowed in this Campaign.`);
     }
 
     if (requiresCastingLevel(skill, rootSkill)) {
@@ -1019,11 +1027,12 @@ export function evaluateCharacterReadiness(
           accessLevel,
         )
       ) {
-        skillRulesValid = false;
+        fault(allocation.draftId, describeSpellTooHigh(skill, accessLevel));
       }
     }
   }
 
+  const skillRulesValid = skillIssues.size === 0;
   const tooManyFrameworks = countMagicFrameworks(aggregate, draft, race).filter(({ over }) => over);
   const skillsComplete =
     Math.abs(skillPointsUsed - aggregate.campaign.skillPoints) <= EPSILON &&
@@ -1032,7 +1041,7 @@ export function evaluateCharacterReadiness(
     issues.push("Allocate the exact Campaign Skill Point budget.");
   }
   if (!skillRulesValid) {
-    issues.push("One or more Skill allocations violate Campaign rules.");
+    issues.push("One or more Skill allocations violate Campaign rules.", ...skillIssues.values());
   }
   const frameworkIssues = tooManyFrameworks.map((count) =>
     `${describeMagicFrameworkLimit(count, draft.attributes.INT)} This Character has ${count.has.size} ${MAGIC_FRAMEWORK_PLURALS[count.kind]}. Take one away or raise Intelligence.`);
@@ -1137,6 +1146,7 @@ export function evaluateCharacterReadiness(
     skillPointsUsed,
     fundsRemaining,
     frameworkIssues,
+    skillIssues: [...skillIssues.values()],
     issues,
   };
 }

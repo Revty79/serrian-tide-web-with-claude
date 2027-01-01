@@ -24,6 +24,7 @@ import "./character-sheet.css";
 
 import { getAllowedRaceForCharacter, getCharacter, rollFatePoints, saveCharacter } from "./actions";
 import { describeFateRoll, rolledFatePoints, rollsFatePoints } from "@/features/characters/fate-points";
+import { highestAllowed, holdToLimits, sheetLimits, type SheetLimits } from "@/features/characters/creation-limits";
 import { getActiveHealth } from "./active-health-actions";
 import { getActiveMana } from "./active-mana-actions";
 import { getActiveEffects } from "./active-effects-actions";
@@ -65,10 +66,12 @@ import {
 import {
   SPECIAL_ABILITY_EFFECTIVE_MAXIMUM,
   canAccessSupernaturalSkillAtLevel,
+  describeSpellTooHigh,
   characterAggregateToDraft,
   evaluateCharacterReadiness,
   getCreationPurchaseBudget,
   getAttributeModifier,
+  getAttributeMaximum,
   getAttributePointsUsed,
   getAttributeRollTarget,
   getCharacterBaseMagic,
@@ -211,6 +214,10 @@ function SectionHeading({
   );
 }
 
+/** Where someone was just stopped, and why. */
+type Stopped = { at: string; why: string } | null;
+const skillPlace = (skillId: number, parentDraftId: number | null) => `${parentDraftId ?? "root"}:${skillId}`;
+
 type SkillBranchProps = {
   skill: CharacterSkillReference;
   rootSkill: CharacterSkillReference;
@@ -223,8 +230,10 @@ type SkillBranchProps = {
   ranks: ReadonlyMap<number, number>;
   childrenByParent: ReadonlyMap<number, CharacterSkillReference[]>;
   selectedRace: CharacterRaceAggregate | null;
-  administrativeOverride: boolean;
-  enforceCampaignTierLimits: boolean;
+  /** The creation limits hold: points, tiers, Spell levels and Max Spheres. */
+  held: boolean;
+  canAssign: boolean;
+  stopped: Stopped;
   manaProfiles: readonly CharacterManaProfile[];
   disabled: boolean;
   onPointsChange: (
@@ -248,8 +257,9 @@ function SkillBranch({
   ranks,
   childrenByParent,
   selectedRace,
-  administrativeOverride,
-  enforceCampaignTierLimits,
+  held,
+  canAssign,
+  stopped,
   manaProfiles,
   disabled,
   onPointsChange,
@@ -259,7 +269,7 @@ function SkillBranch({
   const racialGrant = getRacialSkillGrant(selectedRace, skill.id);
   const allocation = allocationFor(draft, skill.id, parentDraftId);
   const pathAccess = characterSkillChoiceAccess(aggregate, draft.skillAllocations, skill.id, parentDraftId);
-  const creationAllowed = isSkillAllowedByCampaign(skill, rootSkill, aggregate.campaign.allowedSystems, enforceCampaignTierLimits);
+  const creationAllowed = isSkillAllowedByCampaign(skill, rootSkill, aggregate.campaign.allowedSystems, held);
   if ((!pathAccess.allowed || !creationAllowed) && !allocation) return null;
 
   const points = allocation?.points ?? 0;
@@ -292,13 +302,15 @@ function SkillBranch({
       (!child.archived || draft.skillAllocations.some(({ skillId }) => skillId === child.id)) &&
       (draft.skillAllocations.some(row => row.skillId === child.id && row.parentDraftId === allocation?.draftId) || effectivePoints >= unlockThreshold ||
         getRacialSkillGrant(selectedRace, child.id).granted) &&
-      (administrativeOverride ||
+      (!held ||
+        // A Spell they have points in stays in sight, so those points can be taken back.
+        draft.skillAllocations.some((row) => row.skillId === child.id && row.parentDraftId === allocation?.draftId) ||
         canAccessSupernaturalSkillAtLevel(child, rootSkill, spellAccessLevel)),
   );
   const hiddenSpellCount =
     children.filter((child) => requiresCastingLevel(child, rootSkill)).length -
     visibleChildren.filter((child) => requiresCastingLevel(child, rootSkill)).length;
-  const maxPurchased = administrativeOverride
+  const maxPurchased = !held
     ? getPurchasedSkillMaximum(
         skill,
         aggregate.campaign.maxPointsInSkill,
@@ -311,10 +323,11 @@ function SkillBranch({
         racialGrant.minimum,
       );
   const maxTotal = racialGrant.minimum + maxPurchased;
-  // Someone who has as many Spheres as Intelligence allows can't start another. The G.O.D. still can.
-  const frameworkKind = administrativeOverride || hasPoints ? null
+  // Someone who has as many Spheres as Intelligence allows can't start another.
+  const frameworkKind = !held || hasPoints ? null
     : getMagicFrameworkKind(skill, aggregate.skillCatalog.find(({ id }) => id === draft.skillAllocations.find(({ draftId }) => draftId === parentDraftId)?.skillId) ?? null);
   const noRoom = frameworkKind && describeNoRoom(countMagicFrameworks(aggregate, draft, selectedRace).find(({ kind }) => kind === frameworkKind), skill.id, draft.attributes.INT);
+  const tooHigh = held && hasPoints && !canAccessSupernaturalSkillAtLevel(skill, rootSkill, spellAccessLevel);
   const rollTarget = !hasPoints
     ? null
     : attributeKey
@@ -359,7 +372,7 @@ function SkillBranch({
             aria-label={`${skill.name} Points Invested`}
             type="number"
             min={racialGrant.minimum}
-            max={maxTotal}
+            max={tooHigh ? effectivePoints : maxTotal}
             step={1}
             disabled={disabled || skill.archived || !pathAccess.allowed || !creationAllowed || noRoom !== null}
             value={effectivePoints}
@@ -373,10 +386,12 @@ function SkillBranch({
           />
           {!pathAccess.allowed ? <small>{pathAccess.reason} Historical points are frozen.</small> : null}
           {noRoom ? <small>{noRoom}</small> : null}
+          {tooHigh ? <small className="character-stop">{describeSpellTooHigh(skill, spellAccessLevel)} Take its points back, or put more in {rootSkill.name}.</small> : null}
+          {stopped?.at === skillPlace(skill.id, parentDraftId) ? <small className="character-stop" role="status">{stopped.why}</small> : null}
           {racialGrant.granted ? <small>{displayNumber(points)} purchased</small> : null}
           {allocation?.specialAbilityGranted ? <small>Assigned by G.O.D.; possession remains at zero.</small> : null}
         </label>
-          {administrativeOverride && isSpecialAbilitySkill(skill) ? <button className="st-button" type="button" title="Grant this Special Ability even at zero points. Removing the grant retains any invested points." disabled={disabled || skill.archived || !pathAccess.allowed || !creationAllowed} onClick={() => onPointsChange(skill.id, parentDraftId, points, !allocation?.specialAbilityGranted)}>{allocation?.specialAbilityGranted ? "Remove G.O.D. grant" : "Assign possession"}</button> : null}
+          {canAssign && isSpecialAbilitySkill(skill) ? <button className="st-button" type="button" title="Grant this Special Ability even at zero points. Removing the grant retains any invested points." disabled={disabled || skill.archived || !pathAccess.allowed || !creationAllowed} onClick={() => onPointsChange(skill.id, parentDraftId, points, !allocation?.specialAbilityGranted)}>{allocation?.specialAbilityGranted ? "Remove G.O.D. grant" : "Assign possession"}</button> : null}
         </div>
         <div><span>Rank</span><strong>{displayNumber(rank)}</strong></div>
         <div><span>Roll Target</span><strong>{rollTarget === null ? "N/A" : `${displayNumber(rollTarget)}%`}</strong></div>
@@ -397,8 +412,9 @@ function SkillBranch({
               ranks={ranks}
               childrenByParent={childrenByParent}
               selectedRace={selectedRace}
-              administrativeOverride={administrativeOverride}
-              enforceCampaignTierLimits={enforceCampaignTierLimits}
+              held={held}
+              canAssign={canAssign}
+              stopped={stopped}
               manaProfiles={manaProfiles}
               disabled={disabled}
               onPointsChange={onPointsChange}
@@ -407,7 +423,7 @@ function SkillBranch({
           ))}
         </div>
       ) : null}
-      {allocation && !administrativeOverride && hiddenSpellCount > 0 ? (
+      {allocation && held && hiddenSpellCount > 0 ? (
         <p className="character-spell-access-note">
           Higher-level {magicSystem ?? "supernatural"} spells remain hidden at{" "}
           {spellAccessLevel ?? "Below Apprentice"} spell access.
@@ -500,6 +516,7 @@ export function CharacterEditor({
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [confirmCompletion, setConfirmCompletion] = useState(false);
   const [exitHref, setExitHref] = useState<string | null>(null);
+  const [stopped, setStopped] = useState<Stopped>(null);
   const [describedSkill, setDescribedSkill] = useState<CharacterSkillReference | null>(null);
   const [equipmentSearch, setEquipmentSearch] = useState("");
   const [equipmentFilter, setEquipmentFilter] = useState<EquipmentFilter>("all");
@@ -507,8 +524,9 @@ export function CharacterEditor({
   const preserveScroll = useInPlaceScrollPreservation();
 
   const playerLocked = !godMode && Boolean(aggregate.profile.creationCompletedAt);
-  const enforceCampaignTierLimits = !godMode && !aggregate.profile.creationCompletedAt;
   const isNpc = aggregate.character.isNpc;
+  const limits = sheetLimits({ god: godMode, isNpc, completed: Boolean(aggregate.profile.creationCompletedAt), setAside: draft.limitsSetAside });
+  const held = limits === "creation";
   const archivedNpc = isNpc && aggregate.character.archivedAt !== null;
   const creationAutosaveEnabled = !isNpc && !aggregate.profile.creationCompletedAt && !archivedNpc;
   const creationBase = useMemo(() => characterAggregateToDraft(aggregate), [aggregate]);
@@ -621,6 +639,7 @@ export function CharacterEditor({
     setDraft((current) => updater(current));
     setDirty(true);
     setFeedback(null);
+    setStopped(null);
   }
 
   async function chooseRace(value: string) {
@@ -646,7 +665,8 @@ export function CharacterEditor({
         setSelectedRace(race);
         change((current) => {
           const attributes = { ...current.attributes };
-          for (const key of CHARACTER_ATTRIBUTE_KEYS) {
+          // A finished Character keeps what it has past another Race's maximum, as an Evolution does.
+          if (limits !== "maximum") for (const key of CHARACTER_ATTRIBUTE_KEYS) {
             const cap = getRaceAttributeCap(race, key);
             if (cap !== null) attributes[key] = Math.min(attributes[key], cap);
           }
@@ -668,12 +688,16 @@ export function CharacterEditor({
 
   function setAttribute(key: CharacterAttributeKey, requested: number) {
     if (playerLocked || archivedNpc) return;
-    const otherPoints = getAttributePointsUsed(draft) - draft.attributes[key];
-    const budgetMaximum = Math.max(0, aggregate.campaign.attributePoints - otherPoints);
-    const cap = getRaceAttributeCap(selectedRace, key);
-    const maximum = godMode ? Number.MAX_SAFE_INTEGER : cap === null ? budgetMaximum : Math.min(budgetMaximum, cap);
-    const value = Math.min(Math.max(0, requested), maximum);
-    change((current) => ({ ...current, attributes: { ...current.attributes, [key]: value } }));
+    const cap = getAttributeMaximum(selectedRace, key, aggregate.profile.constitutionGiven), score = draft.attributes[key];
+    const { value, stop } = holdToLimits(requested, score, {
+      left: held ? aggregate.campaign.attributePoints - getAttributePointsUsed(draft) : null,
+      most: limits === "none" ? null : held ? cap : highestAllowed(cap, creationBase.attributes[key]),
+    });
+    if (value !== score) change((current) => ({ ...current, attributes: { ...current.attributes, [key]: value } }));
+    const name = CHARACTER_ATTRIBUTE_LABELS[key];
+    setStopped(stop && { at: key, why: stop === "most"
+      ? `${displayNumber(value)} is the highest ${name} ${selectedRace ? `for ${selectedRace.race.name}` : "here"}. ${held ? "After creation, only Quintessence goes past it." : "Only Quintessence goes past it."}`
+      : `No Attribute Points are left. Take some from another Attribute to raise ${name}.` });
   }
 
   function getRootSkillForPath(skillId: number, parentDraftId: number | null) {
@@ -697,15 +721,17 @@ export function CharacterEditor({
     const skill = aggregate.skillCatalog.find((candidate) => candidate.id === skillId);
     if (!skill) return;
     if (assigned !== undefined && !godMode) return;
-    const specialAbilityGranted = assigned ?? (currentAllocation?.specialAbilityGranted === true || godMode && isSpecialAbilitySkill(skill));
+    const specialAbilityGranted = assigned ?? (currentAllocation?.specialAbilityGranted === true || !held && godMode && isSpecialAbilitySkill(skill));
     const racialGrant = getRacialSkillGrant(selectedRace, skillId);
-    const remainingWithCurrent = aggregate.campaign.skillPoints - getSkillPointsUsed(draft) + currentPoints;
-    const rulesMaximum = godMode
-      ? getPurchasedSkillMaximum(skill, aggregate.campaign.maxPointsInSkill, racialGrant.minimum)
-      : getCreationPurchasedSkillMaximum(skill, aggregate.campaign.maxStartingSkill, aggregate.campaign.maxPointsInSkill, racialGrant.minimum);
-    const maximum = Math.min(rulesMaximum, godMode ? rulesMaximum : Math.max(0, remainingWithCurrent));
-    const points = Math.min(Math.max(0, requested), maximum);
-    const rootSkill = getRootSkillForPath(skillId, parentDraftId);
+    const rootSkill = getRootSkillForPath(skillId, parentDraftId), magic = rootSkill && getCharacterMagicSystem(rootSkill);
+    const spellAccess = manaProfiles.find(({ system }) => system === magic)?.spellAccessLevel ?? null;
+    const tooHigh = held && rootSkill !== null && !canAccessSupernaturalSkillAtLevel(skill, rootSkill, spellAccess);
+    const { value: points, stop } = holdToLimits(requested, currentPoints, {
+      left: held ? aggregate.campaign.skillPoints - getSkillPointsUsed(draft) : null,
+      most: tooHigh ? currentPoints : held
+        ? getCreationPurchasedSkillMaximum(skill, aggregate.campaign.maxStartingSkill, aggregate.campaign.maxPointsInSkill, racialGrant.minimum)
+        : getPurchasedSkillMaximum(skill, aggregate.campaign.maxPointsInSkill, racialGrant.minimum),
+    });
     const unlockThreshold = rootSkill ? getSkillUnlockThreshold(rootSkill, aggregate.campaign.pointsToUnlockNextTier) : aggregate.campaign.pointsToUnlockNextTier;
 
     change((current) => {
@@ -726,16 +752,19 @@ export function CharacterEditor({
       }
       return { ...current, skillAllocations: allocations };
     });
+    setStopped(stop && { at: skillPlace(skillId, parentDraftId), why: tooHigh ? describeSpellTooHigh(skill, spellAccess) : stop === "most"
+      ? `${displayNumber(points)} is the most ${skill.name} can have${held ? " at the start" : ""}.`
+      : "No Skill Points are left. Take some from another Skill first." });
   }
 
   function currentFunds() {
-    return godMode || Boolean(aggregate.profile.creationCompletedAt)
+    return !held
       ? draft.profile.creditsRemaining
       : getStartingFundsRemaining(draft, getCreationPurchaseBudget(aggregate));
   }
 
   function characterPurse(canonicalCredits = currentFunds()) {
-    return godMode || Boolean(aggregate.profile.creationCompletedAt)
+    return !held
       ? getStoredCampaignMoneyBreakdown(canonicalCredits, aggregate.campaign.currencySystem, aggregate.campaign.derivedCurrencies, draft.currencyHoldings)
       : getCampaignMoneyBreakdown(canonicalCredits, aggregate.campaign.currencySystem, aggregate.campaign.derivedCurrencies);
   }
@@ -751,7 +780,7 @@ export function CharacterEditor({
     const existing = draft.items.find((item) => item.itemId === itemId);
     const existingInstance = draft.itemInstances.find((instance) => instance.itemId === itemId);
     const unitCostCredits = catalogItem.credits ?? existing?.unitCostCredits ?? existingInstance?.unitCostCredits ?? 0;
-    if (!godMode && catalogItem.credits === null) return;
+    if (held && catalogItem.credits === null) return;
     const spentWithoutItem = getOwnedItemPurchaseCost({
       stacks: draft.items.filter((item) => item.itemId !== itemId),
       instances: draft.itemInstances.filter((instance) => instance.itemId !== itemId),
@@ -759,7 +788,7 @@ export function CharacterEditor({
     const savedStack = aggregate.items.find(item => item.itemId === itemId);
     const savedQuantity = getOwnedItemQuantity(itemId, aggregate.items, aggregate.itemInstances);
     const savedCost = getOwnedItemPurchaseCost({ stacks: aggregate.items.filter(item => item.itemId === itemId), instances: aggregate.itemInstances.filter(item => item.itemId === itemId) });
-    const maximumQuantity = godMode ? Number.MAX_SAFE_INTEGER : unitCostCredits === 0 ? 999 : Math.max(0, savedQuantity + completedDecimalUnits(Math.max(0, roundCredits(getCreationPurchaseBudget(aggregate) - spentWithoutItem - savedCost)), unitCostCredits));
+    const maximumQuantity = !held ? Number.MAX_SAFE_INTEGER : unitCostCredits === 0 ? 999 : Math.max(0, savedQuantity + completedDecimalUnits(Math.max(0, roundCredits(getCreationPurchaseBudget(aggregate) - spentWithoutItem - savedCost)), unitCostCredits));
     const quantity = Math.min(Math.max(0, Math.trunc(requestedQuantity)), maximumQuantity);
     if (getItemOwnershipStrategy(catalogItem.runtimeProfile, catalogItem.isFirearm === true || catalogItem.isMagazine === true || catalogItem.isContainer === true || catalogItem.isCreatureVessel === true, catalogItem.powerResource) === "instance") {
       change((current) => ({
@@ -842,6 +871,7 @@ export function CharacterEditor({
         setSelectedRace(saved.selectedRace);
         setDraft({
           ...savedDraft,
+          ...draft.limitsSetAside && { limitsSetAside: true },
           skillAllocations: reconcileRacialSkillAnchors(savedDraft.skillAllocations, saved.selectedRace, saved.skillRelationships, () => nextDraftId.current--, characterCampaignSkillAccess(saved)),
         });
         setDirty(false);
@@ -910,6 +940,13 @@ export function CharacterEditor({
   }
 
   const statusPurse = characterPurse();
+  // The G.O.D. goes past a limit only on purpose, and sees that they do.
+  const limitsSwitch = isNpc ? null : <span className="character-limits">
+    {limits === "none" ? "The limits are set aside: nothing stops you at the points or at a Race's maximum."
+      : held ? "The limits hold for you too: the points run out, and an Attribute stops at the Race's maximum." : "An Attribute stops at the Race's maximum. Only Quintessence goes past it."}
+    <button type="button" className="st-button" disabled={editorDisabled} onClick={() => { setDraft((current) => ({ ...current, limitsSetAside: !current.limitsSetAside })); setStopped(null); }}>
+      {limits === "none" ? "Follow the limits again" : "Set the limits aside"}</button>
+  </span>;
 
   return (
     <main className="character-page character-page--sheet">
@@ -932,7 +969,7 @@ export function CharacterEditor({
         <div><span>Story</span><strong>{readiness.storyComplete ? "✓" : "—"}</strong></div>
         <div><span>Equipment</span><strong>{readiness.equipmentComplete ? "✓" : "—"}</strong></div>
         </> : null}
-        <div><span>{aggregate.profile.creationCompletedAt || godMode ? "Current Funds" : "Starting Funds"}</span><strong>{statusPurse.formatted}</strong></div>
+        <div><span>{!held ? "Current Funds" : "Starting Funds"}</span><strong>{statusPurse.formatted}</strong></div>
         <div className="character-status-strip__state"><span>Status</span><strong>{godMode ? canAccessPrivateGod ? "Campaign Owner" : "Admin Record Access" : playerLocked ? "Creation Complete" : readiness.ready ? "Character Ready" : "Character Draft"}</strong><small>{dirty ? creationAutosaveEnabled && creationRecovery.savedAt ? "Draft autosaved on this device" : "Unsaved changes" : "Saved record"}</small></div>
         {!playerLocked ? <div className="character-status-strip__actions"><button type="button" disabled={saving || !dirty || archivedNpc || !creationRecovery.ready || creationRecovery.restoring || raceLoading} onClick={() => void persist(false)}>{saving ? "Saving…" : isNpc ? "Save NPC" : "Save Character"}</button>{!isNpc && readiness.ready && !aggregate.profile.creationCompletedAt ? <button type="button" className="is-primary" disabled={editorDisabled || raceLoading} onClick={() => void preserveScroll(() => setConfirmCompletion(true))}>Complete Character</button> : null}</div> : null}
       </section>
@@ -972,7 +1009,7 @@ export function CharacterEditor({
           {visibleTabs.map((tab) => <button key={tab.id} id={`character-tab-${tab.id}`} type="button" role="tab" aria-selected={activeTab === tab.id} aria-controls={`character-panel-${tab.id}`} tabIndex={activeTab === tab.id ? 0 : -1} className={activeTab === tab.id ? "is-active" : ""} onClick={() => void preserveScroll(() => setActiveTab(tab.id))}><span>{tab.label}</span>{!aggregate.profile.creationCompletedAt && tabStatus(tab.id, readiness) ? <i aria-hidden="true">✓</i> : null}</button>)}
         </nav>
         <section className="character-editor" role="tabpanel" id={`character-panel-${activeTab}`} aria-labelledby={`character-tab-${activeTab}`} tabIndex={0}>
-          {godMode ? canOperateRuntime ? <aside className="character-admin-notice"><strong>G.O.D. administrative access is active.</strong><span>You may edit the full record even after Player creation is complete.</span></aside> : <aside className="character-admin-notice is-locked"><strong>Administrator record access is active.</strong><span>Live Campaign state is read-only. Only a G.O.D. who owns this Campaign can operate Health, Mana, effects, Equipment State, Item Charges, Items, or Abilities.</span></aside> : playerLocked ? <aside className="character-admin-notice is-locked"><strong>Character creation is complete.</strong><span>Identity, Attributes, starting Skills, Story, and starting Equipment are read-only.</span></aside> : null}
+          {godMode ? canOperateRuntime ? <aside className="character-admin-notice"><strong>G.O.D. administrative access is active.</strong><span>You may edit the full record even after Player creation is complete.</span>{limitsSwitch}</aside> : <aside className="character-admin-notice is-locked"><strong>Administrator record access is active.</strong><span>Live Campaign state is read-only. Only a G.O.D. who owns this Campaign can operate Health, Mana, effects, Equipment State, Item Charges, Items, or Abilities.</span>{limitsSwitch}</aside> : playerLocked ? <aside className="character-admin-notice is-locked"><strong>Character creation is complete.</strong><span>Identity, Attributes, starting Skills, Story, and starting Equipment are read-only.</span></aside> : null}
           {activeTab === "identity" ? <IdentityTab draft={draft} aggregate={aggregate} selectedRace={selectedRace} disabled={editorDisabled} godMode={godMode} raceLoading={raceLoading} onChange={change} onChooseRace={chooseRace} onRollFate={() => void rollFate()} /> : null}
           {activeTab === "appearance" && <>
             {appearanceRaceNotice && <p role="status">The chosen look doesn’t fit the new Race, so the Race’s own look shows now.</p>}
@@ -980,11 +1017,11 @@ export function CharacterEditor({
               equipmentVersion={JSON.stringify([equipmentState.stacks, equipmentState.instances])}
               staged={playerLocked ? undefined : draft.spriteAppearance} onStage={playerLocked ? undefined : value => change(current => ({ ...current, spriteAppearance: value }))} />
           </>}
-          {activeTab === "attributes" && !playerLocked ? <AttributesTab draft={draft} aggregate={aggregate} race={selectedRace} disabled={editorDisabled} godMode={godMode} onSetAttribute={setAttribute} /> : null}
-          {activeTab === "skills" && !playerLocked ? <SkillsTab draft={draft} aggregate={aggregate} race={selectedRace} disabled={editorDisabled} godMode={godMode} enforceCampaignTierLimits={enforceCampaignTierLimits} ranks={ranks} manaProfiles={manaProfiles} childrenByParent={childrenByParent} skillGroups={skillGroups} activeSkillGroup={activeSkillGroup} onSelectSkillGroup={(group) => void preserveScroll(() => setActiveSkillGroup(group))} onSetSkillPoints={setSkillPoints} onShowDescription={(skill) => void preserveScroll(() => setDescribedSkill(skill))} /> : null}
+          {activeTab === "attributes" && !playerLocked ? <AttributesTab draft={draft} aggregate={aggregate} race={selectedRace} disabled={editorDisabled} limits={limits} stopped={stopped} onSetAttribute={setAttribute} /> : null}
+          {activeTab === "skills" && !playerLocked ? <SkillsTab draft={draft} aggregate={aggregate} race={selectedRace} disabled={editorDisabled} held={held} canAssign={godMode} stopped={stopped} ranks={ranks} manaProfiles={manaProfiles} childrenByParent={childrenByParent} skillGroups={skillGroups} activeSkillGroup={activeSkillGroup} onSelectSkillGroup={(group) => void preserveScroll(() => setActiveSkillGroup(group))} onSetSkillPoints={setSkillPoints} onShowDescription={(skill) => void preserveScroll(() => setDescribedSkill(skill))} /> : null}
           {activeTab === "story" ? <StoryTab draft={draft} disabled={editorDisabled} onChange={change} /> : null}
-          {activeTab === "equipment" && !aggregate.profile.creationCompletedAt ? <EquipmentTab draft={draft} aggregate={aggregate} disabled={editorDisabled} godMode={godMode} filter={equipmentFilter} search={equipmentSearch} purse={characterPurse()} onFilter={(filter) => void preserveScroll(() => setEquipmentFilter(filter))} onSearch={setEquipmentSearch} onQuantityChange={(itemId, quantity) => void preserveScroll(() => changeItemQuantity(itemId, quantity))} onRemoveInstance={(draftId) => void preserveScroll(() => removeItemInstance(draftId))} campaignMoney={campaignMoney} /> : null}
-          {activeTab === "god" && canAccessPrivateGod ? <>{canOperateRuntime ? <IndividualEvolutionPanel characterId={aggregate.character.id} disabled={dirty || saving || recoveryBusy || raceLoading} onChanged={refreshAfterRuntimeMutation} /> : null}<GodControlsTab disabled={editorDisabled} draft={draft} aggregate={aggregate} selectedRace={selectedRace} purse={characterPurse(draft.profile.creditsRemaining)} onNumberChange={changeAdministrativeNumber} onCurrencyChange={changeCurrency} />
+          {activeTab === "equipment" && !aggregate.profile.creationCompletedAt ? <EquipmentTab draft={draft} aggregate={aggregate} disabled={editorDisabled} godMode={!held} filter={equipmentFilter} search={equipmentSearch} purse={characterPurse()} onFilter={(filter) => void preserveScroll(() => setEquipmentFilter(filter))} onSearch={setEquipmentSearch} onQuantityChange={(itemId, quantity) => void preserveScroll(() => changeItemQuantity(itemId, quantity))} onRemoveInstance={(draftId) => void preserveScroll(() => removeItemInstance(draftId))} campaignMoney={campaignMoney} /> : null}
+          {activeTab === "god" && canAccessPrivateGod ? <>{canOperateRuntime ? <IndividualEvolutionPanel characterId={aggregate.character.id} disabled={dirty || saving || recoveryBusy || raceLoading} onChanged={refreshAfterRuntimeMutation} /> : null}<GodControlsTab disabled={editorDisabled} moneyHeld={held} draft={draft} aggregate={aggregate} selectedRace={selectedRace} purse={characterPurse(draft.profile.creditsRemaining)} onNumberChange={changeAdministrativeNumber} onCurrencyChange={changeCurrency} />
             <ActiveHealthPanel health={activeHealth} disabled={dirty || saving || recoveryBusy || archivedNpc} onHealthChange={setActiveHealth} />
             <ActiveManaPanel mana={activeMana} disabled={dirty || saving || recoveryBusy || archivedNpc} onManaChange={setActiveMana} />
             <ActiveEffectsPanel state={activeEffects} godMode={canOperateRuntime} disabled={dirty || saving || recoveryBusy || archivedNpc} skillOptions={aggregate.skillCatalog.filter(({ archived }) => !archived).map(({ id, name }) => ({ id, name }))} movementModes={selectedRace?.movementModes.map(({ movementMode }) => movementMode) ?? []} onChange={setActiveEffects} />
@@ -993,7 +1030,7 @@ export function CharacterEditor({
             skills={aggregate.skillAllocations.map(s=>({id:s.id,name:s.skillName,points:s.points}))}/>}
           {activeTab === "attributes" || activeTab === "skills" || activeTab === "equipment" ? <CharacterSheet viewerUserId={viewerUserId} onInventoryVersionChange={(version) => { setAggregate(current => ({ ...current, profile: { ...current.profile, commerceVersion: version } })); setDraft(current => ({ ...current, expectedCommerceVersion: version })); }} section={activeTab} showAttributeTable={playerLocked} showSkillTable={playerLocked} aggregate={aggregate} draft={draft} selectedRace={selectedRace} activeHealth={activeHealth} onActiveHealthChange={setActiveHealth} activeMana={activeMana} onActiveManaChange={setActiveMana} activeManaDisabled={dirty || saving || recoveryBusy} itemUseDisabled={dirty || saving || recoveryBusy || itemUseTimingBlocked || !canOperateRuntime} itemUseDisabledReason={!canOperateRuntime ? "Live Campaign state is read-only for administrators who do not own this Campaign as a G.O.D." : itemUseTimingBlocked ? "G.O.D. TIMING RULING REQUIRED: direct Item use is unavailable while Initiative is active." : undefined} onItemUseComplete={refreshAfterRuntimeMutation} onDerivedAbilityChange={refreshAfterRuntimeMutation} activeEffects={activeEffects} onActiveEffectsChange={setActiveEffects} equipmentState={equipmentState} onEquipmentStateChange={setEquipmentState} equipmentStateDisabled={dirty || saving || recoveryBusy} chargeState={chargeState} onChargeStateChange={acceptChargeState} chargeStateDisabled={dirty || saving || recoveryBusy} godMode={godMode} canOperateRuntime={canOperateRuntime} /> : null}
           {activeTab === "equipment" && equipmentContent ? <details className="character-equipment-disclosure"><summary>Weapon Checks</summary>{equipmentContent}</details> : null}
-          {!godMode && !playerLocked && !readiness.ready && readiness.issues.length ? <aside className="character-issues"><h3>Before this Character is ready</h3><ul>{readiness.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></aside> : null}
+          {held && !readiness.ready && readiness.issues.length ? <aside className="character-issues"><h3>Before this Character is ready</h3><ul>{readiness.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></aside> : null}
         </section>
       </div>
 
@@ -1056,17 +1093,19 @@ function AttributesTab({
   aggregate,
   race,
   disabled,
-  godMode,
+  limits,
+  stopped,
   onSetAttribute,
 }: {
   draft: CharacterDraft;
   aggregate: CharacterAggregate;
   race: CharacterRaceAggregate | null;
   disabled: boolean;
-  godMode: boolean;
+  limits: SheetLimits;
+  stopped: Stopped;
   onSetAttribute: (key: CharacterAttributeKey, value: number) => void;
 }) {
-  const used = getAttributePointsUsed(draft);
+  const used = getAttributePointsUsed(draft), left = aggregate.campaign.attributePoints - used;
 
   return (
     <div className="character-section">
@@ -1074,9 +1113,9 @@ function AttributesTab({
         eyebrow="CAMPAIGN ALLOCATION"
         title="Attributes"
         detail={
-          godMode
+          limits !== "creation"
             ? `${displayNumber(used)} total points`
-            : `${displayNumber(used)} used · ${displayNumber(aggregate.campaign.attributePoints - used)} remaining`
+            : `${displayNumber(used)} used · ${left < 0 ? `${displayNumber(-left)} too many` : `${displayNumber(left)} remaining`}`
         }
       />
       {!race ? (
@@ -1088,7 +1127,7 @@ function AttributesTab({
       <div className="character-attribute-grid">
         {CHARACTER_ATTRIBUTE_KEYS.map((key) => {
           const score = draft.attributes[key];
-          const cap = getRaceAttributeCap(race, key);
+          const cap = getAttributeMaximum(race, key, aggregate.profile.constitutionGiven);
           const details = getCharacterAttributeCardDetails(
             aggregate.attributeReferenceCatalog,
             key,
@@ -1108,7 +1147,7 @@ function AttributesTab({
                 <small>
                   {cap === null
                     ? "No recorded cap"
-                    : `Race cap ${displayNumber(cap)}`}
+                    : `Race cap ${displayNumber(cap)}${score > cap ? " · past it" : score === cap ? " · reached" : ""}`}
                 </small>
               </header>
               <label>
@@ -1124,6 +1163,7 @@ function AttributesTab({
                     onSetAttribute(key, numericValue(event.target.value))
                   }
                 />
+                {stopped?.at === key ? <small className="character-stop" role="status">{stopped.why}</small> : null}
               </label>
               <dl>
                 <div>
@@ -1174,12 +1214,12 @@ function AttributesTab({
   );
 }
 
-function SkillsTab({ draft, aggregate, race, disabled, godMode, enforceCampaignTierLimits, ranks, manaProfiles, childrenByParent, skillGroups, activeSkillGroup, onSelectSkillGroup, onSetSkillPoints, onShowDescription }: { draft: CharacterDraft; aggregate: CharacterAggregate; race: CharacterRaceAggregate | null; disabled: boolean; godMode: boolean; enforceCampaignTierLimits: boolean; ranks: ReadonlyMap<number, number>; manaProfiles: readonly CharacterManaProfile[]; childrenByParent: ReadonlyMap<number, CharacterSkillReference[]>; skillGroups: Array<{ key: string; label: string; skills: CharacterSkillReference[] }>; activeSkillGroup: string; onSelectSkillGroup: (group: string) => void; onSetSkillPoints: (skillId: number, parentDraftId: number | null, points: number) => void; onShowDescription: (skill: CharacterSkillReference) => void }) {
-  const used = getSkillPointsUsed(draft);
+function SkillsTab({ draft, aggregate, race, disabled, held, canAssign, stopped, ranks, manaProfiles, childrenByParent, skillGroups, activeSkillGroup, onSelectSkillGroup, onSetSkillPoints, onShowDescription }: { draft: CharacterDraft; aggregate: CharacterAggregate; race: CharacterRaceAggregate | null; disabled: boolean; held: boolean; canAssign: boolean; stopped: Stopped; ranks: ReadonlyMap<number, number>; manaProfiles: readonly CharacterManaProfile[]; childrenByParent: ReadonlyMap<number, CharacterSkillReference[]>; skillGroups: Array<{ key: string; label: string; skills: CharacterSkillReference[] }>; activeSkillGroup: string; onSelectSkillGroup: (group: string) => void; onSetSkillPoints: (skillId: number, parentDraftId: number | null, points: number) => void; onShowDescription: (skill: CharacterSkillReference) => void }) {
+  const used = getSkillPointsUsed(draft), left = aggregate.campaign.skillPoints - used;
   const selectedGroup = skillGroups.find((group) => group.key === activeSkillGroup) ?? skillGroups[0];
   const activeManaProfiles = manaProfiles.filter((profile) => aggregate.campaign.allowedSystems.includes(profile.system));
   const frameworks = describeMagicFrameworkCounts(countMagicFrameworks(aggregate, draft, race), activeManaProfiles.map(({ system }) => system));
-  return <div className="character-section"><SectionHeading eyebrow="CURRENT SKILL CATALOG" title="Skills & Abilities" detail={godMode ? `${displayNumber(used)} invested points` : `${displayNumber(used)} / ${displayNumber(aggregate.campaign.skillPoints)} points`} /><div className="character-rule-ledger"><span>Max Starting Points per Skill <strong>{displayNumber(aggregate.campaign.maxStartingSkill)}</strong></span><span>Unlock Next Tier <strong>{displayNumber(aggregate.campaign.pointsToUnlockNextTier)}</strong><small>Supernatural systems require 1.</small></span><span>Standard Skill Maximum <strong>{displayNumber(aggregate.campaign.maxPointsInSkill)}</strong></span><span>Special Ability Maximum <strong>{displayNumber(SPECIAL_ABILITY_EFFECTIVE_MAXIMUM)}</strong></span><span>Allowed <strong>{aggregate.campaign.allowedSystems.join(" · ") || "None"}</strong></span>{frameworks ? <span>By Intelligence <strong>{frameworks}</strong></span> : null}</div><p className="character-notice">Ordinary branches use the Campaign Tier permissions. Supernatural branches unlock at 1 parent point, then use their authorized system and Mana/mastery access.</p>{activeManaProfiles.length ? <section className="character-mana-ledger"><header><div><p>SUPERNATURAL CAPACITY</p><h3>Mana & Spell Access</h3></div><span>Base Magic {displayNumber(getCharacterBaseMagic(race?.race.baseMagic, draft.profile.baseMagicSteps))}</span></header><div>{activeManaProfiles.map((profile) => <article key={profile.system}><span>{profile.system}</span><strong>{displayNumber(profile.manaPool)} Mana</strong><small>{profile.spellAccessLevel ?? "Below Apprentice"} spell access · {displayNumber(profile.sourceSkillPoints)} {profile.sourceSkillName}</small>{profile.nextLevel && profile.nextRequiredMana !== null ? <em>{displayNumber(profile.nextRequiredMana - profile.manaPool)} more Mana to unlock {profile.nextLevel} spells</em> : <em>All spell levels unlocked</em>}</article>)}</div></section> : null}{!aggregate.campaign.allowedSystems.includes("Special Abilities") ? <p className="character-notice">General Special Ability purchasing is disabled. Existing grants remain recorded; restricted paths cannot receive new investment.</p> : null}<nav className="character-skill-group-tabs" role="tablist" aria-label="Skill Attribute groups">{skillGroups.map((group) => <button key={group.key} type="button" role="tab" aria-selected={selectedGroup?.key === group.key} className={selectedGroup?.key === group.key ? "is-active" : ""} onClick={() => onSelectSkillGroup(group.key)}><span>{group.label}</span><small>{group.skills.length}</small></button>)}</nav><div className="character-skill-groups" role="tabpanel">{selectedGroup ? <section className="character-skill-group"><header><span>{selectedGroup.label}</span><small>{selectedGroup.skills.length} root {selectedGroup.skills.length === 1 ? "Skill" : "Skills"}</small></header><div>{selectedGroup.skills.map((skill) => <SkillBranch key={skill.id} skill={skill} rootSkill={skill} parentDraftId={null} parentRank={null} depth={0} visited={new Set()} aggregate={aggregate} draft={draft} ranks={ranks} childrenByParent={childrenByParent} selectedRace={race} administrativeOverride={godMode} enforceCampaignTierLimits={enforceCampaignTierLimits} manaProfiles={manaProfiles} disabled={disabled} onPointsChange={onSetSkillPoints} onShowDescription={onShowDescription} />)}</div></section> : <p className="character-notice">This Campaign does not currently authorize any root Skills.</p>}</div></div>;
+  return <div className="character-section"><SectionHeading eyebrow="CURRENT SKILL CATALOG" title="Skills & Abilities" detail={!held ? `${displayNumber(used)} invested points` : `${displayNumber(used)} / ${displayNumber(aggregate.campaign.skillPoints)} points · ${left < 0 ? `${displayNumber(-left)} too many` : `${displayNumber(left)} left`}`} /><div className="character-rule-ledger"><span>Max Starting Points per Skill <strong>{displayNumber(aggregate.campaign.maxStartingSkill)}</strong></span><span>Unlock Next Tier <strong>{displayNumber(aggregate.campaign.pointsToUnlockNextTier)}</strong><small>Supernatural systems require 1.</small></span><span>Standard Skill Maximum <strong>{displayNumber(aggregate.campaign.maxPointsInSkill)}</strong></span><span>Special Ability Maximum <strong>{displayNumber(SPECIAL_ABILITY_EFFECTIVE_MAXIMUM)}</strong></span><span>Allowed <strong>{aggregate.campaign.allowedSystems.join(" · ") || "None"}</strong></span>{frameworks ? <span>By Intelligence <strong>{frameworks}</strong></span> : null}</div><p className="character-notice">Ordinary branches use the Campaign Tier permissions. Supernatural branches unlock at 1 parent point, then use their authorized system and Mana/mastery access.</p>{activeManaProfiles.length ? <section className="character-mana-ledger"><header><div><p>SUPERNATURAL CAPACITY</p><h3>Mana & Spell Access</h3></div><span>Base Magic {displayNumber(getCharacterBaseMagic(race?.race.baseMagic, draft.profile.baseMagicSteps))}</span></header><div>{activeManaProfiles.map((profile) => <article key={profile.system}><span>{profile.system}</span><strong>{displayNumber(profile.manaPool)} Mana</strong><small>{profile.spellAccessLevel ?? "Below Apprentice"} spell access · {displayNumber(profile.sourceSkillPoints)} {profile.sourceSkillName}</small>{profile.nextLevel && profile.nextRequiredMana !== null ? <em>{displayNumber(profile.nextRequiredMana - profile.manaPool)} more Mana to unlock {profile.nextLevel} spells</em> : <em>All spell levels unlocked</em>}</article>)}</div></section> : null}{!aggregate.campaign.allowedSystems.includes("Special Abilities") ? <p className="character-notice">General Special Ability purchasing is disabled. Existing grants remain recorded; restricted paths cannot receive new investment.</p> : null}<nav className="character-skill-group-tabs" role="tablist" aria-label="Skill Attribute groups">{skillGroups.map((group) => <button key={group.key} type="button" role="tab" aria-selected={selectedGroup?.key === group.key} className={selectedGroup?.key === group.key ? "is-active" : ""} onClick={() => onSelectSkillGroup(group.key)}><span>{group.label}</span><small>{group.skills.length}</small></button>)}</nav><div className="character-skill-groups" role="tabpanel">{selectedGroup ? <section className="character-skill-group"><header><span>{selectedGroup.label}</span><small>{selectedGroup.skills.length} root {selectedGroup.skills.length === 1 ? "Skill" : "Skills"}</small></header><div>{selectedGroup.skills.map((skill) => <SkillBranch key={skill.id} skill={skill} rootSkill={skill} parentDraftId={null} parentRank={null} depth={0} visited={new Set()} aggregate={aggregate} draft={draft} ranks={ranks} childrenByParent={childrenByParent} selectedRace={race} held={held} canAssign={canAssign} stopped={stopped} manaProfiles={manaProfiles} disabled={disabled} onPointsChange={onSetSkillPoints} onShowDescription={onShowDescription} />)}</div></section> : <p className="character-notice">This Campaign does not currently authorize any root Skills.</p>}</div></div>;
 }
 
 function StoryTab({ draft, disabled, onChange }: { draft: CharacterDraft; disabled: boolean; onChange: (updater: (current: CharacterDraft) => CharacterDraft) => void }) {
@@ -1201,7 +1241,7 @@ function EquipmentTab({ draft, aggregate, disabled, godMode, filter, search, pur
   })}{!available.length ? <p className="character-notice">No Campaign-authorized Items match this search.</p> : null}</div></div>;
 }
 
-function GodControlsTab({ disabled, draft, aggregate, selectedRace, purse, onNumberChange, onCurrencyChange }: { disabled: boolean; draft: CharacterDraft; aggregate: CharacterAggregate; selectedRace: CharacterRaceAggregate | null; purse: ReturnType<typeof getCampaignMoneyBreakdown>; onNumberChange: (field: "fame" | "experience" | "totalExperience" | "quintessence" | "totalQuintessence" | "hpMultiplierSteps" | "baseMovementSteps" | "baseMagicSteps" | "creditsRemaining", value: number) => void; onCurrencyChange: (currencyId: number, quantity: number) => void }) {
+function GodControlsTab({ disabled, moneyHeld, draft, aggregate, selectedRace, purse, onNumberChange, onCurrencyChange }: { disabled: boolean; moneyHeld: boolean; draft: CharacterDraft; aggregate: CharacterAggregate; selectedRace: CharacterRaceAggregate | null; purse: ReturnType<typeof getCampaignMoneyBreakdown>; onNumberChange: (field: "fame" | "experience" | "totalExperience" | "quintessence" | "totalQuintessence" | "hpMultiplierSteps" | "baseMovementSteps" | "baseMagicSteps" | "creditsRemaining", value: number) => void; onCurrencyChange: (currencyId: number, quantity: number) => void }) {
   const fields = [["fame", "Fame"], ["experience", "Available Experience"], ["totalExperience", "Lifetime Experience"], ["quintessence", "Available Quintessence"], ["totalQuintessence", "Lifetime Quintessence"], ["hpMultiplierSteps", "HP Multiplier Steps"], ["baseMovementSteps", "Base Movement Steps"], ["baseMagicSteps", "Base Magic Steps"]] as const;
   const hpMultiplier = getCharacterHpMultiplier(draft.profile.hpMultiplierSteps);
   const hp = getCharacterHp(draft.attributes.CON, draft.profile.hpMultiplierSteps);
@@ -1209,5 +1249,5 @@ function GodControlsTab({ disabled, draft, aggregate, selectedRace, purse, onNum
   const movementSummary = (selectedRace?.movementModes ?? [])
     .map((mode) => `${mode.movementMode} ${displayNumber(getCharacterMovementBaseValue(mode.baseValue, draft.profile.baseMovementSteps))}`)
     .join(" · ");
-  return <div className="character-section"><SectionHeading eyebrow="ADMINISTRATIVE OVERRIDE" title="G.O.D. Controls" detail="Changes apply to the permanent Character record." /><p className="character-notice">Identity, Attributes, Skills, and Story remain editable from their tabs after creation. Equipment shows the Character&apos;s owned items; the starting store is available during creation.</p><div className="character-god-grid">{fields.map(([field, label]) => <Field key={field} label={label}><input disabled={disabled} type="number" min={0} step={1} value={draft.profile[field]} onChange={(event) => onNumberChange(field, numericValue(event.target.value))} /></Field>)}</div><p className="character-notice">Effective HP Multiplier: ×{hpMultiplier.toFixed(2)} · Total HP: {displayNumber(hp)} · Effective Base Magic: {displayNumber(baseMagic)}</p><p className="character-notice">Effective Base Movement: {movementSummary || "No racial movement modes recorded."}</p><section className="character-god-currency"><header><div><p>CURRENT CAMPAIGN MONEY</p><h3>{purse.formatted}</h3></div><span>Saved independently from inventory changes.</span></header>{aggregate.campaign.currencySystem === "Credits" ? <Field label="Current Credits"><input disabled={disabled} type="number" min={0} step="any" value={draft.profile.creditsRemaining} onChange={(event) => onNumberChange("creditsRemaining", numericValue(event.target.value))} /></Field> : purse.entries.length ? <div className="character-god-grid">{purse.entries.map((currency) => <Field key={currency.id} label={currency.name}><input disabled={disabled} type="number" min={0} step={1} value={currency.quantity} onChange={(event) => onCurrencyChange(currency.id, numericValue(event.target.value))} /><small>{currency.description || "Campaign currency"}</small></Field>)}</div> : <p className="character-notice">This Campaign has no usable derived Currency denominations.</p>}{purse.leftover ? <p className="character-notice">{purse.leftover.label} ({moneyNumber(purse.leftover.credits)} Credits) is left over. It is too small for a coin, so it stays in the purse and counts toward the next purchase.</p> : null}{purse.entries.length && !purse.balanced ? <p className="character-notice">The coins are worth more than this purse holds. Check the coin values in the Campaign, or correct the purse.</p> : null}</section></div>;
+  return <div className="character-section"><SectionHeading eyebrow="ADMINISTRATIVE OVERRIDE" title="G.O.D. Controls" detail="Changes apply to the permanent Character record." /><p className="character-notice">Identity, Attributes, Skills, and Story remain editable from their tabs after creation. Equipment shows the Character&apos;s owned items; the starting store is available during creation.</p><div className="character-god-grid">{fields.map(([field, label]) => <Field key={field} label={label}><input disabled={disabled} type="number" min={0} step={1} value={draft.profile[field]} onChange={(event) => onNumberChange(field, numericValue(event.target.value))} /></Field>)}</div><p className="character-notice">Effective HP Multiplier: ×{hpMultiplier.toFixed(2)} · Total HP: {displayNumber(hp)} · Effective Base Magic: {displayNumber(baseMagic)}</p><p className="character-notice">Effective Base Movement: {movementSummary || "No racial movement modes recorded."}</p><section className="character-god-currency"><header><div><p>CURRENT CAMPAIGN MONEY</p><h3>{purse.formatted}</h3></div><span>{moneyHeld ? "Starting purchases come out of it. Set the limits aside to change it by hand." : "Saved independently from inventory changes."}</span></header>{aggregate.campaign.currencySystem === "Credits" ? <Field label="Current Credits"><input disabled={disabled || moneyHeld} type="number" min={0} step="any" value={draft.profile.creditsRemaining} onChange={(event) => onNumberChange("creditsRemaining", numericValue(event.target.value))} /></Field> : purse.entries.length ? <div className="character-god-grid">{purse.entries.map((currency) => <Field key={currency.id} label={currency.name}><input disabled={disabled || moneyHeld} type="number" min={0} step={1} value={currency.quantity} onChange={(event) => onCurrencyChange(currency.id, numericValue(event.target.value))} /><small>{currency.description || "Campaign currency"}</small></Field>)}</div> : <p className="character-notice">This Campaign has no usable derived Currency denominations.</p>}{purse.leftover ? <p className="character-notice">{purse.leftover.label} ({moneyNumber(purse.leftover.credits)} Credits) is left over. It is too small for a coin, so it stays in the purse and counts toward the next purchase.</p> : null}{purse.entries.length && !purse.balanced ? <p className="character-notice">The coins are worth more than this purse holds. Check the coin values in the Campaign, or correct the purse.</p> : null}</section></div>;
 }

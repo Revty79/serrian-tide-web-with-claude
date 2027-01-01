@@ -770,6 +770,21 @@
 
 .character-skill-row__identity span,
 .character-skill-row > div > span,
+.character-limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.character-stop,
+.character-skill-row label .character-stop {
+  grid-column: 1 / -1;
+  color: var(--st-danger);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
 .character-skill-row label small {
   color:var(--st-muted);
   font-size: 0.75rem;

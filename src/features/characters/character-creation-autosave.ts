@@ -20,6 +20,7 @@ export const creationDraftSchema = z.object({
   items: z.array(z.object({ itemId: id.positive(), quantity: numeric, unitCostCredits: numeric }).strict()),
   itemInstances: z.array(z.object({ draftId: id, instanceId: id.positive().nullable(), itemId: id.positive(), unitCostCredits: numeric }).strict()),
   currencyHoldings: z.array(z.object({ currencyId: id.positive(), quantity: numeric }).strict()),
+  limitsSetAside: z.boolean().optional(),
 }).strict().superRefine((draft, context) => {
   const allocations = new Map(draft.skillAllocations.map(row => [row.draftId, row]));
   const invalid = allocations.size !== draft.skillAllocations.length || new Set(draft.itemInstances.map(row => row.draftId)).size !== draft.itemInstances.length;

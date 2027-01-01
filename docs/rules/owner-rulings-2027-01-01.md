@@ -1,6 +1,6 @@
 # Rulings of January 1, 2027
 
-The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. What changes in a fight has [its own page](fight-rules-2027-01-01.md). Settled last here: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum), [Max Spheres](#max-spheres) and [the Fate Point roll](#the-fate-point-roll).
+The owner answered the questions that the Spell work left open. These win over anything older. Quotes are the owner's words. What changes in a fight has [its own page](fight-rules-2027-01-01.md). Settled last here: [life for Mana](#life-for-mana), [Spells beyond the caster's Mana](#spells-beyond-the-casters-mana), [Attributes past the maximum](#attributes-past-the-maximum), [Max Spheres](#max-spheres), [points that run out](#points-that-run-out) and [the Fate Point roll](#the-fate-point-roll).
 
 ## Bonuses and penalties
 
@@ -119,6 +119,18 @@ Both, for the one thing that creation rolls:
 - **Only the G.O.D. changes the result.** A player rolls once. The server keeps what was rolled, whatever a player's page sends, also in an old Campaign where players used to type the number. There the G.O.D. first chooses in the Campaign's settings how much of the roll counts.
 - **The roll itself stays in the record.** The G.O.D. sees what was rolled and what it gives, next to the number the Character has now. **Put back the rolled 4** sets it back. A player sees it when the G.O.D. changed theirs.
 
+## Points that run out
+
+"we cant allow someone to just keep spending attribute points... it needs to stop them when they run out... force them to readjust if they want different distribution, not allow them to max everyting... we also need to stop the score at the race cap if they hit it for a singular attribute... they cant go above that unless its by spending quintessence. same thing when it comes to skills..."
+
+The limits were there, but a G.O.D. who made a Character in their own Campaign was never held to them, and no page said so.
+
+- **They hold for everyone while a Character is made**: the Attribute Points, the Race's maximum, the Skill Points, the most for one Skill at the start, the tiers, Spell levels, Max Spheres and the starting money. A score stops there, and the page says why. To give one Attribute more, take it from another. Taking away always works.
+- **Only the G.O.D. can go past them, on purpose**, with **Set the limits aside** at the top of the sheet. It isn't saved with the Character: the next time the sheet is opened, the limits hold again. An NPC never had limits.
+- **After creation** the Race's maximum still holds on the sheet, for the G.O.D. too. What Quintessence bought past it stays, and a change of Race by hand takes none of it away.
+- The server asks the same questions when a sheet is saved, and names the Skill that breaks a rule.
+- A Spell that became too high, because points were taken out of its magic Skill, stays in sight with the reason. It used to vanish with its points, and the sheet couldn't be saved.
+
 ## What a G.O.D. owns
 
 "if someone running a game invites someone to play their game, the player gets to use whatever that god owns but only in that god's campaign... they can not use it in their own."
@@ -138,4 +150,4 @@ Both, for the one thing that creation rolls:
 - **Armor layers** of leather, vests and suits. The owner looks at them in Admin → System → **Armor layers**.
 - These stay with the G.O.D., because nothing says how much they give. The owner looks up what they should do: Attune Item, Mental Suggestion, Metabolic Purge, Psychic Domination, Resize Trinket, Thread of Fate, Whisper of Tongues, Seal of the Eclipsed Gate, and the extra parts of Pale Harvest.
 
-Code: `src/features/active-state/life-for-mana.ts` and `active-mana-service.ts`, `src/features/characters/quintessence-rules.ts`, `magic-framework-limit.ts` and `fate-points.ts`, `src/features/characters/character-advancement-rules.ts`, `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `life-for-mana.test.ts`, `quintessence-rules.test.ts`, `magic-framework-limit.test.ts`, `character-advancement-rules.test.ts`, `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `life-for-mana`, `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.
+Code: `src/features/active-state/life-for-mana.ts` and `active-mana-service.ts`, `src/features/characters/quintessence-rules.ts`, `magic-framework-limit.ts`, `creation-limits.ts` and `fate-points.ts`, `src/features/characters/character-advancement-rules.ts`, `src/features/active-state/roll-modifiers.ts`, `src/features/tabletop-operations/percentile-resolution.ts`, `src/features/spell-construction/amount-corrections.ts`, `src/features/characters/spell-roll.ts` and `spell-framework-skills.ts`, `src/features/tabletop-spells/model.ts`, `src/features/catalog-visibility/campaign-catalog-access.ts`. Proof: `life-for-mana.test.ts`, `quintessence-rules.test.ts`, `magic-framework-limit.test.ts`, `character-advancement-rules.test.ts`, `percentile-resolution.test.ts`, `amount-corrections.test.ts`, `spell-growth.test.ts`, `spell-target-groups.test.ts`, `at-the-table.test.ts`, and `life-for-mana`, `lasting`, `spell-amounts`, `table-spells` and `creations` in `tests/platform/`.

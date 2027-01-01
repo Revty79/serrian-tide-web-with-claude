@@ -87,15 +87,12 @@ import {
   canAccessSupernaturalSkillAtLevel,
   evaluateCharacterReadiness,
   getCreationPurchaseBudget,
-  getAttributePointsUsed,
   getCharacterMagicSystem,
   getCharacterManaProfiles,
   getEffectiveSkillMaximum,
   getEffectiveSkillPoints,
   getAttributeMaximum,
-  getRaceAttributeCap,
   getRacialSkillGrant,
-  getSkillPointsUsed,
   getSkillUnlockThreshold,
   isSkillAllowedByCampaign,
 } from "@/features/characters/character-rules";
@@ -106,6 +103,7 @@ import {
   type CharacterSkillAdvancementRequest,
 } from "@/features/characters/character-advancement-rules";
 import { countMagicFrameworks, describeMagicFrameworkLimit, findNewFrameworksPastLimit } from "@/features/characters/magic-framework-limit";
+import { describeBrokenLimit, sheetLimits } from "@/features/characters/creation-limits";
 import { keptFatePoints, rollsFatePoints } from "@/features/characters/fate-points";
 import { rollFatePointsInTransaction } from "@/features/characters/fate-point-service";
 import { getEffectiveCampaignSystems } from "@/features/campaigns/campaign-systems";
@@ -1181,7 +1179,7 @@ export async function getAllowedRaceForCharacter(
   return selectedRace;
 }
 
-function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, godMode: boolean) {
+function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, godMode: boolean, held: boolean) {
   const heightFeet = optionalWholeNonNegative(draft.profile.heightFeet, "Height feet");
   const heightInches = optionalWholeNonNegative(draft.profile.heightInches, "Height inches");
   if (heightInches !== null && heightInches > 11) throw new Error("Height inches must be between 0 and 11.");
@@ -1215,7 +1213,7 @@ function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, go
       powerResource: authorized.powerResource,
     });
     const expectedUnitCost = getStartingStackUnitCost(existingItem, entry.quantity, authorized.credits);
-    if (!godMode && (expectedUnitCost === null || Math.abs(expectedUnitCost - entry.unitCostCredits) > 0.000001)) {
+    if (held && (expectedUnitCost === null || Math.abs(expectedUnitCost - entry.unitCostCredits) > 0.000001)) {
       throw new Error("Starting possessions must be Campaign-authorized and use their canonical price.");
     }
     return entry;
@@ -1250,7 +1248,7 @@ function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, go
 
     if (entry.instanceId === null) {
       if (entry.draftId >= 0) throw new Error("An unsaved Item instance needs a temporary draft identity.");
-      if (!godMode && (authorized.credits === null || Math.abs(authorized.credits - entry.unitCostCredits) > 0.000001)) {
+      if (held && (authorized.credits === null || Math.abs(authorized.credits - entry.unitCostCredits) > 0.000001)) {
         throw new Error("Starting possessions must be Campaign-authorized and use their canonical price.");
       }
       return entry;
@@ -1283,7 +1281,7 @@ function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, go
   });
 
   const currenciesSeen = new Set<number>();
-  const currencyHoldings = godMode
+  const currencyHoldings = !held
     ? draft.currencyHoldings.map((holding) => {
         if (!aggregate.campaign.derivedCurrencies.some(({ id }) => id === holding.currencyId)) throw new Error("Currency must belong to this Campaign.");
         if (currenciesSeen.has(holding.currencyId)) throw new Error("A Campaign Currency can only appear once in a purse.");
@@ -1365,7 +1363,10 @@ export async function saveCharacter(
   if (draft.expectedCommerceVersion !== aggregate.profile.commerceVersion) {
     throw new Error("Character inventory or balances changed. Reload before saving this draft.");
   }
-  const normalized = normalizeDraft(aggregate, draft, canEditRecord);
+  const limits = sheetLimits({ god: canEditRecord, isNpc: aggregate.character.isNpc, completed: Boolean(aggregate.profile.creationCompletedAt), setAside: draft.limitsSetAside });
+  // While a Character is made, the Campaign's points and prices hold for everyone who hasn't set them aside.
+  const held = limits === "creation";
+  const normalized = normalizeDraft(aggregate, draft, canEditRecord, held);
   const inventoryChanged = normalized.items.length !== aggregate.items.length
     || normalized.items.some(entry => !aggregate.items.some(stored => stored.itemId === entry.itemId && stored.quantity === entry.quantity && stored.unitCostCredits === entry.unitCostCredits))
     || normalized.itemInstances.length !== aggregate.itemInstances.length
@@ -1375,33 +1376,14 @@ export async function saveCharacter(
   }
   const selectedRace = draft.profile.raceId === null ? null : await readRaceAggregate(draft.profile.raceId);
   const readiness = evaluateCharacterReadiness(draft, aggregate, selectedRace);
-  if (!godMode) {
-    if (getOwnedItemPurchaseCost({ stacks: normalized.items, instances: normalized.itemInstances }) > getCreationPurchaseBudget(aggregate) + 0.000001) {
-      throw new Error("There are not enough starting funds for these purchases.");
-    }
-    if (getAttributePointsUsed(draft) > aggregate.campaign.attributePoints + 0.000001) {
-      throw new Error("Character Attributes exceed the Campaign Attribute Point budget.");
-    }
-    for (const key of CHARACTER_ATTRIBUTE_KEYS) {
-      const cap = getRaceAttributeCap(selectedRace, key);
-      if (cap !== null && draft.attributes[key] > cap + 0.000001) {
-        throw new Error(`${key} exceeds the selected Race maximum.`);
-      }
-    }
-    if (getSkillPointsUsed(draft) > aggregate.campaign.skillPoints + 0.000001) {
-      throw new Error("Character Skill allocations exceed the Campaign Skill Point budget.");
-    }
-    if (readiness.issues.includes("One or more Skill allocations violate Campaign rules.")) {
-      throw new Error("One or more Skill allocations violate Campaign rules.");
-    }
-    if (readiness.frameworkIssues.length) throw new Error(readiness.frameworkIssues.join(" "));
-  }
+  const broken = describeBrokenLimit(limits, { ...draft, items: normalized.items, itemInstances: normalized.itemInstances }, aggregate, selectedRace, readiness);
+  if (broken) throw new Error(broken);
   if (completeCreation && !readiness.ready) {
     throw new Error(readiness.issues.join(" "));
   }
   if (completeCreation && !godMode && normalized.profile.fatePoints === null) throw new Error(rollsFatePoints(aggregate.campaign) ? "Roll this Character's Fate Points first." : "Your G.O.D. first chooses how Fate Points are rolled, in the Campaign's settings.");
 
-  let creditsRemaining = godMode
+  let creditsRemaining = !held
     ? normalized.profile.creditsRemaining
     : Math.max(
         0,
@@ -1412,7 +1394,7 @@ export async function saveCharacter(
       );
   let currencyHoldings = normalized.currencyHoldings;
   if (aggregate.campaign.currencySystem === "Credits") {
-    if (godMode && currencyHoldings.length) {
+    if (!held && currencyHoldings.length) {
       throw new Error("A Credits Campaign cannot store derived Currency holdings.");
     }
     currencyHoldings = [];
@@ -1420,7 +1402,7 @@ export async function saveCharacter(
     if (!aggregate.campaign.derivedCurrencies.length) {
       throw new Error("Derived Currency requires at least one saved denomination.");
     }
-    if (godMode) {
+    if (!held) {
       creditsRemaining = getPurseAfterCoinEdit(
         aggregate.profile.creditsRemaining,
         aggregate.campaign.currencySystem,
