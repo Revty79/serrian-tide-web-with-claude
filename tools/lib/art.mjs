@@ -11,11 +11,14 @@ export function matchRecord(entry, records) {
   return named.length === 1 ? { record: named[0], by: "name" } : { reason: named.length ? "several records have this name" : "no record has this name" };
 }
 
-/** What bringing in these pictures would do. Nothing is written here. */
+/** What a file is named after: "Féarai Elf" is fearai-elf, and "Shift-Folk (Feline)" is shift-folk-feline. */
+export const slug = name => name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replaceAll(" ", "-");
+
+/** What bringing in these pictures would do. Nothing is written here. Art that belongs to no record, such as hair, has no list of records. */
 export function planPictures(entries, { records, read, existing, place }) {
   const plan = { add: [], replace: [], same: [], byName: [], skip: [] }, taken = new Set();
   for (const entry of entries) {
-    const { record, by, reason } = matchRecord(entry, records);
+    const { record, by, reason } = records ? matchRecord(entry, records) : { record: {}, by: "" };
     if (!record) { plan.skip.push({ entry, reason }); continue; }
     const target = place(record, entry);
     if (taken.has(target)) { plan.skip.push({ entry, reason: "another picture is already for this record" }); continue; }
