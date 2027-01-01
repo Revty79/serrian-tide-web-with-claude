@@ -6,8 +6,8 @@ Run on December 31, 2026, on Windows 11 with Node.js 24, PostgreSQL 18, Next.js 
 |---|---|---|
 | Types | `npm run typecheck` | No errors |
 | Code style | `npm run lint` | No warnings |
-| Game rules and screens | `npm run test:unit` | 2,364 of 2,364 |
-| Services on a real database | `npm run test:platform` | 193 of 193 |
+| Game rules and screens | `npm run test:unit` | 2,367 of 2,367 |
+| Services on a real database | `npm run test:platform` | 202 of 202 |
 | Browser journeys, on the built site | `npm run test:journeys` | 8 of 8 |
 | Production build | `npm run build` | Succeeds |
 | Replacing the old site on a server | GitHub, **Server** | Passes |
@@ -17,7 +17,7 @@ Run on December 31, 2026, on Windows 11 with Node.js 24, PostgreSQL 18, Next.js 
 | Journey | What people do in it |
 |---|---|
 | account | Change a name, picture, motion and password. Other devices are signed out |
-| admin | Claim ownership, set all four levels, staff roles, suspend, history. A G.O.D. makes a Skill that can dodge, and an administrator looks one up, adds it and removes it. The administrator also sets armor layers, who Spells reach, and which Spells grow |
+| admin | Claim ownership, set all four levels, staff roles, suspend, history. A G.O.D. makes a Skill that can dodge, and an administrator looks one up, adds it and removes it. The administrator also sets armor layers, who Spells reach, which Spells grow, and their bonuses and penalties |
 | community | Four people: Global Chat, the board with its six topics, replies, friends, private messages, notices, privacy, search, mute, report, block, pause, new topic, archive. Six screen widths from 360 to 1920 |
 | play | Write a World, draw a map, start a Campaign, invite two players, build Characters, a private percentile check, a fight, walk on the map, walk into a pressure plate that waits for the G.O.D., pause and resume one Character, favorite tools, a sheet in a second window, sheet sharing, a prepared group of Creatures, close the Session |
 | store | Bundle two Races and a file, delete a mistaken product, sell, buy with test payments, download, find the bought Races in the library, refund, subscribe, renew |
