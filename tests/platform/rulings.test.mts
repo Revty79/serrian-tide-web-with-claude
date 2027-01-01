@@ -124,7 +124,7 @@ test("23, 26, 27: from Master on, a caster always defends, and a success adds th
 async function burst(...more: Record<string, unknown>[]) {
   const id = await skill("Cinder Burst"), [row] = await rows<{ data: string }>("select data_json data from skill_extension where skill_id=$1 and extension_type='spell-construction'", [id]);
   const data = JSON.parse(row.data) as { containers: { effects: Record<string, unknown>[] }[] }, area = data.containers.find(c => c.effects.some(e => e.ruleId === "damage"))!;
-  area.effects = [{ id: "hurt", ruleId: "damage", quantity: 2, affects: "enemies" }, { id: "mend", ruleId: "healing", quantity: 2, healingScope: "full-body", affects: "allies" }, ...more];
+  area.effects = [{ id: "hurt", ruleId: "damage", quantity: 2, affects: "enemies" }, { id: "mend", ruleId: "healing", quantity: 2, fullBody: true, affects: "allies" }, ...more];
   await rows("update skill_extension set data_json=$2 where skill_id=$1 and extension_type='spell-construction'", [id, JSON.stringify(data)]);
 }
 /** Lets time pass until what this person started is ready to resolve. */

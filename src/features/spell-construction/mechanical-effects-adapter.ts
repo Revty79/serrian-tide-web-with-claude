@@ -126,7 +126,7 @@ function manualEffectFor(
       STRUCTURED_RUNTIME_FAMILIES.includes(rule.id)
         ? `${rule.name} (${rule.id}) needs an explicitly authored runtime Condition or Modifier, or Manual G.O.D. resolution.`
         : `${rule.name} (${rule.id}) is not automated by the current Mechanical Effects vocabulary.`,
-      `Quantity: ${effect.quantity}.`,
+      `Quantity: ${effect.quantity}${effect.fullBody ? ", for every part of the body" : ""}.`,
       `Rule definition: ${rule.definition}`,
       `Rule guidance: ${rule.usageGuidance}`,
       authoredDescription
@@ -174,17 +174,17 @@ function mechanicalEffectFor(located: LocatedSpellEffect): MechanicalEffect {
   if (!rule) throw new Error(`Unknown Spell effect rule ${JSON.stringify(effect.ruleId)}.`);
 
   if (effect.ruleId === "damage" && effect.damageApplication) {
-    const amount = `${effect.quantity} ${effect.damageType ? effect.damageType + " " : ""}damage`, when = effect.description?.trim();
+    const amount = `${effect.quantity} ${effect.damageType ? effect.damageType + " " : ""}damage${effect.fullBody ? " to every part of the body" : ""}`, when = effect.description?.trim();
     return effect.damageApplication === "weapon-hits"
       ? { kind: "manual", title: "Damage added to a weapon", description: [`Adds ${amount} to each hit with the chosen weapon while the Spell lasts.`, when].filter(Boolean).join("\n") }
       : { kind: "manual", title: "Damage that comes later", description: [`${amount}, only when this happens. Casting the Spell doesn't deal it.`, when].filter(Boolean).join("\n") };
   }
   if (effect.ruleId === "damage") {
-    return { kind: "health.damage", amount: effect.quantity, application: "localized" };
+    return { kind: "health.damage", amount: effect.quantity, application: effect.fullBody ? "full-body" : "localized" };
   }
   if (effect.ruleId === "healing") {
     // Unless it says that it heals the whole body, it starts with one part and moves on.
-    return { kind: "health.heal", amount: effect.quantity, scope: effect.healingScope === "full-body" ? "full-body" : "moves-on" };
+    return { kind: "health.heal", amount: effect.quantity, scope: effect.fullBody ? "full-body" : "moves-on" };
   }
   return manualEffectFor(effect, rule);
 }

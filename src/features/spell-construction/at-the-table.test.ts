@@ -99,6 +99,14 @@ test("who a part is for, and what it does, shows as a change without a price", (
   assert.deepEqual(changesAtTable(dart, sided).map(({ text, mana }) => [text, mana]), [["Damage: Cold", 0], ["Buff: allies only, Attack rolls", 0]]);
 });
 
+test("the full body costs double at the table too, and the server keeps it", () => {
+  const whole = edit(dart, copy => { copy.containers[0]!.effects[0]!.fullBody = true; }), hurt = everyPart(dart)[0]!, mana = calculateSpell(dart).breakdown.find(({ id }) => id === hurt.id)!.cost;
+  assert.deepEqual(changesAtTable(dart, whole).map(({ text, mana: more }) => [text, more]), [[`Damage: ${[hurt.damageType, "the whole body"].filter(Boolean).join(", ")}`, mana]]);
+  assert.deepEqual(changesAtTable(whole, dart).map(({ text, mana: less }) => [text, less]), [[`Damage: ${[hurt.damageType, "one part"].filter(Boolean).join(", ")}`, -mana]]);
+  assert.equal(tablePrice(whole, dart, "Novice").baseSpellManaCost - tablePrice(dart, dart, "Novice").baseSpellManaCost, mana);
+  assert.equal(everyPart(settleAtTable(whole, dart))[0]!.fullBody, true);
+});
+
 test("a bonus in successes costs twice as much as the same one in percent (owner, January 1, 2027)", () => {
   const percent = spell(box([attack])), successes = spell(box([withChange(attack, inSuccessesKey("attack"), "Flame Dart")]));
   const [does] = everyPart(successes);

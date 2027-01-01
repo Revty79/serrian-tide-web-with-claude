@@ -93,11 +93,8 @@ function ContainerPreview({
     const quantityDetail = rule?.cost.kind === "scalable"
       ? `${rule.quantityLabel ?? "Quantity"}: ${selection.quantity}`
       : undefined;
-    const healingDetail = selection.ruleId === "healing"
-      ? `Application: ${selection.healingScope === "full-body"
-        ? "the whole body, every injured part"
-        : "one part, and what is left moves on"}`
-      : undefined;
+    const healing = selection.ruleId === "healing";
+    const bodyDetail = selection.fullBody ? `Full body: every ${healing ? "injured " : ""}part` : healing ? "One part, and what is left moves on" : undefined;
     const damageDetail = selection.damageApplication === "weapon-hits"
       ? "Added to each hit with a weapon"
       : selection.damageApplication === "later"
@@ -108,7 +105,7 @@ function ContainerPreview({
     return {
       key: selection.id,
       name: rule?.name ?? selection.ruleId,
-      detail: [quantityDetail, damageDetail, healingDetail, again && (container.durations.length ? describeEachRound(again) : "Acts each Round while the Spell lasts"), sideDetail].filter(Boolean).join(" · ") || undefined,
+      detail: [quantityDetail, damageDetail, bodyDetail, again && (container.durations.length ? describeEachRound(again) : "Acts each Round while the Spell lasts"), sideDetail].filter(Boolean).join(" · ") || undefined,
       description: selection.description,
       cost: rule ? calculateEffectCost(rule.cost, selection) : 0,
     };

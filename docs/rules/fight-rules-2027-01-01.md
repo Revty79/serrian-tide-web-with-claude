@@ -209,7 +209,7 @@ Code: `inSurroundings` in `action-effect-plan-service.ts` and `surroundings` in 
 
 "Can we automate healing Spells? We automated damage causing Spells." "If it does not declare whole body healing, then it can be directed at any 1 body part, and moved to another if the effect is greater than the one part needs."
 
-- **A Spell for the whole body** gives its amount to every injured part, as [ruling 8](owner-rulings-2026-12-31.md) says. In the Spell creator that is **Healing Application: The whole body, every injured part**.
+- **A Spell for the whole body** gives its amount to every injured part, as [ruling 8](owner-rulings-2026-12-31.md) says. In the Spell creator that is **Body Application: Full body**, and it [costs double](#full-body-costs-double).
 - **Every other healing Spell starts with one part, and what that part doesn't need moves on** to the next, until it is used up or nothing is injured. No part gets more than it lost.
 - **The caster may choose the first part** under **Heal first**, in a fight and on the sheet.
 - It works by itself in a fight, on the sheet, for Creatures, over an area and in each Round that the Spell lasts.
@@ -222,3 +222,17 @@ What the owner left to us:
 - Salves, potions and abilities keep what they say: one part, or the whole body. Only a Spell moves on, in an Item too.
 
 Code: `applyMovingHealing` in `src/features/active-state/health-rules.ts`. The tests are named "A healing Spell …" and "Healing over an area …".
+
+## Full body costs double
+
+"We can do the double rule, but then we need to make sure that full body damage is doubled as well." "Actually any full body effect." "Whole body is an effect assignment, so if it's not set then it will drastically alter the spell cost."
+
+- **An effect for the full body costs twice its Mana.** Healing 5 costs 11 Mana for one part and 22 for the full body. Only that effect doubles, not the rest of the Spell.
+- **The setting decides, not the text of the Spell.** Without it, the effect is for one part.
+- Damage, Healing and Transfer Life Force have the setting: what else a Spell does isn't for one part of a body. It is in the Spell creator and in the tabletop calculator.
+- **Damage for the full body reaches every part once**, as [ruling 6](owner-rulings-2026-12-31.md) says. Armor counts in the parts it covers. Backlash does the same to the caster.
+- No Spell in the library had the setting when this was ruled, so no price changed.
+
+What the owner left to us: damage that is added to a weapon's hits can't be for the full body, because a weapon hits one place. Transferring life stays with the G.O.D., who sees that it is for every part.
+
+Code: `calculateEffectCost` in `src/features/spell-construction/engine/calculateSpell.ts`. The tests are named "… for the full body …".

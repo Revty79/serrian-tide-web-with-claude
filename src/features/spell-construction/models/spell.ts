@@ -23,6 +23,9 @@ export type SpellCastingSystem = (typeof SPELL_CASTING_SYSTEMS)[number];
 
 export type SpellSide = 'allies' | 'enemies';
 
+/** What lands on the parts of a body, so it can also be for the whole of it. */
+export const FULL_BODY_EFFECTS: readonly string[] = ['damage', 'healing', 'transfer-life-force'];
+
 export interface EffectSelection {
   id: string;
   ruleId: string;
@@ -36,7 +39,8 @@ export interface EffectSelection {
   /** Without this, everyone the Spell reaches. In combat, "allies" is the caster's
    * side with the caster, and "enemies" the other side. */
   affects?: SpellSide;
-  healingScope?: 'full-body' | 'area';
+  /** The amount counts for every part of the body instead of one. See FULL_BODY_EFFECTS. Costs double. */
+  fullBody?: true;
   /** Optional explicit consequence; the construction rule still owns calculation. */
   runtimeApplication?: {
     effect: ConditionApplyEffect | ModifierApplyEffect;

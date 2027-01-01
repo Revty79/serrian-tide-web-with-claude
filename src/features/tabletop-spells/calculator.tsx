@@ -12,7 +12,7 @@ import { calculateModifierCost, calculateRuleCost, calculateSpell } from "@/feat
 import { validateSpell } from "@/features/spell-construction/engine/validateSpell";
 import { adaptSpellToMechanicalEffects } from "@/features/spell-construction/mechanical-effects-adapter";
 import type { AddOnRule } from "@/features/spell-construction/models/rules";
-import type { EffectSelection, ModifierSelection, SpellCastingSystem, SpellContainer, SpellDocument } from "@/features/spell-construction/models/spell";
+import { FULL_BODY_EFFECTS, type EffectSelection, type ModifierSelection, type SpellCastingSystem, type SpellContainer, type SpellDocument } from "@/features/spell-construction/models/spell";
 import { createStableId } from "@/features/spell-construction/utilities/ids";
 import { createContainer, createEmptySpell, createModifierSelection } from "@/features/spell-construction/utilities/spellFactory";
 import { circumstanceOf, traditionOf, type KnownSpell, type ReadySpell, type SpellTable } from "./model";
@@ -212,8 +212,8 @@ function Part({ part, tools, set }: { part: EffectSelection; tools: Tools; set: 
     {other && <label className={styles.tick}><input type="checkbox" checked={successes} onChange={() => set(withChange(part, other, tools.name))}/> Successes instead of percent, for twice the Mana</label>}
     {part.ruleId === "damage" && <select className="st-control" aria-label="Damage Type" value={part.damageType ?? ""} onChange={event => set({ ...part, damageType: event.target.value || undefined })}>
       <option value="">No Damage Type</option>{types.map(type => <option key={type}>{type}</option>)}</select>}
-    {part.ruleId === "healing" && <select className="st-control" aria-label="Healing Application" value={part.healingScope === "full-body" ? "full-body" : ""} onChange={event => set({ ...part, healingScope: (event.target.value || undefined) as EffectSelection["healingScope"] })}>
-      <option value="">One part, and what is left moves on</option><option value="full-body">The whole body, every injured part</option></select>}
+    {FULL_BODY_EFFECTS.includes(part.ruleId) && part.damageApplication !== "weapon-hits" && <select className="st-control" aria-label={`Where this ${name} goes`} value={part.fullBody ? "full-body" : ""} onChange={event => set({ ...part, fullBody: event.target.value ? true : undefined })}>
+      <option value="">{part.ruleId === "healing" ? "One part, and what is left moves on" : "One part of the body"}</option><option value="full-body">{part.ruleId === "healing" ? "Full body: every injured part, for twice the Mana" : "Full body: every part, for twice the Mana"}</option></select>}
     <select className="st-control" aria-label={`Who this ${name} is for`} value={part.affects ?? ""} onChange={event => set({ ...part, affects: (event.target.value || undefined) as EffectSelection["affects"] })}>
       <option value="">Everyone</option><option value="allies">Allies only</option><option value="enemies">Enemies only</option></select>
   </Row>;

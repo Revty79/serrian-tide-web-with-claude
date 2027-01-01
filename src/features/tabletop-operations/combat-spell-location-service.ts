@@ -18,7 +18,8 @@ export async function resolveSpellHitLocationsInTransaction(tx: Tx, encounterId:
   const effects = [];
   for (const effect of proposal.effects) {
     const authored = object(effect.authoredValue), instruction = object(authored.instruction);
-    if (instruction.hitLocationMode !== "standard-roll" || effect.status === "declined") { effects.push(effect); continue; }
+    // Damage to the full body needs no place.
+    if (instruction.hitLocationMode !== "standard-roll" || object(authored.effect).application === "full-body" || effect.status === "declined") { effects.push(effect); continue; }
     if (!roll) {
       // The G.O.D. let it work without a roll, so they say where it hits too.
       effects.push({ ...effect, applicationSupported: false, godReviewRequired: true, status: "requires-god-ruling" as const, amendmentReason: "Without a roll, the G.O.D. chooses the hit location." });

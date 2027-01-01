@@ -194,7 +194,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
       switch(effect?.kind){
         case "condition.apply":return "Apply "+effect.name+side;
         case "modifier.apply":return effect.label+side;
-        case "health.damage":return "Base damage "+effect.amount+side;
+        case "health.damage":return "Base damage "+effect.amount+(effect.application==="full-body"?" to every part of the body":"")+side;
         case "health.heal":return "Base healing "+effect.amount+(effect.scope==="full-body"?" in every injured part":effect.scope==="moves-on"?" in one part, and what is left moves on":"")+side;
         case "manual":return manualPart(effect.title).name+side+" (by the G.O.D.)";
         default:return instruction.revival?"Back to life (by the G.O.D.)":"G.O.D. review";

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { calculateSpell } from "./engine/calculateSpell";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
@@ -20,7 +21,7 @@ function effect(
   id: string,
   ruleId: string,
   quantity: number,
-  options: Pick<EffectSelection, "description" | "healingScope"> = {},
+  options: Pick<EffectSelection, "description" | "fullBody" | "damageApplication"> = {},
 ): EffectSelection {
   return { id, ruleId, quantity, description: options.description ?? "", ...options };
 }
@@ -80,14 +81,12 @@ test("Damage quantities 1 and 7 map directly to separate localized health.damage
 // The owner's ruling of January 1, 2027: only a Spell that declares whole-body healing heals the whole body.
 test("healing is for one part and moves on, unless the Spell says that it heals the whole body", () => {
   const result = requireValid(adaptSpellToMechanicalEffects(spellWith(container("root", [
-    effect("heal-full", "healing", 7, { healingScope: "full-body" }),
-    effect("heal-area", "healing", 7, { healingScope: "area" }),
+    effect("heal-full", "healing", 7, { fullBody: true }),
     effect("heal-unsaid", "healing", 7),
   ]))));
 
   assert.deepEqual(result.effects.map(({ definition }) => definition.effect), [
     { kind: "health.heal", amount: 7, scope: "full-body" },
-    { kind: "health.heal", amount: 7, scope: "moves-on" },
     { kind: "health.heal", amount: 7, scope: "moves-on" },
   ]);
 });
@@ -135,9 +134,7 @@ test("unknown rules and invalid quantities invalidate the whole adaptation inste
 });
 
 test("effect identity, source metadata, container paths, and preorder traversal remain deterministic", () => {
-  const nested = container("nested", [effect("nested-heal", "healing", 3, {
-    healingScope: "area",
-  })]);
+  const nested = container("nested", [effect("nested-heal", "healing", 3)]);
   const spell = spellWith(
     container("first-root", [
       effect("first-damage", "damage", 1),
@@ -166,7 +163,7 @@ test("effect identity, source metadata, container paths, and preorder traversal 
 test("duplicate effect occurrence IDs are corruption and never silently merge", () => {
   const result = adaptSpellToMechanicalEffects(spellWith(
     container("root", [effect("duplicate", "damage", 1)]),
-    container("other-root", [effect("duplicate", "healing", 1, { healingScope: "area" })]),
+    container("other-root", [effect("duplicate", "healing", 1)]),
   ));
   assert.equal(result.valid, false);
   assert.deepEqual(result.effects, []);
@@ -174,29 +171,29 @@ test("duplicate effect occurrence IDs are corruption and never silently merge", 
   assert.ok(result.issues.some(({ code }) => code === "duplicate-effect-id"));
 });
 
-test("cloned effects receive one new stable identity that adaptation preserves with Healing Application", () => {
+test("cloned effects receive one new stable identity that adaptation preserves with its Full Body setting", () => {
   const original = container("original", [
-    effect("original-heal", "healing", 6, { healingScope: "area" }),
+    effect("original-heal", "healing", 6, { fullBody: true }),
   ]);
   const cloned = cloneContainerWithNewIds(original);
   const clonedEffect = cloned.effects[0]!;
   assert.notEqual(clonedEffect.id, "original-heal");
-  assert.equal(clonedEffect.healingScope, "area");
+  assert.equal(clonedEffect.fullBody, true);
 
   const result = requireValid(adaptSpellToMechanicalEffects(spellWith(cloned)));
   assert.equal(result.effects[0]!.spellEffectId, clonedEffect.id);
 });
 
-test("schema v7 round-trips Healing Application and does not alter non-Healing effects", () => {
+test("schema v7 round-trips a Full Body effect and does not alter the others", () => {
   const spell = spellWith(container("root", [
-    effect("healing", "healing", 7, { healingScope: "full-body" }),
+    effect("healing", "healing", 7, { fullBody: true }),
     effect("damage", "damage", 2),
   ]));
   const parsed = parseSpellDocument(JSON.stringify(spell));
 
   assert.equal(parsed.schemaVersion, 7);
-  assert.equal(parsed.containers[0]!.effects[0]!.healingScope, "full-body");
-  assert.equal("healingScope" in parsed.containers[0]!.effects[1]!, false);
+  assert.equal(parsed.containers[0]!.effects[0]!.fullBody, true);
+  assert.equal("fullBody" in parsed.containers[0]!.effects[1]!, false);
   assert.deepEqual(parsed.containers[0]!.effects[1], spell.containers[0]!.effects[1]);
 });
 
@@ -206,17 +203,17 @@ test("schema-v6 Healing decodes to v7 without inventing an application", () => {
   const parsed = parseSpellDocument(JSON.stringify(legacy));
 
   assert.equal(parsed.schemaVersion, 7);
-  assert.equal(parsed.containers[0]!.effects[0]!.healingScope, undefined);
+  assert.equal(parsed.containers[0]!.effects[0]!.fullBody, undefined);
   const result = requireValid(adaptSpellToMechanicalEffects(parsed));
   assert.deepEqual(result.effects[0]!.definition.effect, { kind: "health.heal", amount: 5, scope: "moves-on" });
 });
 
-test("progressive change serialization preserves Healing Application", () => {
+test("progressive change serialization preserves the Full Body setting", () => {
   const spell = spellWith(container("root", [effect("base", "damage", 1)]));
   spell.progressive.milestones.find(({ level }) => level === "Novice")!.changes = [{
     kind: "add-effect",
     containerId: "root",
-    effect: effect("progressive-heal", "healing", 4, { healingScope: "area" }),
+    effect: effect("progressive-heal", "healing", 4, { fullBody: true }),
   }];
   const parsed = parseSpellDocument(JSON.stringify(spell));
   const change = parsed.progressive.milestones
@@ -224,7 +221,7 @@ test("progressive change serialization preserves Healing Application", () => {
 
   assert.equal(change.kind, "add-effect");
   if (change.kind !== "add-effect") assert.fail("Expected an add-effect change.");
-  assert.equal(change.effect.healingScope, "area");
+  assert.equal(change.effect.fullBody, true);
 });
 
 test("progressive adaptation uses the existing resolver for tier additions and changed quantities", () => {
@@ -233,7 +230,7 @@ test("progressive adaptation uses the existing resolver for tier additions and c
   spell.progressive.milestones.find(({ level }) => level === "Novice")!.changes = [{
     kind: "add-effect",
     containerId: "root",
-    effect: effect("novice-heal", "healing", 4, { healingScope: "area" }),
+    effect: effect("novice-heal", "healing", 4),
   }];
   spell.progressive.milestones.find(({ level }) => level === "Master")!.changes = [{
     kind: "set-effect",
@@ -272,18 +269,29 @@ test("malformed progressive additions that duplicate an inherited effect ID are 
   assert.ok(result.issues.some(({ code }) => code === "duplicate-effect-id"));
 });
 
-test("authoring and preview expose Healing Application only as structured Spell data", () => {
-  const editor = readFileSync(
-    "src/app/heavens/skills/spell/spell-container-editor.tsx",
-    "utf8",
-  );
-  const preview = readFileSync("src/app/heavens/skills/spell-preview.tsx", "utf8");
-  assert.match(editor, /effect\.ruleId === "healing"/);
-  assert.match(editor, /Healing Application/);
-  assert.match(editor, /One part, and what is left moves on/);
-  assert.match(editor, /The whole body, every injured part/);
-  assert.match(preview, /selection\.healingScope/);
-  assert.match(preview, /Application:/);
+// The owner's ruling of January 1, 2027: "we can do the double rule" and "actually any full body effect".
+test("an effect for the full body costs double, and only that effect", () => {
+  const mana = (...effects: EffectSelection[]) => calculateSpell(spellWith(container("root", effects))).totals.effects;
+  assert.deepEqual([mana(effect("heal", "healing", 5)), mana(effect("heal", "healing", 5, { fullBody: true }))], [11, 22]);
+  assert.deepEqual([mana(effect("hurt", "damage", 1)), mana(effect("hurt", "damage", 1, { fullBody: true }))], [3, 6]);
+  assert.equal(mana(effect("hurt", "damage", 5, { fullBody: true }), effect("heal", "healing", 5), effect("transfer", "transfer-life-force", 2, { fullBody: true })), 22 + 11 + 12);
+});
+
+test("damage for the full body reaches every part, and everything else says so", () => {
+  const does = (options: Pick<EffectSelection, "fullBody" | "damageApplication">, ruleId = "damage") => requireValid(adaptSpellToMechanicalEffects(spellWith(container("root", [effect("one", ruleId, 4, options)])))).effects[0]!.definition.effect;
+  assert.deepEqual(does({ fullBody: true }), { kind: "health.damage", amount: 4, application: "full-body" });
+  assert.deepEqual(does({}), { kind: "health.damage", amount: 4, application: "localized" });
+  assert.match(JSON.stringify(does({ fullBody: true, damageApplication: "later" })), /4 damage to every part of the body, only when this happens/);
+  assert.match(JSON.stringify(does({ fullBody: true }, "transfer-life-force")), /Quantity: 4, for every part of the body/);
+});
+
+test("only what lands on a body can be for the full body, and an older Spell keeps its setting", () => {
+  const read = (part: object) => parseSpellDocument(JSON.stringify(spellWith(container("root", [part as EffectSelection])))).containers[0]!.effects[0]!;
+  for (const ruleId of ["damage", "healing", "transfer-life-force"]) assert.equal(read(effect("one", ruleId, 1, { fullBody: true })).fullBody, true);
+  for (const wrong of [effect("one", "buff", 1, { fullBody: true }), { ...effect("one", "damage", 1), fullBody: false }, effect("one", "damage", 1, { fullBody: true, damageApplication: "weapon-hits" })]) assert.throws(() => read(wrong));
+  const older = read({ ...effect("one", "healing", 5), healingScope: "full-body" });
+  assert.deepEqual([older.fullBody, "healingScope" in older], [true, false]);
+  assert.deepEqual(["fullBody", "healingScope"].map(key => key in read({ ...effect("one", "healing", 5), healingScope: "area" })), [false, false]);
 });
 
 test("adapter is pure translation with no database, Mana, or Active Health mutation dependency", () => {

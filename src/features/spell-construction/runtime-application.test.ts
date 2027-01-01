@@ -50,7 +50,7 @@ for (const duration of ['instantaneous', 'absent', 'ambiguous']) test(`${duratio
   assert.equal(effect.kind, 'manual'); assert.match(JSON.stringify(effect), /Manual G.O.D./);
 });
 test('native Healing application is retained; a duration alone never invents periodic ticks', () => {
-  const spell = document('healing'); spell.containers[0].effects[0].healingScope = 'area';
+  const spell = document('healing');
   assert.deepEqual(adaptSpellToMechanicalEffects(spell).effects[0].definition.effect, { kind: 'health.heal', scope: 'moves-on', amount: 1 });
 });
 test('progressive runtime replacement is deeply frozen and active Concentration changes original-base costs', () => {

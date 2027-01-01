@@ -1278,6 +1278,40 @@ test("M11: a Spell with Backlash that fails hits its caster with its own damage,
   assert.deepEqual([done.roll.succeeded, done.backlash, done.automaticEffects.map(e => e.targetCharacterId), await lost(mage, friend)], [false, true, [mage, mage], [5, 0]]);
 });
 
+test("A Spell that hurts the full body reaches every part once, costs double, and strikes back the same way", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
+  const begin = async (roll: number, fullBody?: true) => {
+    await rewrite([{ quantity: 3, ...fullBody ? { fullBody } : {} }], "Combat Round", 0, [{ ruleId: "backlash-risk" }]);
+    const mage = await caster("Mage", { spell: "Cinder Burst" }), foe = await character("Foe", "god", { CON: 60 }, true);
+    await rows("update campaign_character_attribute set value=60 where character_id=$1 and attribute_key='CON'", [mage]);
+    await open(mage, foe); await start({ character: mage, side: "ally" }, { character: foe, side: "enemy" });
+    await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+    await order({ op: "affect", actor: mage, name: "Dazzled", what: "next:attack", amount: -50, lasts: "scene", reason: "Dust" }); dice.length = 0; dice.push(roll);
+    const review = await cast(mage, "Cinder Burst", foe); await land(mage, foe); dice.length = 0;
+    return { mage, foe, review, mana: review.resources.find(({ name }) => name.endsWith("mana"))!.amount };
+  };
+  const one = await begin(95), whole = await begin(95, true);
+  // Three points of damage cost 7 Mana, and 7 more for the full body. The caster's level lowers the whole Spell.
+  assert.ok(Number(whole.mana) > Number(one.mana)); assert.deepEqual(whole.review.effects, ["Base damage 3 to every part of the body"]);
+  const [[, amount], ...others] = await hurt(one.foe);
+  assert.deepEqual(others, []); assert.ok(Number(amount) >= 3);
+  assert.deepEqual(Object.fromEntries(await hurt(whole.foe)), Object.fromEntries(["Head", "Left Arm", "Right Arm", "Torso", "Left Leg", "Right Leg"].map(name => [name, amount])));
+  assert.deepEqual(await lost(whole.foe), [6 * Number(amount)]);
+
+  const back = await begin(15, true);
+  assert.deepEqual([back.review.backlash, await lost(back.mage, back.foe), (await hurt(back.mage)).map(([, taken]) => taken)], [[3], [18, 0], [3, 3, 3, 3, 3, 3]]);
+
+  // On the sheet as well.
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "ann", { CON: 60 });
+  const [{ allocation }] = await rows<{ allocation: number }>("select a.id allocation from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name='Cinder Burst'", [mage]);
+  const request = (groups: Record<string, number[]> = {}) => ({ casterCharacterId: mage, source: { kind: "catalog" as const, allocationId: allocation }, selections: { targetGroups: groups, applications: {} } });
+  const { plan } = await db.transaction(tx => prepareCharacterSpellCastInTransaction(tx, request(), "ann"));
+  dice.push(95);
+  await db.transaction(tx => executeCharacterSpellCastInCallerTransaction(tx, request({ [plan.targetGroups[0].id]: [friend] }), "ann", true));
+  const even = (await hurt(friend)).map(([, taken]) => taken);
+  assert.deepEqual([even.length, new Set(even).size], [6, 1]);
+});
+
 test("M11: when a Spell without damage strikes back, the G.O.D. says what it does to its caster", async () => {
   await rewrite([{ ruleId: "healing", damageType: undefined, quantity: 2 }], "Combat Round", 0, [{ ruleId: "backlash-risk" }]);
   const { dice } = await import("../fixtures/table.mjs"), { readActiveManaInTransaction } = await import("@/features/active-state/active-mana-service");

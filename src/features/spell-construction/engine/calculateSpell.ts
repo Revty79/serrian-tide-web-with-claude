@@ -51,10 +51,11 @@ export function calculateRuleCost(formula: CostFormula, quantity = 1): number {
   return formula.baseCost + increments * formula.additionalIncrementCost;
 }
 
-/** A bonus or penalty that counts in successes instead of percent costs twice as much (the owner, January 1, 2027). */
-export function calculateEffectCost(formula: CostFormula, { quantity, runtimeApplication }: Pick<EffectSelection, 'quantity' | 'runtimeApplication'>): number {
+/** The owner, January 1, 2027: a bonus or penalty that counts in successes instead of percent costs twice as much,
+ * and so does every effect for the full body. */
+export function calculateEffectCost(formula: CostFormula, { quantity, runtimeApplication, fullBody }: Pick<EffectSelection, 'quantity' | 'runtimeApplication' | 'fullBody'>): number {
   const does = runtimeApplication?.effect;
-  return calculateRuleCost(formula, quantity) * (does?.kind === 'modifier.apply' && inSuccesses(does) ? 2 : 1);
+  return calculateRuleCost(formula, quantity) * (does?.kind === 'modifier.apply' && inSuccesses(does) ? 2 : 1) * (fullBody ? 2 : 1);
 }
 
 export function calculateModifierCost(rule: ModifierRule, quantity: number): number {

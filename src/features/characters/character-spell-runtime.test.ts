@@ -38,9 +38,9 @@ function effect(
   id: string,
   ruleId: string,
   quantity = 1,
-  healingScope?: "full-body" | "area",
+  fullBody?: true,
 ): EffectSelection {
-  return { id, ruleId, quantity, description: "", healingScope };
+  return { id, ruleId, quantity, description: "", ...fullBody ? { fullBody } : {} };
 }
 
 function container(
@@ -222,7 +222,7 @@ test("complete Spell validation errors block casting while warnings remain visib
 test("an adapter-invalid duplicate effect identity blocks casting before Mana use", () => {
   const spell = spellWith(
     container("one", [effect("duplicate", "damage")]),
-    container("two", [effect("duplicate", "healing", 1, "full-body")]),
+    container("two", [effect("duplicate", "healing", 1, true)]),
   );
   const plan = planSpellCast({ source: source(spell), caster: caster() });
   assert.equal(plan.status, "invalid");
@@ -329,7 +329,7 @@ test("Full Body Healing changes Total and all damaged Pools", () => {
     ],
   });
   const plan = planSpellCast({
-    source: source(spellWith(container("root", [effect("heal", "healing", 5, "full-body")]))),
+    source: source(spellWith(container("root", [effect("heal", "healing", 5, true)]))),
     caster: caster(),
     selections: selections({ root: [2] }),
     targets: [damaged],
@@ -350,7 +350,7 @@ test("Area Healing changes only the selected actual Pool, and Total by the same 
     ],
   });
   const plan = planSpellCast({
-    source: source(spellWith(container("root", [effect("heal", "healing", 5, "area")]))),
+    source: source(spellWith(container("root", [effect("heal", "healing", 5)]))),
     caster: caster(),
     selections: selections({ root: [2] }, {
       [getSpellCastApplicationKey("heal", 2)]: { poolKey: "head" },
@@ -399,7 +399,7 @@ test("effects in one Target container share one group and nested Target override
   const nested = container("inner", [effect("inner-damage", "damage")]);
   const outer = container("outer", [
     effect("outer-damage", "damage"),
-    effect("outer-heal", "healing", 1, "full-body"),
+    effect("outer-heal", "healing", 1, true),
   ], { children: [nested] });
   const plan = planSpellCast({
     source: source(spellWith(outer)),
@@ -452,7 +452,7 @@ test("Multi-Target is a capacity, permits fewer targets, and rejects excess or d
 });
 
 test("Self range objectively targets only the caster", () => {
-  const spell = spellWith(container("self-root", [effect("heal", "healing", 2, "full-body")], {
+  const spell = spellWith(container("self-root", [effect("heal", "healing", 2, true)], {
     rangeRuleId: "self",
   }));
   const plan = planSpellCast({
@@ -638,7 +638,7 @@ test("a caster short of Mana can risk their life: 25 Mana for a hit point, and o
 });
 
 test("the casting roll picks the part that is hit, and its successes count", () => {
-  const spell = spellWith(container("root", [effect("hurt", "damage", 2), effect("mend", "healing", 2, "area")]));
+  const spell = spellWith(container("root", [effect("hurt", "damage", 2), effect("mend", "healing", 2)]));
   const plan = (roll?: number, changed = spell) => planSpellCast({
     source: source(changed), caster: caster(), targets: [target(2, "Target")], check: { label: "Bolt", target: 40, fromGod: false },
     selections: selections({ root: [2] }, { "mend:2": { poolKey: "head" } }),
@@ -662,7 +662,7 @@ test("a failed Spell with Backlash Risk strikes back, also when it was for someo
     selections: selections(Object.fromEntries(roots.map(({ id }) => [id, [2]]))), roll: resolvePercentileCheck({ originalTarget: 40, resultTotal: roll }),
   });
   const reached = ({ ready, issues, automaticApplications, manualEffects }: SpellCastPlan) => [ready, issues, automaticApplications.map(({ targetCharacterId }) => targetCharacterId), manualEffects.length];
-  const heals = container("mend", [effect("heal", "healing", 2, "full-body")]), hurts = container("hurt", [effect("burn", "damage", 3)]);
+  const heals = container("mend", [effect("heal", "healing", 2, true)]), hurts = container("hurt", [effect("burn", "damage", 3)]);
   assert.deepEqual(reached(plan(90, heals)), [true, [], [2], 0]);
   // What happens to the caster of a Spell without damage is for the G.O.D.
   assert.deepEqual(reached(plan(2, heals)), [true, [], [], 1]);

@@ -8,6 +8,7 @@ import {
   type PractitionerLevel,
 } from "./models/rules";
 import {
+  FULL_BODY_EFFECTS,
   SPELL_SCHEMA_VERSION,
   SPELL_CASTING_SYSTEMS,
   TRADITIONS,
@@ -74,11 +75,8 @@ function isEffectSelection(value: unknown): boolean {
   if (!isSelection(value) || !isRecord(value)) return false;
   if (value.damageApplication !== undefined && (value.ruleId !== "damage" || value.damageApplication !== "weapon-hits" && value.damageApplication !== "later")) return false;
   if (value.affects !== undefined && value.affects !== "allies" && value.affects !== "enemies") return false;
-  if (value.healingScope === undefined) return true;
-  return (
-    value.ruleId === "healing" &&
-    (value.healingScope === "full-body" || value.healingScope === "area")
-  );
+  if (value.fullBody !== undefined && (value.fullBody !== true || !FULL_BODY_EFFECTS.includes(value.ruleId as string) || value.damageApplication === "weapon-hits")) return false;
+  return value.healingScope === undefined || value.ruleId === "healing" && (value.healingScope === "full-body" || value.healingScope === "area");
 }
 
 function isContainer(value: unknown): value is SpellContainer {
@@ -124,7 +122,8 @@ function normalizeScaledSelection(
   };
 }
 
-function normalizeEffect(effect: EffectSelection): EffectSelection {
+/** Spells saved before January 2027 say healingScope instead of fullBody. */
+function normalizeEffect({ healingScope, ...effect }: EffectSelection & { healingScope?: "full-body" | "area" }): EffectSelection {
   const runtimeApplication = normalizeSpellRuntimeApplication(effect.ruleId, effect.runtimeApplication);
   if (effect.damageType !== undefined && effect.ruleId !== "damage") {
     throw new Error("Damage Type belongs only to a Spell Damage effect.");
@@ -132,6 +131,7 @@ function normalizeEffect(effect: EffectSelection): EffectSelection {
   return {
     ...effect,
     description: effect.description ?? "",
+    ...(healingScope === "full-body" ? { fullBody: true as const } : {}),
     ...(runtimeApplication === undefined ? {} : { runtimeApplication }),
     ...(effect.damageType === undefined ? {} : {
       damageType: normalizeDamageTypes(effect.damageType, { multiple: true, label: "Spell Damage Type" }),

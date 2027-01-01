@@ -6,9 +6,10 @@ import { serrianTideRules } from "@/features/spell-construction/data/spellRules"
 import { changeOf, changesFor, inSuccessesKey, resizedPart, withChange } from "@/features/spell-construction/at-the-table";
 import { calculateEffectCost, calculateRuleCost } from "@/features/spell-construction/engine/calculateSpell";
 import type { AddOnRule } from "@/features/spell-construction/models/rules";
-import type {
-  ScaledAddOnSelection,
-  SpellContainer,
+import {
+  FULL_BODY_EFFECTS,
+  type ScaledAddOnSelection,
+  type SpellContainer,
 } from "@/features/spell-construction/models/spell";
 import { createContainer } from "@/features/spell-construction/utilities/spellFactory";
 import { createStableId } from "@/features/spell-construction/utilities/ids";
@@ -107,6 +108,8 @@ function EffectSelectionEditor({
               damageApplication: event.target.value === "weapon-hits" || event.target.value === "later"
                 ? event.target.value
                 : undefined,
+              // A weapon hits one place.
+              ...(event.target.value === "weapon-hits" ? { fullBody: undefined } : {}),
             })}
           >
             <option value="">When the Spell is cast</option>
@@ -132,20 +135,13 @@ function EffectSelectionEditor({
         </select>
       </GuidedField>
 
-      {effect.ruleId === "healing" ? (
-        <label>
-          <span>Healing Application</span>
-          <select
-            value={effect.healingScope === "full-body" ? "full-body" : ""}
-            onChange={(event) => onChange({
-              ...effect,
-              healingScope: event.target.value === "full-body" ? "full-body" : undefined,
-            })}
-          >
-            <option value="">One part, and what is left moves on</option>
-            <option value="full-body">The whole body, every injured part</option>
+      {FULL_BODY_EFFECTS.includes(effect.ruleId) && effect.damageApplication !== "weapon-hits" ? (
+        <GuidedField label="Body Application" help="One part of the body, or the full body: then every part gets the whole amount. An effect for the full body costs twice the Mana.">
+          <select value={effect.fullBody ? "full-body" : ""} onChange={(event) => onChange({ ...effect, fullBody: event.target.value ? true : undefined })}>
+            <option value="">{effect.ruleId === "healing" ? "One part, and what is left moves on" : "One part"}</option>
+            <option value="full-body">{effect.ruleId === "healing" ? "Full body: every injured part" : "Full body: every part"}</option>
           </select>
-        </label>
+        </GuidedField>
       ) : null}
 
       {STRUCTURED_RUNTIME_FAMILIES.includes(effect.ruleId) ? <details>

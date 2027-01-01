@@ -100,8 +100,8 @@ function itemPlan(effects: readonly MechanicalEffect[]) {
   });
 }
 
-function spellEffect(id: string, ruleId: string, quantity = 1, healingScope?: "full-body" | "area"): EffectSelection {
-  return { id, ruleId, quantity, description: "", ...(healingScope ? { healingScope } : {}) };
+function spellEffect(id: string, ruleId: string, quantity = 1, fullBody?: true): EffectSelection {
+  return { id, ruleId, quantity, description: "", ...(fullBody ? { fullBody } : {}) };
 }
 
 function spellWith(...effects: EffectSelection[]): SpellDocument {
@@ -240,7 +240,7 @@ test("12.14 Item Condition and Modifier effects still plan without mutating Heal
 test("12.15 Spell Health mappings remain objective and unchanged", () => {
   const result = requireValidSpell(spellWith(
     spellEffect("damage", "damage", 3),
-    spellEffect("healing", "healing", 2, "full-body"),
+    spellEffect("healing", "healing", 2, true),
   ));
   assert.deepEqual(result.effects.map(({ definition }) => definition.effect.kind), ["health.damage", "health.heal"]);
 });

@@ -100,9 +100,9 @@ export const everyPart = (spell: Pick<SpellDocument, "containers">): EffectSelec
 export function settleAtTable(sent: SpellDocument, known: SpellDocument | null): SpellDocument {
   const had = new Map(known ? everyPart(known).map(part => [part.id, part]) : []), name = known?.name ?? sent.name.trim();
   const settle = (container: SpellContainer): SpellContainer => ({ ...container, children: container.children.map(settle), effects: container.effects.map(part => {
-    const own = had.get(part.id), { affects, damageType, healingScope } = part;
-    const chosen = { ...affects ? { affects } : {}, ...damageType ? { damageType } : {}, ...healingScope ? { healingScope } : {} };
-    if (own?.ruleId === part.ruleId) return resized({ ...without(own, "affects", "damageType", "healingScope"), ...chosen }, part.quantity, name, own);
+    const own = had.get(part.id), { affects, damageType, fullBody } = part;
+    const chosen = { ...affects ? { affects } : {}, ...damageType ? { damageType } : {}, ...fullBody ? { fullBody } : {} };
+    if (own?.ruleId === part.ruleId) return resized({ ...without(own, "affects", "damageType", "fullBody"), ...chosen }, part.quantity, name, own);
     return withChange({ id: part.id, ruleId: part.ruleId, quantity: part.quantity, ...chosen }, changeOf(part), name);
   }) });
   return structuredClone({ ...without(known ?? sent, "calculation"), name, containers: sent.containers.map(settle), modifiers: sent.modifiers.filter(({ ruleId }) => ruleId !== "progressive-spell"), progressive: createEmptyProgressiveSpellData() });
@@ -118,16 +118,16 @@ const sizes = (spell: SpellDocument) => new Map<string, string>([...everyContain
     ...entry.multiTarget ? [[`${entry.id}:multi-target`, String(entry.multiTarget.additionalTargets)] as const] : [],
   ] : [],
 ]));
-const notes = (spell: SpellDocument) => new Map(everyPart(spell).map(part => [part.id, [part.damageType, part.affects && `${part.affects} only`,
-  part.ruleId !== "healing" ? "" : part.healingScope === "full-body" ? "the whole body" : "one part, and what is left moves on", changesFor(part.ruleId).find(({ key }) => key === changeOf(part))?.label].filter(Boolean).join(", ")]));
+const notes = (spell: SpellDocument, other: SpellDocument, whole = new Set(everyPart(other).filter(({ fullBody }) => fullBody).map(({ id }) => id))) => new Map(everyPart(spell).map(part => [part.id, [part.damageType, part.affects && `${part.affects} only`,
+  part.fullBody ? "the whole body" : part.ruleId === "healing" ? "one part, and what is left moves on" : whole.has(part.id) && "one part", changesFor(part.ruleId).find(({ key }) => key === changeOf(part))?.label].filter(Boolean).join(", ")]));
 
 /** Everything that is different, each with what it adds to the cost or takes off. */
 export function changesAtTable(from: SpellDocument, to: SpellDocument): TableChange[] {
-  const lines = (spell: SpellDocument) => {
-    const size = sizes(spell), note = notes(spell);
+  const lines = (spell: SpellDocument, other: SpellDocument) => {
+    const size = sizes(spell), note = notes(spell, other);
     return new Map(calculateSpell(spell).breakdown.map(({ id, label, cost }) => [id, { label, mana: cost, size: size.get(id) ?? "", note: note.get(id) ?? "" }]));
   };
-  const was = lines(from), now = lines(to), many = ({ label, size }: { label: string; size: string }) => size && size !== "1" && size !== "base size" ? `${label} ${size}` : label;
+  const was = lines(from, to), now = lines(to, from), many = ({ label, size }: { label: string; size: string }) => size && size !== "1" && size !== "base size" ? `${label} ${size}` : label;
   return [
     ...[...was].flatMap(([id, before]): TableChange[] => {
       const after = now.get(id);
