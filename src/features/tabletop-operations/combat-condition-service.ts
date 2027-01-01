@@ -102,7 +102,6 @@ export async function ruleCombatConditionInTransaction(tx: Tx, encounterId: numb
       if (state.status === "dead" || state.status === "defeated") throw new Error("Recorded death requires an explicit source-linked revival effect; a generic condition ruling cannot bypass it.");
       for (const blocker of combatBlockers(local).filter((entry) => !entry.resolvedAt)) {
         if (blocker.conditionId !== undefined) await assertBoundConditionEnded(changeTx, input.participantId, local, blocker.conditionId);
-        if (blocker.evidence?.rule === "temporary-revival-expired") throw new Error("Resolve the source-linked stabilization ruling before restoring participation.");
       }
       const health = input.participantId > 0 ? await readActiveHealthInTransaction(changeTx, input.participantId, member.npcKind ?? "race") : null;
       const maximum = health?.anatomy.totalMaximumHp ?? object(object(member.snapshot).core).totalHp;

@@ -10,6 +10,8 @@ import {resolveDeclaredDefensesIfReadyInTransaction,ruleOnDefenseInterventionInT
 import {generateActionEffectPlanInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
   ruleIncomingActionEffectInTransaction,confirmActionEffectRulingInTransaction,declineActionEffectPlanInTransaction,withholdActionEffectsInTransaction,resolveManualActionEffectInTransaction} from "@/features/tabletop-operations/action-effect-plan-service";
 import {commitFirearmAttackTriggerInTransaction,fireFirearmAttackInTransaction,finalizeFirearmAttackConsequencesInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
+import {reviveInTransaction} from "@/features/tabletop-operations/combat-spell-recovery-service";
+import type {Revival} from "@/features/tabletop-operations/combat-recovery-spells";
 import {reconcileFirearmPreparationAfterResponderInTransaction} from "@/features/tabletop-operations/firearm-readiness-service";
 import {controller} from "./source";
 import {runtime} from "./clock";
@@ -17,16 +19,18 @@ import {endWork} from "./contact";
 import {site} from "./admission";
 import {areas} from "./magic";
 import {sizeKey,stance} from "./landing";
+import {syncConditions} from "./conditions";
 import {actor,unresolved,type Battle,type Entry,type Work} from "./state";
 import type {Order} from "./model";
 
 async function effects(tx:Tx,b:Battle,plan:number){
-  const result=await rows<{lasting:ModifierApplyEffect|ConditionApplyEffect|null;title:string|null;description:string|null;choice:boolean;original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
+  const result=await rows<{lasting:ModifierApplyEffect|ConditionApplyEffect|null;title:string|null;description:string|null;revival:Revival|null;choice:boolean;original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
     authored_value_json#>>'{incomingOriginalEffect,kind}' as original,
     authored_value_json#>>'{incomingOriginalEffect,amount}' as base,
     final_value_json#>>'{effect,amount}' as final,
     case when effect_type in ('modifier.apply','condition.apply') then coalesce(final_value_json,authored_value_json)->'effect' end as lasting,
     authored_value_json#>>'{effect,title}' as title,authored_value_json#>>'{effect,description}' as description,
+    authored_value_json#>'{instruction,revival}' as revival,
     jsonb_exists(coalesce(authored_value_json,'{}'::jsonb),'allocationBoundaryKey') as choice,
     authored_value_json#>'{incomingEffectResolution,issues}' as explanation,
     target_participant_id target,applied_result_json->>'summary' summary,amendment_reason reason,
@@ -38,7 +42,7 @@ async function effects(tx:Tx,b:Battle,plan:number){
     // What a bonus, a penalty or a condition does, in words.
     change:lasting?lasting.kind==="modifier.apply"?modifierChange(lasting):lasting.description||lasting.name:undefined,
     waiting:e.status==="requires-god-ruling"||e.status==="approved"&&!e.supported,
-    manual:e.kind==="manual"&&!e.original?manualPart(title??"Something to do by hand",description??""):undefined,
+    manual:e.kind==="manual"&&!e.original&&!e.revival?manualPart(title??"Something to do by hand",description??""):undefined,
     explanation:Array.isArray(explanation)?explanation.flatMap(v=>typeof v==="string"?[v]:typeof v?.message==="string"?[v.message]:[]):[],
     locations:locations?.filter(l=>!!l.poolKey).map(({number,name})=>({number,name}))??null}));
 }
@@ -66,7 +70,7 @@ async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promis
   return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(done?status:"G.O.D. review needed"),
     actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}};
 }
-export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleAway"|"ruleEffect"|"ruleHit"}>){
+export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleAway"|"ruleEffect"|"ruleHit"|"revive"}>){
   ensure(!c.player);
   const ctx=await runtime(tx,c,b.encounter);
   const god={authority:"god-owner" as const,userId:c.user};
@@ -127,6 +131,17 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       defeated:order.defeated,defeatValueXp:order.xp});
     logs.push({summary:"G.O.D. reviewed the hit on "+actor(b,entry.target).name,actors:[entry.target],private:true,
       evidence:{prior:entry,order,updated:await effects(tx,b,w.plan)}});
+  }else if(order.op==="revive"){
+    const w=due.find(w=>w.id===order.work);
+    const e=w?.plan&&(await effects(tx,b,w.plan)).find(e=>e.id===order.effect&&e.revival&&e.waiting);
+    ensure(w?.plan&&e&&order.people.every(id=>!actor(b,id).absent&&!actor(b,id).waiting),"Choose someone who is here.");
+    // What else the Spell does comes first.
+    await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason);
+    await reviveInTransaction(tx,ctx,god,{planId:w.plan,effectId:e.id,people:order.people,rounds:order.rounds,reason:order.reason});
+    await syncConditions(tx,b);
+    const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_effect_plan where id=${w.plan}`);
+    logs.push(...order.people.map(id=>({summary:actor(b,id).name+" · back to life with "+e.revival!.health+" Health"+(order.rounds?", for "+order.rounds+(order.rounds===1?" Round":" Rounds"):""),
+      actors:[id],evidence:{order},private:actor(b,id).hidden})),await report(tx,b,w,row.status,order.reason));
   }else if(order.op==="ruleEffect"){
     const w=due.find(w=>w.id===order.work);
     ensure(w&&w.plan&&w.declaration);

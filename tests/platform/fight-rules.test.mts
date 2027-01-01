@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { horse, human, initiative, openTable, who } from "../fixtures/table.mjs";
 
-const table = await openTable("fight_rules"), { battle, campaign, character, db, health, insert, land, open, order, pool, rows, seen, start } = table;
-const { inspectSource, list } = await import("@/features/tabletop-battle/source");
+const table = await openTable("fight_rules"), { battle, campaign, cast, caster, character, db, health, insert, land, log, open, order, pool, rows, seen, start } = table;
+const { inspectSource, list } = await import("@/features/tabletop-battle/source"), { decisions } = await import("@/features/tabletop-battle/resolve"), { readLasting } = await import("@/features/tabletop-battle/lasting");
 type Battle = Awaited<ReturnType<typeof battle>>;
 type Use = Parameters<typeof inspectSource>[4];
 after(() => pool.end());
@@ -332,4 +332,91 @@ test("M3: a player who holds goes before those whose turn it is, and the helper 
   // Someone who passed is out for the Round.
   await order({ op: "choose", actor: other, pick: { source: "pass" } }, bob);
   await assert.rejects(order({ op: "choose", actor: other, pick: { source: "move", path: [{ x: 13, y: 10 }] } }, bob));
+});
+
+/** Someone dies right now. A Character has a wound to the head, and a Creature wounds all over. */
+const kill = async (actor: number) => order({ op: "poison", actor, name: "Venom", amount: actor < 0 ? 200 : 60, every: "combat-rounds", times: 1, first: "immediate", checked: true, reason: "A bad bite",
+  location: actor < 0 ? undefined : (await health(actor)).anatomy.hitLocations.find(({ name }) => name === "Head")!.result });
+/** What a Spell left for the G.O.D. to decide. */
+const waiting = async () => (await seen((tx, c, b) => decisions(tx, b))).flatMap(({ work, effects }) => effects.filter(e => e.revival && e.waiting).map(({ id, revival }) => ({ work, effect: id, revival })))[0];
+
+const left = async (id: number) => { const { state, anatomy } = await health(id); return anatomy.totalMaximumHp! - state.totalDamage; };
+const unable = async (...ids: number[]) => (await battle()).actors.filter(({ id }) => ids.includes(id)).map(a => a.unable ?? "able");
+/** A healer of ann's has just finished one of the two Spells that raise the dead, with everyone named dead on the ground. */
+async function raise(spell: string, channeling: number, fallen: Parameters<typeof start>, ...others: number[]) {
+  const healer = await caster("Healer", { sphere: "Life", spell, channeling }), people = fallen.flatMap(f => typeof f === "number" ? [f] : "character" in f ? [f.character!] : []);
+  await open(healer, ...people, ...others); await start(healer, ...fallen, ...others);
+  await order({ op: "balance", actor: healer, value: 90, reason: "First" });
+  const dead = (await battle()).actors.filter(({ id }) => id !== healer && !others.includes(id)).map(({ id }) => id);
+  for (const id of dead) await kill(id);
+  const shown = await cast(healer, spell, dead[0]);
+  await land(healer, dead[0]);
+  return { healer, dead, shown, spell: await waiting() };
+}
+/** Everyone lets this Round go by. */
+async function nextRound() {
+  const { ordinary } = await import("@/features/tabletop-battle/state"), { roundNumber } = (await battle()).engine.runtime;
+  for (let i = 0; i < 60; i++) {
+    const b = await battle(), idle = ordinary(b)[0], a = b.actors.find(({ id }) => id === idle);
+    if (b.engine.runtime.roundNumber > roundNumber) return;
+    if (a) await order({ op: "choose", actor: a.id, pick: { source: "pass" } }, a.player ? { id: a.id, user: a.player } : undefined);
+    else await order({ op: "round" }).catch(() => order({ op: "step" }));
+  }
+  assert.fail("The Round never ends.");
+}
+
+test("M5: a Grand Master's Vital Wellspring brings one person back for good, with 1 Health", async () => {
+  // A High Master isn't far enough.
+  assert.equal((await raise("Vital Wellspring", 40, [await character("Lost", "god", {}, true)])).spell, undefined);
+  const { dead: [friend, other], spell, shown, healer } = await raise("Vital Wellspring", 80, [await character("Friend", "god", {}, true), await character("Other", "god", {}, true)]);
+  assert.ok(shown.effects.includes("Back to life (by the G.O.D.)"), JSON.stringify(shown.effects));
+  assert.deepEqual(spell.revival, { health: 1, limit: 1, borrowed: false });
+  const revive = (people: number[], more = {}) => order({ op: "revive", work: spell.work, effect: spell.effect, people, reason: "The Spell worked", ...more });
+  await assert.rejects(revive([friend, other]), /brings back one person/); await assert.rejects(revive([healer]), /someone who has died/); await assert.rejects(revive([friend], { rounds: 3 }), /how many Rounds/);
+  await assert.rejects(order({ op: "revive", work: spell.work, effect: spell.effect, people: [friend], reason: "Mine" }, { id: healer, user: "ann" }));
+  assert.deepEqual(await unable(friend, other), ["dead", "dead"]);
+  await revive([friend]);
+  const head = (await health(friend)).anatomy.pools.find(({ name }) => name === "Head")!;
+  assert.deepEqual([await unable(friend, other), await left(friend), await hurt(friend)], [["able", "dead"], 1, [["Head", head.maximumHp! - 1]]]);
+  assert.ok((await log()).includes("Friend · back to life with 1 Health"), JSON.stringify(await log()));
+  await assert.rejects(revive([other]));
+});
+
+test("M5: a Cycle of Rebirth lasts for its Rounds, nobody dies of their wounds meanwhile, and at its end those wounds decide", async () => {
+  const npc = (name: string) => character(name, "god", {}, true), [worse, mended, struck] = [await npc("Worse"), await npc("Mended"), await npc("Struck")];
+  const { dead: [, , , beast], spell } = await raise("Cycle of Rebirth", 40, [worse, mended, struck, { creature: horse, side: "ally" }]);
+  assert.deepEqual(spell.revival, { health: 5, limit: null, borrowed: true });
+  const all = [worse, mended, struck, beast], revive = (more = {}) => order({ op: "revive", work: spell.work, effect: spell.effect, people: all, reason: "They rise", ...more });
+  await assert.rejects(revive(), /how many Rounds/);
+  await revive({ rounds: 2 });
+  await order({ op: "ruleEffect", work: spell.work, decision: "record", reason: "The rest by hand" });
+  // They stand with 5 Health and the wound that killed them.
+  assert.deepEqual([await unable(...all), await left(worse), await hurt(worse)], [["able", "able", "able", "able"], 5, [["Head", 60]]]);
+  // What would kill anyone else only knocks them out.
+  await order({ op: "poison", actor: struck, name: "More", amount: 20, every: "combat-rounds", times: 1, first: "immediate", location: 1, checked: true, reason: "A second bite" });
+  assert.deepEqual([await unable(struck), await left(struck)], [["incapacitated"], -15]);
+  // One of them gets their head mended in time.
+  const { inspectRecords } = await import("@/features/tabletop-battle/corrections"), { review } = await seen((tx, c, b) => inspectRecords(tx, c, b, mended));
+  await order({ op: "correct", actor: mended, review, correction: { kind: "damage", key: (await table.headOf(mended)).key, value: 0, includeTotal: false }, reason: "A healer saw to it" });
+  await nextRound();
+  assert.deepEqual(await unable(...all), ["able", "able", "incapacitated", "able"]);
+  await nextRound();
+  assert.deepEqual(await unable(...all), ["dead", "able", "dead", "dead"], JSON.stringify((await log()).slice(-12)));
+  const said = await log();
+  assert.ok(said.includes("Mended · Cycle of Rebirth is over, and they live.") && said.includes("Worse · dead"), JSON.stringify(said.slice(-12)));
+  await nextRound();
+  assert.deepEqual(await unable(...all), ["dead", "able", "dead", "dead"]);
+});
+
+test("M5: nobody leaves a fight on borrowed life, and ending the Spell decides", async () => {
+  const [worse, mended] = [await character("Worse", "god", {}, true), await character("Mended", "god", {}, true)];
+  const { spell } = await raise("Cycle of Rebirth", 40, [worse, mended]);
+  await order({ op: "revive", work: spell.work, effect: spell.effect, people: [worse], rounds: 9, reason: "They rise" });
+  await order({ op: "ruleEffect", work: spell.work, decision: "record", reason: "The rest by hand" });
+  await order({ op: "finish", reason: "They fled" });
+  await assert.rejects(order({ op: "reconcile", reason: "Home" }), /^Error: Worse: alive only while a Spell lasts/);
+  const [on] = (await seen((tx, c, b) => readLasting(tx, b.encounter))).filter(({ actor }) => actor === worse);
+  await order({ op: "unaffect", actor: worse, effect: on.key, reason: "The Spell is over" });
+  assert.deepEqual(await unable(worse, mended), ["dead", "dead"]);
+  await order({ op: "reconcile", reason: "Home" });
 });

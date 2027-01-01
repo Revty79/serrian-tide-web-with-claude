@@ -109,6 +109,8 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("ruleHit"),work:positive,effect:positive,location:z.int().min(0).max(9),damage:z.number().nonnegative().optional(),
     injury:label.optional(),defeated:z.boolean(),xp:z.number().nonnegative().optional(),reason}).refine(s=>s.defeated||s.xp===undefined),
   z.strictObject({op:z.literal("ruleEffect"),work:positive,decision:z.enum(["approve","decline","record"]),effect:positive.optional(),outcome:reason.optional(),reason}),
+  // Who a Spell brings back to life, and for how many Rounds when they live only as long as it lasts.
+  z.strictObject({op:z.literal("revive"),work:positive,effect:positive,people:z.array(id).min(1).max(100),rounds:positive.max(1000).optional(),reason}),
   z.strictObject({op:z.literal("permit"),opportunity:positive,mode:z.enum(["tackle","intervention"]),label,reason,
     cost:fact.optional(),target:z.number().min(-100000).max(100000).optional()}),
   z.strictObject({op:z.literal("awareness"),opportunity:positive,allow:z.boolean(),reason}),

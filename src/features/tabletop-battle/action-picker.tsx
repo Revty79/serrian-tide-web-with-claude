@@ -333,6 +333,23 @@ function Landing({table,outcome:o,index:i,grid}:{table:Table;outcome:Outcome;ind
     </>}
   </fieldset>;
 }
+/** Who a Spell brings back to life. Nobody is a choice too. */
+function Revive({scope,refresh,table,work,effect}:Controls&{work:number;effect:Table["outcomes"][number]["effects"][number]}){
+  const {borrowed,health,limit}=effect.revival!;
+  const dead=present(table).filter(a=>a.state==="dead"||a.state==="defeated");
+  return <Task scope={scope} after={refresh} submit="Confirm who comes back" action={f=>{
+    const people=f.getAll("person").filter(Boolean).map(Number),reason=f.get("reason");
+    return {kind:"battle",token:table.token,order:people.length?{op:"revive",work,effect:effect.id,people,rounds:f.get("rounds")?Number(f.get("rounds")):undefined,reason}:
+      {op:"ruleEffect",work,effect:effect.id,decision:"record",outcome:"Nobody comes back to life.",reason}};
+  }}>
+    <p>{limit===1?"One person comes":"Those you choose come"} back to life with {health} Health. {borrowed?"They keep their wounds, and live only while the Spell lasts. What would still kill them when it ends does.":"They stay alive."}</p>
+    {dead.length?<fieldset className="st-field"><legend>Who comes back?</legend>
+      {limit===1&&<label><input type="radio" name="person" value="" defaultChecked/> Nobody</label>}
+      {dead.map(a=><label key={a.id}><input type={limit===1?"radio":"checkbox"} name="person" value={a.id}/> {a.name} ({sides[a.side]})</label>)}</fieldset>:<p>Nobody here is dead.</p>}
+    {borrowed&&!!dead.length&&<label className="st-field">How many Rounds the Spell lasts<input className="st-control" type="number" name="rounds" min={1} max={1000}/></label>}
+    <Reason/>
+  </Task>;
+}
 export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
   const review=useRef<{token:string;effect:number}|null>(null);
   const results=useRef<HTMLDivElement>(null);
@@ -373,7 +390,7 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
           <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label><Reason/>
       </Task>)}
       {o.plan&&<details open><summary>{o.label} · review effects</summary>
-        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.manual?.name??e.change??(e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind==="resource.life"?"Hit points for missing Mana":e.kind)} · {table.participants.find(a=>a.id===e.target)?.name} · {e.manual&&e.waiting?"Apply by hand":e.waiting?"Needs a ruling":e.status==="manual-resolved"?"done by hand":e.status}</summary>
+        {o.effects.map(e=><details key={e.id} data-effect={e.id}><summary>{e.revival?"Back to life":e.manual?.name??e.change??(e.kind==="health.damage"?"Damage":e.kind==="health.heal"?"Healing":e.kind==="resource.life"?"Hit points for missing Mana":e.kind)}{!e.revival&&" · "+table.participants.find(a=>a.id===e.target)?.name} · {e.revival&&e.waiting?"Choose who":e.manual&&e.waiting?"Apply by hand":e.waiting?"Needs a ruling":e.status==="manual-resolved"?"done by hand":e.status}</summary>
           {e.manual?.notes.map((note,i)=><p key={i}>{note}</p>)}
           {e.final&&["health.damage","health.heal"].includes(e.kind)&&<p>
             {e.location!==null&&e.locations?.some(l=>l.number===e.location)?e.locations.find(l=>l.number===e.location)?.name+" · ":""}
@@ -410,7 +427,8 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
             <Task scope={scope} after={reviewed(e.id)} submit="Give it" action={f=>({kind:"battle",token:table.token,
               order:{op:"affect",actor:e.target,reason:o.label,...lastingFrom(f)}})}>
               <LastingFields name={o.label.split(" · ").slice(1).join(" · ")} note={e.manual.notes.join(" ")}/></Task></details>}
-          {!e.supported&&e.waiting&&<Task scope={scope} after={refresh} submit="Record manual effect"
+          {e.revival&&e.waiting&&<Revive scope={scope} refresh={refresh} table={table} work={o.work} effect={e}/>}
+          {!e.supported&&!e.revival&&e.waiting&&<Task scope={scope} after={refresh} submit="Record manual effect"
             action={f=>({kind:"battle",token:table.token,order:{op:"ruleEffect",work:o.work,effect:e.id,decision:"record",outcome:f.get("outcome"),reason:f.get("reason")}})}>
             <label className="st-field">Table outcome<input name="outcome" required maxLength={600} className="st-control"/></label><Reason/>
           </Task>}

@@ -184,7 +184,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
         case "health.damage":return "Base damage "+effect.amount+side;
         case "health.heal":return "Base healing "+effect.amount+side;
         case "manual":return manualPart(effect.title).name+side+" (by the G.O.D.)";
-        default:return "G.O.D. review";
+        default:return instruction.revival?"Back to life (by the G.O.D.)":"G.O.D. review";
       }
     }),
     targetNumber:targetNumber==null?null:calculateFinalPercentileTarget(targetNumber,modifiers.map(targetModifier)),

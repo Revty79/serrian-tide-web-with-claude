@@ -6,7 +6,7 @@ import { campaignCharacter, campaignCreatureNpcProfile } from "@/db/realm-schema
 import { campaignSessionEncounterParticipant } from "@/db/tabletop-operations-schema";
 import { readActiveHealthInTransaction, addInjuryInTransaction } from "@/features/active-state/active-health-service";
 import type { OwnedEncounterRuntimeContext } from "./runtime-integration-service";
-import { combatConditionState, mayWake } from "./combat-condition-state";
+import { borrowedLives, combatConditionState, mayWake, onBorrowedLife } from "./combat-condition-state";
 import { combatHealthOutcome, type CombatBody } from "./combat-health-outcome";
 import { recordCombatConditionInTransaction } from "./combat-condition-service";
 import { combatLimbConditions } from "./combat-limb-state";
@@ -14,7 +14,7 @@ import { combatLimbConditions } from "./combat-limb-state";
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
-async function lockMember(tx: Transaction, encounterId: number, participantId: number) {
+export async function lockMember(tx: Transaction, encounterId: number, participantId: number) {
   const [participant] = await tx.select({ local: campaignSessionEncounterParticipant.localStateJson, snapshot: campaignSessionEncounterParticipant.creatureSnapshotJson,
     npcKind: campaignCharacter.npcKind, persistentSnapshot: campaignCreatureNpcProfile.currentSnapshotJson }).from(campaignSessionEncounterParticipant)
     .leftJoin(campaignCharacter, eq(campaignCharacter.id, campaignSessionEncounterParticipant.characterId))
@@ -26,7 +26,7 @@ async function lockMember(tx: Transaction, encounterId: number, participantId: n
 }
 
 /** The Health someone in this fight has right now, one entry for each HP pool. */
-async function readBody(tx: Transaction, participantId: number, participant: Awaited<ReturnType<typeof lockMember>>): Promise<CombatBody> {
+export async function readBody(tx: Transaction, participantId: number, participant: Awaited<ReturnType<typeof lockMember>>): Promise<CombatBody> {
   if (participantId < 0) {
     const snapshot = object(participant.snapshot), health = object(object(participant.local).health), maximum = object(snapshot.core).totalHp;
     return {
@@ -85,7 +85,7 @@ export async function recordCombatDamageOutcomeInTransaction(tx: Transaction, co
   const body = await readBody(tx, effect.targetParticipantId, participant);
   // Damage to one place is checked there. Damage to the whole body is checked everywhere.
   const poolKey = typeof application.poolKey === "string" ? application.poolKey : typeof result.poolKey === "string" ? result.poolKey : null;
-  const found = combatHealthOutcome(body, poolKey);
+  const found = combatHealthOutcome(body, poolKey, onBorrowedLife(local));
   const pool = found.pool ?? body.pools.find(({ key }) => key === poolKey) ?? null;
   const injuries = Array.isArray(local.injuries) ? [...local.injuries] : [];
   if (typeof ruling.injuryName === "string" && ruling.injuryName.trim()) {
@@ -129,12 +129,19 @@ async function saveLocal(tx: Transaction, encounterId: number, participantId: nu
 export async function reviewCombatHealthInTransaction(tx: Transaction, context: OwnedEncounterRuntimeContext) {
   const members = await tx.select({ id: campaignSessionEncounterParticipant.characterId }).from(campaignSessionEncounterParticipant)
     .where(eq(campaignSessionEncounterParticipant.encounterId, context.encounterId)).orderBy(asc(campaignSessionEncounterParticipant.sortOrder));
-  const changed: { participantId: number; status: "dead" | "incapacitated" | "limb"; reason: string }[] = [];
+  const changed: { participantId: number; status: "dead" | "incapacitated" | "limb" | "alive"; reason: string }[] = [];
   for (const { id } of members) {
     const participant = await lockMember(tx, context.encounterId, id);
     const local = structuredClone(object(participant.local)), known = combatConditionState(local);
     if (known.status === "dead") continue;
-    const body = await readBody(tx, id, participant), found = combatHealthOutcome(body, null);
+    const body = await readBody(tx, id, participant), found = combatHealthOutcome(body, null, onBorrowedLife(local));
+    const over = borrowedLives(local).filter(({ status }) => status === "ended");
+    if (over.length) {
+      for (const life of over) life.status = "settled";
+      found.reason = `${over[0].spell} is over. ${found.reason}`;
+      await saveLocal(tx, context.encounterId, id, local);
+      if (!found.dead) changed.push({ participantId: id, status: "alive", reason: `${over[0].spell} is over, and they live.` });
+    }
     const limbs = withLimbs(local, found.limbs, null);
     const fell = found.dead || found.unconscious && (known.status === "able" || mayWake(local));
     if (!limbs.length && !fell) continue;

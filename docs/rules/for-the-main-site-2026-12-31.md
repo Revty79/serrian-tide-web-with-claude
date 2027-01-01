@@ -221,7 +221,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 | M2 | Moving during a Dodge, walking and flying | The Initiative change | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M3 | Acting after a Hold | The timing, with tests | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M4 | Dragging someone held | Nothing | Answered: ruling 14 |
-| M5 | Raising the dead by Spell | The recovery services | One saving roll |
+| M5 | Raising the dead by Spell | The recovery services | Answered, and built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M6 | An NPC giving up | The operation and the award | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M7 | A message when someone falls | The alerts | No. Built here ([fight rules](fight-rules-2027-01-01.md)) |
 | M8 | An unfinished fight in another Scene | Part of the message | Whether a fight may be set aside |
@@ -263,7 +263,7 @@ The live fight is `tabletop-battle/`. The rules check lists these without number
 - **Ruling:** `combat-head-health-clarification-2026-09-09.md`: only a revival tied to its source undoes death, never ordinary healing. `combat-freeze-and-ui-handoff-2026-09-08.md` names the two operations in its table.
 - **Now:** `conditions.ts` `ruleCondition` refuses to undo death, and no other order can.
 - **Where:** a new order in `model.ts` and `resolve.ts` that calls `resolveCombatSpellRecoveryInTransaction` and `resolveCombatRevivalExpirationInTransaction` in `combat-spell-recovery-service.ts`. The Spells it knows are in `combat-recovery-spells.ts`. After that, `syncConditions` has to run.
-- **Missing:** the save that ends Cycle of Rebirth has no written rule, so the G.O.D. decides it.
+- **Answered since, and built here:** [raising the dead](fight-rules-2027-01-01.md#raising-the-dead). Nobody rolls when Cycle of Rebirth ends. The two operations became one, `reviveInTransaction`.
 
 ### M6. An NPC giving up
 

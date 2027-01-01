@@ -58,12 +58,12 @@ export async function openTable(database: string) {
       return id;
     },
     skill: async (name: string) => (await rows<{ id: number }>("select id from skill where name=$1 and created_by_user_id is null", [name]))[0].id,
-    /** Someone of ann's who knows one Fire Spell, and has Fire as their only Sphere. Channeling decides how far they are: 10 is a Novice here, 20 a Master. */
-    async caster(name: string, { channeling = 20, combatCasting = 0, spell = "Scorching Ray" } = {}) {
+    /** Someone of ann's who knows one Spell, and has its Sphere as their only one. Channeling decides how far they are: 10 is a Novice here, 20 a Master. */
+    async caster(name: string, { channeling = 20, combatCasting = 0, sphere = "Fire", spell = "Scorching Ray" } = {}) {
       const id = await table.character(name, "ann"), learn = async (skill: string, points: number, parent: number | null = null) =>
         insert("campaign_character_skill_allocation", { character_id: id, skill_id: await table.skill(skill), points, parent_allocation_id: parent });
       await rows("update campaign_character_profile set base_magic_steps=4 where character_id=$1", [id]);
-      await learn(spell, 25, await learn("Fire", 25, await learn("Spellcraft", 25)));
+      await learn(spell, 25, await learn(sphere, 25, await learn("Spellcraft", 25)));
       await learn("Channeling", channeling);
       if (combatCasting) await learn("Combat Casting", combatCasting);
       return id;
@@ -126,24 +126,25 @@ export async function openTable(database: string) {
       const { review } = await inspectSource(tx, c, b, actor, use);
       return { op: "choose" as const, actor, pick: { source: "authored" as const, use: { ...use, review: review.review } } };
     }),
-    /** Ann chooses a Spell of her Character, by the end of its name, with one target for each of its parts. It gives back what she was shown first. */
+    /** Ann chooses a Spell of her Character, by the end of its name, with one target for each part that isn't an area. It gives back what she was shown first. */
     async cast(actor: number, name: string, target: number, more: { risk?: true } = {}) {
       const { use, review } = await table.seen(async (tx, c, b) => {
         const { groups } = await import("@/features/tabletop-battle/magic"), { key, ref } = (await list(tx, c, b, actor)).options.find(option => option.kind === "spell" && option.name.endsWith(name))!;
-        const spell = (await groups(tx, actor, "ann", ref)).groups.map(() => [target]), use = { key, target, spell, distance: 1, ...more } as Parameters<typeof inspectSource>[4];
+        const spell = (await groups(tx, actor, "ann", ref)).groups.filter(group => !group.area).map(({ self }) => [self ? actor : target]), use = { key, target: spell[0]?.[0] ?? actor, spell, distance: 1, ...more } as Parameters<typeof inspectSource>[4];
         return { use, review: (await inspectSource(tx, c, b, actor, use)).review };
       });
       await table.order({ op: "choose", actor, pick: { source: "authored", use: { ...use, review: review.review } } }, { id: actor, user: "ann" });
       return review;
     },
-    /** Lets time pass until what someone began has landed. The one it's aimed at does nothing about it. */
+    /** Lets time pass until what someone began has landed. The one it's aimed at does nothing about it, and without a map is the only one in its area. */
     async land(actor: number, target: number) {
       const { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
       for (let i = 0; i < 40; i++) {
         const b = await table.battle(), span = b.engine.pendingActions.find(a => a.actorCharacterId === actor && b.work.some(w => w.id === a.id && !w.settled)), idle = ordinary(b)[0];
         const window = (await table.seen((tx, c, b) => windows(tx, b, c)))[0];
         if (span?.status === "completed") {
-          await table.order({ op: "resolve" });
+          const areas = b.field ? [] : b.work.flatMap(w => !w.plan && !w.settled && w.review?.areas?.length ? [{ work: w.id, groups: w.review.areas.map(() => [target]) }] : []);
+          await table.order({ op: "resolve", ...areas.length && { areas } });
           const work = (await table.battle()).work.find(w => w.id === span.id)!;
           if (work.plan && !work.settled) await table.order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" });
           return;

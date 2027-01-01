@@ -45,14 +45,14 @@ export async function reviewHealth(tx:Tx,c:Context,b:Battle):Promise<Entry[]>{
   await syncConditions(tx,b);
   return changed.map(({participantId,status,reason})=>{
     const a=actor(b,participantId);
-    return {summary:a.name+" · "+(status==="limb"?reason:status),actors:[a.id],evidence:{status,reason},private:a.hidden};
+    return {summary:a.name+" · "+(status==="limb"||status==="alive"?reason:status),actors:[a.id],evidence:{status,reason},private:a.hidden};
   });
 }
 
 /** Whoever came round during this command goes on with half their normal
  * Initiative, once a Round (ruling 10). Someone whose Initiative the G.O.D.
  * kept, in the Round it was given, still has it and gets nothing on top. */
-export async function wake(tx:Tx,c:Context,b:Battle,asleep:readonly number[]):Promise<Entry[]>{
+export async function wake(tx:Tx,c:Context,b:Battle,asleep:readonly number[],alive:readonly number[]=[]):Promise<Entry[]>{
   if(!asleep.length)return [];
   const facts=await syncConditions(tx,b);
   const before=structuredClone(b.engine);
@@ -67,7 +67,7 @@ export async function wake(tx:Tx,c:Context,b:Battle,asleep:readonly number[]):Pr
       p.characterId===id?{...p,participationStatus:"suspended" as const}:p)},id,kept,b.grants);
     b.engine=recovered.engine;
     if(recovered.grant)b.grants.push(recovered.grant);
-    entries.push({summary:a.name+" is conscious again"+(recovered.grant?.amount?" · +"+recovered.grant.amount+" Initiative":""),
+    entries.push({summary:a.name+(alive.includes(id)?" can act again":" is conscious again")+(recovered.grant?.amount?" · +"+recovered.grant.amount+" Initiative":""),
       actors:[id],evidence:{grant:recovered.grant,after:initiative(b,id).currentInitiative},private:a.hidden});
   }
   await persistClock(tx,c,b,before);

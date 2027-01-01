@@ -66,3 +66,18 @@ Someone who holds keeps their Initiative and may step in later, "for example to 
 - The automatic helper doesn't go on by itself while someone holds and decides for themselves. It asks the G.O.D. first and names them.
 
 Code: `src/features/tabletop-battle/state.ts` (`stepsIn`) and `declare.ts`.
+
+## Raising the dead
+
+"if they rule the spell successfully then the spell works... then the recipient receives the benefit." About Cycle of Rebirth: "the spell gives them time to mend wounds and heal things that will kill them again."
+
+Two Spells do it, and nothing else undoes death. When one of them has worked, the G.O.D. chooses who comes back, or nobody.
+
+- **Vital Wellspring**, from a Grand Master, brings back one person with 1 Health, for good. The part that killed them has 1 Health too, or they would die of it at once.
+- **Cycle of Rebirth**, from a High Master or better, brings back everyone the G.O.D. names, with 5 Health, for as long as the Spell lasts. Their wounds stay as they are. The Spell doesn't say how many Rounds that is, so the G.O.D. enters it.
+- While they live only through the Spell, nobody dies of their wounds, old or new. At 0 total Health they are unconscious.
+- When the Spell ends there is no roll. A wound that would still kill them does. Whoever has mended enough lives.
+- They go on like someone who comes round, with half their normal Initiative ([ruling 10](owner-rulings-2026-12-31.md)).
+- A fight can't be closed while someone lives only through the Spell. The G.O.D. ends it first, under **Take off a bonus, penalty or condition**, and their wounds decide.
+
+Code: `src/features/tabletop-operations/combat-recovery-spells.ts`, `combat-spell-recovery-service.ts` and `combat-health-outcome.ts`.

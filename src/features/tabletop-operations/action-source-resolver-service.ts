@@ -8,7 +8,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 
 import type { db } from "@/db";
 import { skill, skillExtension } from "@/db/skill-schema";
-import { combatRecoverySpellAuthority } from "./combat-recovery-spells";
+import { revivalOf } from "./combat-recovery-spells";
 import {
   item,
   itemEffect,
@@ -856,8 +856,9 @@ async function resolveSpell(
   const life = payload.risksLife === true ? preview.plan.life : null;
   const authoredData = { spell: loaded.spell, resolvedSpell: effectSpell, casting: preview.plan, targetGroups: targetGroupAnalysis.groups, areaEffectTemplates, catalogSourceId: loaded.catalogSourceId ?? null,
     ...(spellSkill ? { combatSpellSkill: spellSkill.rollGoverningSourceSnapshot } : {}) };
-  const recovery = combatRecoverySpellAuthority(authoredData);
-  if (recovery) effects.push({ ...manualEffect("spell-combat-recovery", `${recovery.name} recovery ruling`, { combatRecovery: recovery }, targets), scaling: "fixed" });
+  // Who comes back is chosen when it lands. The caster only stands for the cast here.
+  const revival = revivalOf(authoredData);
+  if (revival) effects.push({ ...manualEffect("spell-revival", "Back to life", { revival }, [draft.actorCharacterId]), scaling: "fixed" });
   return {
     authoritativeInitiativeCost: preview.plan.finalInitiativeCost,
     governing: spellSkill ? { status: "resolved", source: spellSkill.rollGoverningSource,

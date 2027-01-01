@@ -8,6 +8,7 @@ import {guardPlay,guardRuling,onHold,pauses} from "@/features/tabletop-multiplay
 import {interactions} from "@/features/tabletop-interaction/records";
 import {lastFightRoll,shareFightRolls} from "@/features/tabletop-multiplayer/privacy";
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
+import {readBorrowedLivesInTransaction} from "@/features/tabletop-operations/combat-spell-recovery-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import type {Command,Order} from "./model";
 import {actor,adjust,boundary,finish,rawMagic,unresolved,type Battle,type Entry} from "./state";
@@ -38,7 +39,7 @@ import {persistClock} from "./clock";
 import {current,persist,recordEvents,saveGrants} from "./records";
 
 // Orders that bring someone into the fight, move the clock or land a blow.
-const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect","giveLife"]);
+const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect","revive","unaffect","giveLife"]);
 
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
@@ -61,6 +62,8 @@ async function close(tx:Tx,c:Context,b:Battle){
   ensure(!c.player&&c.session&&b.ended&&!b.reconciled);
   ensure(!b.actors.some(a=>a.disposition!==undefined||a.frozen?.action),"Wait for each outstanding action decision.");
   ensure(!b.engine.pendingActions.some(p=>p.status==="active"),"Resolve the actions that continued after combat.");
+  const borrowed=await readBorrowedLivesInTransaction(tx,b.encounter);
+  ensure(!borrowed.length,borrowed.map(id=>actor(b,id).name).join(", ")+": alive only while a Spell lasts. End it under Manage participant, with Take off a bonus, penalty or condition.");
   await prepareTabletopLifecycleMutationInTransaction(tx,{entityKind:"encounter",entityId:b.encounter},
     {userId:c.user,roles:["god"]});
   b.engine=clock.closeInitiativeRuntime(b.engine);
@@ -101,7 +104,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   if(o.op==="askCost"||o.op==="ruleCost")return handleRequest(tx,c,b,o);
   if(o.op==="range"||o.op==="distance")return distanceRequest(tx,c,b,o);
   ensure(!b.responding||o.op==="choose"||o.op==="reset","Complete the other simultaneous decisions first.");
-  if(o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="ruleDefense"||o.op==="ruleAway"){
+  if(o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="ruleDefense"||o.op==="ruleAway"){
     ensure(!b.conflict&&!b.rulings?.length,"Finish the outstanding ruling first.");
     return resolve(tx,c,b,o);
   }
@@ -201,7 +204,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   const rolled=saved&&o.op!=="start"?await lastFightRoll(tx,saved.data.encounter):0;
   // Whoever moves while dodging can end up in a trap.
   const dodges=!!saved?.data.responding?.dodgers?.length||o.op==="respond"&&!!o.path;
-  const asleep=o.op==="start"?[]:saved?.data.actors.filter(a=>a.unable==="incapacitated").map(a=>a.id)??[];
+  const asleep=o.op==="start"?[]:saved?.data.actors.filter(a=>a.unable==="incapacitated"||o.op==="revive"&&a.unable).map(a=>a.id)??[];
   if(o.op==="start"){
     ensure(!c.player&&(!saved||saved.data.reconciled));
     b=await initiate(tx,c,o);
@@ -226,7 +229,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
     });
     events=result.entries;
     o=result.order;
-    if(o.op==="correct"||o.op==="poison"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
+    if(o.op==="correct"||o.op==="poison"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
     // Other tied clients can commit against the same opportunity. Every
     // other state change invalidates outstanding forms in all windows.
     if(o.op!=="askCost"&&o.op!=="ruleCost"&&o.op!=="range"&&o.op!=="distance"&&(o.op!=="choose"||!b.sealed.length))b.token=randomUUID();
@@ -234,9 +237,9 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
   await persist(tx,c,saved?.revision??0,b);
   await withBattleRules(tx,c,b,async()=>{
     await persistClock(tx,c,b,before);
-    if(hurts.has(o.op)||dodges&&!b.responding)events.push(...await reviewHealth(tx,c,b));
+    if(hurts.has(o.op)||o.op==="correct"&&o.correction.kind==="remove"||dodges&&!b.responding)events.push(...await reviewHealth(tx,c,b));
     const granted=b.grants.length;
-    events.push(...await wake(tx,c,b,asleep));
+    events.push(...await wake(tx,c,b,asleep,o.op==="revive"?o.people:[]));
     if(b.grants.length>granted)await saveGrants(tx,c,b);
   });
   await shareFightRolls(tx,{campaign:c.campaign,session:c.session},b.encounter,rolled,b.actors);

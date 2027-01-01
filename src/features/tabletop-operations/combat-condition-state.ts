@@ -31,6 +31,14 @@ export function combatConditionState(local: unknown): CombatConditionState {
     reason: record.defeat ? String(combatObject(record.defeat).reason ?? "Recorded defeat requires a specific G.O.D. recovery ruling.") : "" };
 }
 
+export type BorrowedLife = { effectId: number; conditionId: number; spell: string; status: "active" | "ended" | "settled" };
+/** Spells that brought them back for a while. "ended" is until their wounds have been looked at once more. */
+export function borrowedLives(local: unknown): BorrowedLife[] {
+  const lives = combatObject(local).combatRevivals;
+  return Array.isArray(lives) ? lives as BorrowedLife[] : [];
+}
+export const onBorrowedLife = (local: unknown) => borrowedLives(local).some(({ status }) => status === "active");
+
 /** Nothing keeps them unconscious any more. Whether they wake is decided by a recovery roll or the G.O.D. */
 export const recoveryDue = (blocker: CombatBlocker) => blocker.evidence?.rule === "recovery-due";
 export function mayWake(local: unknown): boolean {
