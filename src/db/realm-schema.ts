@@ -7,6 +7,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   serial,
@@ -678,6 +679,35 @@ export const campaignCharacterSpellDocument = pgTable(
       "campaign_character_spell_document_json_valid",
       sql`${table.documentJson}::jsonb IS NOT NULL`,
     ),
+  ],
+);
+
+/** The Spell a Character has ready at the tabletop: one made up during play, or a known one changed for the moment.
+ * Each has one at most, and making another replaces it. */
+export const campaignCharacterTableSpell = pgTable(
+  "campaign_character_table_spell",
+  {
+    id: serial("id").primaryKey(),
+    characterId: integer("character_id")
+      .notNull()
+      .references(() => campaignCharacter.id, { onDelete: "cascade" }),
+    documentJson: jsonb("document_json").notNull(),
+    /** The known Spell it was made from. Neither for a new one. */
+    allocationId: integer("allocation_id")
+      .references(() => campaignCharacterSkillAllocation.id, { onDelete: "cascade" }),
+    savedSpellId: integer("saved_spell_id")
+      .references(() => campaignCharacterSpellDocument.id, { onDelete: "cascade" }),
+    circumstance: text("circumstance").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("campaign_character_table_spell_character_uq").on(table.characterId),
+    index("campaign_character_table_spell_allocation_idx").on(table.allocationId),
+    index("campaign_character_table_spell_saved_idx").on(table.savedSpellId),
+    check("campaign_character_table_spell_document_object", sql`jsonb_typeof(${table.documentJson}) = 'object'`),
+    check("campaign_character_table_spell_from_one", sql`num_nonnulls(${table.allocationId}, ${table.savedSpellId}) <= 1`),
+    check("campaign_character_table_spell_circumstance_valid",
+      sql`${table.circumstance} IN ('have-framework', 'no-framework', 'no-open-framework-slot') OR ${table.circumstance} = 'have-spell' AND num_nonnulls(${table.allocationId}, ${table.savedSpellId}) = 1`),
   ],
 );
 

@@ -79,6 +79,7 @@ export const CAMPAIGN_GRAPH_DELETE_STEPS = [
   { tableName: "inventory_instance_location", scope: "character" },
   { tableName: "inventory_stack_location", scope: "character" },
   { tableName: "campaign_character_item", scope: "character" },
+  { tableName: "campaign_character_table_spell", scope: "character" },
   { tableName: "campaign_character_spell_document", scope: "character" },
   { tableName: "campaign_character_weapon_override", scope: "campaign" },
   { tableName: "campaign_character_attribute", scope: "character" },
