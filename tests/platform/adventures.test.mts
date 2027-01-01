@@ -131,7 +131,7 @@ test("a review lists everything, and one confirmation prepares one planned Sessi
   assert.deepEqual(await rows("select shop_id from campaign_session_prepared_shop where session_id=$1", [session]), [{ shop_id: stall }]);
 
   const { guide } = await ask("guide", { op: "guide", session });
-  assert.deepEqual(guide.matches, { [captain]: "Sergeant Holt", [shop]: "Dockside Nets" }); assert.deepEqual(Object.values(guide.scenes), scenes.map(({ id }) => id));
+  assert.deepEqual(guide.matches, { [captain]: "Sergeant Holt", [shop]: "Dockside Nets" }); assert.deepEqual(guide.scenes, Object.fromEntries(saved.document.scenes.map(({ id }, i) => [id, scenes[i].id])));
   await refused({ ...await confirm(saved) }, /Something in this Campaign changed/);
   const other = await ask("applied", await confirm(saved, { again: true }));
   assert.deepEqual(await rows("select playthrough from tabletop_adventure_instance where adventure=$1 order by 1", [saved.id]), [{ playthrough: 1 }, { playthrough: 2 }]);
