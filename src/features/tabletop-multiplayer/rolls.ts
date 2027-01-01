@@ -5,7 +5,6 @@ import { z } from "zod";
 import { authorize, ensure, notify, one, rows, type Context, type Tx } from "@/features/tabletop-session/authority";
 import { answerCalledCheckInTransaction, answerHighLowInTransaction } from "@/features/tabletop-operations/called-check-service";
 import { readPlayerTabletopRollContextInTransaction, recordPlayerTabletopFreeRollInTransaction } from "@/features/tabletop-operations/player-tabletop-console-service";
-import { assertNoncombatEncounterInTransaction } from "@/features/convergence/noncombat-service";
 import { allowReach, viewers } from "./privacy";
 import { guardPlay } from "./holds";
 import { append, latest, physical } from "./state";
@@ -36,19 +35,18 @@ export async function boundPlayer(tx:Tx,user:string,player:number,stamp:LiveStam
 
 // The server chooses the request, recipient and visibility, even for an entry awaiting review.
 async function openSlot(tx:Tx,c:Context,input:Exclude<ResponseInput,{kind:"general"}>){
-  const row=await one<{encounter:number|null}>(tx,input.kind==="called"?sql`
-    select r.encounter_id as encounter from campaign_session_called_check_request r
+  await one(tx,input.kind==="called"?sql`
+    select r.id from campaign_session_called_check_request r
       join campaign_session_called_check_batch b on b.id=r.batch_id and b.session_id=r.session_id
     where r.id=${input.requestId} and r.session_id=${c.session} and r.campaign_id=${c.campaign}
       and r.recipient_character_id=${c.player} and r.recipient_kind='pc' and b.visibility<>'god-only'
       and (r.scene_id is null or r.scene_id=${c.scene??null})
       and r.status='pending' and r.roll_id is null for update of r`:sql`
-    select encounter_id as encounter from campaign_session_high_low_request
+    select id from campaign_session_high_low_request
     where id=${input.requestId} and session_id=${c.session} and campaign_id=${c.campaign}
       and participant_character_id=${c.player} and mode='player-calls-rolls' and visibility<>'god-only'
       and (scene_id is null or scene_id=${c.scene??null}) and called_side is not null
       and status='pending' and roll_id is null for update`);
-  await assertNoncombatEncounterInTransaction(tx,row.encounter,{campaignId:c.campaign,sessionId:c.session!});
 }
 
 async function commit(tx:Tx,c:Context,input:ResponseInput):Promise<Outcome>{

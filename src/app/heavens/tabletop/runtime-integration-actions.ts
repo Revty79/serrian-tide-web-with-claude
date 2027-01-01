@@ -1,6 +1,6 @@
 "use server";
 import { requireCombatUnavailable } from "@/features/convergence/combat-retirement";
-import { combatComingSoonMessage } from "@/features/convergence/retirement";
+import { fightOnlyMessage } from "@/features/convergence/retirement";
 import { assertNoncombatEncounterInTransaction } from "@/features/convergence/noncombat-service";
 
 import { revalidatePath } from "next/cache";
@@ -100,7 +100,7 @@ export async function spawnEncounterCreatures(
   input: SpawnEncounterCreaturesInput,
 ): Promise<SpawnEncounterCreaturesResult> {
   const result = await mutateEncounter(encounterId, async (tx, context, actingUserId) => {
-    if (input.joinInitiative) throw new Error(combatComingSoonMessage);
+    if (input.joinInitiative) throw new Error(fightOnlyMessage);
     if (context.encounterStatus === "active") await assertNoncombatEncounterInTransaction(tx, encounterId, { campaignId: context.campaignId, sessionId: context.sessionId });
     return spawnEncounterCreaturesInTransaction(tx, context, actingUserId, input);
   });

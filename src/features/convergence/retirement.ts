@@ -1,7 +1,8 @@
-export const combatComingSoonMessage = "Combat — Coming Soon. The Serrian Tide combat engine is being rebuilt. Combat preparation remains available.";
+/** For whatever only the live fight on the map may change. */
+export const fightOnlyMessage = "This belongs to a fight. Use the fight's own controls on the Map.";
 
 export function assertNoncombatEncounterType(encounterType: string): void {
-  if (encounterType === "combat") throw new Error(combatComingSoonMessage);
+  if (encounterType === "combat") throw new Error(fightOnlyMessage);
 }
 
 export function assertNoncombatRollRequest(input: {
@@ -10,5 +11,5 @@ export function assertNoncombatRollRequest(input: {
   reactionId?: unknown;
 }): void {
   if (input.purposeKind === "attack" || input.purposeKind === "defense"
-    || input.pendingActionId != null || input.reactionId != null) throw new Error(combatComingSoonMessage);
+    || input.pendingActionId != null || input.reactionId != null) throw new Error(fightOnlyMessage);
 }

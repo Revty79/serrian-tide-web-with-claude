@@ -593,3 +593,36 @@ test("Second roll: a check the G.O.D. asked for can be thrown again until they r
   await check("private", 50);
   await assert.rejects(second({ kind: "reroll", roll, revision: 2 }, ann), /already counts/);
 });
+
+test("During a fight a player still rolls freely, answers a check and calls High or Low", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), service = await import("@/features/tabletop-operations/called-check-service");
+  const { boundPlayer, submitResponse } = await import("@/features/tabletop-multiplayer/rolls"), { assertNoncombatStoredRollInTransaction } = await import("@/features/convergence/noncombat-service");
+  const id = await character("Fighter", "ann"), watcher = await character("Watcher", "bob");
+  await open(id, watcher); await start({ character: id, side: "ally" }, { creature: horse, side: "enemy" });
+  const beast = who(await battle(), "Horse").id, stamp = { session: table.session, revision: 0, scene: table.scene };
+  const answer = (user: string, player: number, total: number, input: { kind: "general" } | { kind: "called" | "high"; requestId: number }) => {
+    dice.length = 0; dice.push(total);
+    return db.transaction(tx => submitResponse(tx, user, player, stamp, { ...input, ...input.kind === "general" ? { visibility: "table" as const } : {}, method: "random", idempotencyKey: crypto.randomUUID().replaceAll("-", "") } as never));
+  };
+  const total = async (...args: Parameters<typeof answer>) => { const result = await answer(...args); return result.status === "recorded" ? [result.rollId, result.resultTotal] : [0, result.status]; };
+  // Whoever fights, and whoever only looks on.
+  const [free, rolled] = await total("ann", id, 37, { kind: "general" });
+  assert.deepEqual([rolled, (await total("bob", watcher, 38, { kind: "general" }))[1]], [37, 38]);
+
+  const common = { sessionId: table.session, sceneId: table.scene, visibility: "private" as const };
+  const batch = await db.transaction(tx => service.issueCalledCheckInTransaction(tx, "god", { ...common, source: { kind: "attribute", attributeKey: "WIS" }, purpose: "Spot the door", recipientScope: "one", recipientCharacterIds: [id], idempotencyKey: crypto.randomUUID() }));
+  const [check] = await rows<{ id: number }>("select id from campaign_session_called_check_request where batch_id=$1", [batch]);
+  assert.equal((await total("ann", id, 88, { kind: "called", requestId: check.id }))[1], 88);
+  const luck = await db.transaction(tx => service.issueHighLowInTransaction(tx, "god", { ...common, mode: "player-calls-rolls", participantCharacterId: id, purpose: "Does the rope hold?", idempotencyKey: crypto.randomUUID() }));
+  await db.transaction(async tx => { await boundPlayer(tx, "ann", id, stamp); await service.callHighLowInTransaction(tx, "ann", id, { requestId: luck, side: "high", idempotencyKey: crypto.randomUUID() }); });
+  assert.equal((await total("ann", id, 71, { kind: "high", requestId: luck }))[1], 71);
+
+  // None of it is part of the fight: the G.O.D. can take a free roll back, and the turn is still theirs.
+  const mayChange = (roll: number) => db.transaction(tx => assertNoncombatStoredRollInTransaction(tx, table.session, roll, campaign));
+  await mayChange(free as number);
+  await order({ op: "balance", actor: beast, value: 60, reason: "First" });
+  await attack(beast, id); await land(beast, id);
+  const fought = await rows<{ id: number }>("select id from campaign_session_roll where session_id=$1 and roller_character_id=$2", [table.session, beast]);
+  assert.ok(fought.length);
+  for (const roll of fought) await assert.rejects(mayChange(roll.id), /fight/);
+});

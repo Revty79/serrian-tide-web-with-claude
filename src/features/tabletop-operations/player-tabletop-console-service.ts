@@ -1,5 +1,4 @@
 import "server-only";
-import { assertNoncombatEncounterType } from "@/features/convergence/retirement";
 import { playerIncomingAuthoredValue, playerIncomingFinalValue } from "@/features/incoming-effects/public-evidence";
 import { readCombatPauseStateInTransaction, type CombatPauseState } from "./combat-freeze-service";
 import { projectSealedCombatManaInTransaction } from "./combat-resource-projection-service";
@@ -630,7 +629,6 @@ export async function readPlayerTabletopRollContextInTransaction(
   if (!hierarchy.session || !hierarchy.rostered) {
     throw new Error("This Character is not rostered in an active Session.");
   }
-  if (hierarchy.encounter) assertNoncombatEncounterType(hierarchy.encounter.encounterType);
   return {
     campaignId: character.campaignId,
     sessionId: hierarchy.session.id,

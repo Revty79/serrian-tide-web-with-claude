@@ -2,7 +2,7 @@
 import { recordTransition } from "@/features/tabletop-session/chronicle";
 
 import { assertNoncombatEncounterInTransaction } from "@/features/convergence/noncombat-service";
-import { assertNoncombatEncounterType, combatComingSoonMessage } from "@/features/convergence/retirement";
+import { assertNoncombatEncounterType, fightOnlyMessage } from "@/features/convergence/retirement";
 import { assertCombatWritableInTransaction } from "@/features/tabletop-operations/combat-freeze-service";
 
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -259,7 +259,7 @@ async function lockOwnedEncounter(
     assertOwnedRootManager(actor, locked.ownerUserId, "Encounter");
   }
   await assertCombatWritableInTransaction(tx, encounterId);
-  if (locked.encounterType === "combat" && locked.status !== "planned") throw new Error(`${combatComingSoonMessage} Existing active or historical combat is read-only; its lifecycle is preserved.`);
+  if (locked.encounterType === "combat" && locked.status !== "planned") throw new Error(fightOnlyMessage);
   return locked;
 }
 
@@ -473,7 +473,7 @@ export async function updateCampaignSessionEncounter(
       if (!input.expected || JSON.stringify(normalizeEncounterMetadata(locked)) !== JSON.stringify(normalizeEncounterMetadata(input.expected))) {
         throw new Error("Another window changed this record. Keep your draft and compare it with the saved version before retrying.");
       }
-      if (locked.status === "active" && metadata.encounterType === "combat") throw new Error(combatComingSoonMessage);
+      if (locked.status === "active" && metadata.encounterType === "combat") throw new Error(fightOnlyMessage);
       const [row] = await tx
         .update(campaignSessionEncounter)
         .set({ ...metadata, updatedAt: new Date() })

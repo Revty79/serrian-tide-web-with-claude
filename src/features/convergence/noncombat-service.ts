@@ -47,5 +47,6 @@ export async function assertNoncombatStoredRollInTransaction(tx: Transaction, se
   )).limit(1);
   if (!row) throw new Error("That Roll is unavailable in this Session.");
   assertNoncombatRollRequest(row);
-  await assertNoncombatEncounterInTransaction(tx, row.encounterId, { campaignId, sessionId });
+  // Free dice thrown while a fight is on are no part of it.
+  if (row.purposeKind !== "free") await assertNoncombatEncounterInTransaction(tx, row.encounterId, { campaignId, sessionId });
 }
