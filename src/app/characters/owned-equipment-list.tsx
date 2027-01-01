@@ -1,5 +1,5 @@
 "use client";
-import { ItemIllustrationImage, useItemIllustrations } from "@/features/appearances/item-illustrations";
+import { ItemIllustrationImage, useItemIllustrations } from "@/features/appearances/record-pictures";
 import { FormEquipmentRulingField } from '@/components/forms/form-equipment-ruling';
 
 

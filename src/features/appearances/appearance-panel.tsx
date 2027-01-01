@@ -18,7 +18,7 @@ import { fitsRace, matchingDyes, raceStartingSprite, resolveSpriteComposition, s
 import { SpritePicture, SpritePreview } from "./sprite-preview";
 import { LibraryChooser, libraryImage, type LibraryAsset } from "./sprite-library-chooser";
 import { BodyMatchedUpload } from "./context-sprite-upload";
-import { StandardItemPicture } from "./item-illustrations";
+import type { SitePicture } from "./site-art";
 
 type Resource = Awaited<ReturnType<typeof readAppearance>>;
 const empty: SpriteAppearanceSet = { version: 1, primary: null, forms: [] };
@@ -49,16 +49,19 @@ export function SavedAppearance({ actorId, subject, fallback = null, withArtwork
   const {kind,id}=subject;
   const layers=useMemo(()=>{
     const document=resource?.document;
-    if (!resource || !document || !("primary" in document) || !document.primary) return null;
+    const own=document && "primary" in document ? document.primary : null;
+    // In a list, a Creature nobody gave a look of its own shows the figure that comes with the site.
+    const standard=thumbnail ? resource?.creatureDefault : null, primary=own ?? standard?.primary;
+    if (!resource || !primary) return null;
     try {
-      const assets=new Map(resource.assets.map(asset=>[spriteReferenceKey(asset.ref),asset]));
-      const appearance=resolveSpriteComposition(document.primary,assets);
+      const assets=new Map((own ? resource.assets : standard!.assets).map(asset=>[spriteReferenceKey(asset.ref),asset]));
+      const appearance=resolveSpriteComposition(primary,assets);
       return [
         ...appearance.map(layer=>({...layer,imageUrl:savedImage({kind,id},resource.revision,layer.ref,layer.dye)})),
         ...resource.equipped.flatMap(item=>item.artwork.map(layer=>({...layer,imageUrl:libraryImage(layer.ref,layer.dye)}))),
       ];
     } catch { return null; }
-  },[resource,kind,id]);
+  },[resource,kind,id,thumbnail]);
   if (!layers) return fallback;
   const withoutArtwork = resource?.equipped.filter(item => item.artwork.length === 0) ?? [];
   return <>
@@ -87,6 +90,12 @@ function Illustration({ art, src }: {
     src={src} alt={art.name} width={art.width} height={art.height} />;
 }
 
+/** The picture that comes with the site, until somebody uploads one. */
+function StandardPicture({ picture, note }: { picture: SitePicture; note?: string }) {
+  return <><Image className="h-auto max-h-56 w-auto max-w-full self-start justify-self-start object-contain" src={picture.src} alt={picture.name} width={picture.width} height={picture.height}/>{note && <p className="text-sm">{note}</p>}</>;
+}
+const ownPicture = "This picture comes with Serrian Tide. Upload one to use your own instead.";
+
 export function SavedIllustration({ actorId, subject }: {actorId:string;subject:AppearanceTarget}) {
   const url=urlFor(subject);
   const [loaded,setLoaded]=useState<{url:string; data:Resource}>();
@@ -96,11 +105,11 @@ export function SavedIllustration({ actorId, subject }: {actorId:string;subject:
     return()=>{active=false;};
   },[actorId,url]);
   const saved=loaded?.url===url?loaded.data:undefined;
-  return saved?.illustration ? <Illustration art={saved.illustration} src={savedImage(subject,saved.revision,saved.illustration.ref)}/> : null;
+  return saved?.illustration ? <Illustration art={saved.illustration} src={savedImage(subject,saved.revision,saved.illustration.ref)}/> : saved?.picture ? <StandardPicture picture={saved.picture}/> : null;
 }
 
-function AppearanceChoice({ actorId, choice, change, family, assets, remember, image, disabled, buildCharacter, equipped, directSprite, destination, allowOfficial }: {
-  actorId: string; choice: SpriteAppearance | null; change: (choice: SpriteAppearance | null) => void; family?: RaceSpriteFoundation | null;
+function AppearanceChoice({ actorId, choice, standard, change, family, assets, remember, image, disabled, buildCharacter, equipped, directSprite, destination, allowOfficial }: {
+  actorId: string; choice: SpriteAppearance | null; /** Shown as long as nothing is chosen. */ standard?: SpriteAppearance; change: (choice: SpriteAppearance | null) => void; family?: RaceSpriteFoundation | null;
   assets: ReadonlyMap<string, ResolvedSpriteArtwork>; remember: (asset: LibraryAsset) => void;
   image: (ref: SpriteReference, dye?: SpriteDye) => string; disabled: boolean; buildCharacter?: boolean;
   equipped: readonly ResolvedSpriteArtwork[];
@@ -110,13 +119,14 @@ function AppearanceChoice({ actorId, choice, change, family, assets, remember, i
   const [component, setComponent] = useState("");
   const [bodyNotice, setBodyNotice] = useState("");
   const draft = choice;
-  const baseRef = draft?.kind === "modular" ? draft.body : draft?.artwork;
+  const shown = draft ?? standard;
+  const baseRef = shown?.kind === "modular" ? shown.body : shown?.artwork;
   const base = baseRef && assets.get(spriteReferenceKey(baseRef));
   let layers: ResolvedSpriteArtwork[] = [];
   let hold = "";
-  if (draft) {
+  if (shown) {
     try {
-      layers = resolveSpriteComposition(draft, assets);
+      layers = resolveSpriteComposition(shown, assets);
     }
     catch (error) { hold = error instanceof Error ? error.message : "The saved sprite is unavailable."; }
   }
@@ -227,7 +237,7 @@ export function EquipmentAppearancePanel({ actorId, itemId, name, equipment, inv
   return <CardPanel className="grid gap-3">
     <h3 className="text-lg font-semibold">Inventory image</h3>
     {data?.illustration && <Illustration art={data.illustration} src={savedImage(subject,data.revision,data.illustration.ref)}/>}
-    {data && !data.illustration && <StandardItemPicture itemId={itemId}/>}
+    {data?.picture && <StandardPicture picture={data.picture} note={ownPicture}/>}
     {data?.canEdit && !disabled && <ContextArtworkUpload actorId={actorId} action={data.illustration?"Replace inventory image":"Upload inventory image"} destination={name ?? "This item"}
       purpose={{kind:"portrait",subject:"item"}} allowOfficial={data.canPublish} onUploaded={({ref})=>save(variants,ref,true)}/>}
     {enabled && data?.illustration && <button type="button" className="st-button is-secondary" onClick={()=>void save(variants,null)}>Remove inventory image</button>}
@@ -329,11 +339,13 @@ export function AppearancePanel({ actorId, subject, disabled = false, draftFound
   const automaticDefault = onStage && !staged && data?.revision === 0 && editable ? defaultAvailable : null;
   const effectiveDefinition = automaticDefault ? { ...definition, primary: automaticDefault } : definition;
   const displayed = selectedForm?.artwork ?? effectiveDefinition.primary;
+  const standard = displayed ? null : data?.creatureDefault;
   const previewReferences = [
     ...(displayed ? spriteAppearanceReferences(displayed) : []),
     ...(startingSprite ? spriteAppearanceReferences(startingSprite) : []),
     ...(pref?.library ?? []),
     ...(pref?.forms.flatMap(form => form.defaultArtwork ? [form.defaultArtwork] : []) ?? []),
+    ...(pref ? data?.forms.flatMap(form => form.suggested ? [form.suggested.ref] : []) ?? [] : []),
   ].flatMap(ref => {
     const known = assets.get(spriteReferenceKey(ref));
     return known ? [ref, ...spritePictureReferences(ref, known.sprite)] : [ref];
@@ -411,6 +423,7 @@ export function AppearancePanel({ actorId, subject, disabled = false, draftFound
     {data && <section className="grid gap-2" aria-label={illustrationLabel}>
       <h4 className="font-semibold">{illustrationLabel}</h4>
       {illustration && <Illustration art={illustration} src={data.illustration && spriteReferenceKey(data.illustration.ref) === spriteReferenceKey(illustration.ref) ? savedImage(subject,data.revision,illustration.ref) : libraryImage(illustration.ref)}/>}
+      {!illustration && data.picture && <StandardPicture picture={data.picture} note={data.canEdit && !disabled ? ownPicture : undefined}/>}
       {data.canEdit && !disabled && <ContextArtworkUpload actorId={actorId} destination={destination}
         action={`${illustration ? "Replace" : "Upload"} ${illustrationLabel.toLowerCase()}`} purpose={{kind:"portrait",subject:subject.kind}}
         allowOfficial={data.canPublish} onUploaded={({ref,asset})=>{
@@ -502,6 +515,7 @@ export function AppearancePanel({ actorId, subject, disabled = false, draftFound
                 const bodyFamily = event.target.value.trim();
                 setDraft({ ...pref, forms: bodyFamily ? [...otherForms, { formKey: form.key, bodyFamily, defaultArtwork: null }] : otherForms });
               }} /></label>
+              {form.picture && <StandardPicture picture={form.picture}/>}
               {selected && <><p>{current?.name ?? (selected.defaultArtwork === undefined ? form.suggested?.name : null) ?? (defaultRef ? "Default artwork unavailable" : "No default sprite")}</p>
                 {current && <SpritePreview layers={[{ ...current, imageUrl: image(current.ref) }]} label={`${form.name} default sprite`} controls />}
                 <div className="flex flex-wrap gap-2">
@@ -539,8 +553,9 @@ export function AppearancePanel({ actorId, subject, disabled = false, draftFound
       {subject.kind === "character" && !selectedForm && defaultAvailable && !automaticDefault && editable &&
         JSON.stringify(definition.primary) !== JSON.stringify(defaultAvailable) &&
         <button type="button" className="st-button is-secondary" onClick={() => updateSet({ ...definition, primary: defaultAvailable })}>Use this race’s default body</button>}
-      {!selectedForm && data.creatureDefault && editable && <button type="button" className="st-button is-secondary" onClick={() => updateSet({ ...definition, primary: data.creatureDefault!.primary })}>Use the creature’s default sprite</button>}
-      <AppearanceChoice key={formId || "natural"} actorId={actorId} choice={selectedForm ? selectedForm.artwork : effectiveDefinition.primary} change={choice => {
+      {standard && <p className="text-sm">{subject.kind === "creature" ? "This figure comes with Serrian Tide. Choose another to use your own instead." : "This NPC looks like its Creature. Choose another sprite to change that."}</p>}
+      {!selectedForm && subject.kind === "character" && data.creatureDefault && definition.primary && editable && <button type="button" className="st-button is-secondary" onClick={() => updateSet({ ...definition, primary: null })}>Look like its Creature again</button>}
+      <AppearanceChoice key={formId || "natural"} actorId={actorId} standard={standard?.primary} choice={selectedForm ? selectedForm.artwork : effectiveDefinition.primary} change={choice => {
         if (selectedForm) {
           if (!choice) { updateSet({ ...definition, forms: definition.forms.filter(form => form.id !== formId) }); setFormId(""); }
           else updateSet({ ...definition, forms: definition.forms.map(form => form.id === formId ? { ...form, artwork: choice } : form) });

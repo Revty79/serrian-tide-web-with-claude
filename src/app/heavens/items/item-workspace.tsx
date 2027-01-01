@@ -96,7 +96,7 @@ import type {
 import { createItemWorkspaceOperationGuard, type ItemWorkspaceOperation, type ItemWorkspaceOperationKind } from "@/features/items/item-workspace-operation";
 import { shouldApplyGovernanceRead } from "@/features/items/weapon-governance-draft";
 import { EquipmentAppearancePanel } from "@/features/appearances/appearance-panel";
-import { CatalogItemIllustration, ItemRowPicture, useItemIllustrations } from "@/features/appearances/item-illustrations";
+import { CatalogItemIllustration, RowPicture, useItemIllustrations } from "@/features/appearances/record-pictures";
 import { suggestedEquippedArtwork } from "@/features/appearances/artwork-suggestions";
 
 type Tab = "overview" | "properties" | "abilities" | "magazine" | "weapon" | "armor" | "appearance" | "tags" | "variants" | "preview";
@@ -578,7 +578,7 @@ export function ItemWorkspace({
         </div>
         <div data-preserve-scroll={`${scope}-library-results`} className={`skill-library__results${loadingLibrary ? " is-loading" : ""}${pictures.size ? " has-pictures" : ""}`}>
           {library.items.map((entry) => <button key={entry.id} type="button" disabled={workspaceBusy} style={{ paddingInlineStart: `${1 + Math.min(entry.depth, 4) * 0.6}rem` }} className={`skill-library__row${draft?.id === entry.id ? " is-selected" : ""}`} onClick={() => chooseItem(entry)}>
-            <ItemRowPicture image={pictures.get(entry.id)} />
+            <RowPicture image={pictures.get(entry.id)} />
             <span className="skill-library__row-name">{entry.name}</span>
             <CatalogSourceBadge source={entry.catalogSource} creatorLabel={entry.creatorLabel} />
             {entry.parentName ? <span className="skill-library__row-parents">Variant of {entry.parentName}</span> : null}

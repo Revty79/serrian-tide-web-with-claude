@@ -33,6 +33,21 @@ New visitors see **Classic**, the violet galaxy of the visual reference. The ori
 
 `site.css` gives every screen the same frame. Its selectors begin with `html body` to win over a screen's own file without `!important`.
 
+## Artwork that comes with the site
+
+It is part of the program, in `public/art`, with its [license](../public/art/LICENSE.txt). Nothing about it is saved in a database until somebody chooses it for a record.
+
+| Art | Files | Where it shows |
+|---|---|---|
+| Items | `items/<canonical ID>.webp` | Equipment, Inventory, shops, what a Character owns |
+| Creatures | `creatures/<canonical ID>.webp` for the portrait, `.png` for the map figure | Creature lists and previews, NPCs made from a Creature, the battle map |
+| Race forms | `forms/<form key>.webp` and `.png` | A Race's Appearance tab |
+
+- **A record finds its picture by its ID and its name together**, and only when it is the site's own or has the same ID. `site-art.ts` decides that. Somebody's own Creature called Wolf gets nothing by itself.
+- **What a person uploads or chooses always wins.** Removing it brings the site's picture back.
+- **Every map figure is one sheet:** four rows (front, left, right, back) of six poses, 128 pixels each. Its asset ID is made from its file name, and saved looks remember it. Never rename a file.
+- **To bring in more,** put the finished folder anywhere and run `node --import tsx tools/art.mjs <folder>`. It lists what is new, replaced or skipped. Add `--write` to bring the files in, and commit `public/art` and `data/art` together.
+
 ## Checking a change
 
 Look at it in a browser at a wide and a phone width, with a real amount of content. Then run the appearance tests:

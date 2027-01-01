@@ -1,0 +1,17 @@
+{
+ "0595ebec90c4d84654d0271a4d377914": {"name":"Beast Form","sha256":"46a2b68bfd39a0f7003b9874f968ba083dcb8956939007d153b3febfb8678810","bytes":20657,"portrait":[460,880]},
+ "33f7dceb9ce4924aacab85954a847aed": {"name":"Animalistic Form","sha256":"38376343a7419a80e16cb626f4902fda01bc14cda4e0b3257e7a06ba7479f25b","bytes":14216,"portrait":[512,512]},
+ "39dc0719389e2bd0c95baa876ef5592f": {"name":"Feline Animal Form","sha256":"503cd6297bbf0b6daa5bb2709f126377584c6df69ca939d56a48416c5dda2190","bytes":12902,"portrait":[512,512]},
+ "3e08515349b66e4f4d6d489601446237": {"name":"Ursine Hybrid Form","sha256":"303e83a0efbf1f345fd471736a37937aab3bd0016bf35914cfba3aa5fe46b3ee","bytes":19891,"portrait":[460,880]},
+ "457ca492078d6a5ea29a053905c77ff2": {"name":"Hybrid Form","sha256":"cc163dbb1523099797317a8f5b5bbe535406242f5420fe74e9c3d6dd05164d39","bytes":19512,"portrait":[460,880]},
+ "530f7cfff8167a1255b7146683dfab91": {"name":"Wolf Form","sha256":"a61f49a81f59e50b112149451807afb1cf146d6f470498e3cf1492d0db82bb8c","bytes":17061,"portrait":[512,512]},
+ "6d9a690df81bcc1d40fe0d3b9975863d": {"name":"Feline Hybrid Form","sha256":"7be3ebcf51f01e7bd8d7020edefaca98b114fb1a386ebca79b14343bdd0aaf28","bytes":17748,"portrait":[460,880]},
+ "80fc7e8786d96022fd781c8ab53640bf": {"name":"Fox Form","sha256":"7904a5fab9bcff66cedd6efe1db61c07b04369f98f85daf9d765191b58c11820","bytes":13575,"portrait":[512,512]},
+ "8189570514318e3362334860be75113f": {"name":"Feline Beast Form","sha256":"f1cf475c8509b697ab9fa5bb036a8accd0a25114f7c95be4b078245cda13154c","bytes":21551,"portrait":[460,880]},
+ "9287a4b388ef2a09b89b01f650a06497": {"name":"Vulpine Beast Form","sha256":"58b9e5b3373e8d6c29d731587711ba6ada5fbf630bdc5fa8d6671ceb87ff7cf2","bytes":22288,"portrait":[460,880]},
+ "ae507254fbe7bed991bc778698e640b8": {"name":"Ursine Beast Form","sha256":"cb069d5ffc650befaa701301398cec3f90e39154beaaa48b2f4b460254e99600","bytes":22508,"portrait":[460,880]},
+ "b101b984042d7fb273a0fc85184d76e8": {"name":"Lupine Hybrid Form","sha256":"b861745b9ca478e09708f78944c6a53e386e05de6aa950bd5dfb2f328496cf68","bytes":19669,"portrait":[460,880]},
+ "bb9ce503c2cddee48b335668e728c5f3": {"name":"Bear Form","sha256":"473ab979c79fde4342b7fed6448c272f90a7c003eb8652842dd0491a89511450","bytes":17018,"portrait":[512,512]},
+ "e7f7ea87d9c780cc6493661a96551de0": {"name":"Vulpine Hybrid Form","sha256":"1b445e5b032db3a515d06d19925f6f586ce06ae9b3ea2331cac8d0f6b51d9c85","bytes":18315,"portrait":[460,880]},
+ "f7ffe3f9ce84dfbe05565edc5cf521be": {"name":"Lupine Beast Form","sha256":"9a66fc0d64077c8111a381a050e32eddb27bf1976e6d94e19c3ce896510f077c","bytes":22069,"portrait":[460,880]}
+}

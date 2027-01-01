@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {SavedAppearance,SavedIllustration} from "@/features/appearances/appearance-panel";
+import {RowPicture,useCreatureIllustrations} from "@/features/appearances/record-pictures";
 import type {CreatureCatalog} from "@/features/campaigns/campaign-creature-service";
 import {previewCampaignCreature} from "./actions";
 import styles from "./campaign-race-selector.module.css";
@@ -12,6 +13,7 @@ type Props={campaign:number|null;catalog:CreatureCatalog|null;selected:number[];
 
 export function CampaignCreatures({campaign,catalog,selected,change,disabled,place="Campaign",listTitle="All Creatures"}:Props){
   const [preview,inspect]=useState<Entry>();
+  const pictures=useCreatureIllustrations(catalog?.records.map(c=>c.id)??[]);
   if(!catalog)return <p role="status">Update the website database to choose Creatures for this {place}.</p>;
   const all=catalog.records,active=all.filter(c=>!c.archived);
   const chosen=new Set(selected),byId=new Map(all.map(c=>[c.id,c]));
@@ -24,7 +26,7 @@ export function CampaignCreatures({campaign,catalog,selected,change,disabled,pla
     change([...result]);
   }
   function toggle(entry:Entry){update([entry],!chosen.has(entry.id));}
-  const common={chosen,byId,disabled,inspect,toggle,update};
+  const common={chosen,byId,pictures,disabled,inspect,toggle,update};
   return <section className={ui.selector} aria-label="Creature availability">
     <h3>Which Creatures live in this {place}?</h3>
     {place==="World"?<p>New Campaigns set in this World start with these Creatures. Select variants separately.</p>:<p>Choose which Creatures you can add to NPCs and encounters. Select variants separately. You’ll place them during preparation or play.</p>}
@@ -46,9 +48,9 @@ export function CampaignCreatures({campaign,catalog,selected,change,disabled,pla
   </section>;
 }
 
-type Panel={records:Entry[];title:string;restricted?:boolean;chosen:Set<number>;byId:Map<number,Entry>;disabled?:boolean;
+type Panel={records:Entry[];pictures:ReturnType<typeof useCreatureIllustrations>;title:string;restricted?:boolean;chosen:Set<number>;byId:Map<number,Entry>;disabled?:boolean;
   inspect:(c:Entry)=>void;toggle:(c:Entry)=>void;update:(entries:Entry[],add:boolean)=>void};
-function List({records,title,restricted,chosen,byId,disabled,inspect,toggle,update}:Panel){
+function List({records,pictures,title,restricted,chosen,byId,disabled,inspect,toggle,update}:Panel){
   const [query,search]=useState(""),[family,group]=useState(""),[kind,filter]=useState("");
   const values=(key:"family"|"category")=>[...new Set([...records.map(c=>c[key]),key==="family"?family:kind].filter(Boolean))].sort();
   const matches=records.filter(c=>(!family||family===c.family)&&(!kind||kind===c.category)&&c.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -72,6 +74,7 @@ function List({records,title,restricted,chosen,byId,disabled,inspect,toggle,upda
       return <li key={c.id} className={styles.row+(chosen.has(c.id)?" "+styles.selected:"")}>
         <label className={styles.check}><input type="checkbox" checked={chosen.has(c.id)} disabled={disabled}
           aria-label={(restricted?"Remove ":"Include ")+c.name} onChange={()=>toggle(c)}/></label>
+        <RowPicture image={pictures.get(c.id)}/>
         <div className={styles.identity}><strong>{c.name}</strong>
           <small>{[c.family,c.category,c.size,c.official?"Official":"Custom"].filter(Boolean).join(" · ")}</small>
           {parent&&<small>Variant of {parent.name}</small>}
@@ -102,7 +105,8 @@ function Preview({entry,catalog,campaign,close,toggle,disabled,selected,place}:{
     <p>{[entry.family,entry.category,entry.size,entry.official?"Official":"Custom"].filter(Boolean).join(" · ")}</p>
     {parent&&<p>Variant of {parent.name}</p>}
     {data===undefined?<p role="status">Loading Creature…</p>:!data?<p role="alert">This Creature is unavailable. Refresh the catalog before adding it.</p>:<>
-      <SavedAppearance actorId={catalog.actorId} subject={target} thumbnail fallback={<SavedIllustration actorId={catalog.actorId} subject={target}/>}/>
+      <SavedIllustration actorId={catalog.actorId} subject={target}/>
+      <SavedAppearance actorId={catalog.actorId} subject={target} thumbnail/>
       <p>{data.description}</p>
       <p>{[data.hp!==null?"HP "+data.hp:"",data.challenge!==null?"Challenge rating "+data.challenge:"","Movement steps "+data.movement,"Magic steps "+data.magic,
         ...data.stats.filter(s=>s.value!==null).map(s=>s.name+" "+s.value)].filter(Boolean).join(" · ")}</p>

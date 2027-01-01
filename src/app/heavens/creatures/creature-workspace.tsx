@@ -1,5 +1,6 @@
 "use client";
 import { AppearancePanel, SavedIllustration } from "@/features/appearances/appearance-panel";
+import { RowPicture, useCreatureIllustrations } from "@/features/appearances/record-pictures";
 import { suggestedCreatureArtwork } from "@/features/appearances/artwork-suggestions";
 import type { CreatedEvolutionDestination } from "@/features/evolutions/evolution-destination";
 import { CanonDesignationControl } from "@/features/catalog-visibility/canon-designation-control";
@@ -293,6 +294,8 @@ export function CreatureWorkspace({
     await Promise.all([loadLibrary(filters), refreshReferences()]);
   }
 
+  const pictures = useCreatureIllustrations(library.items.map(({ id }) => id));
+
   return <main className="skills-page creatures-page">
     <header className="skills-page__header">
       <div className="skills-page__brand"><Link href="/heavens" className="font-evanescent creature-brand">SERRIAN<br />TIDE</Link></div>
@@ -319,8 +322,9 @@ export function CreatureWorkspace({
           </div>
           <span>{library.total.toLocaleString()} creatures</span>
         </div>
-        <div data-preserve-scroll="creature-library-results" className={`skill-library__results${loadingLibrary ? " is-loading" : ""}`}>
+        <div data-preserve-scroll="creature-library-results" className={`skill-library__results${loadingLibrary ? " is-loading" : ""}${pictures.size ? " has-pictures" : ""}`}>
           {library.items.map((entry) => <button key={entry.id} type="button" style={{ paddingInlineStart: `${1 + Math.min(entry.depth, 4) * 0.6}rem` }} className={`skill-library__row${draft?.id === entry.id ? " is-selected" : ""}`} onClick={() => chooseCreature(entry)}>
+            <RowPicture image={pictures.get(entry.id)} />
             <span className="skill-library__row-name">{entry.canonicalName}</span>
                 <CatalogSourceBadge source={entry.catalogSource} creatorLabel={entry.creatorLabel} />
                 {entry.parentName ? <span className="skill-library__row-parents">Variant of {entry.parentName}</span> : null}

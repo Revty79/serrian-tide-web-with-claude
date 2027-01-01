@@ -77,6 +77,7 @@
 | Correct imported Spells from the owner's text, and let them grow with the caster | `src/platform/system/spell-amounts.ts`, `src/app/admin/system` | spell-amounts | Working | New. Shows every Spell before and after; one button, after a backup |
 | Which Spell parts reach allies or enemies, which Skills count for Dodge besides Evasion | `src/platform/system`, `src/app/admin/system` | skill, tabletop-operations | Verified | New. Each shows the list first; one button |
 | Appearance and artwork library | `src/app/admin/appearance`, `artwork` | appearance, artwork-library | Working | |
+| Pictures of Items, Creatures and Race forms that come with the site, and Creatures as figures on the battle map | `public/art`, `src/features/appearances/site-art.ts` | artwork, site-art, play journey | Verified | New. [How it works](VISUAL-DESIGN.md#artwork-that-comes-with-the-site) |
 | Migration Center | `src/app/admin/transfer`, `tools/transfer.mjs` | transfer | Verified | New. Reads the original, never changes it |
 | Setup, backup, restore, update | `tools/` | | Working | Replaces the original's Ubuntu installer |
 | Docker and server publishing files | Original: `Dockerfile`, `ops/` | `serrian`, `Dockerfile`, `compose.yaml` | Replaced | One script installs, updates, backs up and replaces the old site. See [SERVER.md](SERVER.md) |

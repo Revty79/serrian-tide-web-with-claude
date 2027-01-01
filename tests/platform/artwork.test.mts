@@ -57,13 +57,40 @@ test("a full plan refuses new pictures, says why, and still lets the member tidy
   await membership.grantAllowance("owner", "painter", "storage", 5_000_000_000, "Bought five more", null); await upload("painter", "Now It Fits");
 });
 
+/** Makes records of the standard library official, so that every G.O.D. sees them. */
+async function publish(picks: Parameters<typeof import("@/platform/system/libraries").publishLibraries>[1]) {
+  const { publishLibraries } = await import("@/platform/system/libraries"), { authorityOf } = await import("@/platform/authority/core"), { db } = await import("@/db");
+  await publishLibraries({ id: "owner", name: "owner", username: "owner", email: "owner@example.test", ...await authorityOf(db, "owner") }, picks);
+}
+
 test("an Item shows its own picture, or else the one that comes with the site", async () => {
   const { itemIllustrations } = await import("@/features/appearances/appearance-service");
-  const [{ id: starter }] = await rows<{ id: number }>("select id from items where name='Backpack' and created_by_user_id is null");
+  const [{ id: starter }] = await rows<{ id: number }>("select id from items where name='Backpack' and created_by_user_id is null"); await publish({ equipment: [starter] });
   const [{ id: mine }] = await rows<{ id: number }>("insert into items (canonical_id, name, catalog_scope, record_type, family, category, price_basis, created_by_user_id) select 'ITEM-T1', name, catalog_scope, record_type, family, category, price_basis, 'painter' from items where id=$1 returning id", [starter]);
   const pictures = await as("painter", () => itemIllustrations("painter", [starter, mine]));
   // One that somebody made has the same name and gets nothing by itself.
   assert.deepEqual(pictures.map(({ id, src }) => [id, src]), [[starter, "/art/items/ITEM-0001.webp"]]);
+});
+
+test("a Creature, and an NPC made from it, look like the site's figure until somebody chooses another", async () => {
+  const { castAppearance, creatureIllustrations, readAppearance, readSmallFigure, saveAppearance } = await import("@/features/appearances/appearance-service"), { db } = await import("@/db");
+  const [{ id: wolf }] = await rows<{ id: number }>("select id from creatures where canonical_name='Wolf'"), [{ id: bear }] = await rows<{ id: number }>("select id from creatures where canonical_name='Black Bear'"); await publish({ creature: [wolf, bear] });
+  const look = await as("painter", () => readAppearance("painter", { kind: "creature", id: wolf })), figure = look.creatureDefault!.primary;
+  assert.equal(look.document, null); assert.equal(look.picture?.src, "/art/creatures/CR-WOLF.webp"); assert.ok(figure.kind === "complete");
+  assert.deepEqual((await as("painter", () => creatureIllustrations("painter", [wolf]))).map(({ src }) => src), ["/art/creatures/CR-WOLF.webp"]);
+  assert.equal((await sharp(await as("painter", () => readSmallFigure("painter", { kind: "creature", id: wolf }))).metadata()).width, 128);
+
+  const [{ id: campaign }] = await rows<{ id: number }>("insert into campaign (name, overview, attribute_points, skill_points, max_starting_skill, points_to_unlock_next_tier, max_points_in_skill, starting_credit_amount, currency_system, fate_point_method, assigned_fate_points, created_by_user_id) values ('Forest', '', 150, 50, 50, 25, 50, 100, 'Credits', 'Assigned', 1, 'painter') returning id");
+  await rows("insert into campaign_player (campaign_id, user_id, is_npc_controller) values ($1, 'painter', true)", [campaign]);
+  const [{ id: npc }] = await rows<{ id: number }>("insert into campaign_character (campaign_id, player_user_id, name, is_npc, npc_kind, npc_build_mode) values ($1, 'painter', 'Grey', true, 'race', 'simple') returning id", [campaign]);
+  const seen = (creatureId: number | null, id: number | null = null) => db.transaction(tx => castAppearance(tx, "painter", { id, creatureId }));
+  assert.deepEqual([(await seen(wolf))!.layers[0].ref, (await seen(wolf, npc))!.layers[0].ref], [figure.artwork, figure.artwork]); assert.equal(await seen(null, npc), null);
+
+  // Saving a figure of the site for somebody keeps it, like any other artwork.
+  const other = (await as("painter", () => readAppearance("painter", { kind: "creature", id: bear }))).creatureDefault!.primary;
+  await as("painter", () => db.transaction(tx => saveAppearance(tx, "painter", { kind: "character", id: npc }, 0, { version: 1, primary: other, forms: [] })));
+  assert.ok(other.kind === "complete"); assert.deepEqual((await seen(wolf, npc))!.layers[0].ref, other.artwork);
+  assert.equal((await rows("select 1 from sprite_bundled_asset where asset_id=$1", [other.artwork.assetId])).length, 1);
 });
 
 test("official artwork belongs to the site, and the Website Owner has no limit", async () => {

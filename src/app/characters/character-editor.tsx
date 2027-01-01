@@ -32,7 +32,7 @@ import { getCharacterItemChargeState } from "./item-charge-actions";
 import { CharacterFormPreviewViewer } from "./character-form-preview";
 import { CharacterSheet } from "./character-sheet";
 import { AppearancePanel } from "@/features/appearances/appearance-panel";
-import { ItemIllustrationImage, useItemIllustrations } from "@/features/appearances/item-illustrations";
+import { ItemIllustrationImage, useItemIllustrations } from "@/features/appearances/record-pictures";
 import { CharacterPrintCenter } from "./character-print-center";
 import { useCharacterCreationRecovery } from "./use-character-creation-recovery";
 import type { StoredCreationAutosave } from "@/features/characters/character-creation-autosave";

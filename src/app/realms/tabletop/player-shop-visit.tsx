@@ -1,7 +1,7 @@
 "use client";
 import { useIntent } from "@/features/tabletop-multiplayer/connection";
 
-import { ItemIllustrationImage, useItemIllustrations } from "@/features/appearances/item-illustrations";
+import { ItemIllustrationImage, useItemIllustrations } from "@/features/appearances/record-pictures";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 

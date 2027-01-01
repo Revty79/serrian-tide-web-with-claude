@@ -3,7 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { inArray } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { spriteBundledAsset } from "@/db/sprite-appearance-schema";
 import { artworkPackageV3 } from "@/features/map-rendering/artwork-package";
 import { WorldError } from "@/features/worlds/world-errors";
@@ -13,6 +13,7 @@ import movementManifest from "../../../data/sprites/movement-v1/manifest.json";
 import movementParts from "../../../data/sprites/movement-v1/components.json";
 import movementWardrobe from "../../../data/sprites/movement-v1/wardrobe.json";
 import compactWardrobe from "../../../data/sprites/movement-v1/compact-wardrobe.json";
+import { siteFigureEdition, siteFigureImage } from "./site-figures";
 import type { SpriteReference } from "./sprite-appearance";
 
 const editions = [
@@ -21,8 +22,9 @@ const editions = [
   { directory: "movement-v1", ...artworkPackageV3.parse(movementParts) },
   { directory: "movement-v1", ...artworkPackageV3.parse(movementWardrobe) },
   { directory: "movement-v1", ...artworkPackageV3.parse(compactWardrobe) },
+  { directory: "", ...siteFigureEdition },
 ];
-type BundledAsset = (typeof editions)[number]["assets"][number];
+type BundledAsset = ReturnType<typeof artworkPackageV3.parse>["assets"][number];
 const byId = new Map(editions.flatMap(edition => edition.assets.map(asset => [asset.id, { asset, edition }] as const)));
 const collectionIds = editions.map(edition => edition.collection.id);
 export const bundledSpriteAssets = editions.flatMap(edition => edition.assets);
@@ -43,22 +45,34 @@ export function bundledSpriteAsset(ref: SpriteReference) {
 }
 
 export function bundledSpriteImage(asset: BundledAsset) {
-  return `/sprites/${byId.get(asset.id)!.edition.directory}/${asset.id}-v${asset.version}-render.png`;
+  return siteFigureImage(asset.id) ?? `/sprites/${byId.get(asset.id)!.edition.directory}/${asset.id}-v${asset.version}-render.png`;
 }
 
 export function bundledSpriteCollection(asset: BundledAsset) {
   return byId.get(asset.id)!.edition.collection;
 }
 
+/** The Creatures and Race forms need no record of their own in the database: they are there as soon as the site has them. */
 export async function installedBundledSprites(tx: WorldConnection) {
   const rows = await tx.select().from(spriteBundledAsset).where(inArray(spriteBundledAsset.collectionId, collectionIds));
   const byVersion = new Map(rows.map(row => [`${row.assetId}:${row.version}`, row]));
   return bundledSpriteAssets.filter(asset => {
+    if (siteFigureImage(asset.id)) return true;
     const installed = byVersion.get(`${asset.id}:${asset.version}`);
     const { collectionId, collectionVersion } = bundledSpriteReference(asset);
     return asset.render && installed?.collectionId === collectionId && installed.collectionVersion === collectionVersion
       && installed.sha256 === asset.render.sha256 && installed.bytes === asset.render.bytes;
   });
+}
+
+/** A saved look can only point to artwork that the database knows, so a figure is made known when somebody saves it. */
+export async function registerSiteFigures(tx: WorldConnection, refs: readonly SpriteReference[]) {
+  const figures = refs.flatMap(ref => {
+    const asset = siteFigureImage(ref.assetId) ? bundledSpriteAsset(ref) : undefined;
+    return asset?.render ? [{ ...ref, version: ref.assetVersion, sha256: asset.render.sha256, bytes: asset.render.bytes }] : [];
+  });
+  if (figures.length) await tx.insert(spriteBundledAsset).values(figures).onConflictDoUpdate({ target: [spriteBundledAsset.assetId, spriteBundledAsset.version],
+    set: { sha256: sql`excluded.sha256`, bytes: sql`excluded.bytes` } });
 }
 
 export async function readBundledSpriteImage(ref: SpriteReference) {
