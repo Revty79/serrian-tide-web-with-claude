@@ -65,7 +65,7 @@ function SnapshotView({ snapshot, label }: { snapshot: RollMechanicalSnapshot; l
       <div><dt>Outcome</dt><dd>{result.outcome}</dd></div>
       <div><dt>Successes</dt><dd>{result.basicSuccess ? "1 basic" : "0 basic"} + {result.additionalSuccesses} additional = {result.totalSuccesses}</dd></div>
     </dl>
-    {result.modifiers.length ? <ul>{result.modifiers.map((modifier, index) => <li key={`${modifier.kind}-${index}`}>{modifier.kind === "bonus" ? "Bonus" : "Penalty"}: {modifier.label} ({modifier.kind === "bonus" ? "−" : "+"}{modifier.magnitude})</li>)}</ul> : <small>No modifiers.</small>}
+    {result.modifiers.length ? <ul>{result.modifiers.map((modifier, index) => <li key={`${modifier.kind}-${index}`}>{modifier.kind === "bonus" ? "Bonus" : "Penalty"}: {modifier.label} ({modifier.successes ? `${modifier.kind === "bonus" ? "+" : "−"}${modifier.magnitude} successes` : `${modifier.kind === "bonus" ? "−" : "+"}${modifier.magnitude}`})</li>)}</ul> : <small>No modifiers.</small>}
     <p>{[
       result.automaticSuccess ? "Automatic-success target" : null,
       result.impossibleTarget ? "Impossible target" : null,
@@ -81,11 +81,11 @@ function parseCorrectionModifiers(value: string): PercentileTargetModifier[] {
   if (!value.trim()) return [];
   return value.split(";").map((part, index) => {
     const [kind, label, rawMagnitude, ...extra] = part.split("|").map((entry) => entry.trim());
-    const magnitude = Number(rawMagnitude);
+    const successes = / success(es)?$/.test(rawMagnitude ?? ""), magnitude = Number(rawMagnitude?.replace(/ success(es)?$/, ""));
     if ((kind !== "bonus" && kind !== "penalty") || !label || extra.length || !Number.isFinite(magnitude) || magnitude < 0) {
       throw new Error(`Modifier ${index + 1} must use bonus|label|magnitude or penalty|label|magnitude.`);
     }
-    return { kind, label, magnitude };
+    return { kind, label, magnitude, ...(successes ? { successes } : {}) };
   });
 }
 
@@ -120,7 +120,7 @@ function RollCard({ roll, onChanged, readOnly = false }: { roll: RollLedgerEntry
     if (target === null) return;
     const sourceLabel = window.prompt("Manual governing-source label or reason:", current ? governingSourceLabel(current) : "G.O.D. correction");
     if (sourceLabel === null) return;
-    const modifierText = window.prompt("Modifiers separated by semicolons. Format: bonus|label|10; penalty|label|5", current?.resolution.modifiers.map((modifier) => `${modifier.kind}|${modifier.label}|${modifier.magnitude}`).join("; ") ?? "");
+    const modifierText = window.prompt("Modifiers separated by semicolons. Format: bonus|label|10; penalty|label|5; bonus|label|2 successes", current?.resolution.modifiers.map((modifier) => `${modifier.kind}|${modifier.label}|${modifier.magnitude}${modifier.successes ? " successes" : ""}`).join("; ") ?? "");
     if (modifierText === null) return;
     const rulingText = window.prompt("Optional G.O.D. ruling to record with this correction:", "");
     if (rulingText === null) return;

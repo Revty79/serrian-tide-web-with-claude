@@ -8,6 +8,7 @@ import {
 } from "@/features/spell-construction/data/spellRules";
 import {
   calculateModifierCost,
+  calculateEffectCost,
   calculateRuleCost,
   type SpellCalculation,
 } from "@/features/spell-construction/engine/calculateSpell";
@@ -109,7 +110,7 @@ function ContainerPreview({
       name: rule?.name ?? selection.ruleId,
       detail: [quantityDetail, damageDetail, healingDetail, sideDetail].filter(Boolean).join(" · ") || undefined,
       description: selection.description,
-      cost: rule ? calculateRuleCost(rule.cost, selection.quantity) : 0,
+      cost: rule ? calculateEffectCost(rule.cost, selection) : 0,
     };
   });
 

@@ -77,7 +77,7 @@ import {
   type OriginalActionDisposition,
 } from "./defense-intervention";
 import { addDeferredInitiativeCost, applyDirectInitiativeDelta, canParticipantReactToAction, canHoldingParticipantIntervene, isCasting, refundInitiative, tooBusyToRespond } from "./initiative-runtime";
-import type { PercentileTargetModifier } from "./percentile-resolution";
+import { targetModifier, type PercentileTargetModifier } from "./percentile-resolution";
 import { readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
 import { governingSkillIds, parseRollGoverningSourceSnapshot } from "./roll-mechanical-snapshot";
 import type { RollGoverningSourceRequest } from "./roll-mechanical-snapshot";
@@ -975,11 +975,7 @@ export async function recordDeclaredAttackRollInTransaction(
     notes: input.notes,
     mechanical: {
       governingSource,
-      modifiers: snapshot.explicitModifiers.map(({ label, value }) => ({
-        label,
-        kind: value >= 0 ? "bonus" as const : "penalty" as const,
-        magnitude: Math.abs(value),
-      })),
+      modifiers: snapshot.explicitModifiers.map(targetModifier),
     },
   });
 }

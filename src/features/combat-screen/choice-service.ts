@@ -10,7 +10,7 @@ import { assertRulingFormBoundary, assertApprovedNaturalAttackDistanceInTransact
 import { parseActionDeclarationDraft } from "@/features/tabletop-operations/action-declaration";
 import type { OwnedEncounterRuntimeContext, RuntimeIntegrationTransaction as Tx } from "@/features/tabletop-operations/runtime-integration-service";
 import { choiceDraft, firearmCommand, type CombatChoice, type CombatSubmission } from "./choice-types";
-import { calculateFinalPercentileTarget } from "@/features/tabletop-operations/percentile-resolution";
+import { calculateFinalPercentileTarget, targetModifier } from "@/features/tabletop-operations/percentile-resolution";
 
 async function authorizedChoice(tx: Tx, context: OwnedEncounterRuntimeContext, actor: ActionDeclarationActor, input: CombatChoice) {
   const choice = structuredClone(input);
@@ -45,7 +45,7 @@ export async function previewCombatChoiceInTransaction(tx: Tx, context: OwnedEnc
       governing: { label: preview.governing.label }, range: preview.range, finalTarget: preview.finalTarget, rulingReasons: preview.rulingReasons, readiness: preview.readiness } };
   }
   const snapshot = await previewCombatDeclarationInTransaction(tx, context, actor, choiceDraft(choice));
-  const modifiers = snapshot.explicitModifiers.map(({ label, value }) => ({ kind: value >= 0 ? "bonus" as const : "penalty" as const, label, magnitude: Math.abs(value) }));
+  const modifiers = snapshot.explicitModifiers.map(targetModifier);
   return { kind: "declaration" as const, snapshot, finalTarget: snapshot.governing?.rollOverTarget === null || snapshot.governing?.rollOverTarget === undefined ? null : calculateFinalPercentileTarget(snapshot.governing.rollOverTarget, modifiers) };
 }
 

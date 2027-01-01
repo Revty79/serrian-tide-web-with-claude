@@ -15,10 +15,12 @@ import {FREE_ESCAPE} from "./flow";
 import {roll} from "./rolls";
 import {interrupt} from "./travel";
 
-/** What they roll against in a hold, with the bonuses and penalties on them right now. */
+/** What they roll against in a hold, with the bonuses and penalties on them right now. Those in successes count after the roll. */
 async function contestTarget(tx:Tx,b:Battle,a:Actor,method:Contest["kind"]){
   const target=await gripTarget(tx,b,a,method);
-  return target===undefined?undefined:calculateFinalPercentileTarget(target,await readRollModifiersInTransaction(tx,a.id,{kind:"other"}));
+  if(target===undefined)return {};
+  const modifiers=await readRollModifiersInTransaction(tx,a.id,{kind:"other"});
+  return {target:calculateFinalPercentileTarget(target,modifiers),successes:modifiers.filter(m=>m.successes)};
 }
 
 export async function gripTarget(tx:Tx,b:Battle,a:Actor,method:Contest["kind"]){
@@ -60,8 +62,10 @@ export async function prepareContests(tx:Tx,c:Context,b:Battle,group:Locked[]){
     const cost=free?FREE_ESCAPE:grappleCost(a.hands??"",await readTimingLimbsInTransaction(tx,b.encounter,a.id));
     const contest:Contest={kind:method,target,cost,cell:other.at,...free?{free}:{}};
     if(!initiating&&!free){
-      contest.attempt=await contestTarget(tx,b,a,method);
-      contest.resistance=await contestTarget(tx,b,other,method);
+      const mine=await contestTarget(tx,b,a,method),theirs=await contestTarget(tx,b,other,method);
+      contest.attempt=mine.target;
+      contest.resistance=theirs.target;
+      if(mine.successes?.length||theirs.successes?.length)contest.successes=[mine.successes??[],theirs.successes??[]];
       ensure(contest.attempt!==undefined&&contest.resistance!==undefined,"A matching check is missing. Ask the G.O.D. to review both participants. Nothing was spent.");
     }
     ensure(!d.contest||d.contest.cost===cost,"The cost changed. Reopen the simultaneous choices.");
@@ -119,9 +123,9 @@ export async function settleContests(tx:Tx,c:Context,b:Battle){
       continue;
     }
     const checks=[];
-    for(const [id,target] of [[a.id,test.attempt],[other.id,test.resistance]]){
+    for(const [id,target,modifiers] of [[a.id,test.attempt,test.successes?.[0]],[other.id,test.resistance,test.successes?.[1]]] as const){
       const record=await roll(tx,c,b,id,"Opposed "+test.kind,target);
-      const result=resolvePercentileCheck({originalTarget:target,resultTotal:record.resultTotal});
+      const result=resolvePercentileCheck({originalTarget:target,resultTotal:record.resultTotal,modifiers});
       checks.push(result);
       logs.push({actors:[id],summary:actor(b,id).name+" rolled "+result.resultTotal+" for "+test.kind+".",evidence:{record,result}});
     }

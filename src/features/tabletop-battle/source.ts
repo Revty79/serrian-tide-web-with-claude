@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {previewFirearmAttackInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {choiceDraft,firearmCommand,type CombatChoice} from "@/features/tabletop-operations/authored-choice";
 import {assertActionChoiceAuthority,previewCombatDeclarationInTransaction,type ActionDeclarationActor} from "@/features/tabletop-operations/action-declaration-service";
-import {calculateFinalPercentileTarget} from "@/features/tabletop-operations/percentile-resolution";
+import {calculateFinalPercentileTarget,signedModifier,targetModifier} from "@/features/tabletop-operations/percentile-resolution";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
 import {handsLeft} from "@/features/tabletop-operations/combat-injury-timing";
 import {readTimingLimbsInTransaction} from "@/features/tabletop-operations/combat-injury-timing-service";
@@ -143,7 +143,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     const v=await previewFirearmAttackInTransaction(tx,context,who,shot);
     const data={key:source.key,name:source.name+" · "+v.firearm.firingModeName,target:target.id,distance,range,approval:approval?.id,
       cost:v.timing.firingInitiativeCost+v.timing.aimInitiativeCost,
-      modifiers:v.modifiers.map(m=>({label:m.label,value:m.kind==="penalty"?-m.magnitude:m.magnitude})),
+      modifiers:v.modifiers.map(signedModifier),
       resources:[{name:v.firearm.ammunitionName+" ("+v.firearm.roundsLoaded+" loaded)",amount:v.delivery.declaredRounds}],
       effects:[v.range.label,"Aim "+v.timing.aimInitiativeCost+" · Fire "+v.timing.firingInitiativeCost,...v.rulingReasons],targetNumber:v.finalTarget};
     const review:Review={...data,review:createHash("sha256").update(JSON.stringify([b.token,id,data,v.firearm,shot])).digest("hex")};
@@ -175,8 +175,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
         default:return "G.O.D. review";
       }
     }),
-    targetNumber:targetNumber==null?null:calculateFinalPercentileTarget(targetNumber,modifiers.map(m=>({
-      label:m.label,magnitude:Math.abs(m.value),kind:m.value>=0?"bonus":"penalty"}))),
+    targetNumber:targetNumber==null?null:calculateFinalPercentileTarget(targetNumber,modifiers.map(targetModifier)),
   };
   const review:Review={...data,review:createHash("sha256").update(JSON.stringify([b.token,a.id,data,frozen.identity,frozen.liveRevision,choice.spellSelections,choice.itemTargetIds])).digest("hex")};
   return {context,who,draft,review};

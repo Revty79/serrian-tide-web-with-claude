@@ -209,6 +209,7 @@ export function ProgressiveSpellEditor({
             {resolution.resolvedStructure.containers.map((container, index) => (
               <SpellContainerEditor
                 key={container.id}
+                spellName={spell.name}
                 container={container}
                 depth={0}
                 ordinal={String(index + 1)}

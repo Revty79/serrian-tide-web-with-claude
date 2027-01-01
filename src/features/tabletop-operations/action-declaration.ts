@@ -2,6 +2,7 @@ import { decimalSubtract } from "@/lib/decimal";
 import type { InitiativeParticipantState, PendingInitiativeActionState } from "./initiative-runtime";
 import { hasUnfinishedInitiativeAction, tooBusyToRespond } from "./initiative-runtime";
 import type { FrozenActionSourceSnapshot } from "./action-effect-bridge";
+import type { SignedRollModifier } from "./percentile-resolution";
 
 export const ACTION_DECLARATION_STATUSES = [
   "draft",
@@ -52,10 +53,7 @@ export type ActionWindowKind = (typeof ACTION_WINDOW_KINDS)[number];
 export type ActionDeclarationSourceKind = (typeof ACTION_DECLARATION_SOURCE_KINDS)[number];
 export type ResponderOpportunityStatus = (typeof RESPONDER_OPPORTUNITY_STATUSES)[number];
 
-export type ActionDeclarationModifier = Readonly<{
-  label: string;
-  value: number;
-}>;
+export type ActionDeclarationModifier = SignedRollModifier;
 
 export type ActionDeclarationDraft = Readonly<{
   actorCharacterId: number;
@@ -248,6 +246,7 @@ export function normalizeActionDeclarationDraft(input: ActionDeclarationDraft): 
   const explicitModifiers = input.explicitModifiers.map((modifier) => ({
     label: text(modifier.label, "Modifier label", 160),
     value: finite(modifier.value, "Modifier value"),
+    ...(modifier.successes ? { successes: true as const } : {}),
   }));
   const weaponItemId = optionalId(input.weaponItemId, "Weapon Item");
   if (input.sourceKind === "weapon" && weaponItemId === null) {

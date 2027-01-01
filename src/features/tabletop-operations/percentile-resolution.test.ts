@@ -6,6 +6,8 @@ import {
   compareAttackAndDefense,
   formatAttackPercentileResult,
   resolvePercentileCheck,
+  signedModifier,
+  targetModifier,
   validateRollResult,
   type PercentileResolutionInput,
   type PercentileTargetModifier,
@@ -43,6 +45,17 @@ test("ordinary roll-over boundaries count basic and complete additional successe
     assert.equal(result.additionalSuccesses, expected.additional, `roll ${expected.roll}`);
     assert.equal(result.totalSuccesses, expected.total, `roll ${expected.roll}`);
   }
+});
+
+test("bonus successes come on top of a roll that succeeds, and taken ones can leave nothing", () => {
+  const more: PercentileTargetModifier = { kind: "bonus", label: "Battle Hymn", magnitude: 2, successes: true }, less: PercentileTargetModifier = { kind: "penalty", label: "Dread", magnitude: 2, successes: true };
+  const of = (roll: number, ...modifiers: PercentileTargetModifier[]) => { const { finalTarget, succeeded, additionalSuccesses, totalSuccesses } = resolve(roll, 50, modifiers); return [finalTarget, succeeded, additionalSuccesses, totalSuccesses]; };
+  assert.deepEqual(of(60, more), [50, true, 3, 4]);
+  assert.deepEqual(of(49, more), [50, false, 0, 0], "a roll that fails stays failed");
+  assert.deepEqual(of(70, less), [50, true, 0, 1]);
+  assert.deepEqual(of(69, less), [50, false, 0, 0]);
+  assert.deepEqual(of(65, more, less, { kind: "bonus", label: "Aim", magnitude: 10 }), [40, true, 2, 3]);
+  for (const modifier of [more, less, { kind: "penalty", label: "Rain", magnitude: 5 } as const]) assert.deepEqual(targetModifier(signedModifier(modifier)), modifier);
 });
 
 test("attack result language reports hits and extra successes without counting the basic success twice", () => {

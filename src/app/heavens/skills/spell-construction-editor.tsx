@@ -237,6 +237,7 @@ export function SpellConstructionEditor({
           {document.containers.map((container, index) => (
             <SpellContainerEditor
               key={container.id}
+              spellName={document.name}
               container={container}
               depth={0}
               ordinal={String(index + 1)}

@@ -1,18 +1,21 @@
 export const PERCENTILE_ROLL_LABEL = "Percentile / d100";
 export const PERCENTILE_NUMERIC_BOUND = 1_000_000;
 
-export type PercentileTargetModifier = Readonly<
-  | {
-    kind: "bonus";
-    label: string;
-    magnitude: number;
-  }
-  | {
-    kind: "penalty";
-    label: string;
-    magnitude: number;
-  }
->;
+export type PercentileTargetModifier = Readonly<{
+  kind: "bonus" | "penalty";
+  label: string;
+  magnitude: number;
+  /** It adds whole successes to a roll that succeeds, or takes them away, and leaves the number to roll alone. */
+  successes?: true;
+}>;
+
+/** The same modifier as one number with a sign, as a declared action keeps it. */
+export type SignedRollModifier = Readonly<{ label: string; value: number; successes?: true }>;
+const inSuccesses = ({ successes }: { successes?: true }) => successes ? { successes } : {};
+export const signedModifier = (modifier: PercentileTargetModifier): SignedRollModifier =>
+  ({ label: modifier.label, value: modifier.kind === "bonus" ? modifier.magnitude : -modifier.magnitude, ...inSuccesses(modifier) });
+export const targetModifier = (modifier: SignedRollModifier): PercentileTargetModifier =>
+  ({ kind: modifier.value >= 0 ? "bonus" : "penalty", label: modifier.label, magnitude: Math.abs(modifier.value), ...inSuccesses(modifier) });
 
 export type PercentileRulingReason =
   | "critical-failure"
@@ -134,9 +137,12 @@ function normalizeModifiers(
     if (magnitude < 0) {
       throw new Error(`Percentile target modifier ${index + 1} magnitude must not be negative.`);
     }
-    return { kind: modifier.kind, label: modifier.label, magnitude };
+    return { kind: modifier.kind, label: modifier.label, magnitude, ...inSuccesses(modifier) };
   });
 }
+
+const total = (modifiers: readonly PercentileTargetModifier[], kind: PercentileTargetModifier["kind"], successes: boolean) =>
+  modifiers.reduce((sum, modifier) => sum + (modifier.kind === kind && Boolean(modifier.successes) === successes ? modifier.magnitude : 0), 0);
 
 export function calculateFinalPercentileTarget(
   originalTarget: number,
@@ -144,9 +150,7 @@ export function calculateFinalPercentileTarget(
 ): number {
   const original = validateBoundedFinite(originalTarget, "Original percentile target");
   const normalized = normalizeModifiers(modifiers);
-  const totalBonuses = normalized.reduce((total, modifier) => total + (modifier.kind === "bonus" ? modifier.magnitude : 0), 0);
-  const totalPenalties = normalized.reduce((total, modifier) => total + (modifier.kind === "penalty" ? modifier.magnitude : 0), 0);
-  const finalTarget = original - totalBonuses + totalPenalties;
+  const finalTarget = original - total(normalized, "bonus", false) + total(normalized, "penalty", false);
   if (!Number.isFinite(finalTarget)) throw new Error("Final percentile target must be finite.");
   return finalTarget === 0 ? 0 : finalTarget;
 }
@@ -155,27 +159,21 @@ export function resolvePercentileCheck(input: PercentileResolutionInput): Percen
   const resultTotal = validateRollResult(input.resultTotal);
   const originalTarget = validateBoundedFinite(input.originalTarget, "Original percentile target");
   const modifiers = normalizeModifiers(input.modifiers);
-  const totalBonuses = modifiers.reduce(
-    (total, modifier) => total + (modifier.kind === "bonus" ? modifier.magnitude : 0),
-    0,
-  );
-  const totalPenalties = modifiers.reduce(
-    (total, modifier) => total + (modifier.kind === "penalty" ? modifier.magnitude : 0),
-    0,
-  );
+  const totalBonuses = total(modifiers, "bonus", false);
+  const totalPenalties = total(modifiers, "penalty", false);
   const finalTarget = calculateFinalPercentileTarget(originalTarget, modifiers);
 
   const automaticSuccess = finalTarget <= 0;
   const impossibleTarget = finalTarget > 100;
-  const mathematicalSuccess = !impossibleTarget && resultTotal >= finalTarget;
-
   // Successes count from the authored final target, including a zero or negative
-  // target. Clamping here would discard valid complete ten-point margins.
-  const basicSuccess = mathematicalSuccess;
-  const additionalSuccesses = mathematicalSuccess
-    ? Math.floor((resultTotal - finalTarget) / 10)
+  // target. Clamping here would discard valid complete ten-point margins. Bonus
+  // successes need a roll that succeeds. One that has no success left is a failure.
+  const totalSuccesses = !impossibleTarget && resultTotal >= finalTarget
+    ? Math.max(0, 1 + Math.floor((resultTotal - finalTarget) / 10) + total(modifiers, "bonus", true) - total(modifiers, "penalty", true))
     : 0;
-  const totalSuccesses = basicSuccess ? 1 + additionalSuccesses : 0;
+  const mathematicalSuccess = totalSuccesses > 0;
+  const basicSuccess = mathematicalSuccess;
+  const additionalSuccesses = Math.max(0, totalSuccesses - 1);
   const criticalFailure = resultTotal === 1;
   const criticalSuccess = resultTotal === 100;
   const doubleOtt = criticalSuccess;

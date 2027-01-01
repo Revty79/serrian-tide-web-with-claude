@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useTransition, type ReactNode } from "rea
 import { openSpellCalculator, putAwayTableSpell, readyTableSpell } from "@/app/tabletop/spell-calculator-actions";
 import { DAMAGE_TYPES } from "@/features/damage-types/damage-types";
 import { formatMechanicalEffectSummary } from "@/features/mechanical-effects/summaries";
-import { castAtTable, changeOf, changesAtTable, changesFor, everyContainer, everyPart, openAtTable, resized, settleAtTable, tablePrice, withChange } from "@/features/spell-construction/at-the-table";
+import { castAtTable, changeOf, changesAtTable, changesFor, everyContainer, everyPart, inSuccessesKey, openAtTable, resized, settleAtTable, tablePrice, withChange } from "@/features/spell-construction/at-the-table";
 import { getRawCastingCircumstanceLabels, type RawCastingCircumstanceId } from "@/features/spell-construction/data/rawCastingRules";
 import { getMagicType, SPELL_IDENTITY_BY_TRADITION } from "@/features/spell-construction/data/spellIdentity";
 import { serrianTideRules as rules, rulesById } from "@/features/spell-construction/data/spellRules";
@@ -203,11 +203,13 @@ function Container({ container, tools }: { container: SpellContainer; tools: Too
 
 function Part({ part, tools, set }: { part: EffectSelection; tools: Tools; set: (part?: EffectSelection) => void }) {
   const rule = rulesById.effects.get(part.ruleId), name = rule?.name ?? part.ruleId, known = tools.was.get(part.id), choices = known ? [] : changesFor(part.ruleId);
+  const change = changeOf(part), other = choices.length ? inSuccessesKey(change) : "", successes = change.startsWith("successes:");
   const types = part.damageType && !(DAMAGE_TYPES as readonly string[]).includes(part.damageType) ? [part.damageType, ...DAMAGE_TYPES] : DAMAGE_TYPES;
   return <Row name={name} mana={tools.mana.get(part.id)} remove={() => set()} note={[tools.does.get(part.id), known?.description].filter(Boolean).join(" · ")}>
     {rule?.stacking === "scalable" && <Size label={rule.quantityLabel ?? name} value={part.quantity} set={quantity => set(resized(part, quantity, tools.name, known))}/>}
-    {choices.length > 0 && <select className="st-control" aria-label={`What this ${name} changes`} value={changeOf(part)} onChange={event => set(withChange(part, event.target.value, tools.name))}>
-      {choices.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}<option value="">Something else</option></select>}
+    {choices.length > 0 && <select className="st-control" aria-label={`What this ${name} changes`} value={successes ? other : change} onChange={event => set(withChange(part, event.target.value, tools.name))}>
+      {choices.filter(({ key }) => !key.startsWith("successes:")).map(({ key, label }) => <option key={key} value={key}>{label}</option>)}<option value="">Something else</option></select>}
+    {other && <label className={styles.tick}><input type="checkbox" checked={successes} onChange={() => set(withChange(part, other, tools.name))}/> Successes instead of percent, for twice the Mana</label>}
     {part.ruleId === "damage" && <select className="st-control" aria-label="Damage Type" value={part.damageType ?? ""} onChange={event => set({ ...part, damageType: event.target.value || undefined })}>
       <option value="">No Damage Type</option>{types.map(type => <option key={type}>{type}</option>)}</select>}
     {part.ruleId === "healing" && <select className="st-control" aria-label="Healing Application" value={part.healingScope ?? ""} onChange={event => set({ ...part, healingScope: (event.target.value || undefined) as EffectSelection["healingScope"] })}>

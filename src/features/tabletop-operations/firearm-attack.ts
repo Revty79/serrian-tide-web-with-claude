@@ -1,4 +1,4 @@
-import type { PercentileResolution, PercentileTargetModifier } from "./percentile-resolution";
+import { targetModifier, type PercentileResolution, type PercentileTargetModifier, type SignedRollModifier } from "./percentile-resolution";
 
 export const FIREARM_ATTACK_STATUSES = [
   "aiming",
@@ -163,7 +163,7 @@ export function getCalledShotTargetModifier(input: {
 export function firearmDeclarationModifiers(input: {
   aimInitiative: number;
   calledShot: { declared: boolean; penalty: number | null; reason: string };
-  other?: readonly Readonly<{ label: string; value: number }>[];
+  other?: readonly SignedRollModifier[];
 }): PercentileTargetModifier[] {
   const result: PercentileTargetModifier[] = [];
   const aim = getAimTargetModifier(input.aimInitiative);
@@ -173,11 +173,7 @@ export function firearmDeclarationModifiers(input: {
   for (const modifier of input.other ?? []) {
     const label = modifier.label.trim();
     if (!label || !Number.isFinite(modifier.value)) throw new Error("Every firearm modifier requires a label and finite value.");
-    result.push({
-      kind: modifier.value >= 0 ? "bonus" : "penalty",
-      label,
-      magnitude: Math.abs(modifier.value),
-    });
+    result.push(targetModifier({ ...modifier, label }));
   }
   return result;
 }

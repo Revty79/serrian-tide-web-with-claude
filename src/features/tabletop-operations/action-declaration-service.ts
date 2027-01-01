@@ -64,6 +64,7 @@ import {
   resumePendingInitiativeAction,
   startInitiativeAction,
 } from "./initiative-runtime";
+import { signedModifier } from "./percentile-resolution";
 import {
   loadInitiativeEngineInTransaction,
   persistInitiativeEngineInTransaction,
@@ -604,7 +605,7 @@ async function buildAuthoritativeSnapshot(
     // Spells and other effects on this person count now. What changes later doesn't reach a choice that is already locked.
     const active = await readRollModifiersInTransaction(tx, draft.actorCharacterId, {
       kind: ["weapon", ...BODY_ATTACKS].includes(draft.sourceKind) ? "attack" : "other", skillIds: governingSkillIds(resolvedSource.snapshot.governingSnapshot) });
-    draft = { ...draft, explicitModifiers: [...draft.explicitModifiers, ...active.map(({ label, kind, magnitude }) => ({ label, value: kind === "bonus" ? magnitude : -magnitude }))] };
+    draft = { ...draft, explicitModifiers: [...draft.explicitModifiers, ...active.map(signedModifier)] };
     // A weapon reads its own damage bonuses. A claw or a fist only has what is on the person.
     const activeDamage = BODY_ATTACKS.includes(draft.sourceKind) ? await readDamageModifiersInTransaction(tx, draft.actorCharacterId) : [];
     if (activeDamage.length) resolvedSource = { ...resolvedSource, snapshot: { ...resolvedSource.snapshot, authoredData: { ...resolvedSource.snapshot.authoredData, activeDamage } } };

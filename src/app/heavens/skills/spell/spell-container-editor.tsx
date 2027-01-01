@@ -3,7 +3,8 @@
 import { Fragment, useState, type CSSProperties } from "react";
 
 import { serrianTideRules } from "@/features/spell-construction/data/spellRules";
-import { calculateRuleCost } from "@/features/spell-construction/engine/calculateSpell";
+import { changeOf, changesFor, inSuccessesKey, resizedPart, withChange } from "@/features/spell-construction/at-the-table";
+import { calculateEffectCost, calculateRuleCost } from "@/features/spell-construction/engine/calculateSpell";
 import type { AddOnRule } from "@/features/spell-construction/models/rules";
 import type {
   ScaledAddOnSelection,
@@ -18,6 +19,7 @@ import { MechanicalEffectEditor } from '@/app/heavens/items/mechanical-effect-ed
 import { STRUCTURED_RUNTIME_FAMILIES } from '@/features/spell-construction/runtime-application';
 
 type SpellContainerEditorProps = {
+  spellName: string;
   container: SpellContainer;
   depth: number;
   ordinal: string;
@@ -35,10 +37,12 @@ const newConsequence = (kind: Consequence["kind"]): Consequence => kind === "con
   : { kind, label: "", channel: "attribute", targetKey: "STR", amount: 1, duration: { kind: "combat-steps", value: 1 } };
 
 function EffectSelectionEditor({
+  spellName,
   effect,
   onChange,
   onRemove,
 }: {
+  spellName: string;
   effect: SpellContainer["effects"][number];
   onChange: (effect: SpellContainer["effects"][number]) => void;
   onRemove: () => void;
@@ -46,7 +50,8 @@ function EffectSelectionEditor({
   const preserveScroll = useInPlaceScrollPreservation();
   const rule = serrianTideRules.effects.find(({ id }) => id === effect.ruleId);
   if (!rule) return null;
-  const also = effect.runtimeApplication?.also ?? [];
+  const also = effect.runtimeApplication?.also ?? [], changes = changesFor(effect.ruleId), change = changeOf(effect), other = inSuccessesKey(change);
+  const successes = change.startsWith("successes:");
   const setAlso = (next: Consequence[]) => onChange({ ...effect, runtimeApplication: { ...effect.runtimeApplication!, also: next.length ? next : undefined } });
 
   return (
@@ -56,7 +61,7 @@ function EffectSelectionEditor({
           <strong>{rule.name}</strong>
           <span>{rule.componentMastery} component mastery</span>
         </div>
-        <b>+{calculateRuleCost(rule.cost, effect.quantity)} Mana</b>
+        <b>+{calculateEffectCost(rule.cost, effect)} Mana</b>
       </div>
 
       {rule.cost.kind === "scalable" && (
@@ -67,14 +72,24 @@ function EffectSelectionEditor({
             min={1}
             value={effect.quantity}
             onChange={(event) =>
-              onChange({
-                ...effect,
-                quantity: Math.max(1, Number(event.target.value) || 1),
-              })
+              onChange(resizedPart(effect, Math.max(1, Number(event.target.value) || 1)))
             }
           />
         </label>
       )}
+
+      {changes.length > 1 ? (
+        <GuidedField label={`What this ${rule.name} changes`} help="One thing for each part. To change another one, add another part. The amount follows from the increments: 5% for each, or 1 point. Anything else is for the G.O.D.">
+          <select value={successes ? other : change} onChange={(event) => onChange(withChange(effect, event.target.value, spellName))}>
+            <option value="">Something else</option>
+            {changes.filter(({ key }) => !key.startsWith("successes:")).map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </GuidedField>
+      ) : null}
+      {other ? (
+        <label className="spell-builder__checkbox"><input type="checkbox" checked={successes} onChange={() => onChange(withChange(effect, other, spellName))} />
+          <span>Successes instead of percent: 1 for each increment, for twice the Mana</span></label>
+      ) : null}
 
       {effect.ruleId === "damage" ? (
         <GuidedField label="Damage Type" help="Choose the types dealt by this Damage effect. Unspecified leaves the type unknown. This does not change Mana, Mastery, casting time, or damage amount. For mixed damage, describe any split; otherwise type-specific defenses may need a G.O.D. ruling.">
@@ -161,7 +176,7 @@ function EffectSelectionEditor({
               onChange={runtime => setAlso(also.map((old, i) => i === index && (runtime.kind === 'condition.apply' || runtime.kind === 'modifier.apply') ? runtime : old))} />
             <button type="button" onClick={() => setAlso(also.filter((_, i) => i !== index))}>Remove this one</button>
           </Fragment>)}
-          <button type="button" onClick={() => setAlso([...also, newConsequence('modifier.apply')])}>Add another thing this part does</button>
+          <button type="button" onClick={() => setAlso([...also, newConsequence('condition.apply')])}>Add a condition this part also gives</button>
           <label className="spell-builder__checkbox"><input type="checkbox" checked={effect.runtimeApplication.scaling === 'fixed'} onChange={event => onChange({ ...effect, runtimeApplication: { ...effect.runtimeApplication!, scaling: event.target.checked ? 'fixed' : undefined } })} /> <span>The same for every success, also when the Spell counts each success</span></label>
         </> : null}
       </details> : effect.ruleId !== 'damage' && effect.ruleId !== 'healing' ? <p>Manual G.O.D. resolution required. This family has no supported automatic runtime owner.</p> : null}
@@ -244,6 +259,7 @@ function AddOnSelectionEditor({
 }
 
 export function SpellContainerEditor({
+  spellName,
   container,
   depth,
   ordinal,
@@ -262,8 +278,7 @@ export function SpellContainerEditor({
   const availableEffects = serrianTideRules.effects.filter(
     (candidate) =>
       !container.effects.some(({ ruleId }) => ruleId === candidate.id) ||
-      candidate.stacking === "multiple" ||
-      candidate.stacking === "unspecified",
+      candidate.stacking !== "single",
   );
 
   function addEffect() {
@@ -360,6 +375,7 @@ export function SpellContainerEditor({
                 {container.effects.map((effect) => (
                   <EffectSelectionEditor
                     key={effect.id}
+                    spellName={spellName}
                     effect={effect}
                     onChange={(next) =>
                       onChange({
@@ -587,6 +603,7 @@ export function SpellContainerEditor({
             {container.children.map((child, index) => (
               <SpellContainerEditor
                 key={child.id}
+                spellName={spellName}
                 container={child}
                 depth={depth + 1}
                 ordinal={`${ordinal}.${index + 1}`}

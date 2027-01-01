@@ -32,7 +32,8 @@ export const TEMPORARY_MODIFIER_CHANNELS = [
 export type TemporaryModifierChannel = (typeof TEMPORARY_MODIFIER_CHANNELS)[number];
 export const MODIFIER_ATTRIBUTE_KEYS = ["STR", "DEX", "CON", "INT", "WIS", "CHR"] as const;
 export type ModifierAttributeKey = (typeof MODIFIER_ATTRIBUTE_KEYS)[number];
-/** What a "roll" modifier changes, in percentage points. The "next:" ones are used up by one roll. */
+/** What a "roll" modifier changes, in percentage points. The "next:" ones are used up by one roll. The "successes:" ones
+ * add whole successes to a roll that succeeds. */
 export const MODIFIER_ROLL_TARGETS = {
   all: "Every roll",
   attack: "Attack rolls",
@@ -40,8 +41,12 @@ export const MODIFIER_ROLL_TARGETS = {
   "next:all": "The next roll",
   "next:attack": "The next attack roll",
   "next:defense": "The next defense roll",
+  "successes:all": "Successes on every roll",
+  "successes:attack": "Successes on attack rolls",
+  "successes:defense": "Successes on defense rolls",
 } as const;
 export type ModifierRollTarget = keyof typeof MODIFIER_ROLL_TARGETS;
+export const inSuccesses = ({ channel, targetKey }: { channel: string; targetKey: string }) => channel === "roll" && targetKey.startsWith("successes:");
 /** What a new modifier on this channel starts with. Skills and movement name their own. */
 export function firstModifierTarget(channel: TemporaryModifierChannel): string {
   return channel === "attribute" ? "STR" : channel === "roll" ? "all" : "self";

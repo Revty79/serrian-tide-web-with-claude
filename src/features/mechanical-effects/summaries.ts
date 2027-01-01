@@ -1,4 +1,4 @@
-import { MODIFIER_ROLL_TARGETS, type MechanicalEffect, type ModifierApplyEffect, type ModifierRollTarget } from "./models";
+import { inSuccesses, MODIFIER_ROLL_TARGETS, type MechanicalEffect, type ModifierApplyEffect, type ModifierRollTarget } from "./models";
 
 function formatAmount(amount: number): string {
   return String(amount);
@@ -7,6 +7,7 @@ function formatAmount(amount: number): string {
 /** What a bonus or penalty changes, in words for the table: "+10% · attack rolls", "−2 STR", "+3 Initiative". */
 export function modifierChange({ channel, targetKey, amount }: Pick<ModifierApplyEffect, "channel" | "targetKey" | "amount">, skillName?: string): string {
   const signed = amount > 0 ? `+${amount}` : `−${Math.abs(amount)}`;
+  if (inSuccesses({ channel, targetKey })) return `${signed} ${Math.abs(amount) === 1 ? "success" : "successes"} · ${MODIFIER_ROLL_TARGETS[targetKey.slice("successes:".length) as ModifierRollTarget].toLowerCase()}`;
   switch (channel) {
     case "roll": return `${signed}% · ${MODIFIER_ROLL_TARGETS[targetKey as ModifierRollTarget]?.toLowerCase() ?? targetKey}`;
     case "skill": return `${signed}% · ${skillName ?? "one Skill"}`;

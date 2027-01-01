@@ -2,6 +2,7 @@ import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import {beginRound, suspend, recoverBalance, type Grant} from "@/features/tabletop-operations/round-continuity";
 import type {ResolvedInitiativeCapacity} from "@/features/tabletop-operations/initiative-capacity-service";
 import type {measurePath} from "@/features/tabletop-operations/tactical-path";
+import type {PercentileTargetModifier,SignedRollModifier} from "@/features/tabletop-operations/percentile-resolution";
 import type {Point,Selection} from "@/features/tabletop-map/model";
 import type {AreaShape} from "@/features/spell-construction/area-shape";
 import type {Spot} from "./area";
@@ -26,6 +27,8 @@ export type Field=Selection&{feet:number;scaleReason?:string};
 export type Route=ReturnType<typeof measurePath>&{through:number};
 export type Contest={kind:"Grapple"|"Strength"|"Grappling";target:number;cost:number;cell?:Point;
   attempt?:number;resistance?:number;
+  /** Bonuses and penalties that count in successes, for each of them. */
+  successes?:[PercentileTargetModifier[],PercentileTargetModifier[]];
   /** The holder is paralyzed, so breaking free takes 1 Initiative and no roll (ruling 13). */
   free?:boolean};
 export type Measure={key:string;name:string;actor:number;target:number;distance:number;unit:string;firingMode?:number};
@@ -38,7 +41,7 @@ export type Area=TargetGroup&{spot?:Spot};
 export type Picked={leaveOut?:number[];add?:{id:number;as?:"ally"|"enemy"}[]};
 export type Review=Picked&{position?:string;areas?:Area[];
   /** Distances the map measured when it began, in feet, for ranges that are met. */
-  measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:{label:string;value:number}[];
+  measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:SignedRollModifier[];
   resources:{name:string;amount:number|null}[];targetNumber:number|null;effects:string[];review:string};
 export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;review?:Review};
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};

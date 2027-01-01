@@ -1,6 +1,7 @@
+import { inSuccesses } from '../../mechanical-effects/models';
 import { serrianTideRules } from '../data/spellRules';
 import type { CostFormula, ModifierRule, SpellRuleProfile } from '../models/rules';
-import type { ModifierSelection, SpellContainer, SpellDocument } from '../models/spell';
+import type { EffectSelection, ModifierSelection, SpellContainer, SpellDocument } from '../models/spell';
 import { getCastingTime, getOutOfCombatCastingTime, getSpellMastery } from './mastery';
 
 export type BreakdownCategory = 'container' | 'effect' | 'addon' | 'modifier';
@@ -48,6 +49,12 @@ export function calculateRuleCost(formula: CostFormula, quantity = 1): number {
   const additionalQuantity = Math.max(0, safeQuantity - formula.baseQuantity);
   const increments = Math.ceil(additionalQuantity / Math.max(1, formula.quantityIncrement));
   return formula.baseCost + increments * formula.additionalIncrementCost;
+}
+
+/** A bonus or penalty that counts in successes instead of percent costs twice as much (the owner, January 1, 2027). */
+export function calculateEffectCost(formula: CostFormula, { quantity, runtimeApplication }: Pick<EffectSelection, 'quantity' | 'runtimeApplication'>): number {
+  const does = runtimeApplication?.effect;
+  return calculateRuleCost(formula, quantity) * (does?.kind === 'modifier.apply' && inSuccesses(does) ? 2 : 1);
 }
 
 export function calculateModifierCost(rule: ModifierRule, quantity: number): number {
@@ -128,7 +135,7 @@ function calculateContainer(
       detail: scalable ? `${rule.quantityLabel ?? 'Quantity'}: ${selection.quantity}` : undefined,
       componentDescription: selection.description,
       category: 'effect',
-      cost: calculateRuleCost(rule.cost, selection.quantity),
+      cost: calculateEffectCost(rule.cost, selection),
       depth: depth + 1,
       containerId: container.id,
       path,

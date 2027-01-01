@@ -169,7 +169,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         <strong>{facts.name} → {facts.targets?.length===0?facts.areas?.length?"Area":"Self":(facts.targets??[facts.target]).map(id=>targets.find(t=>t.id===id)?.name).join(", ")}</strong>
         <p>{facts.cost} Initiative · {(actor.initiative??0)-facts.cost} left{facts.range?" · "+facts.range:facts.distance!==undefined?" · "+Number(facts.distance.toFixed(6))+" ft":""}</p>
         {facts.targetNumber!==null&&<span>Roll {facts.targetNumber} or higher</span>}
-        {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value}</span>)}
+        {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value>0?"+":""}{m.value}{m.successes?m.value===1||m.value===-1?" success":" successes":"%"}</span>)}
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}
         {facts.position&&<span>Melee reach · {facts.position}</span>}
         {facts.areas?.map(g=>{

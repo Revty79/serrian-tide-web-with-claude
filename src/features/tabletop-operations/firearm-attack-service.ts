@@ -89,7 +89,7 @@ import {
   type FirearmDefenseAllocationInput,
   type FirearmDeliveryPlan,
 } from "./firearm-attack";
-import { resolvePercentileCheck, type PercentileTargetModifier } from "./percentile-resolution";
+import { resolvePercentileCheck, signedModifier, type PercentileTargetModifier } from "./percentile-resolution";
 import { getHitLocationFromPercentile, type RollMethod, type RollVisibility } from "./roll-runtime";
 import { readEffectiveRollSnapshotInTransaction, type AuthorizedRollActor } from "./roll-runtime-service";
 import { governingSkillIds, type RollGoverningSourceRequest, type RollGoverningSourceSnapshot, type RollMechanicalSnapshot } from "./roll-mechanical-snapshot";
@@ -735,7 +735,7 @@ export async function previewFirearmAttackInTransaction(
 }
 
 function draftModifiers(modifiers: readonly PercentileTargetModifier[]): ActionDeclarationDraft["explicitModifiers"] {
-  return modifiers.map((modifier) => ({ label: modifier.label, value: modifier.kind === "bonus" ? modifier.magnitude : -modifier.magnitude }));
+  return modifiers.map(signedModifier);
 }
 
 async function recordAttackEvent(

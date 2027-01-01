@@ -1,4 +1,4 @@
-import { MODIFIER_ATTRIBUTE_KEYS, type ModifierApplyEffect, type TemporaryModifierChannel } from "@/features/mechanical-effects/models";
+import { MODIFIER_ATTRIBUTE_KEYS, type ConditionApplyEffect, type ModifierApplyEffect, type TemporaryModifierChannel } from "@/features/mechanical-effects/models";
 import { createEmptyProgressiveSpellData } from "./data/progressiveRules";
 import type { RawCastingCircumstanceId } from "./data/rawCastingRules";
 import { rulesById } from "./data/spellRules";
@@ -14,15 +14,18 @@ import type { EffectSelection, SpellContainer, SpellDocument } from "./models/sp
 // casting. The prices are those of the Spell creator. A changed Spell costs what the known one costs, plus what its new
 // parts cost and less what its old parts did.
 
-type Change = Readonly<{ key: string; label: string; channel: TemporaryModifierChannel; targetKey: string; each: number }>;
-/** What a Buff or Debuff can change by itself. Each step of it is 5% on rolls, or 1 point. */
+type Change = Readonly<{ key: string; label: string; each: number; channel?: TemporaryModifierChannel; targetKey?: string }>;
+const changeOfRolls: readonly string[] = ["attack", "defense", "all"];
+const onRolls = (key: string, label: string): readonly Change[] => [{ key, label, channel: "roll", targetKey: key, each: 5 },
+  { key: `successes:${key}`, label: `${label}, in successes`, channel: "roll", targetKey: `successes:${key}`, each: 1 }];
+/** What a Buff or Debuff can change by itself. Each step of it is 5% on rolls, or 1 success for twice the Mana, or 1 point.
+ * What the site has no number for stays a condition that the G.O.D. sees. */
 const buffs: readonly Change[] = [
-  { key: "attack", label: "Attack rolls", channel: "roll", targetKey: "attack", each: 5 },
-  { key: "defense", label: "Defense rolls", channel: "roll", targetKey: "defense", each: 5 },
-  { key: "all", label: "Every roll", channel: "roll", targetKey: "all", each: 5 },
+  ...onRolls("attack", "Attack rolls"), ...onRolls("defense", "Defense rolls"), ...onRolls("all", "Every roll"),
   { key: "damage", label: "Damage", channel: "damage", targetKey: "self", each: 1 },
   { key: "soak", label: "Soak", channel: "soak", targetKey: "self", each: 1 },
   ...MODIFIER_ATTRIBUTE_KEYS.map(key => ({ key, label: key, channel: "attribute" as const, targetKey: key, each: 1 })),
+  ...["Morale", "Resistance", "Resilience", "Coordination", "Stealth", "Perception"].map(label => ({ key: label.toLowerCase(), label, each: 5 })),
 ];
 const initiative: readonly Change[] = [{ key: "initiative", label: "Initiative", channel: "initiative", targetKey: "self", each: 1 }];
 const gives: Readonly<Record<string, readonly [sign: 1 | -1, changes: readonly Change[]]>> = {
@@ -39,15 +42,26 @@ function without<T extends object, K extends keyof T>(value: T, ...keys: K[]): O
 /** Which of those changes a part makes, or "" when the G.O.D. applies it. */
 export function changeOf({ ruleId, runtimeApplication }: EffectSelection): string {
   const effect = runtimeApplication?.effect;
-  return effect?.kind === "modifier.apply" ? changesFor(ruleId).find(({ channel, targetKey }) => effect.channel === channel && effect.targetKey === targetKey)?.key ?? "" : "";
+  return !effect ? "" : changesFor(ruleId).find(({ key, channel, targetKey }) => effect.kind === "modifier.apply" ? effect.channel === channel && effect.targetKey === targetKey
+    : !channel && effect.name.endsWith(`% ${key}`))?.key ?? "";
 }
+/** The same change counted the other way: in percent or in successes. */
+export const inSuccessesKey = (key: string): string => key.startsWith("successes:") ? key.slice("successes:".length) : changeOfRolls.includes(key) ? `successes:${key}` : "";
 export function withChange(part: EffectSelection, key: string, spellName: string): EffectSelection {
-  const rest = without(part, "runtimeApplication"), change = changesFor(part.ruleId).find(entry => entry.key === key);
+  const rest = without(part, "runtimeApplication"), had = part.runtimeApplication, change = changesFor(part.ruleId).find(entry => entry.key === key);
   if (!change) return rest;
-  const sign = gives[part.ruleId]![0];
-  const effect: ModifierApplyEffect = { kind: "modifier.apply", label: spellName.trim() || "New Spell", channel: change.channel, targetKey: change.targetKey,
-    amount: sign * change.each * part.quantity, duration: { kind: "combat-steps", value: 1 } };
-  return { ...rest, runtimeApplication: { effect, harmful: sign < 0, durationSource: "construction" } };
+  const sign = gives[part.ruleId]![0], amount = sign * change.each * part.quantity, duration = had?.effect.duration ?? { kind: "combat-steps", value: 1 }, label = spellName.trim() || "New Spell";
+  const effect: ModifierApplyEffect | ConditionApplyEffect = change.channel ? { kind: "modifier.apply", label, channel: change.channel, targetKey: change.targetKey!, amount, duration }
+    : { kind: "condition.apply", name: `${amount > 0 ? "+" : "−"}${Math.abs(amount)}% ${change.key}`, description: label, duration };
+  return { ...rest, runtimeApplication: { ...had ?? { durationSource: "construction" }, effect, harmful: sign < 0 } };
+}
+/** A part with another size in the Spell creator. What it changes follows, unless someone set another amount. */
+export function resizedPart(part: EffectSelection, quantity: number): EffectSelection {
+  const next = { ...part, quantity }, key = changeOf(part), does = part.runtimeApplication?.effect;
+  if (!does || !key) return next;
+  const name = does.kind === "modifier.apply" ? does.label : does.description, same = withChange(part, key, name).runtimeApplication!.effect;
+  const follows = same.kind === "modifier.apply" ? does.kind === same.kind && does.amount === same.amount : does.kind === same.kind && does.name === same.name;
+  return follows ? withChange(next, key, name) : next;
 }
 
 /** A part with another size. What a known part does grows or shrinks with it. When that doesn't come out even,

@@ -20,6 +20,14 @@ test("a bonus counts for the rolls it names, and they add up (ruling 46)", () =>
     { kind: "bonus", label: "all", magnitude: 10 }, { kind: "penalty", label: "all", magnitude: 5 }]);
 });
 
+test("a bonus in successes counts for its rolls and says so", () => {
+  const more = [roll("successes:attack", 2, "Battle Hymn"), roll("successes:all", -1, "Dread"), roll("attack", 10)];
+  assert.deepEqual(rollModifiersFor(more, { kind: "attack" }), [{ kind: "bonus", label: "Battle Hymn", magnitude: 2, successes: true }, { kind: "penalty", label: "Dread", magnitude: 1, successes: true },
+    { kind: "bonus", label: "attack", magnitude: 10 }]);
+  assert.deepEqual(counts(more, "defense"), ["Dread"]);
+  assert.deepEqual([modifierChange(more[0]! as never), modifierChange(more[1]! as never)], ["+2 successes · attack rolls", "−1 success · every roll"]);
+});
+
 test("only a bonus for the next roll is used up by it", () => {
   assert.deepEqual([roll("next:attack", 5), roll("attack", 5), { ...roll("next:attack", 5), channel: "skill" }].map(isForNextRoll), [true, false, false]);
 });

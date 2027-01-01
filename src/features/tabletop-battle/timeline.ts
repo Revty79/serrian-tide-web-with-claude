@@ -20,7 +20,7 @@ function describe(e:Entry,names:Names,personal:boolean){
   }
   if(personal)return lines;
   if(numeric(review.target)&&names.has(review.target))lines.push("Target · "+names.get(review.target));
-  for(const mod of list(review.modifiers))if(numeric(mod.value))lines.push(String(mod.label??"Modifier")+" · "+mod.value);
+  for(const mod of list(review.modifiers))if(numeric(mod.value))lines.push(String(mod.label??"Modifier")+" · "+mod.value+(mod.successes?" successes":""));
   for(const roll of list(details.rolls))if(numeric(roll.result))lines.push(String(roll.label??"Roll")+" · "+roll.result);
   for(const r of list(details.result)){
     if(numeric(r.location))lines.push("Hit location · "+r.location);

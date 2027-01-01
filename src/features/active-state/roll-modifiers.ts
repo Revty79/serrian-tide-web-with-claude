@@ -1,3 +1,4 @@
+import { inSuccesses } from "@/features/mechanical-effects/models";
 import type { PercentileTargetModifier } from "@/features/tabletop-operations/percentile-resolution";
 
 /** What is being rolled. A modifier for every roll counts for each of them. */
@@ -13,9 +14,9 @@ export function rollModifiersFor(modifiers: readonly RollModifierSource[], use: 
   return modifiers.flatMap(modifier => {
     const { channel, targetKey, amount } = modifier;
     const counts = channel === "roll"
-      ? ["all", use.kind].includes(targetKey.startsWith(next) ? targetKey.slice(next.length) : targetKey)
+      ? ["all", use.kind].includes(targetKey.split(":").at(-1)!)
       : channel === "skill" && !!use.skillIds?.some(id => targetKey === `skill:${id}`);
-    return counts && amount ? [{ kind: amount > 0 ? "bonus" as const : "penalty" as const, label: modifierName(modifier), magnitude: Math.abs(amount) }] : [];
+    return counts && amount ? [{ kind: amount > 0 ? "bonus" as const : "penalty" as const, label: modifierName(modifier), magnitude: Math.abs(amount), ...inSuccesses(modifier) ? { successes: true as const } : {} }] : [];
   });
 }
 

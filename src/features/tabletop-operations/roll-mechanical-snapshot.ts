@@ -164,6 +164,12 @@ function inputText(value: unknown, label: string, maximum: number): string {
   return normalized;
 }
 
+function wholeSuccesses(value: unknown, magnitude: number, label: string): { successes?: true } {
+  if (value === undefined) return {};
+  if (value !== true || !Number.isInteger(magnitude)) throw new Error(`${label} must be a whole number of successes.`);
+  return { successes: true };
+}
+
 /** Negative calculation keys identify Skills from a Form or a Race, never database rows. */
 function skillIdentity(value: Record<string, unknown>) {
   if (value.raceSource !== undefined) {
@@ -196,6 +202,7 @@ export function normalizeRollMechanicalRequest(value: unknown): RollMechanicalRe
       kind: modifier.kind,
       label: inputText(modifier.label, `Roll modifier ${index + 1} label`, 200),
       magnitude,
+      ...wholeSuccesses(modifier.successes, magnitude, `Roll modifier ${index + 1}`),
     };
   });
   const source = value.governingSource;
@@ -237,14 +244,13 @@ function parseStoredModifier(value: unknown, index: number): PercentileTargetMod
   if (!isRecord(value) || (value.kind !== "bonus" && value.kind !== "penalty")) {
     throw new Error(`Stored modifier ${index + 1} is invalid.`);
   }
+  const magnitude = finiteNumber(value.magnitude, `Stored modifier ${index + 1} magnitude`);
+  if (magnitude < 0) throw new Error(`Stored modifier ${index + 1} magnitude is negative.`);
   return {
     kind: value.kind,
     label: storedText(value.label, `Stored modifier ${index + 1} label`, 200),
-    magnitude: (() => {
-      const magnitude = finiteNumber(value.magnitude, `Stored modifier ${index + 1} magnitude`);
-      if (magnitude < 0) throw new Error(`Stored modifier ${index + 1} magnitude is negative.`);
-      return magnitude;
-    })(),
+    magnitude,
+    ...wholeSuccesses(value.successes, magnitude, `Stored modifier ${index + 1}`),
   };
 }
 

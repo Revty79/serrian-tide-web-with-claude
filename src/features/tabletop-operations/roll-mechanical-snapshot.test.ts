@@ -36,6 +36,17 @@ test("manual snapshots preserve the exact Pass 1 modifier calculation", () => {
   assert.equal(snapshot.resolution.totalSuccesses, 1);
 });
 
+test("a bonus in successes is kept as one, and reads the same again", () => {
+  const modifiers = [{ kind: "bonus" as const, label: "Battle Hymn", magnitude: 2, successes: true as const }, { kind: "bonus" as const, label: "Secured line", magnitude: 10 }];
+  const snapshot = buildRollMechanicalSnapshot({ kind: "manual", label: "Strike", originalTarget: 55 }, 50, modifiers, "original-roll"), again = parseRollMechanicalSnapshot(JSON.parse(JSON.stringify(snapshot)));
+  // It isn't part of the number to reach. It adds to the successes of a roll that works.
+  assert.deepEqual([snapshot.resolution.finalTarget, snapshot.resolution.totalSuccesses], [45, 3]);
+  assert.deepEqual(again, snapshot); assert.deepEqual(again!.resolution.modifiers, modifiers);
+  const request = (magnitude: number, successes: unknown) => normalizeRollMechanicalRequest({ governingSource: { kind: "manual", label: "Strike", originalTarget: 55 }, modifiers: [{ kind: "bonus", label: "Hymn", magnitude, successes }] });
+  assert.deepEqual(request(2, true)?.modifiers, [{ kind: "bonus", label: "Hymn", magnitude: 2, successes: true }]);
+  for (const [magnitude, successes] of [[1.5, true], [2, "yes"]] as const) assert.throws(() => request(magnitude, successes), /whole number of successes/);
+});
+
 test("snapshots retain negative, impossible, 01, double-ott, and ruling states", () => {
   const cases = [
     {

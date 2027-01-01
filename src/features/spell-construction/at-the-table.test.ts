@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { castAtTable, changeOf, changesAtTable, openAtTable, resized, settleAtTable, tablePrice, withChange } from "./at-the-table";
+import { castAtTable, changeOf, changesAtTable, everyPart, inSuccessesKey, openAtTable, resized, resizedPart, settleAtTable, tablePrice, withChange } from "./at-the-table";
 import { calculateSpell } from "./engine/calculateSpell";
 import { validateSpell } from "./engine/validateSpell";
 import { adaptSpellToMechanicalEffects } from "./mechanical-effects-adapter";
@@ -97,4 +97,36 @@ test("only what the price pays for counts, whatever someone sends", () => {
 test("who a part is for, and what it does, shows as a change without a price", () => {
   const sided = edit(dart, copy => { copy.containers[0]!.effects[1]!.affects = "allies"; copy.containers[0]!.effects[0]!.damageType = "Cold"; });
   assert.deepEqual(changesAtTable(dart, sided).map(({ text, mana }) => [text, mana]), [["Damage: Cold", 0], ["Buff: allies only, Attack rolls", 0]]);
+});
+
+test("a bonus in successes costs twice as much as the same one in percent (owner, January 1, 2027)", () => {
+  const percent = spell(box([attack])), successes = spell(box([withChange(attack, inSuccessesKey("attack"), "Flame Dart")]));
+  const [does] = everyPart(successes);
+  assert.deepEqual(does!.runtimeApplication!.effect, { kind: "modifier.apply", label: "Flame Dart", channel: "roll", targetKey: "successes:attack", amount: 2, duration: { kind: "combat-steps", value: 1 } });
+  // Target 1, Touch 2, Combat Round 5. Two increments of a Buff cost 3, or 6 in successes.
+  assert.deepEqual([calculateSpell(percent).totalMana, calculateSpell(successes).totalMana], [11, 14]);
+  assert.equal(inSuccessesKey(changeOf(does!)), "attack", "and back again");
+  assert.equal(inSuccessesKey("damage"), "", "only rolls have successes");
+  assert.deepEqual(everyPart(settleAtTable(successes, null))[0], does, "the server keeps it");
+});
+
+test("morale, resistance and the others without a number on the sheet are a condition with its size in the name", () => {
+  const afraid = withChange(part("fear", "debuff", 2), "morale", "Dread Song");
+  assert.deepEqual(afraid.runtimeApplication, { effect: { kind: "condition.apply", name: "−10% morale", description: "Dread Song", duration: { kind: "combat-steps", value: 1 } }, harmful: true, durationSource: "construction" });
+  assert.equal(changeOf(afraid), "morale");
+  assert.equal(calculateSpell(spell(box([afraid]))).totalMana, 11, "it costs what any Debuff of 2 does");
+});
+
+test("in the Spell creator the amount follows the increments, until someone sets another", () => {
+  const long = { ...attack, runtimeApplication: { ...attack.runtimeApplication!, durationSource: "explicit" as const, effect: { ...attack.runtimeApplication!.effect, duration: { kind: "combat-rounds" as const, value: 3 } } } };
+  const grown = resizedPart(long, 4).runtimeApplication!;
+  assert.deepEqual([grown.effect, grown.durationSource], [{ ...long.runtimeApplication.effect, amount: 20 }, "explicit"]);
+  const own = { ...attack, runtimeApplication: { ...attack.runtimeApplication!, effect: { ...attack.runtimeApplication!.effect, amount: 7 } } } as EffectSelection;
+  assert.deepEqual(resizedPart(own, 4), { ...own, quantity: 4 });
+});
+
+test("one part changes one thing, so a second one in it is pointed out", () => {
+  const two = { ...attack, runtimeApplication: { ...attack.runtimeApplication!, also: [attack.runtimeApplication!.effect] } };
+  const warned = (effect: EffectSelection) => validateSpell(spell(box([effect]))).issues.some(({ id }) => id === "effect-several-changes:bold");
+  assert.deepEqual([warned(two), warned(attack), warned({ ...two, runtimeApplication: { ...two.runtimeApplication, also: [{ kind: "condition.apply", name: "Slow", description: "", duration: { kind: "scene", value: null } }] } })], [true, false, false]);
 });
