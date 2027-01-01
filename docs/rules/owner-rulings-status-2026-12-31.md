@@ -120,7 +120,7 @@ Nothing was made up for these. The game does what the middle column says until t
 | 14: how much a Creature can carry, and what one weighs | The G.O.D. sets the movement share |
 | 13, 15: which hand a hold keeps busy, when a body has unusual limbs | The site counts hands. The G.O.D. confirms the rest |
 | 20: do unloading, cycling, changing the mode and filling a magazine also cost double with one arm | No. Only drawing, loading and attacking |
-| 21: what a reroll costs in Quintessence, and what it does | There is no reroll yet. Buying Fate Points works |
+| 21: what a reroll costs in Quintessence, and what it does | Settled [January 1, 2027](fight-rules-2027-01-01.md#a-second-roll-for-1-quintessence): 1 Quintessence, and the roller chooses which of the two rolls counts |
 | 22: what a Spell rolls against when it isn't one of the caster's Skills | Settled [January 1, 2027](owner-rulings-2027-01-01.md#spells-made-or-changed-at-the-table): its Sphere, Discipline or Resonance, or the Skill at the top of their magic. The G.O.D. gives the number for someone with none of them |
 | 24: may a caster also Block or Parry | Yes. An older contract names Dodge only. The ruling says "a normal defense" |
 | 29: two poisons at once, and what a poison does after the fight | The G.O.D. decides about a second one. A poison ends with the fight |

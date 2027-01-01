@@ -70,8 +70,8 @@ export type Battle={
   interventions?:Record<number,{actor:number;input:import("@/features/tabletop-operations/defense-intervention-service").DefenseDeclarationInput}>;
   /** Sizes the G.O.D. gave this fight for areas the rules leave open, by form and step. */
   sizes?:Record<string,number>;
-  /** How the Combat Casting roll went, for a response that is still open. */
-  casting?:Record<number,"success"|"failure">;
+  /** The Combat Casting roll, for a response that is still open. */
+  casting?:Record<number,number>;
   responding?:{remaining:number[];prior:Record<number,number>;events:Entry[];
     /** Who moves while dodging this action, once everyone at this point has answered. */
     dodgers?:{actor:number;work:number;path:Point[]}[]};

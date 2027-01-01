@@ -9,6 +9,7 @@ import {tooBusyToRespond} from "@/features/tabletop-operations/initiative-runtim
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
+import {openRolls} from "@/features/tabletop-multiplayer/reroll";
 import {recognized,actor,initiative,rawMagic,ready,type Battle,type Entry} from "./state";
 import {runtime} from "./clock";
 import {index} from "@/features/tabletop-map/model";
@@ -48,9 +49,9 @@ export type Window=Awaited<ReturnType<typeof windows>>[number];
 
 /** Without input, it changes what they can do next instead of answering. */
 type Candidate={key:string;label:string;input?:DefenseDeclarationInput};
-async function alternatives(tx:Tx,b:Battle,response:Window){
+async function alternatives(tx:Tx,c:Context,b:Battle,response:Window){
   const base={opportunityId:response.id,protectedTargetCharacterId:response.target,...response.opposes?{opposesReactionId:response.opposes}:{}};
-  const spell=await casting(tx,b,response.responder,response.id);
+  const spell=await casting(tx,c,b,response.responder,response.id);
   const candidates:Candidate[]=[
     {key:"decline",label:spell?"No defense · keep casting":"No defense",input:{...base,reactionType:"no-reaction"}}
   ];
@@ -91,7 +92,7 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
   const context=await runtime(tx,c,b.encounter);
   const who=controller(actor(b,response.responder),context.ownerUserId);
   const choices=[];
-  const candidates=await alternatives(tx,b,response);
+  const candidates=await alternatives(tx,c,b,response);
   const busy=tooBusyToRespond(b.engine.pendingActions,response.responder,false);
   const abilities=response.opposes||busy?[]:await readAbilityResponseChoicesInTransaction(tx,context,who,response.responder,response.id);
   for(const ability of abilities){
@@ -129,6 +130,7 @@ export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract
     return [{summary:a.name+(o.allow?" can respond.":" is ineligible to respond."),actors:[a.id],evidence:o,private:true}];
   }
   ensure(a.id===o.actor&&!window.requiresReview&&(a.player?c.player===a.id&&a.player===c.user:!c.player));
+  ensure(!b.casting?.[window.id]||!(await openRolls(tx,c,b)).some(r=>r.window===window.id&&r.second),"Choose which roll to keep first.");
   const {context,who,choices}=await prepareResponses(tx,c,b,window);
   const choice=choices.find(item=>item.key===o.choice);
   ensure(choice,"That response is no longer available.");

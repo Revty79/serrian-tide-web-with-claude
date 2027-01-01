@@ -5,6 +5,7 @@ import {modifierChange} from "@/features/mechanical-effects/summaries";
 import type {ConditionApplyEffect,ModifierApplyEffect} from "@/features/mechanical-effects/models";
 import {ensure,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
+import {openRolls} from "@/features/tabletop-multiplayer/reroll";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {resolveDeclaredDefensesIfReadyInTransaction,ruleOnDefenseInterventionInTransaction} from "@/features/tabletop-operations/defense-intervention-service";
 import {generateActionEffectPlanInTransaction,applyRoutineCombatConsequencesInTransaction,ruleOrdinaryAttackConsequenceInTransaction,
@@ -65,8 +66,10 @@ async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promis
     delete w.portion;
     delete w.plan;
   }
-  const rolls=await rows(tx,sql`select id,result_total as result,label from campaign_session_roll
-    where encounter_id=${b.encounter} and pending_action_id=${w.id} order by id`);
+  // A roll that was corrected, or thrown again, is reported as it counts.
+  const rolls=await rows(tx,sql`select r.id,coalesce((select (m.mechanical_snapshot#>>'{resolution,resultTotal}')::int from campaign_session_roll_amendment m
+      where m.roll_id=r.id and m.kind='correction' order by m.id desc limit 1),r.result_total) as result,r.label from campaign_session_roll r
+    where r.encounter_id=${b.encounter} and r.pending_action_id=${w.id} order by r.id`);
   return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(done?status:"G.O.D. review needed"),
     actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}};
 }
@@ -166,6 +169,8 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     ensure(selected.size===(order.areas?.length??0)&&[...selected.keys()].every(id=>due.some(w=>w.id===id&&!w.plan&&w.review?.areas?.length)));
     ensure(due.some(w=>!w.plan&&!w.defense?.length),"Resolve the outstanding rulings first.");
     ensure(!due.some(w=>openRulings(w).length),"Rule on the targets who left first.");
+    const choosing=(await openRolls(tx,c,b)).find(r=>r.second&&due.some(w=>w.id===r.work));
+    ensure(!choosing,choosing?.name+" is choosing between two rolls.");
     for(const w of due){
       if(w.plan||w.defense?.length||w.aim)continue;
       if(w.gear||w.equipment){

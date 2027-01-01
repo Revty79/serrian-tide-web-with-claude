@@ -10,7 +10,7 @@ import {isCasting} from "@/features/tabletop-operations/initiative-runtime";
 import {readRollModifiersInTransaction} from "@/features/active-state/roll-modifiers-service";
 import {calculateFinalPercentileTarget,resolvePercentileCheck} from "@/features/tabletop-operations/percentile-resolution";
 import {governingSkillIds} from "@/features/tabletop-operations/roll-mechanical-snapshot";
-import {recordRollInTransaction} from "@/features/tabletop-operations/roll-runtime-service";
+import {readEffectiveRollSnapshotInTransaction,recordRollInTransaction} from "@/features/tabletop-operations/roll-runtime-service";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {rollVisibility} from "@/features/tabletop-multiplayer/privacy";
@@ -20,7 +20,7 @@ import type {Order} from "./model";
 import {actor,type Battle,type Entry} from "./state";
 
 /** The Spell this person is casting, and how well they can defend meanwhile. */
-export async function casting(tx:Tx,b:Battle,id:number,opportunity:number){
+export async function casting(tx:Tx,c:Context,b:Battle,id:number,opportunity:number){
   const span=b.engine.pendingActions.find(p=>p.actorCharacterId===id&&isCasting(p));
   const work=span&&b.work.find(w=>w.id===span.id);
   if(!work?.declaration)return;
@@ -32,7 +32,9 @@ export async function casting(tx:Tx,b:Battle,id:number,opportunity:number){
   const skill=input&&owned.length===1?resolveCharacterSkillLineageSelection(input,{kind:"skill",allocationId:owned[0].id}):null;
   const modifiers=skill?await readRollModifiersInTransaction(tx,id,{kind:"other",skillIds:governingSkillIds(skill.rollGoverningSourceSnapshot)}):[];
   const target=skill?calculateFinalPercentileTarget(skill.source.originalTarget,modifiers):null;
-  return {work,skill,modifiers,target,...defendWhileCasting(spell?.casting?.caster?.practitionerLevel??null,skill?100-skill.source.originalTarget:null,b.casting?.[opportunity])};
+  const roll=b.casting?.[opportunity];
+  const rolled=roll?(await readEffectiveRollSnapshotInTransaction(tx,{campaignId:c.campaign,userId:c.user,readAs:"god-owner",canRecordGodOnly:false},roll)).mechanicalSnapshot?.resolution.outcome:undefined;
+  return {work,skill,modifiers,target,...defendWhileCasting(spell?.casting?.caster?.practitionerLevel??null,skill?100-skill.source.originalTarget:null,rolled)};
 }
 
 /** Hit points or Constitution for Mana, in the middle of a fight. It costs no Initiative. */
@@ -50,9 +52,10 @@ export async function giveLife(tx:Tx,b:Battle,o:Extract<Order,{op:"giveLife"}>):
 
 /** Gives up the Spell, or rolls Combat Casting to keep it going. The defense itself is chosen afterwards. */
 export async function interruptedCaster(tx:Tx,c:Context,b:Battle,id:number,opportunity:number,choice:"stop-casting"|"combat-casting"):Promise<Entry[]>{
-  const spell=await casting(tx,b,id,opportunity),a=actor(b,id);
+  const spell=await casting(tx,c,b,id,opportunity),a=actor(b,id);
   ensure(spell,"That Spell has already ended.");
   if(choice==="stop-casting"){
+    if(b.casting)delete b.casting[opportunity];
     await endWork(tx,c,b,spell.work,true,"Given up to defend.");
     b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
     return [{summary:a.name+" gave up "+spell.work.label+" to defend.",actors:[id],evidence:{work:spell.work.id}}];
@@ -62,7 +65,7 @@ export async function interruptedCaster(tx:Tx,c:Context,b:Battle,id:number,oppor
     {sessionId:c.session!,sceneId:b.scene,encounterId:b.encounter,rollerCharacterId:id,method:"random",purposeKind:"ability",
       visibility:await rollVisibility(tx,c.session!,a),label:"Combat Casting",mechanical:{governingSource:spell.skill.rollGoverningSource,modifiers:spell.modifiers}});
   const {outcome}=resolvePercentileCheck({originalTarget:spell.target,resultTotal:roll.resultTotal});
-  (b.casting??={})[opportunity]=outcome;
+  (b.casting??={})[opportunity]=roll.id;
   return [{summary:a.name+" rolled "+roll.resultTotal+" for Combat Casting. "+(outcome==="success"?"They can defend and keep casting.":"It didn't help this time."),
     actors:[id],evidence:{roll:roll.id,target:spell.target,outcome}}];
 }

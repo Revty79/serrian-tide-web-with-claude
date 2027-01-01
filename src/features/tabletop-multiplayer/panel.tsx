@@ -3,6 +3,7 @@ import type { AtTable } from "@/features/tabletop-session/commands";
 import { Task, when } from "@/features/tabletop-session/controls";
 import { useState } from "react";
 import { sheetParts, policyLabel, rollPolicies, rollPolicyLabel, rollReaches, rollReachLabel, type Mode, type RollReach } from "./model";
+import { SecondRolls } from "./second-rolls";
 import { SheetSections } from "./sheet-sections";
 import { useConnections, useLive } from "./connection";
 import type { LiveData } from "./read";
@@ -66,6 +67,7 @@ export function LiveControls({scope}:{scope:AtTable}){
         <Setting scope={scope} key={item.character+"-"+item.revision} setting={item}/>)}</details>
     </section>
     <Pending scope={scope}/>
+    <SecondRolls scope={scope}/>
     <details><summary>Recent private result sharing</summary><ul>{host.history.map((h,i)=>
       <li key={i}>Roll #{h.roll} · {h.names.join(", ")||"Withdrawn"} · {when(h.at)}</li>)}</ul></details>
   </div>;
@@ -151,6 +153,7 @@ export function PlayerResults({scope}:{scope:AtTable}){
   const eligible=live.people.filter(p=>p.id!==scope.player);
   const mine=live.cards.filter(c=>c.mine);
   return <div className="stt-flow">
+    <SecondRolls scope={scope}/>
     {live.pending.length>0 && <Pending scope={scope}/>}
     <SharedResults cards={live.cards}/>
     {live.rolls.mine && <section><h3>Rolls in fights and for Spells</h3>

@@ -40,6 +40,7 @@ import {
 
 import {
   canReadRollVisibility,
+  generateRandomRoll,
   normalizeRollRecordRequest,
   normalizeVoidReason,
   readableRollVisibilities,
@@ -716,12 +717,16 @@ async function lockRollForAmendment(
   rollId: number,
 ) {
   if (actor.readAs !== "god-owner") throw new Error("Only the Campaign-owning G.O.D. may amend Rolls.");
+  return lockRollWithAmendments(tx, actor.campaignId, sessionId, rollId);
+}
+
+async function lockRollWithAmendments(tx: RollRuntimeTransaction, campaignId: number, sessionId: number, rollId: number) {
   const normalizedSessionId = positiveId(sessionId, "Session");
   const id = positiveId(rollId, "Roll");
   const [locked] = await tx.select().from(campaignSessionRoll).where(and(
     eq(campaignSessionRoll.id, id),
     eq(campaignSessionRoll.sessionId, normalizedSessionId),
-    eq(campaignSessionRoll.campaignId, actor.campaignId),
+    eq(campaignSessionRoll.campaignId, campaignId),
   )).limit(1).for("update");
   if (!locked) throw new Error("That Roll does not belong to the authorized Campaign and Session.");
   if (locked.encounterId !== null) await assertCombatWritableInTransaction(tx, locked.encounterId);
@@ -736,7 +741,7 @@ async function lockRollForAmendment(
 
 async function insertRollAmendment(
   tx: RollRuntimeTransaction,
-  actor: AuthorizedRollActor,
+  actor: Pick<AuthorizedRollActor, "userId">,
   locked: typeof campaignSessionRoll.$inferSelect,
   previousAmendmentId: number | null,
   values: {
@@ -838,6 +843,61 @@ export async function correctRollInTransaction(
     { kind: "correction", reason, mechanicalSnapshot: snapshot, rulingText },
   );
   return reloadAmendedRoll(tx, actor, locked.sessionId, locked.id);
+}
+
+type SecondRollScope = { campaignId: number; sessionId: number; userId: string };
+
+/** A second throw of a roll that hasn't counted yet, by the same numbers. It changes nothing until it is kept. The caller checks who may do this. */
+export async function rollAgainInTransaction(
+  tx: RollRuntimeTransaction,
+  scope: SecondRollScope,
+  rollId: number,
+  randomSource: RollRandomSource = secureRandomSource,
+): Promise<number> {
+  const { locked, amendments } = await lockRollWithAmendments(tx, scope.campaignId, scope.sessionId, rollId);
+  const first = parseRollMechanicalSnapshot(amendments.findLast(({ kind }) => kind === "correction")?.mechanicalSnapshot ?? locked.mechanicalSnapshot);
+  if (!first) throw new Error("This roll has no number to reach, so it can't be rolled again.");
+  const { resultTotal } = generateRandomRoll(randomSource);
+  const mechanicalSnapshot = buildRollMechanicalSnapshot(first.governingSource, resultTotal, first.resolution.modifiers, "original-roll");
+  const [created] = await tx.insert(campaignSessionRoll).values({
+    campaignId: locked.campaignId,
+    sessionId: locked.sessionId,
+    sceneId: locked.sceneId,
+    encounterId: locked.encounterId,
+    rollerCharacterId: locked.rollerCharacterId,
+    targetCharacterId: locked.targetCharacterId,
+    recordedByUserId: scope.userId,
+    method: "random",
+    visibility: locked.visibility,
+    purposeKind: locked.purposeKind,
+    label: `Second roll · ${locked.label}`.slice(0, 200),
+    resultTotal,
+    targetNumber: mechanicalSnapshot.resolution.originalTarget,
+    mechanicalSnapshot,
+    roundNumber: locked.roundNumber,
+    stepNumber: locked.stepNumber,
+  }).returning({ id: campaignSessionRoll.id });
+  return created!.id;
+}
+
+/** From now on the second throw counts in place of the first. Both stay in the record. */
+export async function keepSecondRollInTransaction(
+  tx: RollRuntimeTransaction,
+  scope: SecondRollScope,
+  rollId: number,
+  secondId: number,
+): Promise<RollMechanicalSnapshot> {
+  const { locked, amendments } = await lockRollWithAmendments(tx, scope.campaignId, scope.sessionId, rollId);
+  const second = await lockRollWithAmendments(tx, scope.campaignId, scope.sessionId, secondId);
+  const thrown = parseRollMechanicalSnapshot(second.locked.mechanicalSnapshot);
+  if (!thrown) throw new Error("The second roll has no number to reach.");
+  const mechanicalSnapshot: RollMechanicalSnapshot = { ...thrown, rawResultSource: "corrected-result" };
+  await insertRollAmendment(tx, scope, locked, amendments.at(-1)?.id ?? null,
+    { kind: "correction", reason: "The second roll was kept. It cost 1 Quintessence.", mechanicalSnapshot });
+  if (locked.pendingActionId !== null) {
+    await recordActionRollStateInTransaction(tx, locked.pendingActionId, scope.userId, locked.id, thrown.resolution.requiresGodRuling);
+  }
+  return mechanicalSnapshot;
 }
 
 export async function recordRollRulingInTransaction(

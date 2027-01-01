@@ -81,3 +81,17 @@ Two Spells do it, and nothing else undoes death. When one of them has worked, th
 - A fight can't be closed while someone lives only through the Spell. The G.O.D. ends it first, under **Take off a bonus, penalty or condition**, and their wounds decide.
 
 Code: `src/features/tabletop-operations/combat-recovery-spells.ts`, `combat-spell-recovery-service.ts` and `combat-health-outcome.ts`.
+
+## A second roll for 1 Quintessence
+
+"it costs just 1 quintessence, and they get to choose between the rolls which one to keep." "it could also be a way to avoid a crit fail."
+
+- **Any roll that doesn't count yet** can be made again, a good one too: an attack, the casting of a Spell, a defense and Combat Casting in a fight, and a check the G.O.D. asked for. In a fight that lasts until the G.O.D. resolves the action. For a check it lasts until the G.O.D. has ruled on it, or asks for the next one.
+- **The roller chooses which of the two counts.** Time may go on meanwhile, but the G.O.D. can't resolve the action before they have chosen. If the player has gone, the G.O.D. can choose for them.
+- It is thrown against the same number, with the same bonuses and penalties. Both rolls stay in the record.
+- It can be done again and again, for 1 Quintessence each time.
+- A player does it for their own Character, and the G.O.D. for NPCs. Nobody spends someone else's Quintessence. Creatures have none.
+- The automatic helper doesn't resolve an action by itself while a player has failed a roll and could still make it again.
+- **Not yet:** rolls that count in the same moment they are made can't be made again. Those are both sides of a hold, two who want the same square, waking up, hit locations, and Spells outside a fight.
+
+Code: `src/features/tabletop-multiplayer/reroll.ts`. The tests are named "Second roll".

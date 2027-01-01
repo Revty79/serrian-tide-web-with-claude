@@ -633,6 +633,20 @@ export async function rerollCalledCheckInTransaction(
   return created.id;
 }
 
+/** The roll that answered this check was thrown again, and the second one counts. */
+export async function answerCalledCheckAgainInTransaction(
+  tx: CalledCheckTransaction,
+  actorUserId: string,
+  requestId: number,
+  resolution: PercentileResolution,
+): Promise<void> {
+  const { request } = await lockCalledRequest(tx, requestId);
+  const status: CalledCheckStatus = resolution.requiresGodRuling ? "requires-god-ruling" : "resolved";
+  await tx.update(campaignSessionCalledCheckRequest).set({ status, resolutionJson: resolution, resolvedAt: status === "resolved" ? new Date() : null })
+    .where(eq(campaignSessionCalledCheckRequest.id, request.id));
+  await insertCalledEvent(tx, request, actorUserId, request.status as CalledCheckStatus, status, "second-roll-kept", "", { rollId: request.rollId, resultTotal: resolution.resultTotal });
+}
+
 export async function ruleCalledCheckInTransaction(
   tx: CalledCheckTransaction,
   actorUserId: string,

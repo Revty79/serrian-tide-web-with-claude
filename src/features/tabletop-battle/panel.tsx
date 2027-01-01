@@ -16,6 +16,7 @@ import {SourceRules} from "./source-rules";
 import {ActionPicker,Arrows,Response,Outcomes,Distances,points} from "./action-picker";
 import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
 import {Falls,useFalls} from "./falls";
+import {SecondRolls} from "@/features/tabletop-multiplayer/second-rolls";
 import type {Planner} from "./planner";
 import type {BattleView} from "./read";
 import type {Entrant,Order} from "./model";
@@ -306,6 +307,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         <div className="tb-line"><strong>Round {b.round} · Initiative {b.point}</strong>{b.paused&&<b>Paused</b>}
           {b.setup&&<Action ctx={ctx} order={{op:"pause",paused:!b.paused}} label={b.paused?"Resume fight":"Pause fight"}/>}</div>
         <Falls falls={falls} own={b.participants.find(a=>a.own)?.id} preview={preview} show={id=>{plan.cancel();inspect(id);}}/>
+        {!preview&&!b.paused&&<SecondRolls scope={scope} refresh={refresh}/>}
         <div className="tb-list">{b.participants.map(a=><button className="st-button" key={a.id} onClick={()=>{plan.cancel();inspect(a.id);}} aria-pressed={p?.id===a.id}>
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>
         {!preview&&!b.ended&&<Automation table={b} refresh={refresh} scope={scope}/>}

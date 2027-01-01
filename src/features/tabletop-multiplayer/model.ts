@@ -28,8 +28,10 @@ export const rollReachLabel:Record<RollReach,string>={private:"Only you and the 
 export type Audience = {people:{id:number;owner:string;since?:string}[];since?:string;enabled?:boolean;policy?:number;parts?:Part[];rolls?:RollPolicy;to?:RollReach};
 export type Policy = {mode: Mode};
 export type Review = {accepted:boolean; roll?:number};
+/** A second roll that was paid for. Without `kept` its roller hasn't chosen yet. */
+export type Reroll = {second:number; kept?:"first"|"second"};
 export type Channels = {
-  pause: {paused:boolean;scenes?:number[];characters?:number[]}; physical: Policy; audience: Audience; submission: Submission; review: Review;
+  pause: {paused:boolean;scenes?:number[];characters?:number[]}; physical: Policy; audience: Audience; submission: Submission; review: Review; reroll: Reroll;
 };
 export type Channel = keyof Channels;
 export type Decision<K extends Channel> = {

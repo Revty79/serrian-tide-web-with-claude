@@ -5,6 +5,7 @@ import { horse, human, initiative, openTable, who } from "../fixtures/table.mjs"
 
 const table = await openTable("fight_rules"), { battle, campaign, cast, caster, character, db, health, insert, land, log, open, order, pool, rows, seen, start } = table;
 const { inspectSource, list } = await import("@/features/tabletop-battle/source"), { decisions } = await import("@/features/tabletop-battle/resolve"), { readLasting } = await import("@/features/tabletop-battle/lasting");
+const { executeCommand } = await import("@/features/tabletop-session/service"), { authorize } = await import("@/features/tabletop-session/authority"), { secondRolls } = await import("@/features/tabletop-multiplayer/reroll");
 type Battle = Awaited<ReturnType<typeof battle>>;
 type Use = Parameters<typeof inspectSource>[4];
 after(() => pool.end());
@@ -419,4 +420,176 @@ test("M5: nobody leaves a fight on borrowed life, and ending the Spell decides",
   await order({ op: "unaffect", actor: worse, effect: on.key, reason: "The Spell is over" });
   assert.deepEqual(await unable(worse, mended), ["dead", "dead"]);
   await order({ op: "reconcile", reason: "Home" });
+});
+
+/** What someone reads about rolls that don't count yet. */
+const again = async (player?: { id: number; user: string }) => db.transaction(async tx => secondRolls(tx, await authorize(tx, { ...table.at(), user: player?.user ?? "god", player: player?.id }, player ? "player" : "owner")));
+const second = (action: { kind: "reroll"; roll: number; revision: number } | { kind: "keepRoll"; roll: number; revision: number; keep: "first" | "second" }, player?: { id: number; user: string }) =>
+  executeCommand(player?.user ?? "god", { ...table.at(), player: player?.id, request: crypto.randomUUID(), action });
+const gives = (id: number, amount: number) => rows("update campaign_character_profile set quintessence=$2 where character_id=$1", [id, amount]);
+const quintessence = async (id: number) => (await rows<{ quintessence: number }>("select quintessence from campaign_character_profile where character_id=$1", [id]))[0].quintessence;
+/** Someone with a Dagger in hand that does 3 damage, next to an NPC they attack. */
+async function stabs(name: string, rolled: number, owner = "ann") {
+  const { dice } = await import("../fixtures/table.mjs"), { readyOwnedWeaponInTransaction } = await import("@/features/items/equipment-state-service"), knife = await item("Dagger");
+  const [profile] = await rows<{ id: number }>("update weapon_profiles set initiative_cost=3, damage='3' where item_id=$1 returning id", [knife]);
+  const id = await character(name, owner, {}, owner === "god"), rival = await character("Rival", "god", {}, true);
+  await insert("campaign_character_item", { character_id: id, item_id: knife, quantity: 1, unit_cost_credits: 1 });
+  await insert("campaign_character_weapon_override", { campaign_id: campaign, character_id: id, item_id: knife, weapon_profile_id: profile.id, attribute_key: "DEX", reason: "Plain", updated_by_user_id: "god" });
+  await db.transaction(tx => readyOwnedWeaponInTransaction(tx, { characterId: id, itemId: knife, instanceId: null, wieldedQuantity: 1 }));
+  await gives(id, 2);
+  await open(id, rival); await start({ character: id, side: "ally" }, { character: rival, side: "enemy" });
+  await order({ op: "balance", actor: id, value: 60, reason: "First" });
+  dice.length = 0; dice.push(rolled);
+  const { review: { targetNumber } } = await attack(id, rival, "Dagger", {}, owner === "god" ? undefined : owner);
+  // Both choose at the same moment, so nothing is thrown until the other has chosen too.
+  assert.deepEqual(await again(owner === "god" ? undefined : { id, user: owner }), []);
+  await order({ op: "choose", actor: rival, pick: { source: "hold" } });
+  return { id, rival, needed: targetNumber!, ann: { id, user: owner }, dice };
+}
+/** Lets time pass until an attack is done, and nothing has been decided about it. The one it's aimed at takes it. */
+async function completed(id: number, rival: number) {
+  const { windows } = await import("@/features/tabletop-battle/response");
+  await until(async b => {
+    const [window] = await seen((tx, c, b) => windows(tx, b, c));
+    if (window) await order({ op: "respond", actor: rival, opportunity: window.id, choice: "decline" });
+    return b.engine.pendingActions.some(a => a.actorCharacterId === id && a.status === "completed") && !window;
+  }, rival);
+}
+
+test("Second roll: 1 Quintessence throws it again, and the roller chooses which one counts", async () => {
+  const other = await character("Onlooker", "bob");
+  for (const keep of ["second", "first"] as const) {
+    const { id, rival, needed, ann, dice } = await stabs("Lucky", 3);
+    await insert("campaign_session_roster", { campaign_id: campaign, session_id: table.session, character_id: other });
+    await insert("campaign_session_scene_member", { campaign_id: campaign, session_id: table.session, scene_id: table.scene, character_id: other });
+    const [mine] = await again(ann);
+    assert.deepEqual([mine.first, mine.second, mine.quintessence, mine.revision], [{ total: 3, needed, how: "Failed" }, null, 2, 0]);
+    // It is theirs alone: another player sees nothing of it, and nobody else spends their Quintessence.
+    assert.deepEqual([await again({ id: other, user: "bob" }), await again()], [[], []]);
+    const throws = { kind: "reroll" as const, roll: mine.roll, revision: 0 }, keeps = { kind: "keepRoll" as const, roll: mine.roll, revision: 1, keep };
+    await assert.rejects(second(throws, { id: other, user: "bob" })); await assert.rejects(second(throws)); await assert.rejects(second(keeps, ann));
+    assert.equal(await quintessence(id), 2);
+    dice.push(91);
+    await second(throws, ann);
+    assert.equal(await quintessence(id), 1);
+    await assert.rejects(second({ ...throws, revision: 1 }, ann), /Choose which roll to keep first/);
+    assert.deepEqual((await again(ann)).map(({ first, second }) => [first.total, second?.total]), [[3, 91]]);
+    assert.deepEqual((await again()).map(({ name, theirs }) => [name, theirs]), [["Lucky", true]]);
+    // Time may pass, and nothing counts until they have chosen.
+    await completed(id, rival);
+    await assert.rejects(order({ op: "resolve" }), /Lucky is choosing between two rolls/);
+    await assert.rejects(second(keeps, { id: other, user: "bob" }));
+    await second(keeps, ann);
+    await land(id, rival);
+    assert.equal(await quintessence(id), 1);
+    assert.deepEqual((await hurt(rival)).map(([, damage]) => damage), keep === "second" ? [3 + Math.floor((91 - needed) / 10)] : []);
+    // Once it counts, it is over.
+    assert.deepEqual(await again(ann), []);
+    await assert.rejects(second({ ...throws, revision: 2 }, ann), /already counts/);
+    const said = await log();
+    assert.ok(said.includes("Lucky spent 1 Quintessence to roll again: Dagger - attack.") && said.some(line => line.startsWith("Lucky kept the " + keep + " roll")), JSON.stringify(said));
+    // Both throws stay in the record.
+    assert.deepEqual((await rows<{ result_total: number }>("select result_total from campaign_session_roll where roller_character_id=$1 and session_id=$2 order by id", [id, table.session])).map(row => row.result_total), [3, 91]);
+  }
+});
+
+test("Second roll: it gets someone out of a critical failure, and every further throw costs 1 more", async () => {
+  const { id, rival, needed, ann, dice } = await stabs("Cursed", 1);
+  const state = async () => (await rows<{ status: string }>("select d.status from campaign_session_encounter_action_declaration d join campaign_session_encounter_pending_action a on a.id=d.pending_action_id where a.actor_character_id=$1", [id]))[0].status;
+  const [{ roll, first }] = await again(ann);
+  assert.deepEqual([first.how, await state()], ["Critical failure", "awaiting-god-ruling"]);
+  dice.push(2, 91);
+  await second({ kind: "reroll", roll, revision: 0 }, ann);
+  // The G.O.D. can choose for a player who has gone.
+  await second({ kind: "keepRoll", roll, revision: 1, keep: "second" });
+  assert.equal(await state(), "rolling");
+  await second({ kind: "reroll", roll, revision: 2 }, ann); await second({ kind: "keepRoll", roll, revision: 3, keep: "second" }, ann);
+  // Their last Quintessence is gone.
+  assert.equal(await quintessence(id), 0); assert.deepEqual(await again(ann), []);
+  await assert.rejects(second({ kind: "reroll", roll, revision: 4 }, ann), /costs 1 Quintessence. Cursed has 0/);
+  await land(id, rival);
+  assert.deepEqual((await hurt(rival)).map(([, damage]) => damage), [3 + Math.floor((91 - needed) / 10)]);
+});
+
+test("Second roll: the G.O.D. throws again for an NPC, and the helper waits while a player still can", async () => {
+  const { proposal } = await import("@/features/tabletop-battle/automation"), { blank } = await import("@/features/tabletop-battle/policy");
+  const helper = () => seen((tx, c, b) => { b.control = { ...blank(), settings: { preset: "automatic", overrides: {} } }; return proposal(tx, c, b, 1); });
+  for (const owner of ["god", "ann"]) {
+    const { id, rival, ann, dice } = await stabs("Captain", 3, owner), by = owner === "god" ? undefined : ann;
+    await completed(id, rival);
+    const before = await helper();
+    assert.ok(before.kind === "ready");
+    assert.deepEqual([before.level, /can still roll again/.test(before.summary)], owner === "god" ? ["automatic", false] : ["assisted", true]);
+    const [{ roll, theirs }] = await again(by);
+    assert.equal(theirs, false);
+    dice.push(91);
+    await second({ kind: "reroll", roll, revision: 0 }, by);
+    const meanwhile = await helper();
+    assert.deepEqual([meanwhile.kind, meanwhile.kind === "wait" && meanwhile.reason], ["wait", "Captain is choosing between two rolls."]);
+    await second({ kind: "keepRoll", roll, revision: 1, keep: "second" }, by);
+    const after = await helper();
+    assert.equal(after.kind === "ready" && after.level, "automatic");
+  }
+});
+
+test("Second roll: a failed Dodge can be thrown again before the blow lands", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), id = await character("Nimble", "ann"), ann = { id, user: "ann" };
+  await gives(id, 1);
+  await open(id); await table.map({ [id]: { x: 10, y: 10 } });
+  const { beast, answering } = await kicked(id);
+  dice.push(2, 99);
+  await order({ op: "respond", actor: id, opportunity: answering, choice: "dodge" }, ann);
+  const [{ roll, first }] = await again(ann);
+  assert.equal(first.how, "Failed");
+  await second({ kind: "reroll", roll, revision: 0 }, ann); await second({ kind: "keepRoll", roll, revision: 1, keep: "second" }, ann);
+  await until(async b => b.engine.pendingActions.some(a => a.actorCharacterId === beast && a.status === "completed"), id, "ann");
+  await land(beast, id); dice.length = 0;
+  assert.deepEqual(await hurt(id), []);
+});
+
+test("Second roll: Combat Casting can be thrown again while the attack still waits for an answer", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
+  const id = await caster("Shaky", { channeling: 10, combatCasting: 30 }), ann = { id, user: "ann" };
+  await gives(id, 1);
+  await open(id); await start({ character: id, side: "ally" }, { creature: horse, side: "enemy" });
+  const beast = who(await battle(), "Horse").id;
+  for (const actor of [id, beast]) await order({ op: "balance", actor, value: 30, reason: "Same moment" });
+  await order({ op: "step" });
+  await cast(id, "Scorching Ray", beast); await order(await table.strike(beast, id));
+  const window = () => seen(async (tx, c, b) => (await windows(tx, b, c)).find(w => w.responder === id)!), choices = async () => { const open = await window(); return seen(async (tx, c, b) => (await prepareResponses(tx, c, b, open)).choices.map(({ key }) => key)); };
+  const answer = async (choice: string) => order({ op: "respond", actor: id, opportunity: (await window()).id, choice }, ann);
+  dice.length = 0; dice.push(2, 99);
+  await answer("combat-casting");
+  assert.deepEqual(await choices(), ["decline", "stop-casting"]);
+  const { roll, label } = (await again(ann)).find(({ label }) => label === "Combat Casting")!;
+  await second({ kind: "reroll", roll, revision: 0 }, ann);
+  await assert.rejects(answer("decline"), new RegExp("Choose which roll to keep first")); assert.equal(label, "Combat Casting");
+  await second({ kind: "keepRoll", roll, revision: 1, keep: "second" }, ann);
+  assert.deepEqual(await choices(), ["decline", "dodge"]);
+});
+
+test("Second roll: a check the G.O.D. asked for can be thrown again until they rule on it or ask for the next", async () => {
+  const { dice } = await import("../fixtures/table.mjs"), service = await import("@/features/tabletop-operations/called-check-service");
+  const id = await character("Listener", "ann"), ann = { id, user: "ann" };
+  await gives(id, 2); await open(id);
+  const check = async (visibility: "private" | "god-only", rolled: number) => {
+    const batch = await db.transaction(tx => service.issueCalledCheckInTransaction(tx, "god", { sessionId: table.session, sceneId: table.scene, source: { kind: "attribute", attributeKey: "WIS" }, purpose: "Listen", recipientScope: "one", recipientCharacterIds: [id], visibility, idempotencyKey: crypto.randomUUID() }));
+    const [request] = await rows<{ id: number }>("select id from campaign_session_called_check_request where batch_id=$1", [batch]);
+    dice.length = 0; dice.push(rolled);
+    await db.transaction(tx => service.answerCalledCheckInTransaction(tx, visibility === "private" ? { kind: "player", userId: "ann", characterId: id } : { kind: "god", userId: "god" }, { requestId: request.id, idempotencyKey: crypto.randomUUID(), method: "random" }));
+    return async () => (await rows<{ status: string; total: number }>("select status,(resolution_json->>'resultTotal')::int total from campaign_session_called_check_request where id=$1", [request.id]))[0];
+  };
+  const answered = await check("private", 1);
+  assert.deepEqual(await answered(), { status: "requires-god-ruling", total: 1 });
+  // A check they don't know about changes nothing for them, and gives nothing away.
+  await check("god-only", 4);
+  const [{ roll, label, ...rest }, ...more] = await again(ann);
+  assert.deepEqual([label, rest.first.total, more], ["Listen", 1, []]);
+  dice.push(88);
+  await second({ kind: "reroll", roll, revision: 0 }, ann);
+  assert.deepEqual(await answered(), { status: "requires-god-ruling", total: 1 });
+  await second({ kind: "keepRoll", roll, revision: 1, keep: "second" }, ann);
+  assert.deepEqual([await answered(), await quintessence(id)], [{ status: "resolved", total: 88 }, 1]);
+  await check("private", 50);
+  await assert.rejects(second({ kind: "reroll", roll, revision: 2 }, ann), /already counts/);
 });

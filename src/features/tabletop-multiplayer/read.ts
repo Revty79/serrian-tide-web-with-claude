@@ -5,6 +5,7 @@ import {sharedSheets} from "./sheets";
 import { results } from "./audience";
 import { rollPolicy, standingReach } from "./privacy";
 import { pauses, pauseState } from "./holds";
+import { secondRolls } from "./reroll";
 import { latest, physical } from "./state";
 import type { Submission } from "./model";
 
@@ -32,7 +33,7 @@ export async function readLive(tx:Tx,c:Context) {
     request:details.input.kind==="general"?null:details.input.requestId,
     label:details.input.kind==="general"?details.input.label:undefined,
   }));
-  const table={stamp:{session,scene,revision},paused,pending,
+  const table={stamp:{session,scene,revision},paused,pending,again:await secondRolls(tx,c),
     people:people.map(({id,name})=>({id,name})),cards:await results(tx,c),sheets:await sharedSheets(tx,c,people)};
   const rolls=await rollPolicy(tx,session);
   if(player){

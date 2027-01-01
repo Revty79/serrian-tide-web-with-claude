@@ -35,7 +35,8 @@ test("Roll recording never mutates Initiative, Health, authored outcomes, Reacti
   assert.doesNotMatch(service, /update\(campaignSessionEncounterPendingAction/);
   assert.doesNotMatch(service, /update\(campaignSessionEncounterReaction/);
   assert.doesNotMatch(service, /campaignCharacterActiveHealth|campaignCharacterProfile|experience\s*:/);
-  assert.equal((service.match(/\.insert\(campaignSessionRoll\)/g) ?? []).length, 1);
+  // A roll, and the second one that somebody makes for 1 Quintessence.
+  assert.equal((service.match(/\.insert\(campaignSessionRoll\)/g) ?? []).length, 2);
 });
 
 test("the general G.O.D. Roll tray retains secure explicit recording", () => {

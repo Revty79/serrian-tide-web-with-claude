@@ -11,6 +11,7 @@ import {sizeKey} from "./landing";
 import {list,inspectSource} from "./source";
 import {planRoutes} from "./path-service";
 import {prepareResponses,windows} from "./response";
+import {openRolls} from "@/features/tabletop-multiplayer/reroll";
 import {effective,blank,functions,type FunctionKey,type Routine} from "./policy";
 import type {Order} from "./model";
 
@@ -56,7 +57,8 @@ export function configure(b:Battle,c:Context,o:Change):Entry[]{
 }
 
 type Operation=Extract<Order,{op:"choose"|"respond"|"resolve"|"step"|"round"}>;
-type Unit={order:Operation;summary:string;requires:FunctionKey[];routine?:Routine};
+/** `holds` names who may still want to do something first, so it doesn't go on by itself. */
+type Unit={order:Operation;summary:string;requires:FunctionKey[];routine?:Routine;holds?:string};
 const wait=(reason:string)=>({kind:"wait" as const,reason});
 
 async function pursue(tx:Tx,c:Context,b:Battle,a:Actor,routine:Routine):Promise<Unit>{
@@ -112,15 +114,16 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
     const routine=policy.actors[a.id];
     return routine&&!routine.manual?{...routine,routine}:undefined;
   }
-  function propose({order,summary:planned,requires,routine}:Unit){
+  function propose({order,summary:planned,requires,routine,holds}:Unit){
     // Automation can trip a hazard by arriving or by starting a fresh Round.
     // Do not infer approval from permission to advance Initiative alone.
     if(order.op==="step"||order.op==="round")requires.push("environment");
     const found=effective(policy.settings,requires,routine);
     // Someone who waits for their moment needs the time to take it, so nothing goes on by itself.
     const waiting=order.op==="step"||order.op==="round"?b.actors.find(a=>{const rule=instructions(a);return stepsIn(b,a.id)&&(!rule||"behavior" in rule&&rule.behavior==="ask");}):undefined;
-    const level=waiting&&found==="automatic"?"assisted":found;
-    const summary=planned+(waiting?" · "+waiting.name+" is holding":"");
+    const open=waiting?waiting.name+" is holding":holds;
+    const level=open&&found==="automatic"?"assisted":found;
+    const summary=planned+(open?" · "+open:"");
     if(level==="manual")return wait("Manual action needed · "+requires.filter(k=>effective(policy.settings,[k],routine)==="manual").map(k=>functions[k]).join(", "));
     const fingerprint=createHash("sha256").update(JSON.stringify([b.encounter,b.token,revision,level,requires,order,summary])).digest("hex");
     return {kind:"ready" as const,summary,level,fingerprint,order,requires};
@@ -146,7 +149,10 @@ export async function proposal(tx:Tx,c:Context,b:Battle,revision:number){
     if(due.some(w=>w.plan||w.defense?.length||w.away?.length||w.review?.areas?.some(g=>!g.spot||g.shape?.missing&&!b.sizes?.[sizeKey(g)])))return wait("Review outstanding effects, defenses, areas or targets who left.");
     const requires:FunctionKey[]=["attack","defense","damage","armor","conditions","forced"];
     if(due.some(w=>w.review?.targets))requires.push("magic");
-    return propose({requires,summary:"Resolve "+due.map(w=>w.label).join(", "),order:{op:"resolve"}});
+    const rolls=(await openRolls(tx,c,b)).filter(r=>due.some(w=>w.id===r.work)),choosing=rolls.find(r=>r.second);
+    if(choosing)return wait(choosing.name+" is choosing between two rolls.");
+    const again=rolls.find(r=>r.player&&!r.first.succeeded&&r.quintessence>=1);
+    return propose({requires,summary:"Resolve "+due.map(w=>w.label).join(", "),order:{op:"resolve"},holds:again&&again.name+" failed a roll and can still roll again"});
   }
   const pending=ordinary(b);
   if(pending.length){
