@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {randomUUID} from "node:crypto";
-import {canSee,needsReview as review,interaction,type Target} from "./model";
+import {asksFirst,canSee,interaction,type Target} from "./model";
 import {initial} from "@/features/tabletop-environment/model";
 import {perspective} from "@/features/tabletop-environment/sight";
 import {doors,playerTarget,reaches,verbs} from "./access";
@@ -46,7 +46,18 @@ test("Private objects, hidden notes, keys and undiscovered contents never cross 
   assert.ok(!canSee({...base,visibility:"discoverable",readers:[]},who));
   assert.doesNotMatch(JSON.stringify(playerTarget(base,who,true,false)),/Private|Untold|Detail|actor|key|Unlock/);
   assert.deepEqual(verbs(base,true),["Examine","Unlock"]);
-  assert.ok(review(base,"review"));assert.ok(!review({...base,control:"automatic"},"review"));
+});
+test("Assisted and Manual wait for the G.O.D., and an object’s own setting wins",()=>{
+  for(const mode of ["review","manual"] as const){
+    assert.ok(asksFirst(base,mode,"Open",who));
+    assert.ok(!asksFirst(base,mode,"Read",who)&&!asksFirst(base,mode,"Examine",who),"Looking stays free.");
+    assert.ok(!asksFirst({...base,control:"automatic"},mode,"Open",who));
+  }
+  assert.ok(!asksFirst(base,"automatic","Open",who));
+  assert.ok(asksFirst({...base,control:"manual"},"automatic","Examine",who));
+  const talk=(actor:typeof who)=>({...base,type:"person" as const,talks:[{actor,manual:false}]});
+  assert.ok(asksFirst(talk({id:6,owner:"other"}),"review","Talk",who),"A first conversation is announced.");
+  assert.ok(!asksFirst(talk(who),"review","Talk",who),"One that has begun goes on.");
 });
 test("Refuse supplied outcomes, gate bypasses, unbounded dimensions and invalid quantities",()=>{
   const action={op:"act",action:"Enter",id:base.id,version:1,step:1,pin:1};

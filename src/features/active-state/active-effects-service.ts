@@ -23,6 +23,7 @@ import type {
   TemporaryModifierChannel,
 } from "@/features/mechanical-effects";
 import { validateMechanicalEffect } from "@/features/mechanical-effects";
+import { asRuling } from "@/features/tabletop-multiplayer/holds";
 import { requireSession } from "@/lib/server-access";
 
 import {
@@ -293,7 +294,8 @@ async function withAccess<T>(
       ? canReadActiveState(subject, accessEntity)
       : ownsCampaign;
     if (!authorized) throw new Error("You do not have permission to access this entity's Active Conditions and Modifiers.");
-    return operation({ tx, userId: session.user.id, roles: roleNames, ownsCampaign });
+    const authority = { tx, userId: session.user.id, roles: roleNames, ownsCampaign };
+    return access === "read" ? operation(authority) : asRuling(tx, [characterId], () => operation(authority));
   });
 }
 

@@ -13,7 +13,7 @@ import {shared} from "@/features/tabletop-session/materials";
 import {access} from "./records";
 import {catalog,pack} from "./inventory";
 import {reaches,playerTarget} from "./access";
-import {canSee,cells,includes,needsReview,type Audience,type Scene} from "./model";
+import {asksFirst,canSee,cells,includes,type Audience,type Scene} from "./model";
 
 type Field={source:Source;pin:Pin;area:Terrain;current:Set<number>;pos?:Spot};
 export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:Field){
@@ -33,7 +33,7 @@ export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:F
         choices:state.manual?[]:t.person?.choices.map(choice=>choice.prompt)??[]}:undefined;
       const view=playerTarget(t,who,near,!!bag?.choices.some(i=>i.item===t.key));
       if(!available.some(s=>s.id===t.merchant?.id))view.actions=view.actions.filter(a=>a!=="Trade");
-      return {talk,role:t.person?.role,portrait:portrait(t),...view,review:needsReview(t,control.mode)};
+      return {talk,role:t.person?.role,portrait:portrait(t),...view,asks:view.actions.filter(a=>asksFirst(t,control.mode,a,who))};
     }):[];
   const own=who&&data.requests.find(r=>includes([r.actor],who));
   const pending=own?{action:own.intent.action,check:!!own.check}:undefined;
@@ -45,7 +45,10 @@ export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:F
     const inventory=t.person?.npc&&(t.take||t.lots.length)?await pack(tx,t.person.npc):undefined;
     active.push({...t,portrait:portrait(t),inventory});
   }
-  const manager=who?undefined:{control,targets:active,markets:await markets(tx,c,data),people:await people(tx,c,field),requests:data.requests.map(r=>({id:r.id,character:r.actor.id,action:r.intent.action,
+  const manager=who?undefined:{control,events:(data.events??[]).map((event)=>{
+    const h=data.hazards?.find(h=>h.id===event.hazard);
+    return {...event,name:h?.name??"Removed source",kind:h?.kind,reason:h?.reason,damage:h?.damage};
+  }),targets:active,markets:await markets(tx,c,data),people:await people(tx,c,field),requests:data.requests.map(r=>({id:r.id,manual:r.manual,character:r.actor.id,action:r.intent.action,
     name:r.drop?"On the ground":data.targets.find(t=>t.id===r.intent.id)?.name??"Removed object",check:r.check,amount:r.intent.amount??r.intent.cargo?.amount})),
     paths,catalog:await catalog(tx,c),edges:field?.pin.data.edges.map(e=>({id:e.id,label:e.label,...e.from}))??[]};
   const clues=who?data.secrets?.filter(s=>s.attempts.some(a=>a.status==="Found"&&includes([a.actor],who))).map(s=>s.clue):undefined;
@@ -54,10 +57,16 @@ export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:F
   const risks=who?here.filter(h=>known(h,who)&&contact(h,field?.pos,field?.area,field?.current)).map(h=>{
     const events=h.attempts.filter(e=>includes([e.actor],who));
     const examined=events.some(e=>e.verb==="Examine"&&e.status==="Allowed");
-    return {id:h.id,version:h.version,name:h.publicName,state:h.state,detail:examined?h.detail:undefined,
+    return {id:h.id,version:h.version,marked:includes(h.marked??[],who),name:h.publicName,state:h.state,detail:examined?h.detail:undefined,
       blocked:h.blocked&&h.state==="Armed",safe:includes(h.bypassed,who),actions:options.filter(v=>canHandle(h,who,v)),
       decisions:events.map(e=>({verb:e.verb,status:e.status}))};
   }):[];
-  return {risks,hazards:who?undefined:here,clues:clues??[],secrets,markers,manager,bag,pending,reply,review:control.mode==="review"};
+  // A mark shows only to whoever made it, on ground they can see now.
+  const marks=who&&field?here.flatMap(h=>h.field&&known(h,who)&&includes(h.marked??[],who)&&field.current.has(index(h.field.from,field.area.width))
+    ?[{...h.field.from,id:h.id,name:h.publicName}]:[]):[];
+  const resume=who&&data.resume?.find(r=>includes([r.actor],who)&&r.map===map&&r.step===field?.pos?.step)?.to;
+  // Someone held by what they set off learns that they wait, never for what.
+  const waiting=!!who&&!!data.events?.some(e=>includes([e.actor],who));
+  return {risks,marks,resume,waiting,hazards:who?undefined:here,clues:clues??[],secrets,markers,manager,bag,pending,reply,asksToDrop:control.mode!=="automatic"};
 }
 export type Activity=Awaited<ReturnType<typeof activity>>;

@@ -5,11 +5,28 @@ import { recordParticipation } from "@/features/tabletop-session/chronicle";
 import type { Operation } from "@/features/tabletop-session/commands";
 import { admit } from "@/features/tabletop-session/launch";
 import { decide } from "./rolls";
-import { append, pauseState } from "./state";
+import { held, onHold, pauses } from "./holds";
+import { append } from "./state";
 import {shareSheet} from "./sheets";
 import { setAudience } from "./audience";
 import { setRollReach } from "./privacy";
 import { withdraw } from "./departure";
+
+// The table, a Scene and a Character are paused apart. Resuming one leaves the others as they are.
+async function pause(tx:Tx,c:Context&{session:number},a:Extract<Operation,{kind:"pause"}>){
+  const {table,scenes,characters,revision}=await pauses(tx,c.session);
+  const target=a.target??"table",id=target==="scene"?c.scene:a.character;
+  const before=target==="table"?table:!!id&&(target==="scene"?scenes:characters).includes(id);
+  ensure(revision===a.revision&&before!==a.paused,"This table changed. Check the current pause before continuing.");
+  const change=(list:number[])=>a.paused?[...list,id!]:list.filter(p=>p!==id);
+  if(target==="scene")ensure(id&&c.sceneStatus==="active","Choose an active Scene.");
+  if(target==="character"&&a.paused)ensure((await roster(tx,c)).some(m=>m.id===id&&!m.npc),"Choose a Character in this Session.");
+  await append(tx,c,"pause","table",revision,{paused:target==="table"?a.paused:table,
+    scenes:target==="scene"?change(scenes):scenes,characters:target==="character"?change(characters):characters});
+  await notify(tx,c);
+  if(target==="table")return {message:a.paused?"Play paused across this Session.":"Play resumed. Pending choices are still open."};
+  return {message:a.paused?"Paused. Everyone else can play on.":"Resumed. Other pauses stay as they are."};
+}
 
 export async function control(tx:Tx,c:Context,a:Extract<Operation,{kind:"sheetAccess"|"sheetPolicy"|"rollPolicy"|"rollReach"|"result"|"pause"|"physical"|"review"|"transfer"}>){
   const {session,campaign,scene}=c;
@@ -19,13 +36,7 @@ export async function control(tx:Tx,c:Context,a:Extract<Operation,{kind:"sheetAc
   if(a.kind==="result")return setAudience(tx,c,a);
   ensure(!c.player);
   if(a.kind==="review")return decide(tx,c,a.key,a.accept);
-  if(a.kind==="pause"){
-    const state=await pauseState(tx,session);
-    ensure(state.paused!==a.paused && state.revision===a.revision,"This table changed. Check the current pause before continuing.");
-    await append(tx,c,"pause","table",a.revision,{paused:a.paused});
-    await notify(tx,c);
-    return {message:a.paused?"Play paused across this Session.":"Play resumed. Pending choices are still open."};
-  }
+  if(a.kind==="pause")return pause(tx,{...c,session},a);
   if(a.kind==="physical"){
     const group=await roster(tx,c);
     const selected=group.find(p=>p.id===a.character && !p.npc);
@@ -46,6 +57,7 @@ export async function control(tx:Tx,c:Context,a:Extract<Operation,{kind:"sheetAc
       and details->>'player'=${String(a.character)} and details->>'scene'=${String(scene)}
       and not exists(select 1 from tabletop_live_decision r where r.session_id=d.session_id and r.kind='review' and r.subject=d.subject)`);
   ensure(!waiting.length,"Resolve open Scene checks and confirmations before transferring this Character.");
+  ensure(!await held(tx,session,a.character),onHold);
   await withdraw(tx,{campaignId:campaign,sessionId:session},scene,a.character);
   await recordParticipation(tx,campaign,session,c.user,a.character,"Removed from Scene",scene);
   await admit(tx,{...c,scene:a.destination},[a.character]);

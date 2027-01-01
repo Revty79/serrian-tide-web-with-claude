@@ -14,7 +14,7 @@ import {db} from "@/db";
 import {and,eq,gt} from "drizzle-orm";
 import {session as authSession} from "@/db/auth-schema";
 import {authorize,ensure,roster,type Tx} from "@/features/tabletop-session/authority";
-import {pauseState} from "@/features/tabletop-multiplayer/state";
+import {pauseState} from "@/features/tabletop-multiplayer/holds";
 import {index,requestScope,same} from "./model";
 import { room, loadPin } from "./records";
 import {aligned,combatLocked} from "./binding";
@@ -126,14 +126,14 @@ async function read(tx:Tx,user:string,login:string,input:Scope,image?:ImageReque
         if(target?.data.active&&target.data.world===pin.data.world){
           try{
             await readPublished(tx,c.campaign,target.data);
-            if(control.mode==="review")runtime.targets.push(defaultEntrance(pin,e));
+            if(control.mode!=="automatic")runtime.targets.push(defaultEntrance(pin,e));
             else doors.push({id:e.id,label:e.label,targetPin:target.revision});
           }catch{ /* No destination information when a required right or file is missing. */ }
         }
       }
     }
   }
-  const pause=await pauseState(tx,scope.session);
+  const pause=await pauseState(tx,scope.session,viewer);
   const play={...pause,paused:pause.paused||await combatLocked(tx,scope.session)};
   if(battle?.kind==="battle")for(const person of battle.participants){
     if(!person.at||person.player||person.state==="Away"||person.state==="Arriving"||!current.has(index(person.at,area.width)))continue;

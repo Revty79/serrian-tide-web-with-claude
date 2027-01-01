@@ -17,6 +17,7 @@ import {index,type Point} from "./model";
 import {squares,type Spot} from "@/features/tabletop-battle/area";
 import type {AreaShape} from "@/features/spell-construction/area-shape";
 import {InteractionPanel,interactionLabel} from "@/features/tabletop-interaction/controls";
+import {SearchTool} from "@/features/tabletop-interaction/search";
 import {MapSelection} from "./prepare";
 import { SpriteLayer } from "./sprite-layer";
 import "./board.css";
@@ -64,7 +65,7 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
   const [loaded,ready]=useState(false);
   const travel=useTravel(data,scope,refresh,loaded&&!failed);
   const box=useRef<HTMLDivElement>(null);
-  const [mode,tool]=useState<"walk"|"measure"|"place"|"add"|"fog">("walk");
+  const [mode,tool]=useState<"walk"|"measure"|"place"|"add"|"fog"|"search">("walk");
   const [points,mark]=useState<Point[]>([]);
   const [target,hover]=useState<Point>(center);
   const [lines,grid]=useState<boolean>();
@@ -181,11 +182,15 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
       <button type="button" className="tt-action-dot" key={t.id} aria-label={"Select "+t.name} title={t.name} data-near={t.near}
         style={{left:`calc(50% + ${(t.x+.7-camera.x)*cell}px)`,top:`calc(50% + ${(t.y+.25-camera.y)*cell}px)`}}
         onClick={()=>open(t.id)}>{t.portrait?<Image alt="" src={t.portrait} width={35} height={35} unoptimized/>:t.type==="person"?t.name.slice(0,1):t.near?"E":"·"}</button>)}
+    {activity.marks.map(m=><div className="tt-danger" key={m.id} role="img" aria-label={"Your mark · "+m.name} title={m.name}
+      style={{left:`calc(50% + ${(m.x+.25-camera.x)*cell}px)`,top:`calc(50% + ${(m.y+.25-camera.y)*cell}px)`}}>!</div>)}
     <InteractionPanel activity={activity} scope={scope} party={party} selection={data.selection} step={data.step}
       disabled={travel.busy||data.play.paused} stopped={data.stopped} point={location??(opened==="add"||opened==="list"?center:undefined)}
       selected={opened} select={open} refresh={refresh}/>
     {mode==="place"&&party&&points[0]&&<Placement data={data} party={party} point={points[0]} scope={scope} refresh={refresh}
       done={()=>{mark([]);tool("walk");}}/>}
+    {mode==="search"&&scope.player&&<SearchTool points={points} scope={scope} selection={data.selection} step={data.step}
+      disabled={travel.busy||data.play.paused} refresh={refresh} close={()=>{mark([]);tool("walk");}}/>}
     {mode==="fog"&&party&&!plan.actor&&<Visibility data={data} scope={scope} points={points} refresh={refresh}
       close={()=>{tool("walk");mark([]);}}/>}
     <div className="tt-zoom">
@@ -209,11 +214,16 @@ function Field({data,scope,refresh,party,plan}:{plan:Planner;data:Board;scope:At
     {party&&<button className="st-button" aria-pressed={mode==="add"} disabled={data.play.paused}
       onClick={()=>{open("");tool(mode==="add"?"walk":"add");}}>Quick Add</button>}
     {(party||scope.player)&&<button className="st-button" onClick={()=>open("list")}>{interactionLabel(activity)}</button>}
+    {!!activity.manager?.events.length&&<strong role="alert">Movement on hold</strong>}
+    {scope.player&&<button className="st-button" aria-pressed={mode==="search"} disabled={data.play.paused}
+      onClick={()=>{open("");mark([]);tool(mode==="search"?"walk":"search");}}>Search</button>}
+    {activity.resume&&!activity.waiting&&<button className="st-button is-primary" disabled={travel.busy||!travel.available}
+      onClick={()=>void travel.go(activity.resume!)}>Continue route</button>}
     {scope.player&&mode==="walk"&&data.doors.map(d=><button className="st-button is-primary" key={d.id}
       disabled={travel.busy||!travel.available} onClick={()=>void travel.go(center,d)}>Enter · {d.label}</button>)}
     {travel.busy&&<button className="st-button" onClick={travel.cancel}>Stop</button>}
     <small role="status">{mode==="measure"?(points.length?ruler(points,target,data):"Choose two known cell centers for distance, area and range."):
-      mode==="fog"&&!plan.actor?"Select a square or opposite corners. Escape closes visibility.":mode==="add"?"Select a map cell to add an object or NPC.":mode==="place"?"Choose a destination cell.":plan.actor?"Choose a route on the map.":plan.placing?.group?plan.pointing?"Choose which way it points.":"Choose where it starts.":data.battle?.kind==="battle"?"Combat · use the Initiative tracker.":data.play.paused?"Paused · chat and tools remain available.":
+      mode==="fog"&&!plan.actor?"Select a square or opposite corners. Escape closes visibility.":mode==="add"?"Select a map cell to add an object or NPC.":mode==="place"?"Choose a destination cell.":mode==="search"?"Choose the squares to search.":plan.actor?"Choose a route on the map.":plan.placing?.group?plan.pointing?"Choose which way it points.":"Choose where it starts.":data.battle?.kind==="battle"?"Combat · use the Initiative tracker.":activity.waiting?"Wait here until the G.O.D. continues.":data.play.paused?"Paused · chat and tools remain available.":
       travel.busy?"Moving…":travel.message||(scope.player?data.aligned?"Click a visible cell or focus the map and use WASD / arrows.":"Ask your G.O.D. for placement on this grid.":"Inspect with the pointer or focus on a Character.")}</small>
   </div></>;
 }

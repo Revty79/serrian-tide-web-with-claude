@@ -7,14 +7,26 @@ function timing(baseCost: number, multiplier = 1, explanation: string | null = n
   return { baseCost, multiplier, initiativeCost: baseCost * multiplier, explanation };
 }
 
-export function weaponInjuryTiming(baseCost: number, handedness: string, limbs: readonly TimingLimb[], chosenHands?: unknown): InjuryTiming {
-  const arms = limbs.filter(({ name }) => /\b(?:arms?|hands?)\b/i.test(name));
-  if (!arms.some(({ disabled }) => disabled)) return timing(baseCost);
-  const authored = handedness.trim().toLowerCase().replace(/[\s-]+/g, "");
-  const requiredHands = authored === "twohanded" || authored === "2h" ? 2
+const armsOf = (limbs: readonly TimingLimb[]) => limbs.filter(({ name }) => /\b(?:arms?|hands?)\b/i.test(name));
+const plain = (handedness: string) => handedness.trim().toLowerCase().replace(/[\s-]+/g, "");
+function handsNeeded(handedness: string, chosenHands?: unknown) {
+  const authored = plain(handedness);
+  return authored === "twohanded" || authored === "2h" ? 2
     : authored === "onehanded" || authored === "1h" ? 1
     : authored === "versatile" && (chosenHands === 1 || chosenHands === 2) ? chosenHands : null;
-  ensure(requiredHands !== null, authored === "versatile"
+}
+
+/** Whether the hands that aren't holding someone are enough for a weapon. A body without arms on record is the G.O.D.'s to judge. */
+export function handsLeft(handedness: string, limbs: readonly TimingLimb[], busy: number, chosenHands?: unknown) {
+  const arms = armsOf(limbs);
+  return !arms.length || arms.filter(({ disabled }) => !disabled).length - busy >= (handsNeeded(handedness, chosenHands) ?? 1);
+}
+
+export function weaponInjuryTiming(baseCost: number, handedness: string, limbs: readonly TimingLimb[], chosenHands?: unknown): InjuryTiming {
+  const arms = armsOf(limbs);
+  if (!arms.some(({ disabled }) => disabled)) return timing(baseCost);
+  const requiredHands = handsNeeded(handedness, chosenHands);
+  ensure(requiredHands !== null, plain(handedness) === "versatile"
     ? "Choose one-handed or two-handed use for this versatile weapon so its injury cost can be checked."
     : "An arm or hand is incapacitated. Set this weapon's Handedness in the Item editor before its Initiative cost can be checked.");
   ensure(arms.length === 2, "This arm or hand anatomy needs a specific G.O.D. timing ruling before this weapon action can start.");

@@ -24,14 +24,22 @@ export function LiveControls({scope}:{scope:AtTable}){
   const online=useConnections();
   if(!live?.host)return null;
   const {host,paused,stamp,people}=live;
+  const scenePaused=host.pauses.scene,alone=(id:number)=>host.pauses.characters.includes(id);
+  const gone=host.pauses.characters.filter(id=>!people.some(p=>p.id===id));
+  const hold=(submit:string,paused:boolean,target:object)=><Task scope={scope} guard={false} submit={submit}
+    action={{kind:"pause",revision:stamp.revision,paused,...target}}/>;
   return <div className="stt-flow">
     <section><h3>Session controls</h3>
-      <p>{paused?"Play is paused. Existing choices are preserved.":"Play is open."} Pausing stops new rolls, responses, visits, trades and live uses. You can still talk, read and manage access.</p>
-      <Task scope={scope} guard={false} action={{kind:"pause",revision:stamp.revision,paused:!paused}} submit={paused?"Resume play":"Pause play"}/>
+      <p>{paused?"Play is paused. Existing choices are preserved.":"Play is open."} Pausing stops new rolls, responses, visits, trades and live uses. Everyone can still talk and read, and you can still correct and decide.</p>
+      <div className="ct-actions">{hold(paused?"Resume play":"Pause play",!paused,{})}
+        {scope.scene&&hold(scenePaused?"Resume this Scene":"Pause this Scene",!scenePaused,{target:"scene"})}</div>
+      <p>Each pause ends by itself. Resuming play leaves a paused Scene or Character paused.</p>
     </section>
     <section><h3>At the table</h3>
       <p>Connected means a table window is open. It doesn’t indicate readiness.</p>
-      <ul className="ct-list">{people.map(p=><li key={p.id}>{p.name}<span>{online===null?"Checking connection":online.includes(p.id)?"Connected":"No open connection"}</span></li>)}</ul>
+      <ul className="ct-list">{people.map(p=><li key={p.id}>{p.name}<span>{online===null?"Checking connection":online.includes(p.id)?"Connected":"No open connection"}{alone(p.id)?" · Paused":""}</span>
+        {hold((alone(p.id)?"Resume ":"Pause ")+p.name,!alone(p.id),{target:"character",character:p.id})}</li>)}
+        {gone.map(id=><li key={id}>Former participant<span>Paused</span>{hold("Resume",false,{target:"character",character:id})}</li>)}</ul>
       {host.present.length>0 && host.scenes.length>0 && <Task scope={scope} disabled={paused} submit="Transfer participant"
         action={data=>({kind:"transfer",character:data.get("person"),destination:data.get("destination"),confirmed:data.get("confirmed")})}>
         <label className="st-field">From this Scene<select name="person" className="st-control">{host.present.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

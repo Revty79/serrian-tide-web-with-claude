@@ -263,6 +263,7 @@ function preparationDependencySpecs(
   const id = target.entityId;
   if (target.entityKind === "campaign-session") {
     return [
+      { label: "The adventure it was prepared from, and this Campaign's facts", blocking: true, query: countTables(["tabletop_adventure_instance"], "campaign-session", id) },
       { label: "Preparation, private material and handouts", blocking: true, query: countTables(["tabletop_preparation"], "campaign-session", id) },
       { label: "Session conversation, annotations, mapped play, live decisions and award adjustments", blocking: true, query: countTables(["session_chat_message","tabletop_moment","tabletop_award_supplement","tabletop_live_decision","tabletop_map_state"], "campaign-session", id) },
       { label: "Roster references", blocking: false, query: sumCountQuery([directCountPart("campaign_session_roster", "session_id", id)]) },
@@ -281,6 +282,7 @@ function preparationDependencySpecs(
   }
   if (target.entityKind === "scene") {
     return [
+      { label: "A place in the adventure it was prepared from", blocking: true, query: sql<CountRow>`select count(*)::int as value from tabletop_adventure_instance i where exists (select 1 from jsonb_each_text(i.manifest->'scenes') entry where entry.value = ${String(id)})` },
       { label: "Scene preparation or conversation", blocking: true, query: countTables(["session_chat_message","tabletop_preparation"], "scene", id) },
       { label: "Scene member references", blocking: false, query: sumCountQuery([directCountPart("campaign_session_scene_member", "scene_id", id)]) },
       { label: "Encounters", blocking: false, query: sumCountQuery([directCountPart("campaign_session_encounter", "scene_id", id)]) },

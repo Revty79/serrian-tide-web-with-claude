@@ -8,6 +8,7 @@ import { item, itemPowerResource, itemRuntimeProfile, weaponProfile, weaponFirin
 import { firearmMagazineAttachment } from "@/db/magazine-schema";
 import { campaignCharacter, campaignCharacterProfile, campaignCharacterItem, campaignCharacterItemInstance, campaignCharacterItemEquipmentState, campaignInventoryItem } from "@/db/realm-schema";
 import { campaignCharacterFirearmState } from "@/db/tabletop-operations-schema";
+import { asRuling } from "@/features/tabletop-multiplayer/holds";
 import { requireSession } from "@/lib/server-access";
 import { assertCharacterCombatWritableInTransaction } from "@/features/tabletop-operations/combat-freeze-service";
 import { publishCharacterStateInvalidationInTransaction } from "@/features/tabletop-operations/tabletop-live-events";
@@ -59,7 +60,7 @@ export async function adjustOwnerInventory(command: OwnerInventoryCommand) {
   }
   if (command.operation === "grant" && command.quantity > 1000) throw new Error("Add up to 1,000 copies per adjustment.");
   if (command.operation !== "grant" && command.operation !== "remove") throw new Error("Choose Add or Remove.");
-  return db.transaction(async tx => {
+  return db.transaction(tx => asRuling(tx, [command.characterId], async () => {
     await requireOwner(tx, command.characterId, session.user.id);
     await assertCharacterCombatWritableInTransaction(tx, command.characterId);
     await assertOutsideCombatEquipmentHandling(tx, command.characterId);
@@ -143,5 +144,5 @@ export async function adjustOwnerInventory(command: OwnerInventoryCommand) {
     }
     await tx.update(campaignCharacterProfile).set({ commerceVersion: profile.version + 1, updatedAt: new Date() }).where(eq(campaignCharacterProfile.characterId, command.characterId));
     await publishCharacterStateInvalidationInTransaction(tx, command.characterId);
-  });
+  }));
 }

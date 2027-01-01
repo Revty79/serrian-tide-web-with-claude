@@ -4,12 +4,13 @@ import {applyDirectCreatureHealthInTransaction} from "@/features/tabletop-operat
 import {applyLocalizedDamageInTransaction,damageFullBodyInTransaction} from "@/features/active-state/active-health-service";
 import {publishCharacterStateInvalidationInTransaction} from "@/features/tabletop-operations/tabletop-live-events";
 import {ensure,one,type Context,type Tx} from "@/features/tabletop-session/authority";
-import {includes,type Audience,type Scene} from "@/features/tabletop-interaction/model";
-import {logEvent} from "@/features/tabletop-interaction/records";
+import {handling,includes,type Audience,type Scene} from "@/features/tabletop-interaction/model";
+import {access,logEvent} from "@/features/tabletop-interaction/records";
+import {asRuling} from "@/features/tabletop-multiplayer/holds";
 import {ownerOf} from "@/features/tabletop-map/records";
 import {type Point} from "@/features/tabletop-map/model";
+import {queue} from "./adjudication";
 import {type Hazard} from "./hazard-model";
-
 import {grant,overlap} from "./hazard-policy";
 
 export async function fire(tx:Tx,c:Context,h:Hazard,people:Audience[],cause:string,encounter?:number){
@@ -28,11 +29,11 @@ export async function fire(tx:Tx,c:Context,h:Hazard,people:Audience[],cause:stri
       // Amounts are explicitly adjudicated final amounts, never raw attacks.
       // Keep anatomy validation and the same Character combat-writer guard.
       try{
-        await tx.transaction(async t=>{
+        await asRuling(tx,[m.id],()=>tx.transaction(async t=>{
           if(h.location!==undefined)await applyLocalizedDamageInTransaction(t,{characterId:m.id,amount:h.damage!,hitLocationNumber:h.location,
             injuryName:h.publicName,injuryNotes:"Environmental injury"},record.kind);
           else await damageFullBodyInTransaction(t,m.id,record.kind,h.damage!);
-        });
+        }));
         evidence=h.damage+" damage · "+(h.location!==undefined?"hit location "+h.location:"full body");
         await publishCharacterStateInvalidationInTransaction(tx,m.id);
       }catch(error){
@@ -51,18 +52,32 @@ export async function fire(tx:Tx,c:Context,h:Hazard,people:Audience[],cause:stri
   return true;
 }
 
-export async function enterHazards(tx:Tx,c:Context,data:Scene,who:Audience,map:string,to:Point,from?:Point,encounter?:number,footprint={width:1,height:1}){
-  let changed=false,stop=false;
+export type Arrival=Audience&{from?:Point;to:Point;width?:number;height?:number;destination?:Point};
+
+/** Traps for those who just landed, all together: a trap goes off once and reaches everyone in its area.
+ * The G.O.D. decides first unless they left it to the site. Whoever is stopped stays put until they are released. */
+export async function enterHazards(tx:Tx,c:Context,data:Scene,map:string,arrivals:Arrival[],reached:(h:Hazard)=>Audience[],encounter?:number){
+  const entered=new Set<number>(),stopped=new Set<number>();
+  const armed=(data.hazards??[]).filter(h=>h.field?.map===map&&h.trigger==="entry"&&h.state==="Armed");
+  if(!armed.length)return {entered,stopped};
   // A hazard set by an earlier G.O.D. does nothing. This one can remove it and place it again.
-  const owner=await ownerOf(tx,c.campaign);
-  for(const h of data.hazards??[]){
-    if(h.field?.map!==map||h.trigger!=="entry"||h.state!=="Armed"||h.by!==owner)continue;
-    const inArea=(p:Point)=>overlap(h,p,footprint);
-    if(!inArea(to)||from&&inArea(from))continue;
-    if(await fire(tx,c,h,[who],"Entered at "+to.x+", "+to.y,encounter)){
-      changed=true;
-      if(h.stop)stop=true;
+  const owner=await ownerOf(tx,c.campaign),{mode}=await access(tx,c);
+  for(const h of armed){
+    const crossing=arrivals.filter(m=>{
+      const size={width:m.width??1,height:m.height??1};
+      return overlap(h,m.to,size)&&!(m.from&&overlap(h,m.from,size))&&!includes(h.bypassed,m);
+    });
+    const control=handling(h.control,mode);
+    if(h.by!==owner||!crossing.length||control==="manual")continue;
+    const names=crossing.map(m=>m.to.x+", "+m.to.y).join(" and ");
+    if(control==="automatic"&&!await fire(tx,c,h,reached(h),"Entered at "+names,encounter))continue;
+    for(const m of crossing){
+      entered.add(m.id);
+      if(control==="automatic"&&!h.stop)continue;
+      stopped.add(m.id);
+      // The G.O.D. moves everyone but the Players, so a stop is enough there once it has gone off.
+      if(control==="review"||m.owner)await queue(tx,c,data,h,m,m.to,control==="review"?"entry":"applied",{destination:m.destination,encounter});
     }
   }
-  return {changed,stop};
+  return {entered,stopped};
 }

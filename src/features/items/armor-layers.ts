@@ -5,7 +5,7 @@ import { armorLocationDefinition } from "./armor-coverage";
  * part only on different layers, and then each one protects in full. The names are the library's own.
  */
 export const ARMOR_LAYER_EXAMPLES = ["Padding", "Plate"] as const;
-export const ARMOR_LAYER_LIMIT = 40;
+export const ARMOR_LAYER_LIMIT = 80;
 
 export type LayeredArmor = { ownershipKey: string; itemName: string; armorLayer: string; coveredLocationKeys: readonly string[] };
 

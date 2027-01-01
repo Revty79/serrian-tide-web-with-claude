@@ -22,5 +22,5 @@ test("a second piece on the same layer clashes only where both cover the same pa
 
 test("a layer name is tidy and short", () => {
   assert.equal(normalizeArmorLayer("  Under   Padding "), "Under Padding");
-  assert.throws(() => normalizeArmorLayer("x".repeat(41)), /40 characters/);
+  assert.throws(() => normalizeArmorLayer("x".repeat(81)), /80 characters/);
 });

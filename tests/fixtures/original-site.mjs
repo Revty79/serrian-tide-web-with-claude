@@ -8,7 +8,13 @@ const OWN = ["administration", "membership", "store", "community", "transfer", "
 
 /** Turn a test database into something like the original site: without this site's tables, and with older ones of its own. */
 export async function makeOriginal(pool) {
-  await pool.query(`drop table ${OWN.join(", ")} cascade; drop schema drizzle cascade`);
+  await pool.query(`drop table ${OWN.join(", ")}, tabletop_adventure_picture cascade; drop schema drizzle cascade`);
   await pool.query("alter table skill drop column archive_reason; alter table skill add column old_notes text");
   await pool.query("create table world_atlas_map (id text primary key, world_name text not null); insert into world_atlas_map values ('m1','Old map'), ('m2','Another old map')");
+  // It keeps Fate settings, Fate rolls and armor layers in tables of their own, as its update 0197 made them.
+  await pool.query(`alter table campaign drop column fate_point_share, drop column fate_point_rounding; alter table campaign_character_profile drop column fate_roll; alter table armor_profiles drop column armor_layer;
+    create table campaign_fate_policy (campaign_id integer primary key references campaign(id) on delete cascade, policy text not null check (policy in ('full','half-up','half-down')));
+    create table character_fate_roll (character_id integer primary key references campaign_character_profile(character_id) on delete cascade, policy text not null, face integer not null, award integer not null, rolled_at timestamp default now() not null,
+      check (face between 1 and 10 and ((policy='full' and award=face) or (policy='half-up' and award=(face+1)/2) or (policy='half-down' and award=face/2))));
+    create table item_armor_layer (item_id integer primary key references items(id) on delete cascade, layer text not null check (length(btrim(layer)) between 1 and 80))`);
 }

@@ -136,8 +136,9 @@ function Movement({ctx,p,plan}:{ctx:Controls;p:Person;plan:Planner}){
 function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   const [pick,select]=useState("");
   const [target,aim]=useState(0);
-  const selected=p.options.find(o=>o.source===pick);
-  if(plan.actor===p.id)return <Movement ctx={ctx} p={p} plan={plan}/>;
+  const options=b.paused?[]:p.options;
+  const selected=options.find(o=>o.source===pick);
+  if(plan.actor===p.id&&!b.paused)return <Movement ctx={ctx} p={p} plan={plan}/>;
   return <div className="tb-inspect">
     <h3>{p.name} · {p.state}{p.held?" · Grappled":""}</h3>
     {p.detail&&<p>{p.detail.movement} · {Number(p.detail.speed.toFixed(3))} ft per point · +{p.detail.allocation} per Round</p>}
@@ -147,10 +148,10 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
     {p.detail?.pending&&p.controls&&p.state==="Committed"&&!b.paused&&!b.responses.length&&<details><summary>Give up this action</summary>
       <p>This costs the {p.detail.pending.spent} Initiative already spent and nothing more. Mana and ammunition that are used up don&apos;t come back.{p.detail.pending.moving&&" You stay on the last square you reached."}</p>
       <div className="tb-line"><Action ctx={ctx} label={"Give up "+p.detail.pending.label} order={{op:"giveUp",actor:p.id}}/></div></details>}
-    {p.mayWake&&b.setup&&!b.paused&&<Wake ctx={ctx} p={p}/>}
+    {p.mayWake&&b.setup&&<Wake ctx={ctx} p={p}/>}
     {p.detail?.locked&&<p>Locked. Waiting for the other choices.</p>}
-    {p.decide&&<div className="tb-line">{[true,false].map(resume=><Action key={String(resume)} ctx={ctx} label={resume?"Continue":"Abandon"} order={{op:"disposition",actor:p.id,resume}}/>)}</div>}
-    {!selected?<div className="tb-line">{p.options.map(o=><button className="st-button" key={o.source} disabled={o.cost<0} onClick={()=>{aim(0);if(o.source==="move")plan.start(p.id);else select(o.source);}}>{o.label}</button>)}</div>:
+    {p.decide&&!b.paused&&<div className="tb-line">{[true,false].map(resume=><Action key={String(resume)} ctx={ctx} label={resume?"Continue":"Abandon"} order={{op:"disposition",actor:p.id,resume}}/>)}</div>}
+    {!selected?<div className="tb-line">{options.map(o=><button className="st-button" key={o.source} disabled={o.cost<0} onClick={()=>{aim(0);if(o.source==="move")plan.start(p.id);else select(o.source);}}>{o.label}</button>)}</div>:
       <div><strong>{selected.label}</strong><p>{selected.cost} Initiative · {(p.initiative??0)-selected.cost} left</p>
         {selected.source==="Grapple"&&<>
           <label className="st-field">Choose a target<select className="st-control" value={target} onChange={e=>aim(+e.target.value)}>
@@ -163,12 +164,12 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
         {selected.source==="pass"&&<p>Finish your choices for this Round. Keep unused Initiative.</p>}
         <div className="tb-line"><Action ctx={{...ctx,refresh:()=>{select("");ctx.refresh();}}} order={{op:"choose",actor:p.id,pick:{source:selected.source,target:selected.source==="Grapple"?target:undefined}}} disabled={selected.cost<0||selected.cost>(p.initiative??0)||selected.source==="Grapple"&&!target} label={"Confirm "+selected.label}/>
           <button className="st-button" onClick={()=>select("")}>Cancel</button></div></div>}
-    {!selected&&p.options.some(o=>o.source==="hold")&&<ActionPicker key={b.token} plan={plan} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
-    {!selected&&p.id>0&&p.options.some(o=>o.source==="hold")&&<Gear key={b.token+"-gear"} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
+    {!selected&&options.some(o=>o.source==="hold")&&<ActionPicker key={b.token} plan={plan} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
+    {!selected&&p.id>0&&options.some(o=>o.source==="hold")&&<Gear key={b.token+"-gear"} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
     {b.setup&&p.detail?.pending?.moving&&<details><summary>Interrupt movement</summary>
       <Task scope={ctx.scope} submit="Stop movement" after={ctx.refresh} action={f=>command(ctx.token,{op:"stop",actor:p.id,reason:value(f,"reason")})}>
         <p>Charge the current step. Keep the last reached square.</p><Explanation/></Task></details>}
-    {b.setup&&!b.paused&&(!b.ended||p.state==="Paralyzed"||p.held)&&p.state!=="Arriving"&&<Ruling ctx={ctx} p={p}/>}
+    {b.setup&&(!b.ended||p.state==="Paralyzed"||p.held)&&p.state!=="Arriving"&&<Ruling ctx={ctx} p={p} paused={b.paused}/>}
   </div>;
 }
 
@@ -181,16 +182,17 @@ function Wake({ctx,p}:{ctx:Controls;p:Person}){
   </div>;
 }
 
-function Ruling({ctx,p}:{ctx:Controls;p:Person}){
+function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
   const [option,choose]=useState("");
   const [sent,mark]=useState<string>();
   const waiting=!!sent&&sent===ctx.token;
   function saved(){mark(ctx.token);choose("");ctx.refresh();}
   return <details><summary>Manage participant</summary>
     {waiting&&<small role="status">Saved. Updating the table…</small>}
+    {paused&&<small>You can correct things while the fight is paused. Resume it for anything else.</small>}
     <label className="st-field">Change<select className="st-control" disabled={waiting} value={option} onChange={e=>choose(e.target.value)}>
-      <option value="">Choose a change</option><option value="offer">Offer a ruled action</option>
-      <option value="sourceRule">Set missing costs or checks</option>
+      <option value="">Choose a change</option>
+      {!paused&&<><option value="offer">Offer a ruled action</option><option value="sourceRule">Set missing costs or checks</option></>}
       <option value="grappling">Supply missing Grappling target</option>
       <option value="hands">Review grappling hands</option>
       {p.held&&<option value="release">Release hold</option>}
@@ -198,11 +200,11 @@ function Ruling({ctx,p}:{ctx:Controls;p:Person}){
       <option value="side">Change sides</option>
       {p.state!=="Away"&&<option value="condition">Record incapacity, death or recovery</option>}
       {p.id>0&&p.state!=="Away"&&<option value="correct">Correct damage, Mana or conditions</option>}
-      {p.state!=="Away"&&<option value="poison">Poison</option>}
+      {p.state!=="Away"&&!paused&&<option value="poison">Poison</option>}
       {!!p.detail?.poisons.length&&<option value="cure">Cure a poison</option>}
       <option value="balance">Correct Initiative</option><option value="freeze">Paralyze</option>
-      <option value="recover">Recover from paralysis</option><option value="leave">Confirm departure</option>
-      <option value="return">Return to combat</option></select></label>
+      <option value="recover">Recover from paralysis</option>
+      {!paused&&<><option value="leave">Confirm departure</option><option value="return">Return to combat</option></>}</select></label>
     {option==="side"?<div className="tb-line">{(["ally","enemy","neutral"] as const).filter(side=>side!==p.side).map(side=>
       <Action key={side} ctx={{...ctx,refresh:saved}} label={side==="ally"?"Make an ally":side==="enemy"?"Make an enemy":"Belongs to neither side"} order={{op:"side",actor:p.id,side}}/>)}</div>:option==="correct"?<Corrections key={ctx.token} {...ctx} actor={p.id} refresh={saved}/>:option==="sourceRule"?<SourceRules key={ctx.token} {...ctx} actor={p.id}/>:option&&<Task key={option} scope={ctx.scope} after={saved} submit="Record change" action={f=>({kind:"battle",token:ctx.token,order:{actor:p.id,op:option,reason:value(f,"reason"),
       ...option==="condition"?{status:value(f,"condition"),treatment:value(f,"condition")==="incapacitated"?value(f,"treatment"):undefined}:option==="hands"?{hands:value(f,"hands")}:option==="load"?{movement:value(f,"movement")===""?null:number(f,"movement")}:option==="freeze"?{aware:f.has("aware")}:option==="recover"?{mayStop:f.has("stop")}:
@@ -277,7 +279,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Outcomes scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
-        {p&&<fieldset disabled={preview||b.paused} key={p.id}><Inspect plan={plan} ctx={ctx} p={p} b={b}/></fieldset>}
+        {p&&<fieldset disabled={preview||b.paused&&!b.setup} key={p.id}><Inspect plan={plan} ctx={ctx} p={p} b={b}/></fieldset>}
         {b.setup&&!b.paused&&<>
           {b.rulings?.map(r=><Task key={r.work} scope={scope} submit="Record outcome" after={refresh}
             action={f=>command(ctx.token,{op:"grip",work:r.work,success:value(f,"outcome")==="yes",reason:value(f,"reason")})}>

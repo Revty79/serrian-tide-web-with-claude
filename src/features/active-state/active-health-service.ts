@@ -24,6 +24,7 @@ import {
   resolveRaceHealthAnatomy,
   type CreatureHealthSnapshot,
 } from "./anatomy";
+import { asRuling } from "@/features/tabletop-multiplayer/holds";
 import { canReadActiveState } from "./authorization";
 import { canManageCharacterSheet } from "@/features/characters/character-sheet-access";
 import {
@@ -459,14 +460,14 @@ function withAuthorizedHealthMutationTransaction(
   characterId: number,
   operation: (context: MutationContext) => Promise<ActiveHealthView>,
 ): Promise<ActiveHealthView> {
-  return withAuthorizedHealthTransaction(characterId, "mutate", async context=>{
+  return withAuthorizedHealthTransaction(characterId, "mutate", context=>asRuling(context.tx,[characterId],async ()=>{
     await operation(context);
     const {reconcileFormLifecycleInTransaction}=await import('@/features/forms/form-runtime-service');
     await reconcileFormLifecycleInTransaction(context.tx,{characterIds:[characterId],cause:'Active Health adjustment'});
     // The mutation may have entered a Form; return its effective anatomy immediately.
     const [entity]=await context.tx.select({npcKind:campaignCharacter.npcKind}).from(campaignCharacter).where(eq(campaignCharacter.id,characterId));
     return (await readActiveHealthInTransaction(context.tx,characterId,entity.npcKind)).view;
-  });
+  }));
 }
 
 async function readView(context: MutationContext): Promise<ActiveHealthView> {

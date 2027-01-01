@@ -92,7 +92,10 @@ export async function fetchBackup(live, log = () => {}) {
   return { origin, file };
 }
 
-/** Restore the source as it is, then move its records into a scratch database of this release. */
+/**
+ * Restore the source as it is, then move its records into a scratch database of this release.
+ * @param {{ file?: string, live?: string, scratch: string }} source @param {(line: string) => void} [log]
+ */
 export async function prepareSource({ file, live, scratch }, log = () => {}) {
   const base = loadEnvironment();
   let origin;
@@ -250,7 +253,10 @@ export async function localAccounts(sourcePool, targetPool) {
   return (await targetPool.query('select id, username, email from public."user" order by created_at')).rows.filter(row => !ids.has(row.id));
 }
 
-/** First full copy: this site's game data becomes an exact copy of the source. */
+/**
+ * First full copy: this site's game data becomes an exact copy of the source.
+ * @param {any} source @param {{ actor?: string, owner?: string, leaveBehind?: boolean, log?: (line: string) => void }} [options]
+ */
 export async function replaceAll(source, { actor, owner, leaveBehind = false, log = () => {} } = {}) {
   const base = loadEnvironment(), started = new Date(), id = randomUUID();
   if (source.orphans.length) throw new TransferRefused("The source has records that point to missing records. Review the rehearsal report first.");

@@ -368,6 +368,50 @@ step("a Character walks smoothly on every screen, and the G.O.D. can focus on th
   assert.match(await mapControls(god).getByLabel("Map focus").locator("option:checked").innerText(), new RegExp("Focus on " + name));
   await shot(god, "play-map-focus");
 });
+step("a hidden trap stops a player until the G.O.D. decides, and a pause holds one Character", async () => {
+  const god = await person("god"), wren = await person("wren"), tam = await person("tam"), { wren: name } = await names();
+  await onMap(god, runs()); await onMap(wren, plays("wren", "rolls")); await onMap(tam, plays("tam", "rolls"));
+  const place = page => page.locator(".tt-map footer").innerText().then(text => text.split(" · ").find(part => /^\d+, \d+$/.test(part)).split(", ").map(Number));
+  const [x, y] = await place(wren), note = page => page.locator(".tt-roam small[role=status]"), tools = god.getByRole("complementary", { name: "Scene interactions" });
+  const wounds = async () => (await one("select coalesce(sum(total_damage),0)::int n from campaign_character_active_health where character_id=$1", [state.characters.wren])).n;
+  const unhurt = await wounds();
+  await button(god, "Assisted · Nothing waiting").click();
+  await tools.getByText("Traps and hazards · 0").click(); await tools.getByText("Add a hazard", { exact: true }).click();
+  await tools.getByLabel("Type").first().selectOption("Pressure plate");
+  for (const [label, text] of [["Private source", "Dart wall"], ["Name after discovery", "Loose tile"], ["What examination reveals", "Holes in the wall"], ["Square x", String(x)], ["Square y", String(y + 1)], ["Rule or private instructions", "Guards the bell"]]) await tools.getByLabel(label, { exact: true }).fill(text);
+  await tools.getByLabel("When to trigger").selectOption("entry");
+  await tools.getByLabel("Apply final damage").check(); await tools.getByLabel("Damage after defenses").fill("1");
+  await shot(god, "play-trap-place");
+  await button(tools, "Place hazard").click();
+  await tools.getByText("Traps and hazards · 1").waitFor();
+
+  // She heads past it, is stopped on it, and isn't told why. Her friend sees nothing. Nobody is hurt.
+  await wren.locator(".tt-viewport").press("s");
+  await wren.getByText("Wait here until the G.O.D. continues.").waitFor({ timeout: 20000 });
+  assert.deepEqual([await place(wren), await wounds()], [[x, y + 1], unhurt]);
+  for (const page of [wren, tam]) assert.doesNotMatch(await page.locator("body").innerText(), /Dart wall|Loose tile/);
+  assert.doesNotMatch(await note(tam).innerText(), /Wait here/);
+  await onMap(wren, plays("wren", "rolls")); await wren.getByText("Wait here until the G.O.D. continues.").waitFor({ timeout: 20000 });
+  assert.equal(await wounds(), unhurt, "Loading the page again changes nothing.");
+  const held = tools.getByRole("region", { name: "Movement on hold" });
+  await held.getByText(name + " · Dart wall").waitFor({ timeout: 20000 });
+  await shot(god, "play-trap-decide"); await shot(wren, "play-trap-wait");
+  await button(held, "Apply its effect").click();
+  await held.waitFor({ state: "detached", timeout: 20000 });
+  assert.equal(await wounds(), unhurt + 6, "One point over the whole body is one for each of six body parts.");
+  await note(wren).getByText(/Click a visible cell/).waitFor({ timeout: 20000 });
+  await wren.locator(".tt-viewport").press("s");
+  await wren.waitForFunction(text => document.querySelector(".tt-map footer").innerText.includes(text), `${x}, ${y + 2} ·`);
+
+  // A pause for her alone leaves her friend free.
+  await visit(god, runs("live"));
+  await button(god, "Pause " + name).click(); await button(god, "Resume " + name).waitFor();
+  await wren.getByText("Paused · chat and tools remain available.").first().waitFor({ timeout: 20000 });
+  assert.doesNotMatch(await note(tam).innerText(), /Paused/);
+  await shot(god, "play-pause-one");
+  await button(god, "Resume " + name).click(); await button(god, "Pause " + name).waitFor();
+  await onMap(god, runs());
+});
 step("a player keeps favorites and reads their sheet in a second window", async () => {
   const wren = await person("wren"), { wren: name } = await names();
   await button(wren, "Manage Character favorites").click();

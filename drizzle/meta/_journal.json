@@ -36,6 +36,13 @@
       "when": 1798750934214,
       "tag": "0004_owner-rulings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798757968817,
+      "tag": "0005_adventures",
+      "breakpoints": true
     }
   ]
 }

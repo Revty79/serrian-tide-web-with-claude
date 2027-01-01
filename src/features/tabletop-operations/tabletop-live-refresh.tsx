@@ -2,7 +2,7 @@
 
 import { useSharedPlayer } from "@/features/tabletop-multiplayer/connection";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 
 type TabletopLiveRefreshProps =
   | { mode: "god"; campaignId: number }
@@ -48,7 +48,7 @@ export function TabletopLiveRefresh(props: TabletopLiveRefreshProps & { onRefres
       }));
     };
     const refresh = () => {
-      if (refreshTimer.current) return;
+      if (refreshTimer.current || !navigator.onLine) return;
       refreshTimer.current = setTimeout(() => {
         refreshTimer.current = null;
         broadcast("refresh");
@@ -62,9 +62,19 @@ export function TabletopLiveRefresh(props: TabletopLiveRefreshProps & { onRefres
       source = new EventSource(`/api/tabletop/live?${query}`);
       source.addEventListener("ready", () => {
         broadcast("live");
-        setStatus("live");
         callbacks.current.onStatus?.("live");
-        refresh();
+        if (callbacks.current.onRefresh) {
+          setStatus("live");
+          refresh();
+          return;
+        }
+        // "Live" shows together with the fresh page. If the connection dropped between the two,
+        // the browser's error page would replace whatever someone had just typed.
+        broadcast("refresh");
+        startTransition(() => {
+          router.refresh();
+          setStatus("live");
+        });
       });
       source.addEventListener("invalidation", () => {
         window.dispatchEvent(new Event("tabletop-outfit"));

@@ -290,7 +290,7 @@ test("33: a trap reaches everyone standing in it, in a fight and outside one", a
   const { executeCommand } = await import("@/features/tabletop-session/service");
   const hazards = async () => (await rows<{ trap: { id: string; version: number; hits: number } }>(
     "select h trap from tabletop_map_state m, jsonb_array_elements(m.details->'hazards') h where m.session_id=$1 and m.id=(select max(id) from tabletop_map_state where session_id=$1 and details ? 'hazards')", [table.session])).map(r => r.trap);
-  const trap = (trigger: "manual" | "entry", damage: number, area?: [number, number, number, number]) => table.hazard({ op: "add", kind: "Trap", name: "Darts", publicName: "Darts", detail: "Holes in the wall", reason: "Test",
+  const trap = (trigger: "manual" | "entry", damage: number, area?: [number, number, number, number]) => table.hazard({ op: "add", kind: "Trap", control: "automatic", name: "Darts", publicName: "Darts", detail: "Holes in the wall", reason: "Test",
     trigger, once: false, hidden: false, stop: false, blocked: false, reveal: true, damage, location: 3, automatic: [], ...area && { field: { ...table.field!, from: { x: area[0], y: area[1] }, to: { x: area[2], y: area[3] } } } });
   const spring = async () => { const [{ id, version }] = await hazards(); await table.hazard({ op: "manage", id, version, decision: "Trigger", reason: "Click" }); };
   const place = (npc: number, x: number, y: number, prior?: { id: string; version: number }) => executeCommand("god", { ...table.at(), request: randomUUID(), action: { kind: "interact", operation: {
@@ -531,6 +531,30 @@ test("13, 15, 16, 17: a captive walks free from the unconscious, breaks free fro
   assert.deepEqual([await balance(captive), await rolls()], [9, before]);
 });
 
+test("15: a weapon needs a hand that isn't holding anyone", async () => {
+  const holder = await character("Brawler", "god", {}, true), captive = await character("Clerk", "ann"), other = await character("Porter's friend", "god", {}, true);
+  const { readyOwnedWeaponInTransaction } = await import("@/features/items/equipment-state-service"), weapons = { staff: await item("Bo Staff"), knife: await item("Dagger") };
+  // The starter weapons have no Initiative cost yet, so these get one.
+  await rows("update weapon_profiles set initiative_cost=3 where item_id=any($1)", [Object.values(weapons)]);
+  for (const itemId of Object.values(weapons)) {
+    await insert("campaign_character_item", { character_id: holder, item_id: itemId, quantity: 1, unit_cost_credits: 1 });
+    await db.transaction(tx => readyOwnedWeaponInTransaction(tx, { characterId: holder, itemId, instanceId: null, wieldedQuantity: 1 }));
+  }
+  await open(holder, captive, other); await start(holder, captive, other);
+  // Neither has a Skill linked to it, which is asked about only once the hands are free.
+  const ready = async (weapon: string, target: number, yes = true) => assert.rejects(seen(async (tx, c, b) => {
+    const source = (await list(tx, c, b, holder)).options.find(o => o.kind === "weapon" && o.name.includes(weapon))!;
+    return inspectSource(tx, c, b, holder, { key: source.key, target, mode: source.rangeMode === "hybrid" ? "melee" : undefined, distance: 1 });
+  }), yes ? /governing check/ : /need a free hand/);
+  await ready("Bo Staff", other); await ready("Dagger", other);
+  await grabbed(holder, captive, other);
+  await ready("Dagger", other); await ready("Bo Staff", other, false);
+  // Striking the captive is part of the hold.
+  await ready("Bo Staff", captive);
+  await order({ op: "hands", actor: holder, hands: "two-handed", reason: "Both arms around them" });
+  await ready("Dagger", other, false);
+});
+
 test("14, 34, 35: overload and a captive slow someone down, and the G.O.D. may say otherwise", async () => {
   const { pace } = await import("@/features/tabletop-battle/load");
   const porter = await character("Porter", "ann"), captive = await character("Bundle", "god", {}, true);
@@ -598,10 +622,11 @@ test("36, 37: one piece for each armor layer, and layers that go together protec
   await rows("delete from item_armor_damage_modifiers where item_id=any($1)", [[plate.id, shirt.id, spare.id]]);
   for (const [{ id: what }, layer, soak] of [[plate, "Plate", 6], [shirt, "Padding", 2], [spare, "Padding", 3]] as const) {
     await rows("update armor_profiles set armor_layer=$2, base_soak=$3 where item_id=$1", [what, layer, soak]);
-    await insert("campaign_character_item", { character_id: id, item_id: what, quantity: 1, unit_cost_credits: 1 });
+    await insert("campaign_character_item", { character_id: id, item_id: what, quantity: 2, unit_cost_credits: 1 });
   }
   const wear = (what: { id: number }, quantity = 1) => db.transaction(tx => setStackEquipmentStateInTransaction(tx, { characterId: id, itemId: what.id, state: "worn", quantity }));
   await wear(plate); await wear(shirt);
+  await assert.rejects(wear(shirt, 2), { message: "Only one " + shirt.name + " fits on the Padding layer." });
   await assert.rejects(wear(spare), { message: shirt.name + " already covers the same part on the Padding layer. Take it off before wearing " + spare.name + "." });
   // The groin belongs to the Torso's Health, but these pieces don't reach it.
   const { anatomy } = await table.health(id), spot = (name: string) => anatomy.hitLocations.find(l => l.name === name)!.result;

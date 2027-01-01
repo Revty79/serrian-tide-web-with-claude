@@ -1,5 +1,5 @@
 "use server";
-import { checkCloseout } from "@/features/tabletop-multiplayer/state";
+import { checkCloseout } from "@/features/tabletop-multiplayer/holds";
 import { recordParticipation, recordTransition } from "@/features/tabletop-session/chronicle";
 import { applyCloseoutAwardsInTransaction } from "@/features/tabletop-operations/closeout-award-service";
 import type { CloseoutAwardInput } from "@/features/tabletop-operations/closeout-awards";

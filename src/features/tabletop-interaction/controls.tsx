@@ -7,7 +7,9 @@ import {Task} from "@/features/tabletop-session/controls";
 import type {AtTable} from "@/features/tabletop-session/commands";
 import type {Point,Selection} from "@/features/tabletop-map/model";
 import type {Activity} from "./projection";
-import {objectTypes,type Target} from "./model";
+import {modes,objectTypes,type Action as Verb,type Target} from "./model";
+import {Decisions,Settings,modeLabel} from "./decisions";
+import {SearchFor} from "./search";
 import "./interaction.css";
 
 type Props={activity:Activity;scope:AtTable;refresh:()=>void;disabled:boolean;stopped?:boolean;party?:{id:number;name:string;npc:boolean}[];
@@ -130,7 +132,7 @@ function Edit({ctx:p,m,t}:{ctx:Props;m:Manager;t?:Target}){
         {!exit&&<div className="tt-pair">{(["width","height"] as const).map(k=><label key={k} className="st-field">{k==="width"?"Width":"Height"}
           <input className="st-control" name={k} type="number" min="1" max="12" defaultValue={t?.[k]??1}/></label>)}</div>}
         <label className="st-field">Interaction control<select className="st-control" name="control" defaultValue={t?.control}>
-          <option value="default">Use Session setting</option><option value="review">Ask the G.O.D.</option><option value="automatic">Automatic</option>
+          <option value="default">Use Session setting</option>{modes.map(k=><option key={k} value={k}>{modeLabel[k]}</option>)}
         </select></label>{field("notes","G.O.D. only",t?.notes)}
       </details>
     </Action>
@@ -140,9 +142,15 @@ function Edit({ctx:p,m,t}:{ctx:Props;m:Manager;t?:Target}){
   </>;
 }
 function Requests({p,m}:{p:Props;m:Manager}){
-  return <>{m.requests.map(r=><section key={r.id}>
+  return <>{m.requests.map(r=>{
+    const verdict=(manual:boolean,results:[string,string][])=><Action ctx={{...p,disabled:false}} submit="Send ruling"
+      command={f=>({op:"rule",request:r.id,result:f.get("result"),note:f.get("note")})}>
+      <select className="st-control" aria-label="Decision" name="result">{results.map(([k,text])=><option key={k} value={k}>{text}</option>)}</select>
+      {field("note",manual?"What happens":"Message for this Player")}
+    </Action>;
+    return <section key={r.id}>
     <h3>{p.party?.find(a=>a.id===r.character)?.name??"Former participant"} · {r.action} {r.amount} {r.name}</h3>
-    <Action ctx={p} submit="Approve" command={{op:"rule",request:r.id,result:"allow",note:""}}/>
+    {!r.manual&&<Action ctx={p} submit="Approve" command={{op:"rule",request:r.id,result:"allow",note:""}}/>}
     {!r.check?<details><summary>Request a check</summary>
       <Action ctx={p} submit="Request private check" command={f=>{
         const key=String(f.get("path")),path=key.split(":").map(Number);
@@ -155,12 +163,9 @@ function Requests({p,m}:{p:Props;m:Manager}){
           {m.paths.map(path=><option key={path.rootToEndpointSkillIds.join(":")} value={path.rootToEndpointSkillIds.join(":")}>{path.pathLabel}</option>)}
         </select>
       </Action></details>:<p>Review the private result in Checks before deciding.</p>}
-    <details><summary>Deny or resolve by hand</summary>
-      <Action ctx={p} submit="Send ruling" command={f=>({op:"rule",request:r.id,result:f.get("result"),note:f.get("note")})}>
-        <select className="st-control" aria-label="Decision" name="result"><option value="deny">Deny</option><option value="manual">Resolve verbally</option></select>
-        {field("note","Message for this Player")}
-      </Action>
-    </details></section>)}</>;
+    {r.manual?verdict(true,[["manual","You tell what happens"],["deny","Deny"]]):<details><summary>Deny or resolve by hand</summary>
+      {verdict(false,[["deny","Deny"],["manual","Resolve verbally"]])}
+    </details>}</section>;})}</>;
 }
 function Amount({max}:{max:number}){
   return <label className="st-field">Quantity<input name="quantity" className="st-control" type="number" min="1" max={Math.min(max,1000)} defaultValue="1" required/></label>;
@@ -175,9 +180,11 @@ function Player({p}:{p:Props}){
   const find=(i:NonNullable<typeof bag>["choices"][number])=>i.item+"/"+i.instance;
   const row=bag?.choices.find(i=>find(i)===choice);
   const ctx={...p,disabled:p.disabled||!!pending};
-  const ask=t?.review?"Request ":"";
+  const ask=(action:Verb)=>(t?.asks.includes(action)?"Request ":"")+action;
+  const seek={scope:p.scope,disabled:ctx.disabled,selection:p.selection,step:p.step,refresh:p.refresh};
   return <>
-    {!t&&<><Action ctx={ctx} submit="Search the area" command={{op:"discovery",order:{act:"search",...position}}}/>
+    {p.activity.waiting&&<p role="status">Wait here until the G.O.D. continues.</p>}
+    {!t&&<><SearchFor {...seek} submit="Search around me"/>
       <Risks {...ctx} step={p.step} selection={p.selection} risks={p.activity.risks}/>
       {p.activity.clues.map((clue,i)=><p key={i}>Discovery · {clue}</p>)}</>}
     {p.activity.reply&&<p role="status">{p.activity.reply}</p>}
@@ -198,12 +205,13 @@ function Player({p}:{p:Props}){
         {!t.near&&<p>Move closer to interact.</p>}
         {t.description&&<p>{t.description}</p>}{t.contents&&<p>{t.contents}</p>}
         <div className="tt-verbs">{t.actions.filter(k=>!["Place","Take"].includes(k)&&!(k==="Talk"&&t.talk)).map(action=>
-          <Action key={action} ctx={ctx} submit={ask+action} after={action==="Trade"?()=>{p.select("");router.refresh();}:undefined} command={{...act,action}}/>)}</div>
-        {t.lots.map(l=><Action key={l.id} ctx={ctx} submit={ask+"Take"} command={f=>({...act,action:"Take",amount:Number(f.get("quantity")),lot:l.id,inventory:bag?.version})}>
+          <Action key={action} ctx={ctx} submit={ask(action)} after={action==="Trade"?()=>{p.select("");router.refresh();}:undefined} command={{...act,action}}/>)}
+          {p.selection&&t.type!=="person"&&<SearchFor {...seek} submit="Check for traps" target={t.id}/>}</div>
+        {t.lots.map(l=><Action key={l.id} ctx={ctx} submit={ask("Take")} command={f=>({...act,action:"Take",amount:Number(f.get("quantity")),lot:l.id,inventory:bag?.version})}>
           <strong>{l.label} × {l.quantity}</strong><Amount max={l.quantity}/>
         </Action>)}
       </>}
-    {bag&&(!t||t.actions.includes("Place"))&&<Action ctx={{...ctx,disabled:ctx.disabled||!row}} submit={t?ask+"Place":p.activity.review?"Request drop":"Drop here"}
+    {bag&&(!t||t.actions.includes("Place"))&&<Action ctx={{...ctx,disabled:ctx.disabled||!row}} submit={t?ask("Place"):p.activity.asksToDrop?"Request drop":"Drop here"}
       command={f=>{
         const cargo={item:row?.item,instance:row?.instance,amount:Number(f.get("quantity")),inventory:bag.version};
         return t?{...act,action:"Place",cargo}:{op:"drop",...position,...cargo};
@@ -222,9 +230,9 @@ export function InteractionPanel(p:Props){
     <div className="tt-bar"><strong>{m?"In this Scene":"Nearby"}</strong>
       <button type="button" className="st-button" onClick={()=>p.select("")}>Close panel</button></div>
     {m?t||p.selected==="add"?<Edit key={t?.id??"new"} ctx={p} m={m} t={t}/>:<>
-      <Action ctx={p} command={{op:"mode",mode:m.control.mode==="review"?"automatic":"review",expected:m.control.version}}
-        submit={m.control.mode==="review"?"Switch to automatic":"Require G.O.D. approval"}/>
+      <Decisions m={m} scope={p.scope} refresh={p.refresh} party={p.party}/>
       <Requests p={p} m={m}/>
+      <Settings key={m.control.version+"-"+m.control.policy} m={m} scope={p.scope} disabled={p.disabled} refresh={p.refresh}/>
       <Discoveries {...p}/>
       <Hazards {...p} disabled={p.stopped??p.disabled} items={m.catalog} hazards={p.activity.hazards??[]}/>
       <button className="st-button is-primary" onClick={()=>p.select("add")}>Quick Add</button>
@@ -233,8 +241,9 @@ export function InteractionPanel(p:Props){
   </aside>;
 }
 export function interactionLabel(a:Activity){
-  return a.manager?(a.manager.control.mode==="review"?"G.O.D. control":"Automatic")+" · "+a.manager.requests.length+(a.manager.requests.length===1?" request":" requests"):
-    a.pending?"Waiting · "+a.pending.action:"Nearby · "+(a.markers.filter(t=>t.near).length+a.risks.length)+" (E)";
+  const open=a.manager&&a.manager.events.length+a.manager.requests.length;
+  return a.manager?modeLabel[a.manager.control.mode]+" · "+(open?open+" to decide":"Nothing waiting"):
+    a.waiting?"Waiting for the G.O.D.":a.pending?"Waiting · "+a.pending.action:"Nearby · "+(a.markers.filter(t=>t.near).length+a.risks.length)+" (E)";
 }
 
 function Exchange({ctx,m,t}:{ctx:Props;m:Manager;t:Target}){

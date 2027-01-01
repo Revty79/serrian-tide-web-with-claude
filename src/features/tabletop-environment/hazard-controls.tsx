@@ -1,5 +1,8 @@
 "use client";
 import {useState} from "react";
+import {modes} from "@/features/tabletop-interaction/model";
+import {modeLabel} from "@/features/tabletop-interaction/decisions";
+import {useLive} from "@/features/tabletop-multiplayer/connection";
 import {Task} from "@/features/tabletop-session/controls";
 import type {AtTable} from "@/features/tabletop-session/commands";
 import type {Activity} from "@/features/tabletop-interaction/projection";
@@ -15,24 +18,37 @@ type Props=Common&{maps?:MapChoice[];party?:{id:number;name:string;npc:boolean}[
 const command=(order:object)=>({kind:"hazard",order});
 
 export function Risks({scope,selection,step,disabled,refresh,risks}:Common&{step?:number;risks:Activity["risks"]}){
+  const friends=useLive()?.people.filter(p=>p.id!==scope.player)??[];
+  const share=(h:Activity["risks"][number],choice:string,submit:string)=><Task scope={scope} guard={false} after={refresh} disabled={disabled}
+    submit={submit} action={command({op:"share",id:h.id,version:h.version,choice})}/>;
   return <>{risks.map(h=><section key={h.id}>
     <strong>{h.name} · {h.state}</strong>
     {h.safe?<small>You have safe passage.</small>:h.blocked&&<small>Blocks movement</small>}
     {h.detail&&<p>{h.detail}</p>}
     {h.decisions.map(d=><small key={d.verb}>{d.verb} · {d.status==="Review"?"Awaiting ruling":d.status}</small>)}
     <div className="tt-verbs">{h.actions.map(verb=><Task key={verb} scope={scope} after={refresh} disabled={disabled}
-      submit={verb} action={command({op:"attempt",id:h.id,version:h.version,step:step??0,pin:selection?.pin??0,verb})}/>)}</div>
+      submit={verb} action={command({op:"attempt",id:h.id,version:h.version,step:step??0,pin:selection?.pin??0,verb})}/>)}
+      {selection&&share(h,h.marked?"unmark":"mark",h.marked?"Remove my mark":"Mark on my map")}
+      {selection&&h.state==="Armed"&&share(h,"activate","Ask to set it off")}</div>
+    {selection&&!!friends.length&&<details><summary>Warn someone</summary>
+      <Task scope={scope} guard={false} after={refresh} disabled={disabled} submit="Warn them"
+        action={f=>command({op:"share",id:h.id,version:h.version,choice:"warn",character:Number(f.get("friend"))})}>
+        <label className="st-field">Character<select className="st-control" name="friend" required>
+          {friends.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      </Task>
+    </details>}
   </section>)}</>;
 }
 function Configure({item:h,context:p}:{item:Hazard;context:Props}){
   const {scope,refresh,disabled,party,maps}=p;
   const [mode,choose]=useState("Expose");
   const single=["Approve","Decline","Allow retry"].includes(mode);
+  const everyone=mode==="Trigger"&&!!h.field;
   const names=party?.filter(p=>!p.npc||mode==="Trigger")??[];
   const map=h.field&&maps?.find(m=>m.map===h.field?.map);
   return <details>
     <summary>{h.name} · {h.state} {h.attempts.some(a=>a.status==="Review")?"· Needs review":""}</summary>
-    <p>{h.kind} · {h.trigger} · Triggered {h.hits} times</p>
+    <p>{h.kind} · {h.trigger}{h.trigger==="entry"&&h.control&&h.control!=="default"?" · "+modeLabel[h.control]:""} · Triggered {h.hits} times</p>
     {h.field&&<small>{map?.name} ({h.field.from.x}, {h.field.from.y}) to ({h.field.to.x}, {h.field.to.y})</small>}
     <small>{h.publicName} · {h.hidden?"Hidden until found":"Visible nearby"} · {h.damage?
       h.damage+" damage to "+(h.location!==undefined?"location "+h.location:"full body"):"Manual consequence"}</small>
@@ -48,8 +64,9 @@ function Configure({item:h,context:p}:{item:Hazard;context:Props}){
         {["Expose","Trigger","Approve","Decline","Allow retry","Disarm","Reset","Destroy","Retire","Tick"].map(k=>
           <option key={k} value={k}>{k==="Tick"?"Advance one effect in exploration":k==="Expose"?"Reveal":k==="Retire"?"Remove from play":k}</option>)}
       </select></label>
-      {(single||mode==="Expose"||mode==="Trigger")&&<label className="st-field">Character<select className="st-control" name="who" required={single}>
-        <option value="">{single?"Choose a Character":mode==="Trigger"?"Everyone in the area":"Everyone in the Scene"}</option>
+      {everyone&&<small>It reaches everyone in its area: Characters, NPCs and Creatures.</small>}
+      {(single||mode==="Expose"||mode==="Trigger"&&!everyone)&&<label className="st-field">Character<select className="st-control" name="who" required={single}>
+        <option value="">{single?"Choose a Character":"Everyone in the Scene"}</option>
         {names.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
       </select></label>}
       <label className="st-field">Reason<input className="st-control" name="reason" maxLength={500} required/></label>
@@ -63,7 +80,7 @@ export function Hazards(p:Props){
   const [map,choose]=useState(""),[roll,check]=useState(false),[damage,deal]=useState(false);
   const active=maps?.find(m=>m.map===map&&m.data?.active);
   const field=selection??(active&&{map,pin:active.pin});
-  const [area,expand]=useState(false);
+  const [area,expand]=useState(false),[trigger,when]=useState("manual");
   const [nonce,reset]=useState(0);
   const pair=(key:string,label:string,at?:Point)=><div className="tt-pair">{(["x","y"] as const).map(k=><label key={k} className="st-field">
     {label} {k}<input className="st-control" name={key+k} type="number" required min={0} defaultValue={at?.[k]}/></label>)}</div>;
@@ -75,7 +92,7 @@ export function Hazards(p:Props){
     <details key={nonce}><summary>Add a hazard</summary>
       <Task scope={scope} disabled={disabled} after={refresh?()=>{reset(n=>n+1);refresh();}:undefined}
         submit={maps?"Prepare hazard":"Place hazard"} action={f=>command({op:"add",name:f.get("name"),kind:f.get("kind"),
-          publicName:f.get("publicName"),detail:f.get("detail"),reason:f.get("reason"),trigger:f.get("trigger"),
+          publicName:f.get("publicName"),detail:f.get("detail"),reason:f.get("reason"),trigger,control:f.get("control")??undefined,
           hidden:f.has("hidden"),stop:f.has("stop"),blocked:f.has("blocked"),once:f.has("once"),reveal:f.has("reveal"),
           automatic:f.getAll("automatic"),check:roll?skillSource(f):undefined,tool:Number(f.get("tool"))||undefined,
           damage:damage?Number(f.get("damage")):undefined,location:damage&&f.get("location")!==""?Number(f.get("location")):undefined,
@@ -92,10 +109,13 @@ export function Hazards(p:Props){
         {field&&<>{pair("a",area?"Top left":"Square",point)}
           <label><input type="checkbox" checked={area} onChange={e=>expand(e.target.checked)}/> Cover an area</label>
           {area&&pair("b","Bottom right",point)}</>}
-        <label className="st-field">When to trigger<select className="st-control" name="trigger">
+        <label className="st-field">When to trigger<select className="st-control" value={trigger} onChange={e=>when(e.target.value)}>
           <option value="manual">When I choose</option>{field&&<option value="entry">On entering the area</option>}
           <option value="round">On each new combat Round</option>
         </select></label>
+        {trigger==="entry"&&<label className="st-field">On entry<select className="st-control" name="control">
+          <option value="default">Use Session setting</option>
+          {modes.map(k=><option key={k} value={k}>{modeLabel[k]}</option>)}</select></label>}
         <label><input type="checkbox" name="once" defaultChecked/> Single use until reset</label>
         <label><input type="checkbox" name="hidden" defaultChecked/> Hidden until found</label>
         <label><input type="checkbox" name="reveal" defaultChecked/> Reveal to anyone affected</label>
@@ -115,7 +135,7 @@ export function Hazards(p:Props){
           <label><input type="checkbox" checked={roll} onChange={e=>check(e.target.checked)}/> Require a secret check for checked actions</label>
           {roll&&<Sources scope={scope}/>}
         </details>
-        <label className="st-field">Rule or ruling<textarea className="st-control" name="reason" maxLength={500} required/></label>
+        <label className="st-field">Rule or private instructions<textarea className="st-control" name="reason" maxLength={500} required/></label>
         </>
       </Task>
     </details>

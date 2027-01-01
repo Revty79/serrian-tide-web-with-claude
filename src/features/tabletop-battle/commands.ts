@@ -4,7 +4,8 @@ import {randomUUID} from "node:crypto";
 import {sql} from "drizzle-orm";
 import {ensure,notify,one,roster,type Tx,type Context} from "@/features/tabletop-session/authority";
 import {grant,conclude} from "./rewards";
-import {guardPlay} from "@/features/tabletop-multiplayer/state";
+import {guardPlay,guardRuling,onHold,pauses} from "@/features/tabletop-multiplayer/holds";
+import {interactions} from "@/features/tabletop-interaction/records";
 import {lastFightRoll,shareFightRolls} from "@/features/tabletop-multiplayer/privacy";
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
@@ -36,6 +37,23 @@ import {current,persist,recordEvents,saveGrants} from "./records";
 // Orders that bring someone into the fight, move the clock or land a blow.
 const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect"]);
 
+// What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
+export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
+  "release","stop","cure","side","reveal"]);
+const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","askCost","range"]);
+
+/** Everyone shares one clock, so a paused Scene, a paused fighter or an undecided trap holds the fight.
+ * The others can still make their own choices while one of them is paused. */
+export async function guardFight(tx:Tx,c:Context,b?:Battle,o?:Order){
+  ensure(c.session&&c.scene);
+  const {scenes,characters}=await pauses(tx,c.session);
+  const fighting=b?b.actors.filter(a=>!a.absent):await roster(tx,c,c.scene);
+  const waiting=fighting.filter(a=>characters.includes(a.id));
+  const own=o&&personal.has(o.op)&&"actor" in o&&!waiting.some(a=>a.id===o.actor);
+  ensure(!scenes.includes(c.scene)&&(!waiting.length||own),onHold);
+  ensure(!(await interactions(tx,c)).data.events?.length,c.player?onHold:"Decide what was set off on the map first.");
+}
+
 async function close(tx:Tx,c:Context,b:Battle){
   ensure(!c.player&&c.session&&b.ended&&!b.reconciled);
   ensure(!b.actors.some(a=>a.disposition!==undefined||a.frozen?.action),"Wait for each outstanding action decision.");
@@ -59,7 +77,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     b.paused=o.paused;
     return [{summary:o.paused?"Combat paused":"Combat resumed",actors:[]}];
   }
-  ensure(!b.paused,"The G.O.D. paused combat. Pending decisions are saved.");
+  ensure(!b.paused||corrections.has(o.op),"The G.O.D. paused combat. Pending decisions are saved.");
   if(o.op==="leave")return depart(tx,c,b,o);
   if(o.op==="side"){
     const a=actor(b,o.actor);
@@ -159,8 +177,11 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
 
 export async function runBattle(tx:Tx,c:Context,command:Command){
   ensure(c.session&&c.scene&&c.sceneStatus==="active"&&c.status==="active","Choose an active Scene.");
-  await guardPlay(tx,c.session,{session:c.session,revision:c.playRevision??0});
+  const correction=!c.player&&corrections.has(command.order.op);
+  if(correction)await guardRuling(tx,c);
+  else await guardPlay(tx,c.session,{session:c.session,revision:c.playRevision??0});
   const saved=await current(tx,c,true);
+  if(!correction)await guardFight(tx,c,saved?.data.reconciled?undefined:saved?.data,command.order);
   let o=command.order;
   ensure(saved?.data.token===command.token,"The encounter changed. Review the table before acting.");
   let before=saved&&o.op!=="start"?structuredClone(saved.data.engine):undefined;

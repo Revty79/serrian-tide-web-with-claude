@@ -1,6 +1,7 @@
 import "server-only";
-import {allowed} from "@/features/tabletop-environment/hazard-policy";
-import {enterHazards} from "@/features/tabletop-environment/danger";
+import {warnBeforeEntry} from "@/features/tabletop-environment/adjudication";
+import {allowed,fighters,occupants} from "@/features/tabletop-environment/hazard-policy";
+import {enterHazards,type Arrival} from "@/features/tabletop-environment/danger";
 import {endPendingInitiativeAction} from "@/features/tabletop-operations/initiative-runtime";
 import {roll} from "./rolls";
 import {measurePath} from "@/features/tabletop-operations/tactical-path";
@@ -8,7 +9,7 @@ import {readTimingLimbsInTransaction} from "@/features/tabletop-operations/comba
 import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {save} from "@/features/tabletop-interaction/records";
 import {canSee} from "@/features/tabletop-interaction/model";
-import {index,same} from "@/features/tabletop-map/model";
+import {index,same,type Point} from "@/features/tabletop-map/model";
 import {observe} from "@/features/tabletop-environment/memory";
 import {roster} from "@/features/tabletop-session/authority";
 import {store} from "@/features/tabletop-map/records";
@@ -108,36 +109,47 @@ export async function settlePaths(tx:Tx,c:Context,b:Battle,ruling?:{actor:number
   if(b.conflict)return logs;
   let changed=false,npcs=false,environment=false;
   const players=(await roster(tx,c,c.scene)).filter(m=>!m.npc);
+  // Everyone lands before anything goes off, so a trap reaches all who stand in it, and only once.
+  const landed:(Arrival&{from:Point;a:Actor;walker:typeof due[number]})[]=[];
   for(const m of due){
+    const a=actor(b,m.id);
+    if(!losers.has(m.id)&&a.player){
+      // This step is already paid for. Whoever senses danger ends it on the last safe square.
+      const warning=await warnBeforeEntry(tx,c,s.scene,{id:a.id,owner:a.player},s.field.map,
+        {from:m.step.from,to:m.step.to,width:a.width,height:a.height,encounter:b.encounter});
+      environment||=warning.checked;
+      if(warning.stop)losers.add(m.id);
+    }
     const move=!losers.has(m.id);
     logs.push(land(b,m.work,move));
     if(!move)continue;
-    const a=actor(b,m.id);
-    const moves=[{a,from:m.step.from,to:m.step.to}];
+    const steps=[{a,from:m.step.from,to:m.step.to}];
     for(const p of captives(b,a)){
-      moves.push({a:p,from:p.at!,to:moves.at(-1)!.from});
-      logs.push({actors:[p.id],summary:p.name+" was dragged along by "+a.name+".",evidence:{to:moves.at(-1)!.to},private:p.hidden||a.hidden});
+      steps.push({a:p,from:p.at!,to:steps.at(-1)!.from});
+      logs.push({actors:[p.id],summary:p.name+" was dragged along by "+a.name+".",evidence:{to:steps.at(-1)!.to},private:p.hidden||a.hidden});
     }
-    for(const {a,from,to} of moves){
+    for(const {a,from,to} of steps){
       a.at=to;
-      const trip=await enterHazards(tx,c,s.scene,{id:a.id,owner:a.player??""},s.field.map,to,from,b.encounter,a);
-      if(trip.changed){
-        environment=true;
-        logs.push({actors:[a.id],summary:"Entered an environmental effect.",private:true,evidence:{at:to,stop:trip.stop}});
-        if(trip.stop&&m.work.route){
-          if(b.engine.pendingActions.some(p=>p.id===m.work.id&&p.status==="active"))b.engine=endPendingInitiativeAction(b.engine,m.work.id);
-          m.work.route.through=m.work.route.steps.length;
-        }
-      }
-      if(a.player){
-        const p=s.table.locations[a.id];
-        ensure(p&&p.owner===a.player&&p.map===s.field.map&&same(p,from));
-        arrive(s.table,p,to,s.pin.revision,s.area.width,s.wrap,players,s.vision);
-        changed=true;
-      }else{
-        const t=s.scene.targets.find(t=>t.type==="person"&&(t.person?.npc===a.id||t.saved===a.id));
-        if(t?.where){Object.assign(t.where,to);npcs=true;}
-      }
+      landed.push({id:a.id,owner:a.player??"",width:a.width,height:a.height,from,to,a,walker:m});
+    }
+  }
+  const {entered,stopped}=await enterHazards(tx,c,s.scene,s.field.map,landed,h=>occupants(h,fighters(b)),b.encounter);
+  environment||=entered.size>0;
+  for(const {a,from,to,walker} of landed){
+    if(entered.has(a.id))logs.push({actors:[a.id],summary:"Entered an environmental effect.",private:true,evidence:{at:to,stop:stopped.has(a.id)}});
+    const {work}=walker;
+    if(stopped.has(a.id)&&work.route){
+      if(b.engine.pendingActions.some(p=>p.id===work.id&&p.status==="active"))b.engine=endPendingInitiativeAction(b.engine,work.id);
+      work.route.through=work.route.steps.length;
+    }
+    if(a.player){
+      const p=s.table.locations[a.id];
+      ensure(p&&p.owner===a.player&&p.map===s.field.map&&same(p,from));
+      arrive(s.table,p,to,s.pin.revision,s.area.width,s.wrap,players,s.vision);
+      changed=true;
+    }else{
+      const t=s.scene.targets.find(t=>t.type==="person"&&(t.person?.npc===a.id||t.saved===a.id));
+      if(t?.where){Object.assign(t.where,to);npcs=true;}
     }
   }
   if(changed||npcs)await observe(tx,c,s.table,s.scene,s,players);

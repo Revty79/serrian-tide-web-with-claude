@@ -78,7 +78,9 @@ export function Discoveries({scope,disabled,refresh,selection,point,activity,par
         </select></label>
         {policy==="check"&&<Sources scope={scope}/>}
         <label><input type="checkbox" name="share"/> Share a success with everyone in this Scene</label>
-        <small>Passive and sound checks start immediately. Only the G.O.D. sees attempts. Use a ruling when conditions change.</small>
+        <small>{trigger==="passive"&&policy==="check"?m.control.passive?"The check starts on sight.":
+          "Waits until “Check for danger before entry” is on in Interaction settings.":trigger==="search"?"The check starts when someone searches.":"This starts immediately."}
+          {" "}Only the G.O.D. sees attempts. Use a ruling when conditions change.</small>
         </>
       </Task>
     </details>

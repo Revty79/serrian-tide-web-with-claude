@@ -28,6 +28,7 @@ import type {
   CharacterRaceAggregate,
   CharacterSkillReference,
 } from "@/features/characters/models";
+import { asRuling } from "@/features/tabletop-multiplayer/holds";
 import { requireSession } from "@/lib/server-access";
 
 import {
@@ -386,7 +387,7 @@ async function withAuthorizedManaTransaction<T>(
     if (!authorized) {
       throw new Error(`You do not have permission to ${access === "read" ? "view" : "manage"} this Character's Active Mana.`);
     }
-    return operation(tx);
+    return access === "restore" ? asRuling(tx, [characterId], () => operation(tx)) : operation(tx);
   });
 }
 

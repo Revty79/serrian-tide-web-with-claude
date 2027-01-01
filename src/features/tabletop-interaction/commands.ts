@@ -1,5 +1,6 @@
 import "server-only";
 import {enterHazards} from "@/features/tabletop-environment/danger";
+import {occupants,present} from "@/features/tabletop-environment/hazard-policy";
 import {detectHazards} from "@/features/tabletop-environment/handling";
 import {discover,detect} from "@/features/tabletop-environment/detection";
 import {observe} from "@/features/tabletop-environment/memory";
@@ -10,9 +11,10 @@ import {issueCalledCheckInTransaction} from "@/features/tabletop-operations/call
 import { room, loadPin } from "@/features/tabletop-map/records";
 import {changeBoard,playable,selected} from "@/features/tabletop-map/binding";
 import {same,type Spot} from "@/features/tabletop-map/model";
-import {access,interactions,logEvent,save} from "./records";
+import {guardRuling,held,onHold} from "@/features/tabletop-multiplayer/holds";
+import {access,configureAccess,interactions,logEvent,save} from "./records";
 import {defaultEntrance,reaches,verbs} from "./access";
-import {cells,covers,includes,needsReview,type Scene,type Target,type Audience,type Intent,type Command} from "./model";
+import {asksFirst,cells,covers,handling,includes,type Scene,type Target,type Audience,type Intent,type Command} from "./model";
 import {manage,trade,noVisitors} from "./market";
 import {keep,reply,talk,validatePerson} from "./people";
 import {catalog,deposit,pack,take} from "./inventory";
@@ -103,8 +105,9 @@ async function perform(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
   const prior=data.requests.find(r=>includes([r.actor],actor));
   if(!approve){
     ensure(!prior,"Your earlier request still needs a ruling.");
-    if(needsReview(t,(await access(tx,c)).mode)){
-      data.requests.push({id:randomUUID(),actor,intent:a});
+    const {mode}=await access(tx,c);
+    if(asksFirst(t,mode,a.action,actor)){
+      data.requests.push({id:randomUUID(),actor,intent:a,manual:handling(t.control,mode)==="manual"});
       return "Waiting for the G.O.D.";
     }
   }
@@ -146,8 +149,9 @@ async function drop(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
   if(!approve){
     const {actor,pos}=await current(tx,c,a.step,a.pin,data);
     ensure(pos&&!data.requests.some(r=>includes([r.actor],actor)),"Resolve the current request first.");
-    if((await access(tx,c)).mode==="review"){
-      data.requests.push({id:randomUUID(),actor,intent:a,drop:true});
+    const {mode}=await access(tx,c);
+    if(mode!=="automatic"){
+      data.requests.push({id:randomUUID(),actor,intent:a,drop:true,manual:mode==="manual"});
       return "Waiting for the G.O.D.";
     }
   }
@@ -166,6 +170,8 @@ async function resolve(tx:Tx,c:Context,data:Scene,a:Extract<Command,{op:"check"|
   if(a.op==="rule"&&a.result!=="allow"){
     ensure(a.result==="deny"||a.note,"Describe the ruling.");
   }else{
+    ensure(a.op==="check"||!r.manual,"You decide this one yourself. Send a ruling with the outcome.");
+    ensure(!await held(tx,c.session,actor.id),onHold);
     const player=await authorize(tx,{...c,player:actor.id,user:actor.owner},"player",true);
     if(a.op==="check"){
       ensure(!r.check);
@@ -190,7 +196,11 @@ async function resolve(tx:Tx,c:Context,data:Scene,a:Extract<Command,{op:"check"|
   return "Ruling recorded.";
 }
 export async function interact(tx:Tx,c:Context,a:Command){
-  await playable(tx,c);
+  // A request can be turned down or settled in words while play is paused.
+  if(a.op==="rule"&&a.result!=="allow"){
+    ensure(c.scene&&c.sceneStatus==="active");
+    await guardRuling(tx,c);
+  }else await playable(tx,c);
   const state=await interactions(tx,c),{data}=state;
   const prior=new Map(data.targets.map(t=>[t.id,{where:t.where,version:t.version}]));
   let message="Saved.";
@@ -207,7 +217,7 @@ export async function interact(tx:Tx,c:Context,a:Command){
     message=await discover(tx,c,data,o,{room:board?.data,party,field});
     if(o.act==="search"&&c.player){
       const me={id:c.player,owner:c.user},pos=board?.data.locations[c.player];
-      await detectHazards(tx,c,data,me,pos,field?.area,pos&&field?.vision(pos,me));
+      await detectHazards(tx,c,data,me,o,pos,field?.area,pos&&field?.vision(pos,me));
     }
     if(field&&board)await observe(tx,c,board.data,data,field,party);
     await save(tx,c,state.revision,data);
@@ -222,14 +232,18 @@ export async function interact(tx:Tx,c:Context,a:Command){
         cargo:{item:a.item,amount:a.amount,inventory:a.inventory,instance:a.instance}},false);
     }
   }else if(a.op==="mode"){
-    await save(tx,c,a.expected,{mode:a.mode});
-    await logEvent(tx,c,"Interaction control",a.mode);
-    return {message:"Interaction control updated."};
+    await configureAccess(tx,c,a);
+    await logEvent(tx,c,"Interaction settings",a.mode);
+    return {message:a.campaign?"Interaction settings saved for this Campaign.":"Interaction settings saved for this Session."};
   }else if(a.op==="configure"){
     const t=await configure(tx,c,data,a),from=prior.get(t.id)?.where,npc=t.person?.npc??t.saved;
     // An NPC who walks into an armed trap sets it off, like anyone else.
-    if(npc&&t.where&&from?.map===t.where.map&&!same(from,t.where)
-      &&(await enterHazards(tx,c,data,{id:npc,owner:""},t.where.map,t.where,from,undefined,t)).changed)message=t.name+" set off a trap or hazard.";
+    if(npc&&t.where&&from?.map===t.where.map&&!same(from,t.where)){
+      const cast=await roster(tx,c,c.scene),board=await room(tx,c);
+      const trip=await enterHazards(tx,c,data,t.where.map,[{id:npc,owner:"",from,to:t.where,width:t.width,height:t.height}],
+        h=>occupants(h,present(cast,data,board?.data)));
+      if(trip.entered.size)message=t.name+" set off a trap or hazard.";
+    }
   }
   else if(a.op==="merchant"||a.op==="stock"||a.op==="storefront"){
     const t=findTarget(data,a);

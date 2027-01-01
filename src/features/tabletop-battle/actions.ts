@@ -9,6 +9,7 @@ import {envelope} from "@/features/tabletop-session/commands";
 import {authorize,ensure,one,rows,Refusal} from "@/features/tabletop-session/authority";
 import {endReview} from "./rewards";
 import {inspectRecords} from "./corrections";
+import {guardFight} from "./commands";
 import {current,history} from "./records";
 import {windows,prepareResponses} from "./response";
 import {inventory,checkHandling} from "./inventory";
@@ -16,7 +17,7 @@ import {withBattleRules} from "./authority";
 import {optionsForRuling} from "./source-ruling";
 import {groups} from "./magic";
 import {candidate,matching,list,inspectSource} from "./source";
-import {guardPlay} from "@/features/tabletop-multiplayer/state";
+import {guardPlay} from "@/features/tabletop-multiplayer/holds";
 import {proposal} from "./automation";
 import {selection} from "./model";
 
@@ -99,6 +100,7 @@ export async function reviewNext(input:unknown){
       const saved=await current(tx,c,true);
       ensure(saved&&saved.revision===revision&&!saved.data.reconciled,"The table changed. Review the current decision.");
       const b=saved.data;
+      await guardFight(tx,c,b);
       const p=await withBattleRules(tx,c,b,()=>proposal(tx,c,b,revision));
       if(p.kind==="wait")return p;
       const {kind,level,summary,fingerprint}=p;

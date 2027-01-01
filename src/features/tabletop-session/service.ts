@@ -16,7 +16,7 @@ import { admit, duplicate, launch, opening } from "./launch";
 import { readImage, saveMaterial, share } from "./materials";
 import { speak } from "./conversation";
 import { control } from "@/features/tabletop-multiplayer/control";
-import { guardPlay } from "@/features/tabletop-multiplayer/state";
+import { guardPlay, held, onHold } from "@/features/tabletop-multiplayer/holds";
 import { bookmark } from "./chronicle";
 
 async function perform(tx:Tx,c:Context,a:Operation,art?:string):Promise<Result>{
@@ -49,12 +49,15 @@ async function perform(tx:Tx,c:Context,a:Operation,art?:string):Promise<Result>{
   }
 }
 
+// Someone on hold can still talk and choose who sees their rolls and sheet.
+const talk=new Set<Operation["kind"]>(["say","result","rollReach","sheetAccess"]);
+
 export async function executeCommand(user:string,raw:unknown,file?:File){
   const parsed=envelope.safeParse(raw);
   ensure(parsed.success,"Check the selected records, required fields and amounts.");
   const {action,request,...scope}=parsed.data;
   const recipient=action.kind==="invitation" && ["accept","decline"].includes(action.answer);
-  ensure(!scope.player || action.kind==="battle" || (action.kind==="hazard"&&action.order.op==="attempt") || (action.kind==="environment"&&action.order.op==="toggle") || (action.kind==="interact"&&(["act","drop"].includes(action.operation.op)||action.operation.op==="discovery"&&action.operation.order.act==="search")) || action.kind==="say" || action.kind==="result" || action.kind==="sheetAccess" || action.kind==="rollReach" || (action.kind==="atlas"&&["arrive","move","cross"].includes(action.operation.op)));
+  ensure(!scope.player || action.kind==="battle" || (action.kind==="hazard"&&["attempt","share"].includes(action.order.op)) || (action.kind==="environment"&&action.order.op==="toggle") || (action.kind==="interact"&&(["act","drop"].includes(action.operation.op)||action.operation.op==="discovery"&&action.operation.order.act==="search")) || action.kind==="say" || action.kind==="result" || action.kind==="sheetAccess" || action.kind==="rollReach" || (action.kind==="atlas"&&["arrive","move","cross"].includes(action.operation.op)));
   ensure(!file || action.kind==="material" && action.type==="handout");
   const mode=recipient?"recipient":scope.player?"player":"owner";
   if(file)await db.transaction(tx=>authorize(tx,{user,...scope},mode));
@@ -71,6 +74,7 @@ export async function executeCommand(user:string,raw:unknown,file?:File){
       await guardPlay(tx,context.session,{session:context.session,revision:scope.playRevision??0});
     }
     if(context.session&&context.status==="active"&&action.kind==="transfer")await requireExploration(tx,context.session);
+    if(context.player&&context.session&&!talk.has(action.kind))ensure(!await held(tx,context.session,context.player),onHold);
     const result=await perform(tx,context,action,art);
     await tx.execute(sql`insert into tabletop_receipt(campaign_id,actor,request,fingerprint,result)
       values(${scope.campaign},${user},${request},${fingerprint},${JSON.stringify(result)}::jsonb)`);

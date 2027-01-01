@@ -3,14 +3,14 @@ import {randomUUID} from "node:crypto";
 import {sql} from "drizzle-orm";
 import {issueCalledCheckInTransaction,answerCalledCheckInTransaction} from "@/features/tabletop-operations/called-check-service";
 import {ensure,one,type Context,type Tx} from "@/features/tabletop-session/authority";
-import {logEvent} from "@/features/tabletop-interaction/records";
+import {access,logEvent} from "@/features/tabletop-interaction/records";
 import {includes,type Audience,type Scene} from "@/features/tabletop-interaction/model";
 import {ownerOf} from "@/features/tabletop-map/records";
 import {index,type Room} from "@/features/tabletop-map/model";
 import {stepVector} from "@/features/tabletop-map/travel";
 import type {Field} from "./memory";
 import {conditions,perspective} from "./sight";
-import type {Attempt,Detection,Secret} from "./discovery-model";
+import {looksAt,type Attempt,type Detection,type Secret} from "./discovery-model";
 
 const samePerson=(a:Audience,b:Audience)=>a.id===b.id&&a.owner===b.owner;
 const recipient=({id,owner}:Audience)=>({id,owner});
@@ -82,8 +82,11 @@ async function check(tx:Tx,c:Context,data:Scene,s:Secret,who:Audience,place:Plac
 }
 export async function detect(tx:Tx,c:Context,data:Scene,place:Place,search?:Audience){
   let changed=false;
+  // The G.O.D. decides for the table whether anyone is tested without searching.
+  const senses=!search&&!!data.secrets?.some(s=>s.trigger==="passive"&&s.check)&&(await access(tx,c)).passive;
   for(const s of data.secrets??[]){
     if((s.trigger==="search")!==!!search)continue;
+    if(s.trigger==="passive"&&s.check&&!senses)continue;
     for(const who of search?[search]:place.party){
       if(attempt(s,who)||!eligible(data,s,who,place))continue;
       if(s.by!==await ownerOf(tx,c.campaign))continue;
@@ -102,7 +105,7 @@ export async function discover(tx:Tx,c:Context,data:Scene,o:Detection,place:Plac
     ensure(who);
     const pos=room?.locations[who.id];
     ensure(room?pos&&pos.owner===who.owner&&pos.step===o.step&&field?.pin.revision===o.pin:o.pin===0&&o.step===0);
-    await detect(tx,c,data,place,who);
+    if(!looksAt(o))await detect(tx,c,data,place,who);
     return "You search the area. Check your discoveries for anything new.";
   }
   ensure(!c.player);

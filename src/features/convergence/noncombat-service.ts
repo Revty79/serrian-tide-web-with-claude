@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { db } from "@/db";
 import { campaignSessionEncounter, campaignSessionEncounterParticipant, campaignSessionSceneMember, campaignSessionRoll } from "@/db/tabletop-operations-schema";
+import { guardCharacter } from "@/features/tabletop-multiplayer/holds";
 import { assertNoncombatEncounterType, assertNoncombatRollRequest } from "./retirement";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -21,7 +22,10 @@ export const isFighting = async (tx: Pick<Transaction, "select">, characterId: n
 /** Shared sheet/source-use boundary, including G.O.D. and multi-role callers. */
 export async function assertNoActiveCombatCharacters(tx: Transaction, characterIds: readonly number[],
   message = "This Character is in a fight. Use the controls on the tabletop until it ends."): Promise<void> {
-  for (const id of [...new Set(characterIds)].sort((a, b) => a - b)) if ((await fightsOf(tx, id).for("update")).length) throw new Error(message);
+  for (const id of [...new Set(characterIds)].sort((a, b) => a - b)) {
+    if ((await fightsOf(tx, id).for("update")).length) throw new Error(message);
+    await guardCharacter(tx, id);
+  }
 }
 
 /** Call inside the existing authorized transaction; scope prevents foreign-ID inspection. */

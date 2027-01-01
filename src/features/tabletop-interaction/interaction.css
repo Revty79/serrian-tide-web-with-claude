@@ -25,3 +25,6 @@
   .tt-viewport>.tt-actions{padding:.5rem;gap:.35rem;max-height:calc(100% - 3.75rem)}
   .tt-viewport>.tt-actions .tt-bar{top:-.5rem;padding:0}
 }
+.tt-decisions{border:1px solid var(--st-warning);border-radius:.6rem;padding:.6rem}
+.tt-decisions ol{display:grid;gap:.8rem;margin:0;padding-inline-start:1.2rem}
+.tt-decisions li>*+*{margin-block-start:.35rem}

@@ -3,7 +3,7 @@ import {detect} from "./detection";
 import {randomUUID} from "node:crypto";
 import {current as encounter} from "@/features/tabletop-battle/records";
 import {ensure,roster,type Tx,type Context} from "@/features/tabletop-session/authority";
-import {guardPlay} from "@/features/tabletop-multiplayer/state";
+import {guardPlay} from "@/features/tabletop-multiplayer/holds";
 import {interactions,logEvent,save} from "@/features/tabletop-interaction/records";
 import {selected} from "@/features/tabletop-map/binding";
 import {room} from "@/features/tabletop-map/records";

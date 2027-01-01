@@ -6,6 +6,8 @@ import {choiceDraft,firearmCommand,type CombatChoice} from "@/features/tabletop-
 import {assertActionChoiceAuthority,previewCombatDeclarationInTransaction,type ActionDeclarationActor} from "@/features/tabletop-operations/action-declaration-service";
 import {calculateFinalPercentileTarget} from "@/features/tabletop-operations/percentile-resolution";
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
+import {handsLeft} from "@/features/tabletop-operations/combat-injury-timing";
+import {readTimingLimbsInTransaction} from "@/features/tabletop-operations/combat-injury-timing-service";
 import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {index} from "@/features/tabletop-map/model";
 import {stepVector} from "@/features/tabletop-map/travel";
@@ -57,6 +59,11 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   else ensure(!selection.position);
   const attack=!source.preparation&&["weapon","creature-attack","race-natural-attack"].includes(source.kind);
   ensure(!attack||target.id!==a.id,"Choose another target.");
+  // Holding someone takes at least one hand, or two when the G.O.D. says so. Striking the captive is part of the hold.
+  const captives=b.actors.filter(p=>p.heldBy===a.id&&!p.absent).length;
+  if(captives&&source.kind==="weapon"&&target.heldBy!==a.id)
+    ensure(handsLeft(source.handedness??"",await readTimingLimbsInTransaction(tx,b.encounter,a.id,true),
+      captives*(a.hands==="two-handed"?2:1),selection.hands),"You need a free hand for this weapon. Let go first, or use something else.");
   const choice:CombatChoice={participantId:id,targetIds:[target.id],source,weaponHands:selection.hands};
   const s=b.field&&await site(tx,c,b.field);
   const targeted=source.kind==="spell"||source.kind==="item"&&source.ref.startsWith("item-power:");

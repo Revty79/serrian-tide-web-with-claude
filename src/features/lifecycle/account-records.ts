@@ -166,6 +166,7 @@ export const KEPT: Readonly<Record<string, string>> = {
   "tabletop_closeout_award_decision.awarded_by_user_id": "Scene and Session award decisions",
   "tabletop_live_decision.actor": "Live table decision actor",
   "tabletop_map_state.actor": "Tabletop map state actor",
+  "tabletop_adventure.owner": "Private adventures",
   "tabletop_moment.actor": "Tabletop moment actor",
   "tabletop_preparation.actor": "Tabletop preparation actor",
   "tabletop_receipt.actor": "Tabletop receipt actor",

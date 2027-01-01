@@ -7,7 +7,8 @@ import { answerCalledCheckInTransaction, answerHighLowInTransaction } from "@/fe
 import { readPlayerTabletopRollContextInTransaction, recordPlayerTabletopFreeRollInTransaction } from "@/features/tabletop-operations/player-tabletop-console-service";
 import { assertNoncombatEncounterInTransaction } from "@/features/convergence/noncombat-service";
 import { allowReach, viewers } from "./privacy";
-import { append, guardPlay, latest, physical } from "./state";
+import { guardPlay } from "./holds";
+import { append, latest, physical } from "./state";
 import type { LiveStamp, ResponseInput, Submission } from "./model";
 
 const fields={
@@ -83,7 +84,8 @@ export async function submitResponse(tx:Tx,user:string,player:number,stamp:LiveS
       and roller_character_id=${player} and visibility<>'god-only'`);
     return {status:"recorded",rollId:roll.id,resultTotal:roll.total};
   }
-  await guardPlay(tx,stamp.session,stamp);
+  // A check the G.O.D. asks for while deciding what someone set off can be answered.
+  await guardPlay(tx,stamp.session,stamp,player,input.kind==="general");
   const mode=await physical(tx,stamp.session,user);
   ensure(input.method!=="entered" || mode!=="website","Physical rolls are disabled. Use the website roll.");
   if(input.kind!=="general"){

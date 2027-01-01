@@ -13,11 +13,15 @@ const add=z.strictObject({act:z.literal("set"),label:name,clue,trigger:z.enum(["
   check:method.optional(),policy:z.enum(["rule","check","grant"]),share:z.boolean(),
   target:z.uuid().optional(),field:selection.extend({at:point,radius:z.int().min(0).max(32)}).strict().optional(),
   room:z.strictObject({from:point,to:point}).optional()});
-const search=z.strictObject({act:z.literal("search"),step:z.int().nonnegative(),pin:z.int().nonnegative()});
+// Without one of the three, someone searches what is around them.
+const search=z.strictObject({act:z.literal("search"),step:z.int().nonnegative(),pin:z.int().nonnegative(),
+  target:z.uuid().optional(),area:z.strictObject({from:point,to:point}).optional(),ahead:point.optional()});
 const decision=z.strictObject({act:z.literal("decide"),id:z.uuid(),version:id,character:id,reason:name,
   choice:z.enum(["grant","miss","retry","roll","share","remove"]),check:method.optional()});
 export const discovery=z.strictObject({op:z.literal("discovery"),order:z.discriminatedUnion("act",[add,search,decision])});
 export type Detection=z.infer<typeof discovery>["order"];
+export type Search=Extract<Detection,{act:"search"}>;
+export const looksAt=(o:Search)=>o.target??o.area??o.ahead;
 export type Attempt={actor:Audience;status:"Review"|"Found"|"Missed";batch?:number;roll?:number};
 export type Secret=Omit<z.infer<typeof add>,"act">&{id:string;version:number;by:string;attempts:Attempt[]};
 export type Veil={id:string;from:{x:number;y:number};to:{x:number;y:number};allowed:Audience[]};

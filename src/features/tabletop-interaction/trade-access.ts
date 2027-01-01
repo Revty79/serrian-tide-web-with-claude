@@ -4,7 +4,7 @@ import { room } from "@/features/tabletop-map/records";
 import {authorize,ensure,one,type Tx} from "@/features/tabletop-session/authority";
 import {selected} from "@/features/tabletop-map/binding";
 import {reaches} from "./access";
-import {needsReview} from "./model";
+import {handling} from "./model";
 import {interactions,access} from "./records";
 
 type Placement={campaignId:number;sessionId:number;sceneId:number;shopId:number};
@@ -29,5 +29,5 @@ export async function merchantGate(tx:Tx,placement:Placement,character:number,vi
   await one(tx,sql`select 1 from campaign_session_scene_shop p join shop s on s.id=p.shop_id and s.campaign_id=p.campaign_id
     where p.session_id=${session} and p.scene_id=${scene} and p.campaign_id=${campaign} and p.shop_id=${shopId}
     and s.archived_at is null and s.storefront_state='open'`);
-  return {owner,review:needsReview(t,(await access(tx,c)).mode)};
+  return {owner,review:handling(t.control,(await access(tx,c)).mode)!=="automatic"};
 }

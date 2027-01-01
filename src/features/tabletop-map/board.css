@@ -20,6 +20,7 @@
 .tt-map .tt-viewport:focus-visible{outline:2px solid var(--st-primary);outline-offset:-3px}
 .tt-bar button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--st-primary)}
 .tt-placement{position:absolute;top:.5rem;right:.5rem;max-height:95%;max-width:min(20rem,95%);overflow:auto;background:var(--st-surface);color:var(--st-text);border:1px solid var(--st-border-strong);border-radius:.8rem;padding:.8rem;z-index:3}
+.tt-danger{position:absolute;pointer-events:none;z-index:2;display:grid;place-items:center;transform:translate(-50%,-50%);height:1.4rem;width:1.4rem;font-weight:700;background:var(--st-warning);color:var(--st-page);border:1px solid var(--st-page);border-radius:.35rem}
 .tt-marker{position:absolute;pointer-events:none;z-index:2;display:grid;place-items:center;transform:translate(-50%,-50%);height:1.75rem;width:1.75rem;background:var(--st-surface);border:2px solid var(--st-primary);border-radius:50%}
 .tt-area{position:absolute;pointer-events:none;overflow:visible;z-index:1}
 .tt-area path{fill:var(--st-primary);fill-opacity:.28;stroke:var(--st-primary);stroke-width:1px;vector-effect:non-scaling-stroke}

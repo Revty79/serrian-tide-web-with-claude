@@ -22,6 +22,9 @@ export const human = 1, horse = 1, slime = 7;
 export async function openTable(database: string) {
   process.env.DATABASE_URL = await createTestDatabase(database, loadEnvironment());
   const { db, pool } = await import("@/db");
+  // A test that imports the site before this line would write into the ordinary database.
+  const [{ name }] = (await pool.query("select current_database() as name")).rows;
+  assert.ok(new URL(process.env.DATABASE_URL).pathname === "/" + name, "Import the site only after openTable.");
   const { executeCommand } = await import("@/features/tabletop-session/service");
   const { readActiveHealthInTransaction } = await import("@/features/active-state/active-health-service");
   const { current } = await import("@/features/tabletop-battle/records");

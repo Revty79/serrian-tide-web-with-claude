@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { submitResponse, boundPlayer } from "@/features/tabletop-multiplayer/rolls";
-import { guardPlay } from "@/features/tabletop-multiplayer/state";
+import { guardPlay } from "@/features/tabletop-multiplayer/holds";
 import type { LiveStamp } from "@/features/tabletop-multiplayer/model";
 import { db } from "@/db";
 import {
@@ -63,7 +63,7 @@ export async function answerPlayerCalledCheck(characterId: number, input: Called
 export async function lockPlayerHighLowCall(characterId: number, input: { requestId: number; side: HighLowSide; idempotencyKey: string }, stamp:LiveStamp): Promise<void> {
   await mutatePlayerCalledCheck(characterId, async (tx, userId) => {
     await boundPlayer(tx,userId,characterId,stamp);
-    await guardPlay(tx,stamp.session,stamp);
+    await guardPlay(tx,stamp.session,stamp,characterId,false);
     const view=await readPlayerCalledCheckWorkspaceInTransaction(tx,characterId,userId);
     if(!view?.highLow.some(r=>r.id===input.requestId && r.participantCharacterId===characterId))throw new Error("Unavailable request.");
     await callHighLowInTransaction(tx, userId, characterId, input);

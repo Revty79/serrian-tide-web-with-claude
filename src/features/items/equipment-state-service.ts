@@ -845,6 +845,7 @@ export async function readyOwnedWeapon(command: ReadyOwnedWeaponCommand, stamp?:
 /** Two pieces on the same armor layer can't cover the same part. */
 function assertArmorLayers(equipment: CharacterEquipmentStateView, ownershipKey: string) {
   const piece = equipment.wornArmor.find((armor) => armor.ownershipKey === ownershipKey);
+  ensure(!piece?.armorLayer || piece.activeQuantity < 2, `Only one ${piece?.itemName} fits on the ${piece?.armorLayer} layer.`);
   const other = piece && layerClash(piece, equipment.wornArmor);
   ensure(!other, piece && other ? `${other.itemName} already covers the same part on the ${other.armorLayer} layer. Take it off before wearing ${piece.itemName}.` : "");
 }

@@ -1,5 +1,6 @@
 import "server-only";
-import {allowed} from "@/features/tabletop-environment/hazard-policy";
+import {warnBeforeEntry} from "@/features/tabletop-environment/adjudication";
+import {allowed,occupants,present} from "@/features/tabletop-environment/hazard-policy";
 import {enterHazards} from "@/features/tabletop-environment/danger";
 import {detect} from "@/features/tabletop-environment/detection";
 import {illumination} from "@/features/tabletop-environment/light";
@@ -7,7 +8,7 @@ import {observe} from "@/features/tabletop-environment/memory";
 import {conditions,sight} from "@/features/tabletop-environment/sight";
 import {sql} from "drizzle-orm";
 import {notify,ensure,roster,rows,type Tx,type Context,type Member} from "@/features/tabletop-session/authority";
-import {guardPlay} from "@/features/tabletop-multiplayer/state";
+import {guardPlay,held,onHold} from "@/features/tabletop-multiplayer/holds";
 import {type Room,type Spot,type Pin,type Point,type Selection,type MapOperation,same,index} from "./model";
 import { loadPin, room, store } from "./records";
 import {readPublished} from "./source";
@@ -17,7 +18,7 @@ import {clearStep} from "./travel";
 import {arrive} from "./motion-path";
 import {interactions,access,logEvent,save} from "@/features/tabletop-interaction/records";
 import {doors} from "@/features/tabletop-interaction/access";
-import {canSee,needsReview,type Scene} from "@/features/tabletop-interaction/model";
+import {canSee,handling,includes,type Scene} from "@/features/tabletop-interaction/model";
 import {changePublication} from "./publication";
 
 export async function combatLocked(tx:Tx,session:number){
@@ -74,14 +75,12 @@ export async function bind(tx:Tx,c:Context,choice:Selection){
   const field=await selected(tx,c,choice,scene);
   const {pin,area}=field;
   const data:Room={entry:choice.map,locations:{}};
-  const players=(await roster(tx,c,c.scene)).filter(m=>!m.npc);
+  const cast=await roster(tx,c,c.scene),players=cast.filter(m=>!m.npc);
   for(const m of players)add(area,data,pin,m);
-  let changed=false;
-  for(const m of players){
-    ensure(allowed(scene,choice.map,m,data.locations[m.id]),"Keep the entrance clear of blocking hazards.");
-    if((await enterHazards(tx,c,scene,m,choice.map,data.locations[m.id])).changed)changed=true;
-  }
-  if(changed)await save(tx,c,revision,scene);
+  ensure(players.every(m=>allowed(scene,choice.map,m,data.locations[m.id])),"Keep the entrance clear of blocking hazards.");
+  const {entered}=await enterHazards(tx,c,scene,choice.map,players.map(m=>({...m,to:data.locations[m.id]})),
+    h=>occupants(h,present(cast,scene,data)));
+  if(entered.size)await save(tx,c,revision,scene);
   await observe(tx,c,data,scene,field,players);
   await store(tx,c,"scene",0,data);await notify(tx,c);
 }
@@ -115,17 +114,21 @@ export async function changeBoard(tx:Tx,c:Context,op:MapOperation,reviewedGate?:
   const runtime=shared??prior.data;
   let destination=await selected(tx,c,op,runtime);
   const {pin,area,source,vision}=destination;
-  const players=(await roster(tx,c,c.scene)).filter(m=>!m.npc);
+  const cast=await roster(tx,c,c.scene),players=cast.filter(m=>!m.npc);
   const member=players.find(m=>m.id===(op.op==="place"?op.character:c.player));
-  ensure(member);
+  ensure(member&&c.session);
+  ensure(!await held(tx,c.session,member.id),onHold);
+  ensure(reviewedGate||!runtime.requests.some(r=>includes([r.actor],member)&&r.intent.action!=="Examine"),
+    c.player?"The G.O.D. still has to answer your request.":"Answer this Character’s request first.");
   await freeToGo(tx,c,member.id);
   const priorSpot=data.locations[member.id]&&{...data.locations[member.id]};
   let changed=false,stop=false;
   async function enter(){
     const position=data.locations[member!.id];
     ensure(allowed(runtime,position.map,member!,position),"Movement stopped. Ask the G.O.D. to review this area.");
-    const trip=await enterHazards(tx,c,runtime,member!,position.map,position,priorSpot?.map===position.map?priorSpot:undefined);
-    changed||=trip.changed;stop||=trip.stop;
+    const trip=await enterHazards(tx,c,runtime,position.map,[{...member!,to:position,from:priorSpot?.map===position.map?priorSpot:undefined,
+      destination:op.op==="move"?op.destination:undefined}],h=>occupants(h,present(cast,runtime,data)));
+    changed||=!!trip.entered.size;stop||=!!trip.stopped.size;
   }
   if(op.op==="place"){
     ensure(!c.player&&revision===op.expected);
@@ -153,11 +156,18 @@ export async function changeBoard(tx:Tx,c:Context,op:MapOperation,reviewedGate?:
       const free=(p:Point)=>area.cell(p).clear&&unoccupied(data,op.map,p,member.id);
       ensure(clearStep(here,op.to,area.width,wrap,free)&&vision(here,member).has(index(op.to,area.width)),
         "Movement stopped. Choose another route or ask your G.O.D.");
+      // Someone who senses danger stops on the square they are on.
+      const warning=await warnBeforeEntry(tx,c,runtime,member,op.map,{from:here,to:op.to,destination:op.destination});
+      if(warning.stop){
+        await save(tx,c,prior.revision,runtime);
+        return {message:"You stop. Something isn’t right. The G.O.D. will tell you more.",interrupted:true};
+      }
+      changed||=warning.checked;
       arrive(data,here,op.to,pin.revision,area.width,wrap,players,vision);
       await enter();
       const automatic=!stop&&runtime.targets.find(t=>t.where?.map===op.map&&t.where.pin===op.pin&&t.type==="entrance"&&t.automatic&&
         !t.locked&&canSee(t,member)&&same(t.where,here));
-      if(automatic&&!needsReview(automatic,(await access(tx,c)).mode)){
+      if(automatic&&handling(automatic.control,(await access(tx,c)).mode)==="automatic"){
         const edge=pin.data.edges.find(e=>e.id===automatic.edge&&same(e.from,here));
         const destination=edge&&await loadPin(tx,c.campaign,edge.destination);
         if(edge&&destination?.data.active)await cross(edge,destination.revision);
@@ -177,5 +187,5 @@ export async function changeBoard(tx:Tx,c:Context,op:MapOperation,reviewedGate?:
   await store(tx,c,"scene",revision,data);
   // Peers recheck on a fixed cadence. A move outside sight must not cause
   // a private event to be broadcast to the rest of the Campaign.
-  return {message:stop?"Movement stopped at the current square. Check nearby or ask the G.O.D.":"Position saved.",interrupted:stop};
+  return {message:stop?"Movement stopped here. The G.O.D. decides what happens next.":"Position saved.",interrupted:stop};
 }
