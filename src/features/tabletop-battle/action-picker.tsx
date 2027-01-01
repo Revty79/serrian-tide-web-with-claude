@@ -8,6 +8,7 @@ import type {Selection} from "./model";
 import type {Planner} from "./planner";
 import {adjusted,directed,reached,type Grid,type Spot} from "./area";
 import {reviewAction} from "./actions";
+import type {CastingTerms} from "@/features/spell-construction/casting-terms";
 import type {AimPoint} from "@/features/tabletop-operations/called-shot";
 import {LastingFields,lastingFrom} from "./lasting-form";
 
@@ -68,6 +69,13 @@ const pickedFrom=(data:FormData):Picked=>{
   const ids=(name:string)=>data.getAll(name).map(Number),leaveOut=ids("leaveOut"),add=ids("add");
   return {...leaveOut.length?{leaveOut}:{},...add.length?{add:add.map(id=>({id,...data.get("as"+id)?{as:String(data.get("as"+id)) as "ally"|"enemy"}:{}}))}:{}};
 };
+/** Components only lower the cost of a Spell. Nobody needs one to cast. */
+function Components({terms:{components:c}}:{terms:CastingTerms}){
+  return !c?null:c.count===1?<label><input type="checkbox" name="component" defaultChecked/> Use its component{c.about?": "+c.about:""}. It lowers the Mana cost. The Spell works without it too.</label>:
+    <label className="st-field">Components used<input className="st-control" type="number" name="components" min={0} max={c.count} step={1} defaultValue={c.count} required/>
+      <small>{c.about?c.about+". ":""}Each of them lowers the Mana cost. The Spell works without them too.</small></label>;
+}
+const componentsFrom=(data:FormData,{components:c}:CastingTerms)=>!c?undefined:c.count>1?Number(data.get("components")):data.has("component")?1:0;
 const counts={ally:" as an ally",enemy:" as an enemy"};
 
 export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;table:Table;actor:Table["participants"][number];scope:AtTable;refresh:()=>void}){
@@ -125,7 +133,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         e.preventDefault();if(!chosen)return;
         const data=new FormData(e.currentTarget);
         const groups=chosen.grouped?spell?.filter(g=>!g.area).map((g,i)=>g.self?[actor.id]:data.getAll("group"+i).map(Number)):undefined;
-        void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,...chosen.grouped?pickedFrom(data):{},position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
+        void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,...chosen.grouped?pickedFrom(data):{},components:chosen.grouped&&magic?componentsFrom(data,magic.terms):undefined,position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
           rounds:data.has("rounds")?Number(data.get("rounds")):undefined,hands:data.has("hands")?Number(data.get("hands")) as 1|2:undefined,
           distance:data.has("distance")?Number(data.get("distance")):undefined,
           firingMode:data.has("firingMode")?Number(data.get("firingMode")):undefined,
@@ -161,6 +169,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
             {zones.map(g=>g.shape?<PlaceArea key={g.id} table={table} actor={actor} group={g} plan={plan}/>:null)}
             {spell?.filter(g=>g.area&&(!plan.grid||!g.shape)).map(g=><small key={g.id}>{groupLabel(g)} {g.range} · The G.O.D. confirms who is in this area at resolution.</small>)}
             {magic&&<PickPeople key={chosen.key} people={present(table)} reach={magic.reach}/>}
+            {magic&&<Components key={chosen.key+"c"} terms={magic.terms}/>}
           </>:chosen.preparation?<><span>{chosen.preparation.stock}</span>
             {chosen.preparation.max&&<label className="st-field">Rounds to load<input name="rounds" className="st-control" type="number" min={1} max={chosen.preparation.max} required defaultValue={1}/></label>}
           </>:<label className="st-field">Target<select name="target" key={chosen.key} className="st-control" disabled={pending} required defaultValue="">
@@ -177,6 +186,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {facts.targetNumber!==null&&<span>Roll {facts.targetNumber} or higher</span>}
         {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value>0?"+":""}{m.value}{m.successes?m.value===1||m.value===-1?" success":" successes":"%"}</span>)}
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}
+        {facts.terms?.components&&<span>{facts.terms.used?"Components used · "+facts.terms.used+" of "+facts.terms.components.count:"Without its component"+(facts.terms.components.count===1?"":"s")}</span>}
         {facts.position&&<span>Melee reach · {facts.position}</span>}
         {facts.areas?.map(g=>{
           const people=inside(table,actor.id,g,plan.grid,undefined,undefined,facts);

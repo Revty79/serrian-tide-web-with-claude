@@ -697,10 +697,11 @@ test("M10: a Creature's ability works as often as it says, in a fight, and the G
 });
 
 /** Cinder Burst, rewritten for one test. Everything in it reaches whoever stands in its area. */
-async function rewrite(effects: Record<string, unknown>[], lasts: string, lingers = 0) {
+async function rewrite(effects: Record<string, unknown>[], lasts: string, lingers = 0, modifiers: { ruleId: string; quantity?: number; description?: string }[] = []) {
   const [{ id, data }] = await rows<{ id: number; data: string }>("select s.id, e.data_json data from skill s join skill_extension e on e.skill_id=s.id where s.name='Cinder Burst' and s.created_by_user_id is null and e.extension_type='spell-construction'");
-  const document = JSON.parse(data) as { containers: { effects: object[]; durations: object[] }[] }, area = document.containers.find(c => c.effects.length)!;
+  const document = JSON.parse(data) as { modifiers: object[]; containers: { effects: object[]; durations: object[] }[] }, area = document.containers.find(c => c.effects.length)!;
   for (const container of document.containers) container.durations = [];
+  document.modifiers = modifiers.map((modifier, i) => ({ id: "modifier-" + i, quantity: 1, ...modifier }));
   area.effects = effects.map((effect, i) => ({ id: "part-" + i, ruleId: "damage", damageType: "Fire", ...effect }));
   area.durations = [{ id: "round", ruleId: "combat-round", quantity: 0, description: lasts }, ...lingers ? [{ id: "linger", ruleId: "lingering", quantity: lingers, description: lasts }] : []];
   await rows("update skill_extension set data_json=$2 where skill_id=$1 and extension_type='spell-construction'", [id, JSON.stringify(document)]);
@@ -910,4 +911,31 @@ test("M8: a fight that is set aside waits exactly as it is while another Scene i
   assert.equal((await health(pell)).state.totalDamage, kicked + 2);
   await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
   await db.transaction(tx => checkCloseout(tx, table.session));
+});
+
+test("M11: components only make a Spell cheaper, and it is cast without them too", async () => {
+  await rewrite([{ quantity: 4 }], "Combat Round", 0, [{ ruleId: "component-requirement", quantity: 2, description: "Ash and lamp oil" }]);
+  const { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), target = await character("Target", "god", { CON: 60 }, true), patient = await character("Patient", "ann", { CON: 60 });
+  const [{ allocation }] = await rows<{ allocation: number }>("select a.id allocation from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name='Cinder Burst'", [mage]);
+  const request = (components?: number, groups: Record<string, number[]> = {}) => ({ casterCharacterId: mage, source: { kind: "catalog" as const, allocationId: allocation }, selections: { targetGroups: groups, applications: {} }, ...(components === undefined ? {} : { components }) });
+  const plan = (components?: number) => db.transaction(tx => prepareCharacterSpellCastInTransaction(tx, request(components), "ann")).then(found => found.plan);
+  const without = await plan(0), one = await plan(1), both = await plan(2), printed = await plan();
+  assert.deepEqual([without.terms.components, without.componentsUsed, one.componentsUsed, printed.componentsUsed], [{ count: 2, about: "Ash and lamp oil" }, 0, 1, 2]);
+  assert.ok(without.finalManaCost > one.finalManaCost && one.finalManaCost > both.finalManaCost && both.finalManaCost === printed.finalManaCost, String([without, one, both, printed].map(p => p.finalManaCost)));
+  assert.deepEqual([without.issues, without.automaticEffects], [[], both.automaticEffects]);
+  await assert.rejects(plan(3), /Use up to 2 components/);
+
+  // On the sheet, and then in a fight.
+  const spent = async () => (await rows<{ spent: number }>("select mana_spent spent from campaign_character_active_mana where character_id=$1", [mage]))[0]?.spent ?? 0;
+  const groups = { [without.targetGroups[0].id]: [patient] }, done = await db.transaction(tx => executeCharacterSpellCastInCallerTransaction(tx, request(0, groups), "ann", true));
+  assert.deepEqual([done.roll.succeeded, done.manaSpent, await spent()], [true, without.finalManaCost, without.finalManaCost]);
+  await open(mage, target); await start({ character: mage, side: "ally" }, { character: target, side: "enemy" });
+  await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+  const mana = (review: Awaited<ReturnType<typeof cast>>) => review.resources.find(({ name }) => name.endsWith("mana"))!.amount;
+  await assert.rejects(cast(mage, "Cinder Burst", target, { components: 3 }), /Use up to 2 components/);
+  const shown = await cast(mage, "Cinder Burst", target, { components: 1 });
+  assert.deepEqual([shown.terms, mana(shown)], [{ components: { count: 2, about: "Ash and lamp oil" }, used: 1 }, one.finalManaCost]);
+  await land(mage, target);
+  assert.deepEqual([await spent(), (await lost(target))[0] > 0], [without.finalManaCost + one.finalManaCost, true]);
 });

@@ -148,6 +148,7 @@ function validateRequest(input: SpellCastRequest): SpellCastRequest {
     throw new Error("The number to roll must be from 1 to 100.");
   }
   if (input.risksLife !== undefined && typeof input.risksLife !== "boolean") throw new Error("Say whether the caster risks their life.");
+  if (input.components !== undefined && (!Number.isSafeInteger(input.components) || input.components < 0)) throw new Error("Say how many components the caster uses.");
   if (!isRecord(input.selections)) throw new Error("Spell runtime selections are invalid.");
   if (!isRecord(input.selections.targetGroups) || !isRecord(input.selections.applications)) {
     throw new Error("Spell runtime selections are invalid.");
@@ -570,6 +571,7 @@ async function loadAuthoritativePlan(
     targets: [],
     check: shown,
     risksLife: request.risksLife,
+    components: request.components,
   });
   const targetIds = preliminary.targetGroups.flatMap(
     ({ selectedTargetIds }) => selectedTargetIds,
@@ -591,6 +593,7 @@ async function loadAuthoritativePlan(
       check: shown,
       roll,
       risksLife: request.risksLife,
+      components: request.components,
     });
     if (plan.life) plan.life.hitPointsLeft = hitPointsLeft((await readActiveHealthInTransaction(tx, casterEntity.characterId, casterEntity.npcKind)).view);
     const incomingPlans = await resolveRuntimeMechanicalPlansInTransaction(tx, { campaignId: casterEntity.campaignId,

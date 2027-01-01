@@ -77,21 +77,22 @@ export function SpellCastDialog({
   const [selections, setSelections] = useState<SpellCastRuntimeSelections>(EMPTY_SELECTIONS);
   const [target, setTarget] = useState("");
   const [risksLife, setRisksLife] = useState(false);
+  const [components, setComponents] = useState<number>();
   const [preparation, setPreparation] = useState<SpellCastPreparation | null>(null);
   const [result, setResult] = useState<SpellCastExecutionResult | null>(null);
   const [busy, setBusy] = useState(true);
   const [previewDirty, setPreviewDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function requestFor(risk = risksLife): SpellCastRequest {
-    return { casterCharacterId, source, selections, ...(target ? { target: Number(target) } : {}), ...(risk ? { risksLife: true } : {}) };
+  function requestFor(risk = risksLife, used = components): SpellCastRequest {
+    return { casterCharacterId, source, selections, ...(target ? { target: Number(target) } : {}), ...(risk ? { risksLife: true } : {}), ...(used === undefined ? {} : { components: used }) };
   }
 
-  async function preview(risk = risksLife) {
+  async function preview(risk = risksLife, used = components) {
     setBusy(true);
     setError(null);
     try {
-      setPreparation(await prepareCast(requestFor(risk)));
+      setPreparation(await prepareCast(requestFor(risk, used)));
       setPreviewDirty(false);
     } catch (caught) {
       setPreparation(null);
@@ -267,6 +268,17 @@ export function SpellCastDialog({
                   <span>You have no Skill for this Spell, so your G.O.D. says what to roll. Number needed</span>{" "}
                   <input type="number" min={1} max={100} step={1} value={target} onChange={(event) => { setTarget(event.target.value); setPreviewDirty(true); setResult(null); }} />
                 </label>
+              </div>
+            ) : null}
+            {plan.terms.components ? (
+              <div className="spell-cast-dialog__section">
+                <label>
+                  <span>Components used</span>{" "}
+                  <select value={plan.componentsUsed} disabled={busy} onChange={(event) => { const used = Number(event.target.value); setComponents(used); setResult(null); void preview(risksLife, used); }}>
+                    {Array.from({ length: plan.terms.components.count + 1 }, (_, used) => <option key={used} value={used}>{used === 0 ? "None" : used}</option>)}
+                  </select>
+                </label>
+                <p>{plan.terms.components.about ? `${plan.terms.components.about}. ` : ""}Each component lowers the Mana cost. The Spell works without them too.</p>
               </div>
             ) : null}
             {plan.life ? (

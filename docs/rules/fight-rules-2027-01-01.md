@@ -148,3 +148,14 @@ Play another Scene first, and then come back to the fight: "probably won't be us
 - An NPC who waits in one fight can't be brought into another. A Scene or Session with a waiting fight can't be closed.
 
 Code: `src/features/tabletop-battle/records.ts` (`shelve`) and `commands.ts` (`shelf`). The test is named "M8".
+
+## Components of a Spell
+
+"Components are a way to decrease the cost of a spell, not a requirement to cast it."
+
+- **Component Requirement** in the Spell creator takes 2 Mana off for each component, as before.
+- **Whoever casts the Spell says how many of them they use.** All of them is the usual choice, and gives the cost on the sheet. Each one they don't use puts its 2 Mana back. The Spell works either way.
+- It is asked in a fight and on the sheet. Whether somebody has what they need is for the G.O.D. to say.
+- A Spell without a component can get one for the moment in the tabletop Spell calculator, like any other part.
+
+Code: `src/features/spell-construction/casting-terms.ts`. The test is named "M11: components".

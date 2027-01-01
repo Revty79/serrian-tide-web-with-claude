@@ -127,7 +127,7 @@ export async function openTable(database: string) {
       return { op: "choose" as const, actor, pick: { source: "authored" as const, use: { ...use, review: review.review } } };
     }),
     /** Ann chooses a Spell of her Character, by the end of its name, with one target for each part that isn't an area. It gives back what she was shown first. */
-    async cast(actor: number, name: string, target: number, more: { risk?: true } = {}) {
+    async cast(actor: number, name: string, target: number, more: Partial<Parameters<typeof inspectSource>[4]> = {}) {
       const { use, review } = await table.seen(async (tx, c, b) => {
         const { groups } = await import("@/features/tabletop-battle/magic"), { key, ref } = (await list(tx, c, b, actor)).options.find(option => option.kind === "spell" && option.name.endsWith(name))!;
         const spell = (await groups(tx, actor, "ann", ref)).groups.filter(group => !group.area).map(({ self }) => [self ? actor : target]), use = { key, target: spell[0]?.[0] ?? actor, spell, distance: 1, ...more } as Parameters<typeof inspectSource>[4];

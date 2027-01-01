@@ -770,6 +770,7 @@ async function resolveSpell(
     source,
     selections: { targetGroups: {}, applications: {} },
     risksLife: payload.risksLife === true,
+    ...(typeof payload.components === "number" ? { components: payload.components } : {}),
   }, actingUserId);
   const spellSkill = resolveSpellRoll(await loadCharacterSkillLineageInputInTransaction(tx, draft.actorCharacterId),
     { allocationId: loaded.allocationId, spell: loaded.spell, system: preview.plan.caster.system });

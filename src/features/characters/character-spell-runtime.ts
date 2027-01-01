@@ -17,6 +17,7 @@ import {
   type MechanicalEffectPlan,
 } from "@/features/mechanical-effects";
 import { tablePrice } from "@/features/spell-construction/at-the-table";
+import { castingTerms, usingComponents, type CastingTerms } from "@/features/spell-construction/casting-terms";
 import type { RawCastingCircumstanceId } from "@/features/spell-construction/data/rawCastingRules";
 import { calculateCastingCircumstance } from "@/features/spell-construction/engine/calculateCastingCircumstance";
 import { calculatePractitioner } from "@/features/spell-construction/engine/calculatePractitioner";
@@ -86,6 +87,8 @@ export type SpellCastRequest = {
   target?: number;
   /** The caster is short of Mana and casts anyway. If the Spell works, it takes hit points for the rest. */
   risksLife?: boolean;
+  /** How many of its components the caster uses. All of them when this is left out. */
+  components?: number;
 };
 
 /** What a Spell takes from a caster who is short of Mana. Nothing when it fails. */
@@ -211,6 +214,8 @@ export type SpellCastPlan = {
   issues: string[];
   targetGroups: SpellCastTargetGroup[];
   reach: SpellReach;
+  terms: CastingTerms;
+  componentsUsed: number;
   automaticEffects: PlannedSpellAutomaticEffect[];
   automaticApplications: PlannedSpellCastApplication[];
   manualEffects: PlannedSpellManualEffect[];
@@ -348,6 +353,8 @@ function emptyPlan(input: {
     issues: input.issues,
     targetGroups: [],
     reach: { leaveOut: 0, add: 0, sides: [] },
+    terms: {},
+    componentsUsed: 0,
     automaticEffects: [],
     automaticApplications: [],
     manualEffects: [],
@@ -373,15 +380,18 @@ export function planSpellCast(input: {
   /** Successful. A failed roll has no effects to plan. */
   roll?: PercentileResolution;
   risksLife?: boolean;
+  components?: number;
 }): SpellCastPlan {
   const selections = input.selections ?? { targetGroups: {}, applications: {} };
-  const progressive = hasProgressiveSpellModifier(input.source.spell)
+  const { components } = castingTerms(input.source.spell), componentsUsed = input.components ?? components?.count ?? 0;
+  const spell = usingComponents(input.source.spell, componentsUsed);
+  const progressive = hasProgressiveSpellModifier(spell)
     ? resolveProgressiveSpellForLevel(
-        input.source.spell,
+        spell,
         input.caster.practitionerLevel,
       )
     : null;
-  const effectiveSpell = progressive?.resolvedSpell ?? input.source.spell;
+  const effectiveSpell = progressive?.resolvedSpell ?? spell;
   const castingCalculation = progressive?.castingCalculation ?? calculateSpell(effectiveSpell);
   const validationCalculation = progressive?.resolvedConstructionCalculation
     ?? calculateSpell(effectiveSpell);
@@ -596,6 +606,8 @@ export function planSpellCast(input: {
       : issues,
     targetGroups,
     reach: spellReach(effectiveSpell),
+    terms: { ...castingTerms(effectiveSpell), components },
+    componentsUsed,
     automaticEffects: plannedAutomaticEffects,
     automaticApplications,
     manualEffects,

@@ -5,6 +5,7 @@ import {skillExtension} from "@/db/skill-schema";
 import {parseSpellDocument} from "@/features/spell-construction/spellDocumentCodec";
 import {resolveItemPowerConstruction} from "@/features/items/item-powers";
 import {analyzeSpellTargetGroups,spellReach,type SpellReach} from "@/features/spell-construction/spell-target-groups";
+import type {CastingTerms} from "@/features/spell-construction/casting-terms";
 import {prepareCharacterSpellCastInTransaction} from "@/features/characters/character-spell-runtime-service";
 import {resolveSpellCastTargetSelection} from "@/features/characters/character-spell-runtime";
 import {rangeLimit} from "@/features/spell-construction/combat-range";
@@ -21,7 +22,7 @@ const describe=(g:Authored):TargetGroup=>({id:g.id,label:g.label,range:[g.rangeL
   area:g.kind==="aoe",self:g.selfTargeted,capacity:g.capacity,rule:g.rangeRuleId,limit:rangeLimit(g.rangeRuleId),shape:g.shape,
   centered:g.kind==="aoe"&&g.rangeRuleId==="self"});
 
-type Spec={groups:TargetGroup[];reach:SpellReach};
+type Spec={groups:TargetGroup[];reach:SpellReach;terms:CastingTerms};
 const nobody:SpellReach={leaveOut:0,add:0,sides:[]};
 
 async function itemGroups(tx:Tx,power:number):Promise<Spec>{
@@ -45,7 +46,7 @@ async function itemGroups(tx:Tx,power:number):Promise<Spec>{
       list.push(describe(g));
     }
   }
-  return {groups:list,reach};
+  return {groups:list,reach,terms:{}};
 }
 
 export async function groups(tx:Tx,id:number,user:string,ref:string):Promise<Spec>{
@@ -56,7 +57,7 @@ export async function groups(tx:Tx,id:number,user:string,ref:string):Promise<Spe
     casterCharacterId:id,source:kind==="table"?{kind,tableSpellId:Number(key)}:{kind:"catalog",allocationId:Number(key)},
     selections:{targetGroups:{},applications:{}}
   },user,true);
-  return {groups:result.authoredTargetGroups.map(describe),reach:result.plan.reach};
+  return {groups:result.authoredTargetGroups.map(describe),reach:result.plan.reach,terms:result.plan.terms};
 }
 
 export function selectSpell(id:number,groups:TargetGroup[],inputs:number[][]){

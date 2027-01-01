@@ -6,6 +6,7 @@ import type {PercentileTargetModifier,SignedRollModifier} from "@/features/table
 import type {Point,Selection} from "@/features/tabletop-map/model";
 import type {AreaShape} from "@/features/spell-construction/area-shape";
 import type {EachRound} from "@/features/spell-construction/each-round";
+import type {CastingTerms} from "@/features/spell-construction/casting-terms";
 import type {Spot} from "./area";
 import type {Entrant,Order,PickAction} from "./model";
 
@@ -45,6 +46,8 @@ export type Area=TargetGroup&{spot?:Spot};
 /** Who the caster leaves out of an area, and who they add. Someone added may count for one of the sides. */
 export type Picked={leaveOut?:number[];add?:{id:number;as?:"ally"|"enemy"}[]};
 export type Review=Picked&{position?:string;areas?:Area[];
+  /** What the Spell's own modifiers mean for this casting, and how many of its components the caster uses. */
+  terms?:CastingTerms&{used?:number};
   /** Distances the map measured when it began, in feet, for ranges that are met. */
   measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:SignedRollModifier[];
   /** The Mana this takes is more than the caster has. Without `risked` it can't begin.
