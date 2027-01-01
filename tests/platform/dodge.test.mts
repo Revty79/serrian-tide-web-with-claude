@@ -95,7 +95,7 @@ test("an administrator looks a Skill up, adds it and removes it. Evasion always 
   for (const id of [Number.NaN, 999999]) await assert.rejects(addDodgeSkill(admin, id), /Choose a standard Skill/);
   for (const name of ["Evasion", "Mist Step"]) await assert.rejects(addDodgeSkill(admin, await named(name)), /already counts/);
   const look = async (name: string) => (({ tier, under, from, counts }) => [tier, under, from, counts])((await dodgeSkills()).skills.find(entry => entry.name === name)!);
-  assert.deepEqual(await look("Mirror Dance"), [2, "Mirror Arts", "by god", false]); assert.deepEqual(await look("Quick Duck"), [3, "Evasion", "starter library", true]);
+  assert.deepEqual(await look("Mirror Dance"), [2, "Mirror Arts", "by god", false]); assert.deepEqual(await look("Quick Duck"), [3, "Evasion", "official", true]);
 
   const old = await made("Old Trick", 1); await rows("update skill set archived_at=now(), archived_by_user_id='god' where id=$1", [old]);
   await assert.rejects(addDodgeSkill(admin, old), /Choose a standard Skill/);
