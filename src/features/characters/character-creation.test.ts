@@ -367,6 +367,7 @@ test("an exact-instance firearm purchased in the Starting Equipment Store permit
       allowedSystems: [],
     },
     skillCatalog: [],
+    attributeReferenceCatalog: [],
     skillRelationships: [],
     authorizedItems: [{
       id: 81,
@@ -382,6 +383,15 @@ test("an exact-instance firearm purchased in the Starting Equipment Store permit
   assert.equal(readiness.equipmentComplete, true);
   assert.equal(readiness.ready, true);
   assert.equal(readiness.issues.includes("Starting possessions must be priced and authorized by this Campaign."), false);
+
+  // The owner's ruling of January 1, 2027: creation stops someone who has more Spheres than Intelligence allows.
+  const magic = [[1, "Spellcraft", 1], [2, "Fire", 2], [3, "Water", 2]].map(([id, name, tier]) => ({ id, name, tier, classification: "standard" }));
+  const spheres = (most: number) => evaluateCharacterReadiness(
+    { ...draft, skillAllocations: magic.map(({ id }, index) => ({ draftId: -index - 1, skillId: Number(id), parentDraftId: index ? -1 : null, points: 1 })) },
+    { ...aggregate, skillCatalog: magic, attributeReferenceCatalog: [{ attributeKey: "INT", score: 1, maxSpheres: most }], skillAllocations: [] } as unknown as CharacterAggregate, selectedRace);
+  assert.deepEqual(spheres(2).frameworkIssues, []);
+  assert.deepEqual(spheres(1).frameworkIssues, ["Intelligence 0 allows 1 Sphere. This Character has 2 Spheres. Take one away or raise Intelligence."]);
+  assert.deepEqual([spheres(1).skillsComplete, spheres(1).issues.includes(spheres(1).frameworkIssues[0]!)], [false, true]);
 });
 
 test("a saved aggregate reopens as the same editable draft record", () => {
@@ -490,6 +500,7 @@ test("Character editor uses the recursive final workflow, authorized store, and 
   assert.match(actions, /requireCharacterAccess/);
   assert.match(actions, /if \(!canEditRecord && aggregate\.profile\.creationCompletedAt\)/);
   assert.match(actions, /if \(completeCreation && !readiness\.ready\)/);
+  assert.match(actions, /if \(readiness\.frameworkIssues\.length\) throw/);
   assert.match(actions, /tx\.delete\(campaignCharacterSkillAllocation\)/);
   assert.match(actions, /tx\.insert\(campaignCharacterSkillAllocation\)/);
   assert.match(guided, />Surprise Me<\/option>/);

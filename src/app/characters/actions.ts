@@ -1397,6 +1397,7 @@ export async function saveCharacter(
     if (readiness.issues.includes("One or more Skill allocations violate Campaign rules.")) {
       throw new Error("One or more Skill allocations violate Campaign rules.");
     }
+    if (readiness.frameworkIssues.length) throw new Error(readiness.frameworkIssues.join(" "));
   }
   if (completeCreation && !readiness.ready) {
     throw new Error(readiness.issues.join(" "));

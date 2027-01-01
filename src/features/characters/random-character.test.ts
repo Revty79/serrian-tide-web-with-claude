@@ -329,3 +329,24 @@ test("random generation omits excluded paths and rejects a restricted racial gra
   grantedRace.skillLinks.push({ skillId: 1, skillName: "Athletics", skillClassification: "standard", linkType: "bonus", value: 5 });
   assert.throws(() => generateRandomCharacterDraft(character, grantedRace, draft(character), answers), /restricted/);
 });
+
+test("a random Character stops at Max Spheres for their Intelligence", () => {
+  const spheres = (most: number, seed: number) => {
+    const character = aggregate();
+    character.campaign.allowedSystems = ["Tier 1", "Tier 2", "Spellcraft"];
+    character.attributeReferenceCatalog = Array.from({ length: 100 }, (_, index) => ({ attributeKey: "INT", score: index + 1, maxSpheres: index + 1 === 99 ? 4 : most })) as CharacterAggregate["attributeReferenceCatalog"];
+    const [like] = character.skillCatalog;
+    character.skillCatalog.push({ ...like!, id: 20, name: "Spellcraft" }, ...[21, 22, 23, 24].map((id) => ({ ...like!, id, name: `Sphere ${id}`, tier: 2 })));
+    character.skillRelationships = [21, 22, 23, 24].map((skillId, sortOrder) => ({ skillId, relatedSkillId: 20, relationshipType: "parent", sortOrder }));
+    const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const answers: GuidedRandomCharacterAnswers = { name: "Rhea Testborn", raceId: 3, focus: "scholar", magic: "Spellcraft", equipment: "prepared", temperament: "curious" };
+    // What counts is the Intelligence they get, not the one the sheet had before.
+    const before = { ...draft(character), attributes: { ...draft(character).attributes, INT: 99 } }, result = generateRandomCharacterDraft(character, race(), before, answers, random);
+    assert.notEqual(result.draft.attributes.INT, 99);
+    assert.deepEqual(evaluateCharacterReadiness(result.draft, character, race()).frameworkIssues, []);
+    return result.draft.skillAllocations.filter(({ skillId }) => skillId > 20).length;
+  };
+  const seeds = Array.from({ length: 20 }, (_, index) => index + 1);
+  assert.equal(Math.max(...seeds.map((seed) => spheres(1, seed))), 1);
+  assert.ok(Math.max(...seeds.map((seed) => spheres(4, seed))) > 1, "with more Intelligence they pick more");
+});

@@ -1,4 +1,5 @@
 import { characterCampaignSkillAccess, characterSkillChoiceAccess } from "./character-campaign-skill-access";
+import { countMagicFrameworks, describeMagicFrameworkLimit, MAGIC_FRAMEWORK_PLURALS } from "./magic-framework-limit";
 import { SPECIAL_ABILITY_SCORE_MAXIMUM } from "@/features/special-abilities/score";
 import { getSkillRootSystems, skillSystemsAllow } from "@/features/campaigns/campaign-skill-access";
 export { getNamedSupernaturalSkillSystems } from "@/features/campaigns/campaign-skill-access";
@@ -1023,15 +1024,19 @@ export function evaluateCharacterReadiness(
     }
   }
 
+  const tooManyFrameworks = countMagicFrameworks(aggregate, draft, race).filter(({ over }) => over);
   const skillsComplete =
     Math.abs(skillPointsUsed - aggregate.campaign.skillPoints) <= EPSILON &&
-    skillRulesValid;
+    skillRulesValid && !tooManyFrameworks.length;
   if (Math.abs(skillPointsUsed - aggregate.campaign.skillPoints) > EPSILON) {
     issues.push("Allocate the exact Campaign Skill Point budget.");
   }
   if (!skillRulesValid) {
     issues.push("One or more Skill allocations violate Campaign rules.");
   }
+  const frameworkIssues = tooManyFrameworks.map((count) =>
+    `${describeMagicFrameworkLimit(count, draft.attributes.INT)} This Character has ${count.has.size} ${MAGIC_FRAMEWORK_PLURALS[count.kind]}. Take one away or raise Intelligence.`);
+  issues.push(...frameworkIssues);
 
   const storyComplete = Boolean(
     draft.profile.personality.trim() &&
@@ -1131,6 +1136,7 @@ export function evaluateCharacterReadiness(
     attributesUsed,
     skillPointsUsed,
     fundsRemaining,
+    frameworkIssues,
     issues,
   };
 }

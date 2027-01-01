@@ -1,4 +1,5 @@
 import { characterCampaignSkillAccess, characterSkillChoiceAccess } from "./character-campaign-skill-access";
+import { countMagicFrameworks, getMagicFrameworkKind } from "./magic-framework-limit";
 import type { CampaignSystem } from "@/db/campaign-schema";
 import { roundCredits } from "./currency-rules";
 import { rollsFatePoints } from "./fate-points";
@@ -274,6 +275,7 @@ function generateSkills(
       race,
       draft.profile.baseMagicSteps,
     );
+    const frameworks = countMagicFrameworks(aggregate, draft, race);
     const candidates: SkillCandidate[] = [];
     const roots = activeSkills.filter((skill) =>
       !childIds.has(skill.id) && (skill.tier === null || skill.tier === 1));
@@ -315,6 +317,8 @@ function generateSkills(
             : null;
           if (!magicSystem || !canAccessSupernaturalSkillAtLevel(skill, rootSkill, accessLevel)) continue;
         }
+        const kind = getMagicFrameworkKind(skill, parentSkill), known = frameworks.find((entry) => entry.kind === kind);
+        if (known && known.most !== null && known.has.size >= known.most && !known.has.has(skill.id)) continue;
         const maximum = getCreationPurchasedSkillMaximum(
           skill,
           aggregate.campaign.maxStartingSkill,
@@ -524,7 +528,7 @@ export function generateRandomCharacterDraft(
   const access = characterCampaignSkillAccess(aggregate);
   if (race?.skillLinks.some(link => !access.canGrant(link.skillId))) throw new Error("This Race grants Skills restricted by the Campaign. Choose another Race or review Campaign restrictions.");
   const attributes = generateAttributes(aggregate, race, answers.focus, random);
-  const skills = generateSkills(aggregate, race, baseDraft, answers.focus, answers.magic, random);
+  const skills = generateSkills(aggregate, race, { ...baseDraft, attributes: attributes.attributes }, answers.focus, answers.magic, random);
   const possessions = generateItems(aggregate, answers.equipment, random);
   const identity = sizeIdentity(race.race.size, random);
   const ageMinimum = race.race.ageMin ?? 18;

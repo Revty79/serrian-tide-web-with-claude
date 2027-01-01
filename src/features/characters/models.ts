@@ -354,5 +354,7 @@ export type CharacterReadiness = {
   attributesUsed: number;
   skillPointsUsed: number;
   fundsRemaining: number;
+  /** More Spheres, Disciplines or Resonances than their Intelligence allows. */
+  frameworkIssues: string[];
   issues: string[];
 };
