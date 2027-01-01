@@ -15,6 +15,8 @@ export type Actor={
   ruling?:string; absent?:boolean; waiting?:boolean; unable?:string;
   /** Nothing keeps them unconscious any more. A recovery roll or the G.O.D. decides. */
   mayWake?:boolean;
+  /** An NPC who gave up. They stay where they are and do nothing more until the G.O.D. says they fight again. */
+  yielded?:boolean;
   frozen?:{reason:string;aware:boolean;action?:number};
   disposition?:number;
   heldBy?:number;
@@ -100,7 +102,7 @@ export function rawMagic(b:Battle,id:number){
   return b.work.some(w=>w.actor===id&&!w.settled&&w.review?.life?.raw&&b.engine.pendingActions.some(p=>p.id===w.id&&["active","interrupted"].includes(p.status)));
 }
 export function ready(a:Actor){
-  return !a.frozen&&!a.absent&&!a.waiting&&!a.unable&&a.disposition===undefined;
+  return !a.frozen&&!a.absent&&!a.waiting&&!a.unable&&!a.yielded&&a.disposition===undefined;
 }
 export function start(encounter:number,scene:number,title:string,people:Actor[],token:string,field?:Field,prepared?:number):Battle{
   const engine=clock.initializeInitiativeRuntime(encounter,people.map(a=>a.capacity));
@@ -172,7 +174,7 @@ export function finish(b:Battle){
   }
   settleFreeParticipants(b);
 }
-export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"return"|"balance"|"freeze"|"recover"|"disposition"|"reveal"}>):Entry{
+export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"yield"|"return"|"balance"|"freeze"|"recover"|"disposition"|"reveal"}>):Entry{
   const a=actor(b,cmd.actor);
   const id=a.id;
   const before=initiative(b,id).currentInitiative;
@@ -215,6 +217,16 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"return"|"balance"
       summary=cmd.resume?"Continued":"Abandoned";
       break;
     }
+    case "yield":
+      requireRule(ready(a)||a.disposition,"Only someone who can still act can give up.");
+      for(const span of b.engine.pendingActions)if(span.actorCharacterId===id&&["active","interrupted"].includes(span.status))
+        b.engine=clock.endPendingInitiativeAction(b.engine,span.id);
+      b.engine=clock.setInitiativeParticipationStatus(b.engine,id,"suspended");
+      a.yielded=true;
+      delete a.disposition;
+      for(const other of b.actors)if(other.heldBy===id)delete other.heldBy;
+      summary="Gave up";
+      break;
     case "leave":
       requireRule(!a.absent&&!a.waiting,"Choose someone who is still in the fight.");
       for(const span of b.engine.pendingActions){
@@ -223,7 +235,7 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"return"|"balance"
         else for(const w of b.work)if(w.id===span.id&&!w.settled&&aimedAt(w).includes(id))(w.away??=[]).push({id});
       }
       b.engine=clock.setInitiativeParticipationStatus(b.engine,id,"suspended");
-      a.absent=true;
+      a.absent=true;delete a.yielded;
       // Paralysis lasts, but not the work it paused. Nobody holds on to someone who has gone.
       delete a.disposition;delete a.heldBy;
       if(a.frozen)delete a.frozen.action;
@@ -231,8 +243,8 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"return"|"balance"
       summary="Withdrew";
       break;
     case "return":
-      requireRule(a.absent&&!a.unable,"Only a capable departed participant may return.");
-      delete a.absent;
+      requireRule((a.absent||a.yielded)&&!a.unable,"Only a capable departed participant may return.");
+      delete a.absent;delete a.yielded;
       for(const w of b.work)if(w.away)w.away=w.away.filter(t=>t.id!==id);
       if(!a.frozen)b.engine=clock.setInitiativeParticipationStatus(b.engine,id,"active");
       summary="Returned";

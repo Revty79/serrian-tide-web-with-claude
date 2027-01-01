@@ -63,6 +63,7 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("assist"),fingerprint:selection.shape.key,automatic:z.boolean()}),
   z.strictObject({op:z.literal("join"),person:entrant,nextRound:z.boolean(),reason}),
   z.strictObject({op:z.literal("leave"),...change}),
+  z.strictObject({op:z.literal("yield"),...change}),
   z.strictObject({op:z.literal("return"),...change}),
   z.strictObject({op:z.literal("condition"),...change,status:z.enum(["incapacitated","dead","able"]),treatment:z.enum(["zero","preserve"]).optional()}),
   z.strictObject({op:z.literal("wake"),actor:id,target:z.number().min(-100000).max(100000).optional()}),

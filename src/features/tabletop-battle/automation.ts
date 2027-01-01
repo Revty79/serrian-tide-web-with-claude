@@ -69,7 +69,7 @@ async function pursue(tx:Tx,c:Context,b:Battle,a:Actor,routine:Routine):Promise<
   // No navigation, path search or probing beyond a visible adjacent step.
   const targets=routine.foes.flatMap(id=>{
     const t=actor(b,id);
-    if(!t.at||t.hidden||t.waiting||t.absent||t.unable||t.side===a.side||!visible.has(index(t.at,width)))return [];
+    if(!t.at||t.hidden||t.waiting||t.absent||t.unable||t.yielded||t.side===a.side||!visible.has(index(t.at,width)))return [];
     const delta=stepVector(from,t.at,width,board.wrap);
     return [{t,delta,distance:Math.hypot(delta.x,delta.y)}];
   }).sort((a,b)=>a.distance-b.distance);

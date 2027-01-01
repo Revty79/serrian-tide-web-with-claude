@@ -223,7 +223,8 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
       {!!p.detail?.lasting.length&&<option value="unaffect">Take off a bonus, penalty or condition</option>}
       <option value="balance">Correct Initiative</option><option value="freeze">Paralyze</option>
       <option value="recover">Recover from paralysis</option>
-      {!paused&&<><option value="leave">Confirm departure</option><option value="return">Return to combat</option></>}</select></label>
+      {!paused&&!p.player&&p.id>0&&p.state!=="Gave up"&&<option value="yield">Gives up</option>}
+      {!paused&&<><option value="leave">Confirm departure</option><option value="return">{p.state==="Gave up"?"Fights again":"Return to combat"}</option></>}</select></label>
     {option==="side"?<div className="tb-line">{(["ally","enemy","neutral"] as const).filter(side=>side!==p.side).map(side=>
       <Action key={side} ctx={{...ctx,refresh:saved}} label={side==="ally"?"Make an ally":side==="enemy"?"Make an enemy":"Belongs to neither side"} order={{op:"side",actor:p.id,side}}/>)}</div>:option==="correct"?<Corrections key={ctx.token} {...ctx} actor={p.id} refresh={saved}/>:option==="sourceRule"?<SourceRules key={ctx.token} {...ctx} actor={p.id}/>:option&&<Task key={option} scope={ctx.scope} after={saved} submit="Record change" action={f=>({kind:"battle",token:ctx.token,order:{actor:p.id,op:option,reason:value(f,"reason"),
       ...option==="condition"?{status:value(f,"condition"),treatment:value(f,"condition")==="incapacitated"?value(f,"treatment"):undefined}:option==="hands"?{hands:value(f,"hands")}:option==="load"?{movement:value(f,"movement")===""?null:number(f,"movement")}:option==="freeze"?{aware:f.has("aware")}:option==="recover"?{mayStop:f.has("stop")}:
@@ -263,6 +264,7 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
       {option==="grappling"&&<label className="st-field">Grappling roll target<input name="value" type="number" step="any" className="st-control" required/></label>}
       {option==="balance"&&<label className="st-field">New balance<input className="st-control" name="value" type="number" step="any" required/></label>}
       {option==="freeze"&&<label><input type="checkbox" name="aware"/> Conscious and aware</label>}
+      {option==="yield"&&<small>They stay where they are, and you can still give their award. What they were doing ends. What is already on its way to them still lands.</small>}
       {option==="recover"&&<><small>In the Round it began, they go on with the Initiative they had left. Paralyzed since before this Round, they get half their normal Initiative.</small>
         <label><input type="checkbox" name="stop"/> Physically able to stop</label></>}
       <Explanation/>

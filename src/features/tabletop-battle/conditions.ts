@@ -60,7 +60,7 @@ export async function wake(tx:Tx,c:Context,b:Battle,asleep:readonly number[]):Pr
   for(const id of asleep){
     const a=actor(b,id);
     if(a.unable||a.absent||a.waiting)continue;
-    if(a.frozen){b.engine=setInitiativeParticipationStatus(b.engine,id,"suspended");continue;}
+    if(a.frozen||a.yielded){b.engine=setInitiativeParticipationStatus(b.engine,id,"suspended");continue;}
     if(b.ended)continue;
     const kept=b.allocated.includes(id)&&!lostInitiative(facts.find(f=>f.id===id)?.local);
     const recovered=recoverBalance({...b.engine,participants:b.engine.participants.map(p=>
@@ -112,6 +112,6 @@ export async function ruleCondition(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op
     requestKey:randomUUID(),initiativeTreatment:o.treatment});
   b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   await syncConditions(tx,b);
-  if(!a.unable&&!a.frozen)b.engine=setInitiativeParticipationStatus(b.engine,a.id,"active");
+  if(!a.unable&&!a.frozen&&!a.yielded)b.engine=setInitiativeParticipationStatus(b.engine,a.id,"active");
   return [{actors:[a.id],summary:a.name+" · "+ruling.status,evidence:{before,after:initiative(b,a.id).currentInitiative,previous,ruling}}];
 }

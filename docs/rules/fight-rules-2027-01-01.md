@@ -14,3 +14,13 @@ Each rule has a test in `tests/platform/fight-rules.test.mts`.
 - **Up close:** no extra damage.
 
 Code: `src/features/tabletop-operations/called-shot.ts`, `firearm-attack-service.ts` and `ordinary-attack-consequence-service.ts`.
+
+## An NPC gives up
+
+NPCs may yield, and the G.O.D. chooses the award ([older ruling](combat-rulings.md)). Creatures don't.
+
+- **Gives up** is under **Manage participant** for an NPC who can still act. They stay where they are, can still be reached, and do nothing more. What they were doing ends. What is already on its way to them lands.
+- After the fight, their award is in the list with the fallen.
+- **Fights again** ends it, and the award with it.
+
+Code: `src/features/tabletop-battle/departure.ts`.

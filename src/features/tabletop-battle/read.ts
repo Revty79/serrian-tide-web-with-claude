@@ -47,7 +47,7 @@ export function project(b:Battle,viewer?:number,sight?:Sight){
     const controls=viewer?own:!a.player;
     const row=b.engine.participants.find(p=>p.characterId===a.id);
     const span=b.engine.pendingActions.find(p=>p.actorCharacterId===a.id&&(p.status==="active"||p.status==="interrupted"));
-    const state=a.waiting?"Arriving":a.absent?"Away":(a.unable&&viewer&&!own?"Unavailable":a.mayWake?"May wake up":a.unable)??(a.frozen?"Paralyzed":a.disposition?"Decision needed":
+    const state=a.waiting?"Arriving":a.absent?"Away":(a.unable&&viewer&&!own?"Unavailable":a.mayWake?"May wake up":a.unable)??(a.yielded?"Gave up":a.frozen?"Paralyzed":a.disposition?"Decision needed":
       span?"Committed":row?.participationStatus);
     return {id:a.id,name:a.name,side:a.side,at:a.at,width:a.width,height:a.height,own,state,held:(!viewer||own)&&!!a.heldBy,mayWake:!viewer&&!!a.mayWake,
       hidden:viewer?undefined:a.hidden,player:!!a.player,initiative:b.responding?.prior[a.id]??row?.currentInitiative,

@@ -14,7 +14,7 @@ import {actor,adjust,boundary,finish,rawMagic,unresolved,type Battle,type Entry}
 import {initiate,reinforce,placement,site} from "./admission";
 import {gripTarget,settleContests,ruleGrip} from "./grapple";
 import {settleContact,endWork} from "./contact";
-import {depart,giveUp} from "./departure";
+import {comeBack,depart,giveUp} from "./departure";
 import {giveLife} from "./casting";
 import {interrupt} from "./travel";
 import {resolve} from "./resolve";
@@ -81,7 +81,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     return [{summary:o.paused?"Combat paused":"Combat resumed",actors:[]}];
   }
   ensure(!b.paused||corrections.has(o.op),"The G.O.D. paused combat. Pending decisions are saved.");
-  if(o.op==="leave")return depart(tx,c,b,o);
+  if(o.op==="leave"||o.op==="yield")return depart(tx,c,b,o);
   if(o.op==="side"){
     const a=actor(b,o.actor);
     a.side=o.side;
@@ -164,7 +164,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
       b.offers.push({id:randomUUID(),label:o.label,cost:o.cost,actor:a.id,reason:o.reason});
       return [{summary:a.name+" may choose "+o.label,actors:[a.id],evidence:o,private:true}];
     }
-    case "return":placement(await site(tx,c,b.field),b.actors,actor(b,o.actor));return [adjust(b,o)];
+    case "return":placement(await site(tx,c,b.field),b.actors,actor(b,o.actor));return comeBack(tx,c,b,o);
     case "disposition":{
       const entry=adjust(b,o);
       if(!o.resume){
@@ -222,7 +222,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
     });
     events=result.entries;
     o=result.order;
-    if(o.op==="correct"||o.op==="poison"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
+    if(o.op==="correct"||o.op==="poison"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
     // Other tied clients can commit against the same opportunity. Every
     // other state change invalidates outstanding forms in all windows.
     if(o.op!=="askCost"&&o.op!=="ruleCost"&&o.op!=="range"&&o.op!=="distance"&&(o.op!=="choose"||!b.sealed.length))b.token=randomUUID();

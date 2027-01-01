@@ -1,6 +1,8 @@
 import "server-only";
-import {ensure,type Tx,type Context} from "@/features/tabletop-session/authority";
-import {suspendCombatantInTransaction} from "@/features/tabletop-operations/combat-participation-service";
+import {randomUUID} from "node:crypto";
+import {sql} from "drizzle-orm";
+import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
+import {changeCombatParticipationInTransaction,combatParticipationState,suspendCombatantInTransaction} from "@/features/tabletop-operations/combat-participation-service";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
 import {runtime} from "./clock";
 import {endWork} from "./contact";
@@ -28,12 +30,35 @@ export async function giveUp(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"giveU
     evidence:{action:span.id,spent:span.initiativeSpent,after:initiative(b,a.id).currentInitiative}}];
 }
 
+// The award an NPC leaves behind when they give up needs this record. It ends when they fight again.
+async function surrender(tx:Tx,c:Context,b:Battle,id:number,operation:"surrender"|"arrive",reason:string){
+  const [member]=await rows<{local:unknown}>(tx,sql`select local_state_json as local from campaign_session_encounter_participant
+    where encounter_id=${b.encounter} and character_id=${id}`);
+  await changeCombatParticipationInTransaction(tx,b.encounter,{authority:"god-owner",userId:c.user},
+    {participantId:id,operation,reason,requestKey:randomUUID(),expectedRevision:combatParticipationState(member?.local).revision});
+}
+
+/** Someone comes back, or an NPC who gave up fights again. */
+export async function comeBack(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"return"}>):Promise<Entry[]>{
+  const a=actor(b,o.actor);
+  ensure(!c.player);
+  if(!a.yielded)return [adjust(b,o)];
+  ensure(!a.unable,"Only a capable departed participant may return.");
+  await surrender(tx,c,b,a.id,"arrive",o.reason);
+  b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
+  const entry=adjust(b,o);
+  return [{...entry,summary:a.name+" fights again"}];
+}
+
 // Anyone can be taken out of the fight at any point, even while others are
 // choosing or they cannot act themselves. Their unfinished work ends and is not
 // refunded. What was already on its way to them waits for a G.O.D. ruling.
-export async function depart(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"leave"}>):Promise<Entry[]>{
-  const a=actor(b,o.actor);
+// An NPC who gives up stays where they are, so what is on its way still lands.
+export async function depart(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"leave"|"yield"}>):Promise<Entry[]>{
+  const a=actor(b,o.actor),leaves=o.op==="leave";
   ensure(!c.player&&!b.ended&&!a.absent&&!a.waiting,"Choose someone who is still in the fight.");
+  // Creatures don't yield, and a Player decides for their own Character.
+  ensure(leaves||a.id>0&&!a.player&&!a.yielded&&!a.unable,"Only an NPC who can still act can give up.");
   ensure(!b.conflict&&!b.rulings?.length,"Finish the open ruling first.");
   const open=b.work.filter(w=>w.actor===a.id&&!w.settled&&
     b.engine.pendingActions.some(p=>p.id===w.id&&["active","interrupted"].includes(p.status)));
@@ -41,12 +66,14 @@ export async function depart(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"leave
   const before=initiative(b,a.id).currentInitiative;
   // A sealed choice has spent nothing. The one they made goes with them, and
   // whoever had picked them as a target chooses again.
-  const again=b.sealed.filter(s=>s.actor!==a.id&&aimedAt(s).includes(a.id));
+  const again=leaves?b.sealed.filter(s=>s.actor!==a.id&&aimedAt(s).includes(a.id)):[];
   const given=b.sealed.find(s=>s.actor===a.id);
   b.sealed=b.sealed.filter(s=>s!==given&&!again.includes(s));
   for(const w of open)if(w.declaration)await endWork(tx,c,b,w,false,o.reason);
-  const context=await runtime(tx,c,b.encounter);
-  await suspendCombatantInTransaction(tx,context,{authority:"god-owner",userId:context.ownerUserId},a.id,o.reason,true);
+  if(leaves){
+    const context=await runtime(tx,c,b.encounter);
+    await suspendCombatantInTransaction(tx,context,{authority:"god-owner",userId:context.ownerUserId},a.id,o.reason,true);
+  }else await surrender(tx,c,b,a.id,"surrender",o.reason);
   b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   const entry=adjust(b,o);
   for(const w of open)w.settled=true;

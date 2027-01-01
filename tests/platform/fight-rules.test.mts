@@ -82,3 +82,41 @@ test("M1: a player aims a gun by the same numbers without asking, and the shot a
   // Three bullets that hit, the Dexterity modifier once, and the successes left over.
   assert.deepEqual(three.hurt, [["Left Arm", 3 * 2 + dexterity + (three.more + 1 - 3)]]);
 });
+
+test("M6: an NPC who gives up stays where they are, stops acting, and their award can be given", async () => {
+  const id = await character("Captor", "ann"), guard = await character("Guard", "god", {}, true);
+  await open(id, guard); await start({ character: id, side: "ally" }, { character: guard, side: "enemy" }, { creature: horse, side: "enemy" });
+  const beast = who(await battle(), "Horse").id;
+  await order({ op: "balance", actor: guard, value: 60, reason: "First" });
+  // Creatures don't yield, and a player's Character is the player's own.
+  for (const actor of [beast, id]) await assert.rejects(order({ op: "yield", actor, reason: "Enough" }), /Only an NPC/);
+  await assert.rejects(order({ op: "yield", actor: guard, reason: "Enough" }, { id, user: "ann" }));
+  await order({ op: "yield", actor: guard, reason: "Drops the spear" });
+  const view = async () => (await table.views()).map(v => v?.kind === "battle" ? v.participants.find(p => p.id === guard)?.state : undefined);
+  assert.deepEqual(await view(), ["Gave up", "Gave up"]);
+  assert.deepEqual((await battle()).actors.find(a => a.id === guard)!.absent, undefined);
+  await assert.rejects(order({ op: "choose", actor: guard, pick: { source: "hold" } }));
+  // They may take up arms again, and then there is nothing to award.
+  const { npcRewardEvidence } = await import("@/features/tabletop-operations/combat-xp");
+  const award = async () => !!npcRewardEvidence((await rows<{ local: unknown }>("select local_state_json local from campaign_session_encounter_participant where character_id=$1", [guard]))[0].local);
+  assert.equal(await award(), true);
+  await order({ op: "return", actor: guard, reason: "Picks it up again" });
+  assert.equal(await award(), false); assert.ok(!(await view()).includes("Gave up"));
+  await order({ op: "choose", actor: guard, pick: { source: "hold" } });
+  await order({ op: "yield", actor: guard, reason: "Drops it for good" });
+  await order({ op: "finish", reason: "Over" });
+  await order({ op: "grant", reason: "A fair fight", reward: { kind: "npc", defeatedParticipantId: guard, recipientCharacterIds: [id], amountPerCharacter: 4, famePerCharacter: 1 } });
+  await order({ op: "reconcile", reason: "Over" });
+});
+
+test("M6: what was already on its way to someone who gives up still lands", async () => {
+  const id = await character("Witness", "ann"), guard = await character("Sentry", "god", {}, true);
+  await open(id, guard); await start({ character: id, side: "ally" }, { character: guard, side: "enemy" }, { creature: horse, side: "ally" });
+  const beast = who(await battle(), "Horse").id;
+  await order({ op: "balance", actor: beast, value: 60, reason: "First" });
+  await attack(beast, guard);
+  await order({ op: "yield", actor: guard, reason: "Too late" });
+  await land(beast, guard);
+  assert.equal((await hurt(guard)).length, 1);
+  assert.ok((await battle()).actors.find(a => a.id === guard)!.yielded);
+});
