@@ -7,7 +7,7 @@ import { recordEvent } from "@/platform/authority/history";
 import { addDodgeSkill, removeDodgeSkill } from "@/platform/system/dodge-skills";
 import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
 import { backUpNow } from "@/platform/system/service";
-import { correctSpellAmounts, setSpellSides } from "@/platform/system/spell-amounts";
+import { correctSpellAmounts, setSpellGrowth, setSpellSides } from "@/platform/system/spell-amounts";
 
 export async function startBackup() {
   return act(async () => {
@@ -30,6 +30,13 @@ export async function sideSpells() {
   return act(async () => {
     const set = await setSpellSides(await requireMember("admin.enter"));
     return `${set} ${set === 1 ? "Spell now tells" : "Spells now tell"} allies from enemies.`;
+  }, "/admin/system");
+}
+
+export async function growSpells() {
+  return act(async () => {
+    const set = await setSpellGrowth(await requireMember("admin.enter"));
+    return `${set} ${set === 1 ? "Spell now gets" : "Spells now get"} stronger with the caster.`;
   }, "/admin/system");
 }
 

@@ -41,6 +41,12 @@ try {
   await dodge.getByRole("searchbox").fill("tumbling"); await found.getByRole("row", { name: /^Tumbling Egress/ }).getByRole("button", { name: "Use for Dodge" }).click(); await dodge.getByText("Tumbling Egress now counts for Dodge.").waitFor(); await shot(owner.page, "admin-dodge");
   await counts.getByRole("row", { name: /Tumbling/ }).getByRole("button", { name: "Remove" }).click(); await counts.getByRole("button", { name: "Yes, remove" }).click(); await dodge.getByText("Tumbling Egress no longer counts for Dodge.").waitFor();
 
+  // Who the parts of a Spell reach comes first, then how Spells grow. Each makes a backup.
+  const growth = owner.page.locator("#spell-growth"), sides = owner.page.locator("#spell-sides");
+  await growth.getByText("Then this button appears").waitFor(); await growth.locator("summary").click(); await growth.getByRole("row", { name: /damage becomes 2/ }).waitFor(); await growth.scrollIntoViewIfNeeded(); await shot(owner.page, "admin-spell-growth");
+  await sides.getByRole("button", { name: "Set allies and enemies" }).click(); await sides.getByRole("button", { name: /^Yes/ }).click(); await sides.waitFor({ state: "detached", timeout: 120_000 });
+  await growth.getByRole("button", { name: "Let these Spells grow" }).click(); await growth.getByRole("button", { name: /^Yes/ }).click(); await growth.waitFor({ state: "detached", timeout: 120_000 });
+
   await owner.page.goto("/admin/staff");
   const support = owner.page.locator("section", { has: owner.page.getByRole("heading", { name: "Customer Support" }) }).first();
   await support.getByLabel("Add a person by username").fill(person.username);

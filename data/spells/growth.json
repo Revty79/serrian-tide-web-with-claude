@@ -1,0 +1,629 @@
+[
+ { "id": "spell-ad615bfcf4d0a0702dd8", "name": "Aqua Lash", "was": [
+   {"part": "effect-a389de017b126e288ef8", "ruleId": "damage", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-acb610899175c9a001a7", "effect": {"id": "effect-a389de017b126e288ef8", "ruleId": "damage", "quantity": 1, "description": "Water, once: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-acb610899175c9a001a7", "effect": {"id": "effect-a389de017b126e288ef8", "ruleId": "damage", "quantity": 2, "description": "Water, once: one target"}},
+     {"kind": "set-range", "containerId": "calculator-container-acb610899175c9a001a7", "rangeRuleId": "short", "rangeDescription": "30 ft"}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "add-container", "parentContainerId": "calculator-container-acb610899175c9a001a7", "container": {"id": "spell-ad615bfcf4d0a0702dd8-control", "containerRuleId": "control", "rangeDescription": "", "effects": [{"id": "spell-ad615bfcf4d0a0702dd8-pull", "quantity": 1, "ruleId": "pull", "description": "10 ft toward the caster, if the caster wants it, on a hit"}], "durations": [], "modifiers": [], "children": []}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "add-effect", "containerId": "calculator-container-acb610899175c9a001a7", "effect": {"id": "spell-ad615bfcf4d0a0702dd8-lightning", "quantity": 2, "ruleId": "damage", "description": "Lightning, once, if the caster adds the charge: the same target"}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-acb610899175c9a001a7", "effect": {"id": "effect-a389de017b126e288ef8", "ruleId": "damage", "quantity": 3, "description": "Water, once each: up to 3 targets in a line"}},
+     {"kind": "set-effect", "containerId": "calculator-container-acb610899175c9a001a7", "effect": {"id": "spell-ad615bfcf4d0a0702dd8-lightning", "quantity": 2, "ruleId": "damage", "description": "Lightning, once each: the same targets"}},
+     {"kind": "set-range", "containerId": "calculator-container-acb610899175c9a001a7", "rangeRuleId": "medium", "rangeDescription": "60 ft"},
+     {"kind": "set-multi-target", "containerId": "calculator-container-acb610899175c9a001a7", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}},
+     {"kind": "set-effect", "containerId": "spell-ad615bfcf4d0a0702dd8-control", "effect": {"id": "spell-ad615bfcf4d0a0702dd8-pull", "quantity": 1, "ruleId": "pull", "description": "10 ft toward the caster, chosen for each target"}}
+   ] }
+  ] },
+ { "id": "spell-372e2774b43a3341c62d", "name": "Arcane Imbuement", "was": [
+   {"part": "effect-2ef01637fcc6106a2d43", "ruleId": "buff", "quantity": 5}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-ed2964c6290103dbc96c", "effect": {"id": "effect-2ef01637fcc6106a2d43", "ruleId": "buff", "quantity": 1, "description": "+5% minor effect or a faint glow, 1 Step: one item"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-ed2964c6290103dbc96c", "effect": {"id": "effect-2ef01637fcc6106a2d43", "ruleId": "buff", "quantity": 1, "description": "One property, 1 Round: +1 damage, +1 Soak or a use such as light: one item"}},
+     {"kind": "set-duration", "containerId": "calculator-container-ed2964c6290103dbc96c", "duration": {"id": "duration-7b3b9e8fb6e6e7f822e8", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-ed2964c6290103dbc96c", "effect": {"id": "effect-2ef01637fcc6106a2d43", "ruleId": "buff", "quantity": 1, "description": "One property each, 1 Round: +1 damage, +1 Soak or a use such as light: up to 2 items"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-ed2964c6290103dbc96c", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 1, "description": "2 targets"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-ed2964c6290103dbc96c", "effect": {"id": "effect-2ef01637fcc6106a2d43", "ruleId": "buff", "quantity": 2, "description": "Two properties each, up to 1 Day: up to 2 items"}},
+     {"kind": "set-duration", "containerId": "calculator-container-ed2964c6290103dbc96c", "duration": {"id": "duration-7b3b9e8fb6e6e7f822e8", "ruleId": "lingering", "quantity": 1, "description": "Up to 1 Day"}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-ed2964c6290103dbc96c", "effect": {"id": "effect-2ef01637fcc6106a2d43", "ruleId": "buff", "quantity": 4, "description": "Several High Master properties at once, 1 encounter or 1 Day, then they end: one artifact"}},
+     {"kind": "set-duration", "containerId": "calculator-container-ed2964c6290103dbc96c", "duration": {"id": "duration-7b3b9e8fb6e6e7f822e8", "ruleId": "lingering", "quantity": 1, "description": "1 encounter or 1 Day"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-ed2964c6290103dbc96c"}
+   ] }
+  ] },
+ { "id": "spell-aecb7f5757a4677846dc", "name": "Aria of Sacred Union", "was": [
+   {"part": "effect-266d53e01da79e31a5a6", "ruleId": "reveal-detect", "quantity": 1},
+   {"part": "effect-6d6a62738c3a50c3363e", "ruleId": "debuff", "quantity": 1},
+   {"part": "effect-16638899dbe1c33aacb2", "ruleId": "buff", "quantity": 1, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-90cab4a904a33f507b9f", "effect": {"id": "effect-6d6a62738c3a50c3363e", "ruleId": "debuff", "quantity": 3, "description": "−15% to resist social influence, 2 Rounds: enemies in the cone"}},
+   {"kind": "set-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "effect-16638899dbe1c33aacb2", "ruleId": "buff", "quantity": 3, "description": "+3 Soak, 2 Rounds: allies in the cone", "affects": "allies"}},
+   {"kind": "add-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "spell-aecb7f5757a4677846dc-initiative", "quantity": 3, "ruleId": "accelerate-hasten", "description": "+3 Initiative, 2 Rounds: allies in the cone", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-90cab4a904a33f507b9f", "effect": {"id": "effect-6d6a62738c3a50c3363e", "ruleId": "debuff", "quantity": 1, "description": "−5% to resist social influence, 1 Round: enemies in the cone"}},
+     {"kind": "set-duration", "containerId": "calculator-container-90cab4a904a33f507b9f", "duration": {"id": "duration-fdada9a4e99bf10c3b76", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round"}},
+     {"kind": "remove-duration", "containerId": "calculator-container-90cab4a904a33f507b9f", "durationId": "duration-0e496f0912df4282b278"},
+     {"kind": "set-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "effect-16638899dbe1c33aacb2", "ruleId": "buff", "quantity": 1, "description": "+1 Soak, 1 Round: allies in the cone", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "spell-aecb7f5757a4677846dc-initiative", "quantity": 1, "ruleId": "accelerate-hasten", "description": "+1 Initiative, 1 Round: allies in the cone", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "shape": {"id": "calculator-shape-57801d002d4b39945f8d", "ruleId": "cone", "quantity": 0, "description": "Cone 30 ft"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-90cab4a904a33f507b9f", "effect": {"id": "effect-6d6a62738c3a50c3363e", "ruleId": "debuff", "quantity": 2, "description": "−10% to resist social influence, 1 Round: enemies in the cone"}},
+     {"kind": "set-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "effect-16638899dbe1c33aacb2", "ruleId": "buff", "quantity": 2, "description": "+2 Soak, 1 Round: allies in the cone", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "spell-aecb7f5757a4677846dc-initiative", "quantity": 2, "ruleId": "accelerate-hasten", "description": "+2 Initiative, 1 Round: allies in the cone", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "shape": {"id": "calculator-shape-57801d002d4b39945f8d", "ruleId": "cone", "quantity": 3, "description": "Cone 60 ft"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-90cab4a904a33f507b9f", "effect": {"id": "effect-6d6a62738c3a50c3363e", "ruleId": "debuff", "quantity": 3, "description": "−15% to resist social influence, 2 Rounds: enemies in the cone"}},
+     {"kind": "set-duration", "containerId": "calculator-container-90cab4a904a33f507b9f", "duration": {"id": "duration-fdada9a4e99bf10c3b76", "ruleId": "combat-round", "quantity": 0, "description": "2 Combat Rounds"}},
+     {"kind": "add-duration", "containerId": "calculator-container-90cab4a904a33f507b9f", "duration": {"id": "spell-aecb7f5757a4677846dc-duration1", "ruleId": "lingering", "quantity": 3, "description": "Lingers 3 steps"}},
+     {"kind": "set-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "effect-16638899dbe1c33aacb2", "ruleId": "buff", "quantity": 3, "description": "+3 Soak, 2 Rounds: allies in the cone", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "effect": {"id": "spell-aecb7f5757a4677846dc-initiative", "quantity": 3, "ruleId": "accelerate-hasten", "description": "+3 Initiative, 2 Rounds: allies in the cone", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-8ba4b8d8d4509c22340d", "shape": {"id": "calculator-shape-57801d002d4b39945f8d", "ruleId": "cone", "quantity": 6, "description": "Cone 90 ft"}}
+   ] }
+  ] },
+ { "id": "spell-c284e69f0e38e07ee375", "name": "Ballad of Shared Triumph", "was": [
+   {"part": "effect-f02c6192a31b9dcb4e99", "ruleId": "healing", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-e0c02e59059f8f63eacd", "effect": {"id": "effect-f02c6192a31b9dcb4e99", "ruleId": "healing", "quantity": 1, "description": "Once each: up to 4 allies"}},
+   {"kind": "set-multi-target", "containerId": "calculator-container-e0c02e59059f8f63eacd", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 3, "description": "4 targets"}}
+  ], "tiers": [
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-e0c02e59059f8f63eacd", "effect": {"id": "effect-f02c6192a31b9dcb4e99", "ruleId": "healing", "quantity": 2, "description": "Once each: up to 4 allies"}}
+   ] }
+  ] },
+ { "id": "spell-db966e8d47a028cad89e", "name": "Bond of Trust", "was": [
+   {"part": "effect-b4e13e1cbd56db6daeab", "ruleId": "buff", "quantity": 5}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-a28b5eae939d455c42f3", "effect": {"id": "effect-b4e13e1cbd56db6daeab", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Step: 2 allies"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-a28b5eae939d455c42f3", "effect": {"id": "effect-b4e13e1cbd56db6daeab", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Step: 3 allies"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-a28b5eae939d455c42f3", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}}
+   ] }
+  ] },
+ { "id": "spell-952e71be8fc06ac65393", "name": "Carnival of Courage", "was": [
+   {"part": "effect-94c54bb6a1b7f71d5eb7", "ruleId": "buff", "quantity": 10, "affects": "allies"},
+   {"part": "effect-abe4f238e6efaf61fad7", "ruleId": "buff", "quantity": 2, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-2117e82975dcd3bcb679", "effect": {"id": "effect-94c54bb6a1b7f71d5eb7", "ruleId": "buff", "quantity": 2, "description": "+10% resistance, 1 Round: allies in the cone", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "High Master", "changes": [
+     {"kind": "set-shape", "containerId": "calculator-container-2117e82975dcd3bcb679", "shape": {"id": "calculator-shape-09c1eb4d0a367b668856", "ruleId": "cone", "quantity": 2, "description": "Cone 50 ft"}}
+   ] }
+  ] },
+ { "id": "spell-451acc6418472d14ed71", "name": "Chorus of Delight", "was": [
+   {"part": "effect-2abb98d441f70ccb7348", "ruleId": "buff", "quantity": 5, "affects": "allies"},
+   {"part": "effect-84f084a46ca8082c0afa", "ruleId": "accelerate-hasten", "quantity": 1, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-292fc81c0ea754ff7ef9", "effect": {"id": "effect-2abb98d441f70ccb7348", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Round: allies in the radius", "affects": "allies"}},
+   {"kind": "set-effect", "containerId": "calculator-container-292fc81c0ea754ff7ef9", "effect": {"id": "effect-84f084a46ca8082c0afa", "ruleId": "accelerate-hasten", "quantity": 1, "description": "+1 Initiative, 1 Round: allies in the radius", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "Master", "changes": [
+     {"kind": "set-shape", "containerId": "calculator-container-292fc81c0ea754ff7ef9", "shape": {"id": "calculator-shape-4186f2f366430a235d3e", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft"}}
+   ] }
+  ] },
+ { "id": "spell-edeeb7f616a61bd0cdec", "name": "Echo of Resilience", "was": [
+   {"part": "effect-060cc294d5254c54bc01", "ruleId": "healing", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-7de1042140e5ca126120", "effect": {"id": "effect-060cc294d5254c54bc01", "ruleId": "healing", "quantity": 1, "description": "Once each: up to 2 targets"}}
+  ], "tiers": [
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-7de1042140e5ca126120", "effect": {"id": "effect-060cc294d5254c54bc01", "ruleId": "healing", "quantity": 1, "description": "Once each: up to 4 targets"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-7de1042140e5ca126120", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 3, "description": "4 targets"}}
+   ] }
+  ] },
+ { "id": "spell-16f46d0635c8fe2f1395", "name": "Eternal Jubilee", "was": [
+   {"part": "effect-5ccc68eba61064034817", "ruleId": "healing", "quantity": 2},
+   {"part": "effect-0555feaf742bf3a9915d", "ruleId": "counter-cancel", "quantity": 1},
+   {"part": "effect-9eed451889c72909963a", "ruleId": "debuff", "quantity": 1},
+   {"part": "effect-1a5e449a18bc09325fb2", "ruleId": "buff", "quantity": 15, "affects": "allies"},
+   {"part": "spell-16f46d0635c8fe2f1395-part-1", "ruleId": "buff", "quantity": 2, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-5e5889bc9e9c8f396f62", "effect": {"id": "effect-9eed451889c72909963a", "ruleId": "debuff", "quantity": 2, "description": "−10% accuracy and −1 Initiative, 2 Rounds: enemies in the sphere"}},
+   {"kind": "set-duration", "containerId": "calculator-container-5e5889bc9e9c8f396f62", "duration": {"id": "duration-ca06a6540cbd1dbfd7b5", "ruleId": "combat-round", "quantity": 0, "description": "2 Combat Rounds"}},
+   {"kind": "set-duration", "containerId": "calculator-container-5e5889bc9e9c8f396f62", "duration": {"id": "duration-7323489f94f5f31f35b8", "ruleId": "lingering", "quantity": 2, "description": "Lingers 2 steps"}},
+   {"kind": "set-effect", "containerId": "calculator-container-b622117c632ccbfef898", "effect": {"id": "effect-1a5e449a18bc09325fb2", "ruleId": "buff", "quantity": 3, "description": "+15% to all rolls, 2 Rounds: allies in the sphere", "affects": "allies"}},
+   {"kind": "add-effect", "containerId": "calculator-container-b622117c632ccbfef898", "effect": {"id": "spell-16f46d0635c8fe2f1395-initiative", "quantity": 2, "ruleId": "accelerate-hasten", "description": "+2 Initiative, 2 Rounds: allies in the sphere", "affects": "allies"}},
+   {"kind": "add-effect", "containerId": "calculator-container-b622117c632ccbfef898", "effect": {"id": "spell-16f46d0635c8fe2f1395-resistance", "quantity": 2, "ruleId": "buff", "description": "+10% resistance, 2 Rounds: allies in the sphere", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-range", "containerId": "calculator-container-5e5889bc9e9c8f396f62", "rangeRuleId": "unlimited", "rangeDescription": "Unlimited"},
+     {"kind": "set-duration", "containerId": "calculator-container-5e5889bc9e9c8f396f62", "duration": {"id": "duration-ca06a6540cbd1dbfd7b5", "ruleId": "combat-round", "quantity": 0, "description": "3 Combat Rounds"}}
+   ] }
+  ] },
+ { "id": "spell-f0871c8b845d8fcde3b7", "name": "Eternal Vow", "was": [
+   {"part": "effect-86c33af04409eb95ad9a", "ruleId": "debuff", "quantity": 1},
+   {"part": "effect-dd7eaf837c29cee3667a", "ruleId": "counter-cancel", "quantity": 1},
+   {"part": "effect-cc11102404325618ecfa", "ruleId": "buff", "quantity": 15, "affects": "allies"},
+   {"part": "effect-ebecf8ff28b033d96394", "ruleId": "link-bind", "quantity": 1, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-b04e54146baa549aa18d", "effect": {"id": "effect-86c33af04409eb95ad9a", "ruleId": "debuff", "quantity": 3, "description": "−15% to resist social influence, 3 Rounds: enemies in the radius"}},
+   {"kind": "set-effect", "containerId": "calculator-container-b04e54146baa549aa18d", "effect": {"id": "effect-dd7eaf837c29cee3667a", "ruleId": "counter-cancel", "quantity": 1, "description": "Charm and fear can’t be used, 3 Rounds: enemies in the radius"}},
+   {"kind": "set-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "effect-cc11102404325618ecfa", "ruleId": "buff", "quantity": 3, "description": "+15% to all rolls, 3 Rounds: allies in the radius", "affects": "allies"}},
+   {"kind": "set-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "effect-ebecf8ff28b033d96394", "ruleId": "link-bind", "quantity": 1, "description": "The first 2 damage of each strike are shared, 3 Rounds: allies in the radius", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "remove-container", "containerId": "calculator-container-b04e54146baa549aa18d"},
+     {"kind": "set-container-rule", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "containerRuleId": "target"},
+     {"kind": "set-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "effect-cc11102404325618ecfa", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Round: up to 3 allies", "affects": "allies"}},
+     {"kind": "remove-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effectId": "effect-ebecf8ff28b033d96394"},
+     {"kind": "set-range", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "rangeRuleId": "medium", "rangeDescription": "Medium (60 ft)"},
+     {"kind": "set-shape", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1"},
+     {"kind": "add-duration", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "duration": {"id": "spell-f0871c8b845d8fcde3b7-round", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "effect-cc11102404325618ecfa", "ruleId": "buff", "quantity": 2, "description": "+10% to all rolls, 1 Round: allies in the radius", "affects": "allies"}},
+     {"kind": "add-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "spell-f0871c8b845d8fcde3b7-link", "quantity": 1, "ruleId": "link-bind", "description": "The first 2 damage of each strike are shared, 1 Round: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "shape": {"id": "spell-f0871c8b845d8fcde3b7-shape", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1"}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "effect-cc11102404325618ecfa", "ruleId": "buff", "quantity": 3, "description": "+15% to all rolls, 3 Rounds: allies in the radius", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "spell-f0871c8b845d8fcde3b7-link", "quantity": 1, "ruleId": "link-bind", "description": "The first 2 damage of each strike are shared, 3 Rounds: allies in the radius", "affects": "allies"}},
+     {"kind": "add-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "spell-f0871c8b845d8fcde3b7-influence", "quantity": 3, "ruleId": "debuff", "description": "−15% to resist social influence, 3 Rounds: enemies in the radius", "affects": "enemies"}},
+     {"kind": "add-effect", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "effect": {"id": "spell-f0871c8b845d8fcde3b7-ward", "quantity": 1, "ruleId": "counter-cancel", "description": "Charm and fear can’t be used, 3 Rounds: enemies in the radius", "affects": "enemies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "shape": {"id": "spell-f0871c8b845d8fcde3b7-shape", "ruleId": "radius", "quantity": 3, "description": "Radius 40 ft"}},
+     {"kind": "set-duration", "containerId": "calculator-container-bfd5e25e8df5f0fb10f1", "duration": {"id": "spell-f0871c8b845d8fcde3b7-round", "ruleId": "combat-round", "quantity": 0, "description": "3 Combat Rounds"}}
+   ] }
+  ] },
+ { "id": "spell-17d3b9dae5771c2b77d5", "name": "Festival Spark", "was": [
+   {"part": "effect-46f53a076fd5dbb4376b", "ruleId": "buff", "quantity": 1, "affects": "allies"},
+   {"part": "effect-dd7c05916258dbf60f3d", "ruleId": "buff", "quantity": 5, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-c0fbbfb7bf1209e340a5", "effect": {"id": "effect-dd7c05916258dbf60f3d", "ruleId": "buff", "quantity": 1, "description": "+5% resistance, 1 Round: allies in the cone", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "Master", "changes": [
+     {"kind": "set-shape", "containerId": "calculator-container-c0fbbfb7bf1209e340a5", "shape": {"id": "calculator-shape-20b01d0240c1d14c0451", "ruleId": "cone", "quantity": 1, "description": "Cone 40 ft"}}
+   ] }
+  ] },
+ { "id": "spell-6f61ce07cc89fa0b0999", "name": "Flaming Dart", "was": [
+   {"part": "effect-0795c70664865d232897", "ruleId": "damage", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "effect": {"id": "effect-0795c70664865d232897", "ruleId": "damage", "quantity": 1, "description": "Once: one target", "damageType": "Fire"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-range", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "rangeRuleId": "short", "rangeDescription": "30 ft"},
+     {"kind": "add-modifier", "modifier": {"id": "spell-6f61ce07cc89fa0b0999-per-success", "ruleId": "per-success-assignment", "quantity": 1, "description": "Each success counts"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "effect": {"id": "effect-0795c70664865d232897", "ruleId": "damage", "quantity": 2, "description": "Once each: up to 3 targets, one dart each", "damageType": "Fire"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "effect": {"id": "effect-0795c70664865d232897", "ruleId": "damage", "quantity": 2, "description": "Once each: up to 5 targets, one dart each", "damageType": "Fire"}},
+     {"kind": "set-range", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "rangeRuleId": "medium", "rangeDescription": "60 ft"},
+     {"kind": "set-multi-target", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 4, "description": "5 targets"}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "effect": {"id": "effect-0795c70664865d232897", "ruleId": "damage", "quantity": 3, "description": "Once each: 7 darts, at different targets or several at one", "damageType": "Fire"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-78a10fe232d2cd32b2b5", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 6, "description": "7 targets"}}
+   ] }
+  ] },
+ { "id": "spell-bb7e5b202daeccb05291", "name": "Gentle Reprieve", "was": [
+   {"part": "effect-16d2d2c8c7d6a7adeb2b", "ruleId": "healing", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-8eb4a205f1af4fbaf4a4", "effect": {"id": "effect-16d2d2c8c7d6a7adeb2b", "ruleId": "healing", "quantity": 1, "description": "Once: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-8eb4a205f1af4fbaf4a4", "effect": {"id": "effect-16d2d2c8c7d6a7adeb2b", "ruleId": "healing", "quantity": 2, "description": "Once: one target"}}
+   ] }
+  ] },
+ { "id": "spell-42c3aafa2cea0c5f8d20", "name": "Gust of Renewal", "was": [
+   {"part": "effect-9a3b241fe6eb37be56f8", "ruleId": "push", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-1e95fc6b74f6676efe71", "effect": {"id": "effect-9a3b241fe6eb37be56f8", "ruleId": "push", "quantity": 1, "description": "10 ft away: one target beside the caster"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "remove-container", "containerId": "calculator-container-1e95fc6b74f6676efe71"},
+     {"kind": "add-container", "container": {"id": "spell-42c3aafa2cea0c5f8d20-target", "containerRuleId": "target", "rangeRuleId": "melee-reach", "rangeDescription": "Beside the caster", "effects": [{"id": "spell-42c3aafa2cea0c5f8d20-clear", "ruleId": "counter-cancel", "quantity": 1, "description": "Fog and smoke are blown away"}], "durations": [{"id": "spell-42c3aafa2cea0c5f8d20-once", "ruleId": "instantaneous", "quantity": 0, "description": "Instantaneous"}], "modifiers": [], "children": [{"id": "spell-42c3aafa2cea0c5f8d20-control", "containerRuleId": "control", "rangeDescription": "", "effects": [{"id": "spell-42c3aafa2cea0c5f8d20-push", "quantity": 1, "ruleId": "push", "description": "20 ft away: up to 2 targets"}], "durations": [], "modifiers": [], "children": []}], "multiTarget": {"ruleId": "multi-target", "additionalTargets": 1, "description": "2 targets"}}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-container-rule", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-clear", "ruleId": "counter-cancel", "quantity": 1, "description": "Fog and smoke are blown away, and projectiles are disrupted: in the cone"}},
+     {"kind": "set-range", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "rangeRuleId": "self", "rangeDescription": "From the caster"},
+     {"kind": "set-shape", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "shape": {"id": "spell-42c3aafa2cea0c5f8d20-shape", "ruleId": "cone", "quantity": 0, "description": "Cone 30 ft"}},
+     {"kind": "set-multi-target", "containerId": "spell-42c3aafa2cea0c5f8d20-target"},
+     {"kind": "set-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-control", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-push", "quantity": 1, "ruleId": "push", "description": "20 ft away: everyone in the cone"}},
+     {"kind": "add-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-control", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-down", "quantity": 1, "ruleId": "knockdown", "description": "Roll to stay standing: everyone in the cone"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-clear", "ruleId": "counter-cancel", "quantity": 1, "description": "Fires go out, fog and smoke are blown away, and projectiles are disrupted: in the cone"}},
+     {"kind": "add-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-aim", "quantity": 2, "ruleId": "debuff", "description": "−10% accuracy: everyone in the cone"}},
+     {"kind": "set-shape", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "shape": {"id": "spell-42c3aafa2cea0c5f8d20-shape", "ruleId": "cone", "quantity": 3, "description": "Cone 60 ft"}},
+     {"kind": "set-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-control", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-push", "quantity": 1, "ruleId": "push", "description": "Hurled away, up to medium size: everyone in the cone"}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "add-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-uproot", "quantity": 1, "ruleId": "create-destroy-major", "description": "Trees and structures are torn out, and nobody sees well on the battlefield"}},
+     {"kind": "set-shape", "containerId": "spell-42c3aafa2cea0c5f8d20-target", "shape": {"id": "spell-42c3aafa2cea0c5f8d20-shape", "ruleId": "cone", "quantity": 9, "description": "Cone 120 ft"}},
+     {"kind": "set-effect", "containerId": "spell-42c3aafa2cea0c5f8d20-control", "effect": {"id": "spell-42c3aafa2cea0c5f8d20-push", "quantity": 1, "ruleId": "push", "description": "Launched away, large creatures too: everyone in the cone"}}
+   ] }
+  ] },
+ { "id": "spell-102e97e0b43f8eb2963e", "name": "Harmony’s Embrace", "was": [
+   {"part": "effect-ab5714ee239a5806391b", "ruleId": "buff", "quantity": 5}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "effect-ab5714ee239a5806391b", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Step: 3 allies"}},
+   {"kind": "add-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "spell-102e97e0b43f8eb2963e-initiative", "quantity": 1, "ruleId": "accelerate-hasten", "description": "+1 Initiative, 1 Step: 3 allies"}}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "effect-ab5714ee239a5806391b", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Step: 2 allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "spell-102e97e0b43f8eb2963e-initiative", "quantity": 1, "ruleId": "accelerate-hasten", "description": "+1 Initiative, 1 Step: 2 allies"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 1, "description": "2 targets"}}
+   ] },
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "effect-ab5714ee239a5806391b", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Step: 3 allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "spell-102e97e0b43f8eb2963e-initiative", "quantity": 1, "ruleId": "accelerate-hasten", "description": "+1 Initiative, 1 Step: 3 allies"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "effect-ab5714ee239a5806391b", "ruleId": "buff", "quantity": 2, "description": "+10% to all rolls, 1 Step: allies in the radius", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "effect": {"id": "spell-102e97e0b43f8eb2963e-initiative", "quantity": 2, "ruleId": "accelerate-hasten", "description": "+2 Initiative, 1 Step: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-64b0f86c50a5a3c017d3", "shape": {"id": "spell-102e97e0b43f8eb2963e-shape", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-64b0f86c50a5a3c017d3"}
+   ] }
+  ] },
+ { "id": "spell-795838f9d9a997608d13", "name": "Healing Chorus", "was": [
+   {"part": "effect-582693f4dc3ab183ae28", "ruleId": "healing", "quantity": 4, "affects": "allies"}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-8b73e928c1fe683799a3", "effect": {"id": "effect-582693f4dc3ab183ae28", "ruleId": "healing", "quantity": 2, "description": "Once: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-8b73e928c1fe683799a3", "shape": {"id": "calculator-shape-06267a0a5f4ab118b140", "ruleId": "radius", "quantity": 0, "description": "Radius 10 ft"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-8b73e928c1fe683799a3", "effect": {"id": "effect-582693f4dc3ab183ae28", "ruleId": "healing", "quantity": 4, "description": "Once: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-8b73e928c1fe683799a3", "shape": {"id": "calculator-shape-06267a0a5f4ab118b140", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-8b73e928c1fe683799a3", "effect": {"id": "effect-582693f4dc3ab183ae28", "ruleId": "healing", "quantity": 6, "description": "Once: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-8b73e928c1fe683799a3", "shape": {"id": "calculator-shape-06267a0a5f4ab118b140", "ruleId": "radius", "quantity": 2, "description": "Radius 30 ft"}}
+   ] }
+  ] },
+ { "id": "spell-636891a1a6f1e53c7566", "name": "Heart’s Influence", "was": [
+   {"part": "effect-38eba2e7bfab49b0c546", "ruleId": "buff", "quantity": 5}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "effect-38eba2e7bfab49b0c546", "ruleId": "buff", "quantity": 1, "description": "+5% morale and resistance to fear, 1 Step: one ally"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "effect-38eba2e7bfab49b0c546", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls or +1 to an Attribute, 1 Round: up to 3 allies. Or −5% to all rolls: one enemy"}},
+     {"kind": "set-duration", "containerId": "calculator-container-3a453651641f041a9b79", "duration": {"id": "duration-109e36c7fa7e690c1d54", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-3a453651641f041a9b79", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-3a453651641f041a9b79", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "effect-38eba2e7bfab49b0c546", "ruleId": "buff", "quantity": 1, "description": "+1 to an Attribute, 1 Round: allies in the radius", "affects": "allies"}},
+     {"kind": "add-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "spell-636891a1a6f1e53c7566-dread", "quantity": 1, "ruleId": "debuff", "description": "−1 to an Attribute, 1 Round: enemies in the radius", "affects": "enemies"}},
+     {"kind": "set-range", "containerId": "calculator-container-3a453651641f041a9b79", "rangeRuleId": "self", "rangeDescription": "Around the caster"},
+     {"kind": "set-shape", "containerId": "calculator-container-3a453651641f041a9b79", "shape": {"id": "spell-636891a1a6f1e53c7566-shape", "ruleId": "radius", "quantity": 0, "description": "Radius 10 ft"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-3a453651641f041a9b79"}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "effect-38eba2e7bfab49b0c546", "ruleId": "buff", "quantity": 2, "description": "+10% to all rolls, 2 Rounds, if the caster chooses this: allies in the radius", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "spell-636891a1a6f1e53c7566-dread", "quantity": 1, "ruleId": "debuff", "description": "−1 to an Attribute, 2 Rounds: enemies in the radius", "affects": "enemies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-3a453651641f041a9b79", "shape": {"id": "spell-636891a1a6f1e53c7566-shape", "ruleId": "radius", "quantity": 2, "description": "Radius 30 ft"}},
+     {"kind": "set-duration", "containerId": "calculator-container-3a453651641f041a9b79", "duration": {"id": "duration-109e36c7fa7e690c1d54", "ruleId": "combat-round", "quantity": 0, "description": "2 Combat Rounds"}},
+     {"kind": "add-container", "parentContainerId": "calculator-container-3a453651641f041a9b79", "container": {"id": "spell-636891a1a6f1e53c7566-control", "containerRuleId": "control", "rangeDescription": "", "effects": [{"id": "spell-636891a1a6f1e53c7566-daze", "quantity": 1, "ruleId": "stun-daze", "description": "1 Step after a failed Will roll, if the caster chooses this instead: enemies in the radius", "affects": "enemies"}], "durations": [], "modifiers": [], "children": []}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "effect-38eba2e7bfab49b0c546", "ruleId": "buff", "quantity": 3, "description": "+15% to all rolls and no fear, 2 Rounds: allies in the sphere", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-3a453651641f041a9b79", "effect": {"id": "spell-636891a1a6f1e53c7566-dread", "quantity": 3, "ruleId": "debuff", "description": "−15% to all rolls, 2 Rounds: enemies in the sphere", "affects": "enemies"}},
+     {"kind": "set-range", "containerId": "calculator-container-3a453651641f041a9b79", "rangeRuleId": "line-of-sight", "rangeDescription": "Line of Sight"},
+     {"kind": "set-shape", "containerId": "calculator-container-3a453651641f041a9b79", "shape": {"id": "spell-636891a1a6f1e53c7566-shape", "ruleId": "sphere-cube-zone", "quantity": 0, "description": "Sphere 100 ft"}},
+     {"kind": "set-effect", "containerId": "spell-636891a1a6f1e53c7566-control", "effect": {"id": "spell-636891a1a6f1e53c7566-daze", "quantity": 1, "ruleId": "immobilize", "description": "From despair, when the G.O.D. says so: enemies in the sphere", "affects": "enemies"}}
+   ] }
+  ] },
+ { "id": "spell-30da9afc3ed3ac9dc2c0", "name": "Heart’s Whisper", "was": [
+   {"part": "effect-179107a1c1dc00e66265", "ruleId": "healing", "quantity": 1},
+   {"part": "effect-cf05c95b0a093e55f365", "ruleId": "debuff", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-db6dacf6540c31a51525", "effect": {"id": "effect-179107a1c1dc00e66265", "ruleId": "healing", "quantity": 1, "description": "Once: one target"}},
+   {"kind": "set-effect", "containerId": "calculator-container-db6dacf6540c31a51525", "effect": {"id": "effect-cf05c95b0a093e55f365", "ruleId": "debuff", "quantity": 1, "description": "Ends one minor shaken or fear condition: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-db6dacf6540c31a51525", "effect": {"id": "effect-179107a1c1dc00e66265", "ruleId": "healing", "quantity": 1, "description": "Once each: up to 2 targets"}},
+     {"kind": "set-effect", "containerId": "calculator-container-db6dacf6540c31a51525", "effect": {"id": "effect-cf05c95b0a093e55f365", "ruleId": "debuff", "quantity": 1, "description": "Ends one minor shaken or fear condition each: up to 2 targets"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-db6dacf6540c31a51525", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 1, "description": "2 targets"}}
+   ] }
+  ] },
+ { "id": "spell-52943a201adce9970c9d", "name": "Joyful Guard", "was": [
+   {"part": "effect-566c74c9fbba41082ead", "ruleId": "buff", "quantity": 5}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-741b8676fc4086a217fb", "effect": {"id": "effect-566c74c9fbba41082ead", "ruleId": "buff", "quantity": 1, "description": "+5% resistance, 1 Step: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-741b8676fc4086a217fb", "effect": {"id": "effect-566c74c9fbba41082ead", "ruleId": "buff", "quantity": 1, "description": "+5% resistance, 1 Step: up to 2 targets"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-741b8676fc4086a217fb", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 1, "description": "2 targets"}}
+   ] }
+  ] },
+ { "id": "spell-76f3d87840a64e056659", "name": "Mending Serenade", "was": [
+   {"part": "effect-1b4ceff979b0c8e56701", "ruleId": "healing", "quantity": 2, "affects": "allies"}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-f4b78ef3bc8317097ea4", "containerRuleId": "target"},
+     {"kind": "set-effect", "containerId": "calculator-container-f4b78ef3bc8317097ea4", "effect": {"id": "effect-1b4ceff979b0c8e56701", "ruleId": "healing", "quantity": 1, "description": "Once: one ally", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-f4b78ef3bc8317097ea4"}
+   ] },
+   { "level": "Novice", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-f4b78ef3bc8317097ea4", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "calculator-container-f4b78ef3bc8317097ea4", "effect": {"id": "effect-1b4ceff979b0c8e56701", "ruleId": "healing", "quantity": 2, "description": "Once: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-f4b78ef3bc8317097ea4", "shape": {"id": "spell-76f3d87840a64e056659-shape", "ruleId": "radius", "quantity": 0, "description": "Radius 10 ft"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-f4b78ef3bc8317097ea4", "effect": {"id": "effect-1b4ceff979b0c8e56701", "ruleId": "healing", "quantity": 4, "description": "Once: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-f4b78ef3bc8317097ea4", "shape": {"id": "spell-76f3d87840a64e056659-shape", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft"}}
+   ] }
+  ] },
+ { "id": "spell-35b91ab1a34ba406307a", "name": "Radiant Harmony", "was": [
+   {"part": "effect-903db0355d8625114ed6", "ruleId": "buff", "quantity": 10, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-719fe5bd14eeb57a48b6", "effect": {"id": "effect-903db0355d8625114ed6", "ruleId": "buff", "quantity": 2, "description": "+10% to all rolls, 1 Round: allies in the radius", "affects": "allies"}},
+   {"kind": "add-effect", "containerId": "calculator-container-719fe5bd14eeb57a48b6", "effect": {"id": "spell-35b91ab1a34ba406307a-initiative", "quantity": 2, "ruleId": "accelerate-hasten", "description": "+2 Initiative, 1 Round: allies in the radius", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "High Master", "changes": [
+     {"kind": "set-duration", "containerId": "calculator-container-719fe5bd14eeb57a48b6", "duration": {"id": "duration-afbbe604d39c5531aeb0", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round"}},
+     {"kind": "add-duration", "containerId": "calculator-container-719fe5bd14eeb57a48b6", "duration": {"id": "spell-35b91ab1a34ba406307a-duration1", "ruleId": "lingering", "quantity": 2, "description": "Lingers 2 steps"}}
+   ] }
+  ] },
+ { "id": "spell-cbb5aafd50be0dc522f9", "name": "Revelation Aria", "was": [
+   {"part": "effect-448ad5c9d344ff6a623b", "ruleId": "reveal-detect", "quantity": 1},
+   {"part": "effect-dc038cb3882c4468dd78", "ruleId": "debuff", "quantity": 1, "affects": "enemies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-ab8cd9ec8f08982de544", "effect": {"id": "effect-448ad5c9d344ff6a623b", "ruleId": "reveal-detect", "quantity": 1, "description": "Surface emotions: everyone in the radius"}},
+   {"kind": "set-effect", "containerId": "calculator-container-ab8cd9ec8f08982de544", "effect": {"id": "effect-dc038cb3882c4468dd78", "ruleId": "debuff", "quantity": 2, "description": "−10% to resist social influence: enemies in the radius", "affects": "enemies"}}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-ab8cd9ec8f08982de544", "effect": {"id": "effect-dc038cb3882c4468dd78", "ruleId": "debuff", "quantity": 1, "description": "−5% to resist social influence: enemies in the radius", "affects": "enemies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-ab8cd9ec8f08982de544", "shape": {"id": "calculator-shape-7a782dd7a867cabaa1cb", "ruleId": "radius", "quantity": 0, "description": "Radius 10 ft"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-ab8cd9ec8f08982de544", "effect": {"id": "effect-dc038cb3882c4468dd78", "ruleId": "debuff", "quantity": 2, "description": "−10% to resist social influence: enemies in the radius", "affects": "enemies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-ab8cd9ec8f08982de544", "shape": {"id": "calculator-shape-7a782dd7a867cabaa1cb", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-ab8cd9ec8f08982de544", "effect": {"id": "effect-dc038cb3882c4468dd78", "ruleId": "debuff", "quantity": 3, "description": "−15% to resist social influence: enemies in the radius", "affects": "enemies"}},
+     {"kind": "set-range", "containerId": "calculator-container-ab8cd9ec8f08982de544", "rangeRuleId": "line-of-sight", "rangeDescription": "Line of Sight"},
+     {"kind": "set-shape", "containerId": "calculator-container-ab8cd9ec8f08982de544", "shape": {"id": "calculator-shape-7a782dd7a867cabaa1cb", "ruleId": "radius", "quantity": 4, "description": "Radius 50 ft"}}
+   ] }
+  ] },
+ { "id": "spell-6d0550581de9fb898c2f", "name": "Revelation of Hearts", "was": [
+   {"part": "effect-b21013aefc10e59e4dd0", "ruleId": "reveal-detect", "quantity": 1},
+   {"part": "effect-44bc9d1deb0006c13a82", "ruleId": "debuff", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-2eacd11bd72da60736a9", "effect": {"id": "effect-b21013aefc10e59e4dd0", "ruleId": "reveal-detect", "quantity": 1, "description": "Surface emotions: everyone in the cone"}},
+   {"kind": "set-effect", "containerId": "calculator-container-2eacd11bd72da60736a9", "effect": {"id": "effect-44bc9d1deb0006c13a82", "ruleId": "debuff", "quantity": 1, "description": "−5% to resist social influence, 1 Step: everyone in the cone"}}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-2eacd11bd72da60736a9", "containerRuleId": "target"},
+     {"kind": "set-effect", "containerId": "calculator-container-2eacd11bd72da60736a9", "effect": {"id": "effect-b21013aefc10e59e4dd0", "ruleId": "reveal-detect", "quantity": 1, "description": "Surface emotions: one target"}},
+     {"kind": "set-effect", "containerId": "calculator-container-2eacd11bd72da60736a9", "effect": {"id": "effect-44bc9d1deb0006c13a82", "ruleId": "debuff", "quantity": 1, "description": "−5% to resist social influence, 1 Step: one target"}},
+     {"kind": "set-shape", "containerId": "calculator-container-2eacd11bd72da60736a9"}
+   ] },
+   { "level": "Novice", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-2eacd11bd72da60736a9", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "calculator-container-2eacd11bd72da60736a9", "effect": {"id": "effect-b21013aefc10e59e4dd0", "ruleId": "reveal-detect", "quantity": 1, "description": "Surface emotions: everyone in the cone"}},
+     {"kind": "set-effect", "containerId": "calculator-container-2eacd11bd72da60736a9", "effect": {"id": "effect-44bc9d1deb0006c13a82", "ruleId": "debuff", "quantity": 1, "description": "−5% to resist social influence, 1 Step: everyone in the cone"}},
+     {"kind": "set-shape", "containerId": "calculator-container-2eacd11bd72da60736a9", "shape": {"id": "spell-6d0550581de9fb898c2f-shape", "ruleId": "cone", "quantity": 0, "description": "Cone 30 ft"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-2eacd11bd72da60736a9", "effect": {"id": "effect-44bc9d1deb0006c13a82", "ruleId": "debuff", "quantity": 2, "description": "−10% to resist social influence, 1 Step: everyone in the cone"}},
+     {"kind": "set-shape", "containerId": "calculator-container-2eacd11bd72da60736a9", "shape": {"id": "spell-6d0550581de9fb898c2f-shape", "ruleId": "cone", "quantity": 1, "description": "Cone 40 ft"}}
+   ] }
+  ] },
+ { "id": "spell-f697b5d3647f294ca287", "name": "Revelry Unending", "was": [
+   {"part": "effect-4f0e3e09e3f32406cf42", "ruleId": "spatial-bubble", "quantity": 1},
+   {"part": "effect-c4850816f19e74273b85", "ruleId": "buff", "quantity": 2},
+   {"part": "effect-6020e31628c4de6cdbb5", "ruleId": "buff", "quantity": 10},
+   {"part": "effect-da7971881b29dbfad33b", "ruleId": "accelerate-hasten", "quantity": 1},
+   {"part": "effect-a957393178e0ff671deb", "ruleId": "healing", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-902d93d81b37ddfab2ec", "effect": {"id": "effect-6020e31628c4de6cdbb5", "ruleId": "buff", "quantity": 2, "description": "+10% resistance, 1 Round: allies in the area"}},
+   {"kind": "set-effect", "containerId": "calculator-container-902d93d81b37ddfab2ec", "effect": {"id": "effect-da7971881b29dbfad33b", "ruleId": "accelerate-hasten", "quantity": 1, "description": "+1 Initiative, 1 Round: allies in the area"}}
+  ], "tiers": [
+   { "level": "Grand Master", "changes": [
+     {"kind": "add-container", "parentContainerId": "calculator-container-0b414ec4f0fbc6374e9f", "container": {"id": "spell-f697b5d3647f294ca287-control", "containerRuleId": "control", "rangeDescription": "", "effects": [{"id": "spell-f697b5d3647f294ca287-push", "quantity": 1, "ruleId": "push", "description": "10 ft, for a better place: allies in the area", "affects": "allies"}, {"id": "spell-f697b5d3647f294ca287-pull", "quantity": 1, "ruleId": "pull", "description": "10 ft, for a better place: allies in the area", "affects": "allies"}], "durations": [], "modifiers": [], "children": []}},
+     {"kind": "set-effect", "containerId": "calculator-container-902d93d81b37ddfab2ec", "effect": {"id": "effect-a957393178e0ff671deb", "ruleId": "healing", "quantity": 2, "description": "Healing"}}
+   ] }
+  ] },
+ { "id": "spell-5ec209b3c221836986cb", "name": "Soul’s Whisper", "was": [
+   {"part": "effect-bd89731e4e16bc62c4eb", "ruleId": "reveal-detect", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-2642fb8ca77a47b9da98", "effect": {"id": "effect-bd89731e4e16bc62c4eb", "ruleId": "reveal-detect", "quantity": 1, "description": "Whether there is a soul, and a faint sense of its life: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-2642fb8ca77a47b9da98", "effect": {"id": "effect-bd89731e4e16bc62c4eb", "ruleId": "reveal-detect", "quantity": 1, "description": "Whether there is a soul, how strong it is, its mood (calm, anger or fear) and simple bindings: one target"}},
+     {"kind": "set-range", "containerId": "calculator-container-2642fb8ca77a47b9da98", "rangeRuleId": "short", "rangeDescription": "30 ft"}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-2642fb8ca77a47b9da98", "effect": {"id": "effect-bd89731e4e16bc62c4eb", "ruleId": "reveal-detect", "quantity": 1, "description": "All of that, and one short question to a willing spirit, or after an opposed Resolve roll. It can’t be forced: one target"}},
+     {"kind": "add-duration", "containerId": "calculator-container-2642fb8ca77a47b9da98", "duration": {"id": "spell-5ec209b3c221836986cb-duration0", "ruleId": "combat-step", "quantity": 0, "description": "1 Combat Step"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-2642fb8ca77a47b9da98", "effect": {"id": "effect-bd89731e4e16bc62c4eb", "ruleId": "reveal-detect", "quantity": 1, "description": "All of that. The caster’s soul looks out from a point within 60 ft for 1 Round and reads soul echoes in places marked not long ago"}},
+     {"kind": "set-range", "containerId": "calculator-container-2642fb8ca77a47b9da98", "rangeRuleId": "medium", "rangeDescription": "60 ft"},
+     {"kind": "set-duration", "containerId": "calculator-container-2642fb8ca77a47b9da98", "duration": {"id": "spell-5ec209b3c221836986cb-duration0", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round"}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-2642fb8ca77a47b9da98", "effect": {"id": "effect-bd89731e4e16bc62c4eb", "ruleId": "reveal-detect", "quantity": 1, "description": "All of that. Full astral projection for 1 Round: meets astral beings and travels along known soul links in sight. The body is helpless until the soul returns"}},
+     {"kind": "set-range", "containerId": "calculator-container-2642fb8ca77a47b9da98", "rangeRuleId": "line-of-sight", "rangeDescription": "Line of Sight"}
+   ] }
+  ] },
+ { "id": "spell-d3dfa5029549938cce2d", "name": "Spark of Laughter", "was": [
+   {"part": "effect-7165c5eb85a27fbced05", "ruleId": "buff", "quantity": 5}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-2d6f95306bf20acce626", "effect": {"id": "effect-7165c5eb85a27fbced05", "ruleId": "buff", "quantity": 1, "description": "+5% accuracy, 1 Step: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-2d6f95306bf20acce626", "effect": {"id": "effect-7165c5eb85a27fbced05", "ruleId": "buff", "quantity": 2, "description": "+10% accuracy, 1 Step: up to 2 targets"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-2d6f95306bf20acce626", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 1, "description": "2 targets"}}
+   ] }
+  ] },
+ { "id": "spell-26999eac19c6e9b72a71", "name": "Steal the Smile", "was": [
+   {"part": "effect-e27e67118c57a2940bc3", "ruleId": "debuff", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-5c9bf62480c8dd2ab8fa", "effect": {"id": "effect-e27e67118c57a2940bc3", "ruleId": "debuff", "quantity": 1, "description": "−5% to all rolls, 1 Step: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-5c9bf62480c8dd2ab8fa", "effect": {"id": "effect-e27e67118c57a2940bc3", "ruleId": "debuff", "quantity": 2, "description": "−10% to all rolls, 1 Step: one target"}}
+   ] }
+  ] },
+ { "id": "spell-f277efe5769aa5becfe5", "name": "Stone Pebble", "was": [
+   {"part": "effect-0efb19163b17b5307014", "ruleId": "damage", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-002e046e95882e1f2ee9", "effect": {"id": "effect-0efb19163b17b5307014", "ruleId": "damage", "quantity": 1, "description": "Once: one target", "damageType": "Blunt"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-range", "containerId": "calculator-container-002e046e95882e1f2ee9", "rangeRuleId": "short", "rangeDescription": "30 ft"},
+     {"kind": "add-modifier", "modifier": {"id": "spell-f277efe5769aa5becfe5-per-success", "ruleId": "per-success-assignment", "quantity": 1, "description": "Each success counts"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-002e046e95882e1f2ee9", "effect": {"id": "effect-0efb19163b17b5307014", "ruleId": "damage", "quantity": 2, "description": "Once each: up to 3 targets", "damageType": "Blunt"}},
+     {"kind": "set-range", "containerId": "calculator-container-002e046e95882e1f2ee9", "rangeRuleId": "medium", "rangeDescription": "60 ft"},
+     {"kind": "set-multi-target", "containerId": "calculator-container-002e046e95882e1f2ee9", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-002e046e95882e1f2ee9", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "calculator-container-002e046e95882e1f2ee9", "effect": {"id": "effect-0efb19163b17b5307014", "ruleId": "damage", "quantity": 3, "description": "Once: everyone in the radius", "damageType": "Blunt"}},
+     {"kind": "set-range", "containerId": "calculator-container-002e046e95882e1f2ee9", "rangeRuleId": "long", "rangeDescription": "120 ft"},
+     {"kind": "set-shape", "containerId": "calculator-container-002e046e95882e1f2ee9", "shape": {"id": "spell-f277efe5769aa5becfe5-shape", "ruleId": "radius", "quantity": 0, "description": "Radius 10 ft"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-002e046e95882e1f2ee9"},
+     {"kind": "add-container", "parentContainerId": "calculator-container-002e046e95882e1f2ee9", "container": {"id": "spell-f277efe5769aa5becfe5-control", "containerRuleId": "control", "rangeDescription": "", "effects": [{"id": "spell-f277efe5769aa5becfe5-down", "quantity": 1, "ruleId": "knockdown", "description": "May be knocked down: everyone in the radius"}], "durations": [], "modifiers": [], "children": []}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-002e046e95882e1f2ee9", "effect": {"id": "effect-0efb19163b17b5307014", "ruleId": "damage", "quantity": 5, "description": "Once: everyone in the sphere. The ground shatters", "damageType": "Blunt"}},
+     {"kind": "set-range", "containerId": "calculator-container-002e046e95882e1f2ee9", "rangeRuleId": "line-of-sight", "rangeDescription": "Line of Sight"},
+     {"kind": "set-shape", "containerId": "calculator-container-002e046e95882e1f2ee9", "shape": {"id": "spell-f277efe5769aa5becfe5-shape", "ruleId": "sphere-cube-zone", "quantity": 0, "description": "Sphere 30 ft"}},
+     {"kind": "set-effect", "containerId": "spell-f277efe5769aa5becfe5-control", "effect": {"id": "spell-f277efe5769aa5becfe5-down", "quantity": 1, "ruleId": "knockdown", "description": "May be knocked down: everyone in the sphere"}}
+   ] }
+  ] },
+ { "id": "spell-40ee7b1610b434667fd5", "name": "Symphony of Devotion", "was": [
+   {"part": "effect-9fb70da8aecad64db549", "ruleId": "buff", "quantity": 10, "affects": "allies"}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "effect-9fb70da8aecad64db549", "ruleId": "buff", "quantity": 2, "description": "+10% to all rolls, 1 Round: allies in the radius", "affects": "allies"}},
+   {"kind": "add-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "spell-40ee7b1610b434667fd5-initiative", "quantity": 2, "ruleId": "accelerate-hasten", "description": "+2 Initiative, 1 Round: allies in the radius", "affects": "allies"}}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-c90fa732f03cb69faa48", "containerRuleId": "target"},
+     {"kind": "set-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "effect-9fb70da8aecad64db549", "ruleId": "buff", "quantity": 1, "description": "+5% to all rolls, 1 Step: 3 allies", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "spell-40ee7b1610b434667fd5-initiative", "quantity": 1, "ruleId": "accelerate-hasten", "description": "+1 Initiative, 1 Step: 3 allies", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-c90fa732f03cb69faa48"},
+     {"kind": "set-duration", "containerId": "calculator-container-c90fa732f03cb69faa48", "duration": {"id": "duration-e25b7ca0bc77f1324c4e", "ruleId": "combat-step", "quantity": 0, "description": "1 Combat Step"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-c90fa732f03cb69faa48", "multiTarget": {"ruleId": "multi-target", "additionalTargets": 2, "description": "3 targets"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-container-rule", "containerId": "calculator-container-c90fa732f03cb69faa48", "containerRuleId": "aoe"},
+     {"kind": "set-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "effect-9fb70da8aecad64db549", "ruleId": "buff", "quantity": 2, "description": "+10% to all rolls, 1 Round: allies in the radius", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "spell-40ee7b1610b434667fd5-initiative", "quantity": 2, "ruleId": "accelerate-hasten", "description": "+2 Initiative, 1 Round: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-c90fa732f03cb69faa48", "shape": {"id": "spell-40ee7b1610b434667fd5-shape", "ruleId": "radius", "quantity": 1, "description": "Radius 20 ft"}},
+     {"kind": "set-duration", "containerId": "calculator-container-c90fa732f03cb69faa48", "duration": {"id": "duration-e25b7ca0bc77f1324c4e", "ruleId": "combat-round", "quantity": 0, "description": "1 Combat Round"}},
+     {"kind": "set-multi-target", "containerId": "calculator-container-c90fa732f03cb69faa48"}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "effect-9fb70da8aecad64db549", "ruleId": "buff", "quantity": 3, "description": "+15% to all rolls, 1 Round: allies in the radius", "affects": "allies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-c90fa732f03cb69faa48", "effect": {"id": "spell-40ee7b1610b434667fd5-initiative", "quantity": 3, "ruleId": "accelerate-hasten", "description": "+3 Initiative, 1 Round: allies in the radius", "affects": "allies"}},
+     {"kind": "set-shape", "containerId": "calculator-container-c90fa732f03cb69faa48", "shape": {"id": "spell-40ee7b1610b434667fd5-shape", "ruleId": "radius", "quantity": 3, "description": "Radius 40 ft"}}
+   ] }
+  ] },
+ { "id": "spell-e791acc85f35a8af6493", "name": "Symphony of Exultation", "was": [
+   {"part": "effect-f64ad1c53902d28f261e", "ruleId": "buff", "quantity": 15, "affects": "allies"},
+   {"part": "effect-11550aa5ad5d226657e4", "ruleId": "accelerate-hasten", "quantity": 1, "affects": "allies"},
+   {"part": "effect-23f2b2c45ea286f3aeb6", "ruleId": "buff", "quantity": 2, "affects": "allies"},
+   {"part": "effect-6d1d2cc8fc705fbaebc6", "ruleId": "buff", "quantity": 10, "affects": "allies"},
+   {"part": "effect-e8ec1c8a87658f1187ca", "ruleId": "counter-cancel", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-b4476c82391b328417e1", "effect": {"id": "effect-f64ad1c53902d28f261e", "ruleId": "buff", "quantity": 3, "description": "+15% to all rolls, 1 Round: allies in the radius", "affects": "allies"}},
+   {"kind": "set-effect", "containerId": "calculator-container-b4476c82391b328417e1", "effect": {"id": "effect-11550aa5ad5d226657e4", "ruleId": "accelerate-hasten", "quantity": 2, "description": "+2 Initiative, 1 Round: allies in the radius", "affects": "allies"}},
+   {"kind": "set-effect", "containerId": "calculator-container-b4476c82391b328417e1", "effect": {"id": "effect-6d1d2cc8fc705fbaebc6", "ruleId": "buff", "quantity": 2, "description": "+10% resistance, 1 Round: allies in the radius", "affects": "allies"}},
+   {"kind": "set-effect", "containerId": "calculator-container-4f0c4ec855454844c97d", "effect": {"id": "effect-e8ec1c8a87658f1187ca", "ruleId": "counter-cancel", "quantity": 1, "description": "Ends one fear or despair effect: in the radius"}}
+  ], "tiers": [
+   { "level": "Grand Master", "changes": [
+     {"kind": "add-effect", "containerId": "calculator-container-b4476c82391b328417e1", "effect": {"id": "spell-e791acc85f35a8af6493-regeneration", "quantity": 2, "ruleId": "healing", "description": "Each Round: allies in the radius", "affects": "allies"}}
+   ] }
+  ] },
+ { "id": "spell-a2ba2a3f8a2619a4d34d", "name": "Tempest Crown", "was": [
+   {"part": "effect-9e29312167ad624a8809", "ruleId": "buff", "quantity": 3},
+   {"part": "effect-47c36e4bde0f86be5617", "ruleId": "damage", "quantity": 3, "affects": "enemies"},
+   {"part": "effect-ced9e3a61d64965a95ce", "ruleId": "debuff", "quantity": 3, "affects": "enemies"},
+   {"part": "effect-a9a80fc156d11c9bf737", "ruleId": "temporal-stasis", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-c27a2b8cc262e78ae41f", "effect": {"id": "effect-9e29312167ad624a8809", "ruleId": "buff", "quantity": 2, "description": "+10% defense: allies in the area"}},
+   {"kind": "set-effect", "containerId": "calculator-container-13c7ca36cd57a2919409", "effect": {"id": "effect-ced9e3a61d64965a95ce", "ruleId": "debuff", "quantity": 2, "description": "−10% attack: enemies in the area", "affects": "enemies"}}
+  ], "tiers": [
+   { "level": "Apprentice", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-c27a2b8cc262e78ae41f", "effect": {"id": "effect-9e29312167ad624a8809", "ruleId": "buff", "quantity": 1, "description": "+5% defense, 1 Round: the caster"}},
+     {"kind": "set-range", "containerId": "calculator-container-c27a2b8cc262e78ae41f", "rangeRuleId": "self", "rangeDescription": "The caster"},
+     {"kind": "remove-container", "containerId": "calculator-container-13c7ca36cd57a2919409"},
+     {"kind": "remove-container", "containerId": "calculator-container-0ecb182e0a78f74af23d"}
+   ] },
+   { "level": "Novice", "changes": [
+     {"kind": "add-container", "container": {"id": "spell-a2ba2a3f8a2619a4d34d-aura", "containerRuleId": "aoe", "rangeRuleId": "self", "rangeDescription": "Around the caster", "shape": {"id": "spell-a2ba2a3f8a2619a4d34d-aura-shape", "ruleId": "radius", "quantity": 0, "description": "5 ft"}, "effects": [{"id": "spell-a2ba2a3f8a2619a4d34d-lightning", "ruleId": "damage", "quantity": 1, "description": "Lightning, each Round: enemies within 5 ft", "affects": "enemies"}], "durations": [{"id": "spell-a2ba2a3f8a2619a4d34d-aura-round", "ruleId": "combat-round", "quantity": 0, "description": "Combat Round"}], "modifiers": [], "children": []}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "spell-a2ba2a3f8a2619a4d34d-aura", "effect": {"id": "spell-a2ba2a3f8a2619a4d34d-lightning", "ruleId": "damage", "quantity": 1, "description": "Lightning, each Round: enemies within 10 ft", "affects": "enemies"}},
+     {"kind": "add-effect", "containerId": "spell-a2ba2a3f8a2619a4d34d-aura", "effect": {"id": "spell-a2ba2a3f8a2619a4d34d-storm", "quantity": 2, "ruleId": "debuff", "description": "−10% attack: enemies within 10 ft", "affects": "enemies"}},
+     {"kind": "set-shape", "containerId": "spell-a2ba2a3f8a2619a4d34d-aura", "shape": {"id": "spell-a2ba2a3f8a2619a4d34d-aura-shape", "ruleId": "radius", "quantity": 0, "description": "Radius 10 ft"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-c27a2b8cc262e78ae41f", "effect": {"id": "effect-9e29312167ad624a8809", "ruleId": "buff", "quantity": 2, "description": "+10% defense: allies in the area"}},
+     {"kind": "set-range", "containerId": "calculator-container-c27a2b8cc262e78ae41f", "rangeDescription": ""},
+     {"kind": "remove-container", "containerId": "spell-a2ba2a3f8a2619a4d34d-aura"},
+     {"kind": "add-container", "container": {"id": "calculator-container-13c7ca36cd57a2919409", "containerRuleId": "aoe", "effects": [{"id": "effect-47c36e4bde0f86be5617", "ruleId": "damage", "quantity": 3, "description": "Lightning, each Round: enemies in the area", "affects": "enemies"}, {"id": "effect-ced9e3a61d64965a95ce", "ruleId": "debuff", "quantity": 2, "description": "−10% attack: enemies in the area", "affects": "enemies"}], "rangeDescription": "", "modifiers": [], "shape": {"id": "calculator-shape-2e61d43fd15dadc34520", "ruleId": "sphere-cube-zone", "quantity": 0, "description": "Sphere (15 ft radius)"}, "durations": [], "children": []}},
+     {"kind": "add-container", "container": {"id": "calculator-container-0ecb182e0a78f74af23d", "containerRuleId": "temporal-spatial", "effects": [{"id": "effect-a9a80fc156d11c9bf737", "ruleId": "temporal-stasis", "quantity": 1, "description": "Temporal Stasis"}], "rangeDescription": "", "modifiers": [], "durations": [], "children": []}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-c27a2b8cc262e78ae41f", "effect": {"id": "effect-9e29312167ad624a8809", "ruleId": "buff", "quantity": 2, "description": "+10% defense: allies within 30 ft"}},
+     {"kind": "set-effect", "containerId": "calculator-container-13c7ca36cd57a2919409", "effect": {"id": "effect-47c36e4bde0f86be5617", "ruleId": "damage", "quantity": 3, "description": "Lightning, each Round: enemies within 30 ft", "affects": "enemies"}},
+     {"kind": "set-effect", "containerId": "calculator-container-13c7ca36cd57a2919409", "effect": {"id": "effect-ced9e3a61d64965a95ce", "ruleId": "debuff", "quantity": 2, "description": "−10% attack: enemies within 30 ft", "affects": "enemies"}},
+     {"kind": "add-effect", "containerId": "calculator-container-13c7ca36cd57a2919409", "effect": {"id": "spell-a2ba2a3f8a2619a4d34d-retaliation", "quantity": 3, "ruleId": "damage", "damageApplication": "later", "description": "Lightning, each time an enemy hits an ally in the aura: that enemy"}},
+     {"kind": "set-shape", "containerId": "calculator-container-13c7ca36cd57a2919409", "shape": {"id": "calculator-shape-2e61d43fd15dadc34520", "ruleId": "sphere-cube-zone", "quantity": 0, "description": "30 ft around the caster"}},
+     {"kind": "set-effect", "containerId": "calculator-container-0ecb182e0a78f74af23d", "effect": {"id": "effect-a9a80fc156d11c9bf737", "ruleId": "temporal-stasis", "quantity": 1, "description": "Risk of paralysis each Round: enemies within 30 ft"}}
+   ] }
+  ] },
+ { "id": "spell-94744198062687326f12", "name": "Unveiled Affection", "was": [
+   {"part": "effect-f1425032380578e88f35", "ruleId": "reveal-detect", "quantity": 1},
+   {"part": "effect-db719e9ae144a4282612", "ruleId": "debuff", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-b04acc8d79d2a1510bfa", "effect": {"id": "effect-f1425032380578e88f35", "ruleId": "reveal-detect", "quantity": 1, "description": "Surface emotions: one target"}},
+   {"kind": "set-effect", "containerId": "calculator-container-b04acc8d79d2a1510bfa", "effect": {"id": "effect-db719e9ae144a4282612", "ruleId": "debuff", "quantity": 1, "description": "−5% to resist social influence, 1 Step: one target"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "set-range", "containerId": "calculator-container-b04acc8d79d2a1510bfa", "rangeRuleId": "short", "rangeDescription": "30 ft"}
+   ] }
+  ] },
+ { "id": "spell-2e9d2475618647eaa3a2", "name": "Whisper of the Grave", "was": [
+   {"part": "effect-12a193a8931bc08fd968", "ruleId": "reveal-detect", "quantity": 1}
+  ], "base": [
+   {"kind": "set-effect", "containerId": "calculator-container-34a0a4f94030da4a830b", "effect": {"id": "effect-12a193a8931bc08fd968", "ruleId": "reveal-detect", "quantity": 1, "description": "One short hint or image from spirits nearby: about this scene, this place or a dead person who is named"}}
+  ], "tiers": [
+   { "level": "Novice", "changes": [
+     {"kind": "add-effect", "containerId": "calculator-container-34a0a4f94030da4a830b", "effect": {"id": "spell-2e9d2475618647eaa3a2-shade", "quantity": 1, "ruleId": "summon-minor", "description": "A shade answers 1 or 2 questions. It can’t cross holy or warded ground"}}
+   ] },
+   { "level": "Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-34a0a4f94030da4a830b", "effect": {"id": "spell-2e9d2475618647eaa3a2-shade", "quantity": 1, "ruleId": "summon-minor", "description": "A bound spirit does a short task or gives +1. It may refuse immoral orders, and leaves in peace when it is released"}}
+   ] },
+   { "level": "High Master", "changes": [
+     {"kind": "set-effect", "containerId": "calculator-container-34a0a4f94030da4a830b", "effect": {"id": "spell-2e9d2475618647eaa3a2-shade", "quantity": 1, "ruleId": "summon-minor", "description": "Several shades defend the caster and harry enemies. After a failed roll to control them they may get in the allies’ way"}},
+     {"kind": "add-effect", "containerId": "calculator-container-34a0a4f94030da4a830b", "effect": {"id": "spell-2e9d2475618647eaa3a2-harry", "quantity": 1, "ruleId": "damage", "damageApplication": "later", "description": "Each Round, from each shade: an enemy it harries"}}
+   ] },
+   { "level": "Grand Master", "changes": [
+     {"kind": "remove-effect", "containerId": "calculator-container-34a0a4f94030da4a830b", "effectId": "spell-2e9d2475618647eaa3a2-shade"},
+     {"kind": "add-effect", "containerId": "calculator-container-34a0a4f94030da4a830b", "effect": {"id": "spell-2e9d2475618647eaa3a2-host", "quantity": 1, "ruleId": "summon-major", "description": "A host of the dead obeys the caster. Or the first step toward a phylactery: it needs rare components, and a failure costs the caster 1 Health and 1 Initiative step"}}
+   ] }
+  ] }
+]

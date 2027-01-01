@@ -8,7 +8,10 @@ import { lockMechanicsReferenceGraph } from "@/features/special-abilities/refere
 import { type AmountCorrection, amountCorrections, amountState, correctAmounts } from "@/features/spell-construction/amount-corrections";
 import { rulesById } from "@/features/spell-construction/data/spellRules";
 import { calculateSpell } from "@/features/spell-construction/engine/calculateSpell";
-import type { EffectSelection, SpellDocument } from "@/features/spell-construction/models/spell";
+import type { EffectSelection, SpellContainer, SpellDocument } from "@/features/spell-construction/models/spell";
+import { resolveProgressiveSpellForLevel } from "@/features/spell-construction/engine/progressiveSpell";
+import { PRACTITIONER_LEVELS } from "@/features/spell-construction/models/rules";
+import { giveGrowth, growthState, spellGrowth } from "@/features/spell-construction/spell-growth";
 import { giveSides, sidedParts, sidesState, spellSides } from "@/features/spell-construction/spell-sides";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import { type Member, Refused } from "../authority/core";
@@ -36,6 +39,10 @@ function sheetText(dataJson: string) {
     return typeof text === "string" ? text.replace(/^\s*\*\s*/gm, "").replace(/\s+/g, " ").trim() : "";
   } catch { return ""; }
 }
+const everyEffect = (containers: readonly SpellContainer[]): EffectSelection[] => containers.flatMap(entry => [...entry.effects, ...everyEffect(entry.children)]);
+/** A later list reworded or changed parts of this Spell again, so its amounts were right before that. */
+const settledSince = (spell: SpellDocument) => spellGrowth.some(entry => entry.id === spell.id && growthState(spell, entry) === "done")
+  || spellSides.some(entry => entry.id === spell.id && entry.text && sidesState(spell, entry) === "done");
 const mana = (spell: SpellDocument) => calculateSpell(spell).baseSpellManaCost;
 
 /** The site's own Spells with these names, with what the import kept of the owner's sheet. */
@@ -51,7 +58,7 @@ export async function spellAmounts() {
     try { spell = parseSpellDocument(dataJson); } catch { return []; }
     const correction = amountCorrections.find(({ id }) => id === spell.id);
     if (!correction) return [];
-    const state = amountState(spell, correction);
+    const state = settledSince(spell) ? "done" : amountState(spell, correction);
     return [{ skillId, name, state, before: [...correction.parts.flatMap(({ was }) => was ? [say(was)] : []), ...correction.text ? [`Text: ${correction.text.was}`] : []],
       after: [...correction.parts.flatMap(({ now }) => now ? [say(now)] : []), ...grows(correction), ...correction.text ? [`Text: ${correction.text.now}`] : []],
       mana: { before: mana(spell), after: state === "waiting" ? mana(correctAmounts(spell, correction)) : mana(spell), sheet: sheet.get(skillId)?.manaCost ?? null } }];
@@ -66,8 +73,31 @@ export async function spellSidesReport() {
     try { spell = parseSpellDocument(dataJson); } catch { return []; }
     const entry = spellSides.find(({ id }) => id === spell.id);
     if (!entry) return [];
-    const parts = (sidedParts(spell, entry) ?? []).map(({ effect, affects }) => ({ affects, label: partLabel(effect) }));
-    return [{ skillId, name, state: sidesState(spell, entry), text: told.get(skillId) ?? "", allies: parts.filter(({ affects }) => affects === "allies").map(({ label }) => label), enemies: parts.filter(({ affects }) => affects === "enemies").map(({ label }) => label) }];
+    const parts = (sidedParts(spell, entry) ?? []).map(({ effect, affects, text }) => ({ affects, label: partLabel(text ? { ...effect, description: text.now } : effect) }));
+    const reaching = (who: "allies" | "enemies" | "everyone") => parts.filter(({ affects }) => affects === who).map(({ label }) => label);
+    return [{ skillId, name, state: sidesState(spell, entry), text: told.get(skillId) ?? "", allies: reaching("allies"), enemies: reaching("enemies"), everyone: reaching("everyone") }];
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The Spell once the two earlier lists are done, so the last list is complete before its turn. */
+function prepared(spell: SpellDocument) {
+  const correction = amountCorrections.find(({ id }) => id === spell.id), sides = spellSides.find(({ id }) => id === spell.id);
+  const right = correction && amountState(spell, correction) === "waiting" ? correctAmounts(spell, correction) : spell;
+  return sides && sidesState(right, sides) === "waiting" ? giveSides(right, sides) : right;
+}
+
+/** The Spells whose text says they get stronger: what it says for each level, and what the Spell would do there. */
+export async function spellGrowthReport() {
+  const rows = await siteSpells(spellGrowth.map(({ name }) => name)), sheet = spellRecords(rows.filter(({ extensionType }) => extensionType === "spell-import-source"));
+  return rows.filter(({ extensionType }) => extensionType === "spell-construction").flatMap(({ skillId, name, dataJson }) => {
+    let spell: SpellDocument;
+    try { spell = prepared(parseSpellDocument(dataJson)); } catch { return []; }
+    const entry = spellGrowth.find(({ id }) => id === spell.id);
+    if (!entry) return [];
+    const state = growthState(spell, entry), grown = state === "waiting" ? giveGrowth(spell, entry) : spell;
+    const levels = PRACTITIONER_LEVELS.map(level => ({ level: level as string, text: spell.progressive.milestones.find(tier => tier.level === level)?.description.replace(/[\s|]+$/, "") ?? "",
+      does: everyEffect(resolveProgressiveSpellForLevel(grown, level).resolvedSpell.containers).map(say).filter(Boolean) }));
+    return [{ skillId, name, state, levels, mana: { before: mana(spell), after: mana(grown), sheet: sheet.get(skillId)?.manaCost ?? null } }];
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -85,6 +115,15 @@ export const setSpellSides = (member: Member, backUp?: () => Promise<string>) =>
   const entry = spellSides.find(({ id }) => id === spell.id);
   return entry && sidesState(spell, entry) === "waiting" ? giveSides(spell, entry) : null;
 }, "system.spells-sided", backUp);
+
+/** What each level gives. Last, because it builds on the amounts and on who each part is for. */
+export const setSpellGrowth = (member: Member, backUp?: () => Promise<string>) => revise(member, async () => {
+  if ([...await spellAmounts(), ...await spellSidesReport()].some(({ state }) => state === "waiting")) throw new Refused("Correct the amounts first, then set allies and enemies.");
+  return (await spellGrowthReport()).filter(({ state }) => state === "waiting");
+}, spell => {
+  const entry = spellGrowth.find(({ id }) => id === spell.id);
+  return entry && growthState(spell, entry) === "waiting" ? giveGrowth(spell, entry) : null;
+}, "system.spells-grown", backUp);
 
 async function revise(member: Member, find: () => Promise<{ skillId: number; name: string }[]>, change: (spell: SpellDocument) => SpellDocument | null, action: string, backUp: () => Promise<string> = backUpNow) {
   if (!member.roles.includes("admin")) throw new Refused("Only an administrator can correct the site’s Spells.");

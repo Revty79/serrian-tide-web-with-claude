@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import type { Member } from "@/platform/authority/core";
 import { amountCorrections, amountState } from "@/features/spell-construction/amount-corrections";
 import { calculateSpell } from "@/features/spell-construction/engine/calculateSpell";
+import { spellGrowth } from "@/features/spell-construction/spell-growth";
 import { spellSides } from "@/features/spell-construction/spell-sides";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import { loadEnvironment } from "../../tools/lib/database.mjs";
@@ -12,7 +13,7 @@ import { imported, named } from "../fixtures/imported-spell";
 
 process.env.DATABASE_URL = await createTestDatabase("spells", loadEnvironment());
 const { db, pool } = await import("@/db");
-const { correctSpellAmounts, setSpellSides, spellAmounts, spellSidesReport } = await import("@/platform/system/spell-amounts");
+const { correctSpellAmounts, setSpellGrowth, setSpellSides, spellAmounts, spellGrowthReport, spellSidesReport } = await import("@/platform/system/spell-amounts");
 const { authorityOf } = await import("@/platform/authority/core");
 const rows = async (text: string, values: unknown[] = []) => (await pool.query(text, values)).rows;
 const member = async (id: string): Promise<Member> => ({ id, name: id, username: id, email: id + "@example.test", ...await authorityOf(db, id) });
@@ -55,6 +56,10 @@ test("a site with the old amounts sees what is wrong, and only an administrator 
 test("who each part is for waits until the amounts are right", async () => {
   await assert.rejects(setSpellSides(await member("owner"), backUp), /Correct the amounts first/);
 });
+test("the list of Spells that grow is complete before its turn", async () => {
+  const report = await spellGrowthReport();
+  assert.deepEqual(report.map(({ name, state }) => [name, state]), spellGrowth.map(({ name }) => [name, "waiting"]).sort(([a], [b]) => a.localeCompare(b)));
+});
 test("without a backup nothing changes", async () => {
   await assert.rejects(correctSpellAmounts(await member("owner"), async () => { throw new Error("disk full"); }), /backup didn’t work, so no Spell was changed/);
   assert.equal((await names("waiting")).length, 6);
@@ -77,6 +82,9 @@ test("then one more click tells allies from enemies, and leaves everything else 
   const dominion = report.find(({ name }) => name === "Genesis Dominion")!;
   assert.deepEqual([dominion.allies.length, dominion.enemies.length], [1, 2]); assert.match(dominion.allies[0], /^Healing 8/); assert.match(dominion.text, /^Allies heal 8 HP/);
   await assert.rejects(setSpellSides(await member("guide"), backUp), /Only an administrator/);
+  const vortex = report.find(({ name }) => name === "Maelstrom Vortex")!;
+  assert.deepEqual([vortex.allies, vortex.enemies, vortex.everyone], [[], [], ["Damage 4: Each Step: everyone in the vortex"]]);
+  await assert.rejects(setSpellGrowth(await member("owner"), backUp), /set allies and enemies/);
   const [{ sum }] = await rows(others, [listed]), before = await saved("Genesis Dominion"), chorus = await saved("Healing Chorus");
   assert.equal(await setSpellSides(await member("owner"), backUp), listed.length - 1);
   const after = await saved("Genesis Dominion"), told: unknown[] = [];
@@ -86,4 +94,26 @@ test("then one more click tells allies from enemies, and leaves everything else 
   assert.equal((await rows(others, [listed]))[0].sum, sum); assert.deepEqual(await saved("Healing Chorus"), chorus);
   assert.deepEqual((await spellAmounts()).filter(({ state }) => state === "waiting"), []);
   await assert.rejects(setSpellSides(await member("owner"), backUp), /nothing left to correct/);
+});
+test("the last click lets Spells grow, and leaves everything else alone", async () => {
+  // Someone gave this one a level of their own.
+  await pool.query("update skill_extension set data_json=replace(data_json, '\"quantity\":1', '\"quantity\":3') where extension_type='spell-construction' and skill_id in (select id from skill where name='Stone Pebble')");
+  const report = await spellGrowthReport(), listed = spellGrowth.map(({ name }) => name), named = (state: string) => report.filter(spell => spell.state === state).map(({ name }) => name);
+  // Healing Chorus was made to work for enemies above, so it is someone's own as well.
+  assert.deepEqual(named("changed"), ["Healing Chorus", "Stone Pebble"]); assert.equal(named("waiting").length, listed.length - 2);
+  const lash = report.find(({ name }) => name === "Aqua Lash")!;
+  assert.deepEqual(lash.levels.map(({ level }) => level), ["Apprentice", "Novice", "Master", "High Master", "Grand Master"]);
+  assert.match(lash.levels[1].text, /damage becomes 2\.$/); assert.match(lash.levels[1].does[0], /^2 .*damage\. Water/); assert.equal(lash.mana.before, lash.mana.after);
+  await assert.rejects(setSpellGrowth(await member("guide"), backUp), /Only an administrator/);
+
+  const [{ sum }] = await rows(others, [listed]), before = await saved("Aqua Lash"), pebble = await saved("Stone Pebble");
+  assert.equal(await setSpellGrowth(await member("owner"), backUp), listed.length - 2);
+  const after = await saved("Aqua Lash");
+  assert.deepEqual(after.progressive.milestones.map(({ changes, description }, i) => [changes.length > 0, description === before.progressive.milestones[i].description]), [[false, true], [true, true], [true, true], [true, true], [true, true]]);
+  assert.equal((await rows(others, [listed]))[0].sum, sum); assert.deepEqual(await saved("Stone Pebble"), pebble);
+  // The two earlier lists still count these as right, and nothing is offered twice.
+  assert.deepEqual([...await spellAmounts(), ...await spellSidesReport(), ...await spellGrowthReport()].filter(({ state }) => state === "waiting"), []);
+  assert.deepEqual((await spellAmounts()).filter(({ state }) => state === "changed").map(({ name }) => name), ["Scorching Ray"]);
+  assert.equal((await rows("select subject from admin_event where action='system.spells-grown'"))[0].subject, `${listed.length - 2} Spells`);
+  await assert.rejects(setSpellGrowth(await member("owner"), backUp), /nothing left to correct/);
 });

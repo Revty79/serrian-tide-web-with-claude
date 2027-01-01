@@ -55,6 +55,10 @@
    { "part": "effect-0e42457eb6606ccc34c4", "ruleId": "buff", "affects": "allies" },
    { "part": "effect-53024122935133a110df", "ruleId": "debuff", "affects": "enemies" }
  ] },
+ { "id": "spell-3d0e08bdd14f2a9f94f3", "name": "Eclipse Shroud", "parts": [
+   { "part": "effect-51d0b3660d05ae29fefe", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-2ae587c234064e90da09", "ruleId": "illusion-mask", "affects": "allies" }
+ ] },
  { "id": "spell-5263a468a46b561c81ff", "name": "Eclipse of Eternity", "parts": [
    { "part": "effect-4a3c6df646d241bca001", "ruleId": "buff", "affects": "allies" }
  ] },
@@ -80,6 +84,13 @@
    { "part": "effect-b80e17a461fda569e10a", "ruleId": "debuff", "affects": "enemies" },
    { "part": "effect-e03d5437e0a67f97806a", "ruleId": "decelerate-slow", "affects": "enemies" }
  ] },
+ { "id": "spell-e74b52930f24b3806ef5", "name": "Eternal Dreamfall", "parts": [
+   { "part": "effect-4ddac247f9fe61c75f1f", "ruleId": "decelerate-slow", "affects": "enemies" },
+   { "part": "effect-53709e70c8b2dc451b30", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-848ddc4005a682cf032f", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-489b48a036017bec89fd", "ruleId": "stun-daze", "affects": "enemies" },
+   { "part": "effect-18f96334da3d564039d2", "ruleId": "temporal-stasis", "affects": "enemies" }
+ ] },
  { "id": "spell-16f46d0635c8fe2f1395", "name": "Eternal Jubilee", "parts": [
    { "part": "effect-1a5e449a18bc09325fb2", "ruleId": "buff", "affects": "allies" },
    { "part": "spell-16f46d0635c8fe2f1395-part-1", "ruleId": "buff", "affects": "allies" }
@@ -94,6 +105,9 @@
  { "id": "spell-eee9bb06a6d3b6b45fd8", "name": "Eyes Beyond Time", "parts": [
    { "part": "effect-e1a4e328e07cec3d2b92", "ruleId": "buff", "affects": "allies" }
  ] },
+ { "id": "spell-428409735686242455d2", "name": "False Idol", "parts": [
+   { "part": "effect-c0417c25eea819db40ab", "ruleId": "stun-daze", "affects": "enemies" }
+ ] },
  { "id": "spell-17d3b9dae5771c2b77d5", "name": "Festival Spark", "parts": [
    { "part": "effect-46f53a076fd5dbb4376b", "ruleId": "buff", "affects": "allies" },
    { "part": "effect-dd7c05916258dbf60f3d", "ruleId": "buff", "affects": "allies" }
@@ -105,6 +119,11 @@
    { "part": "effect-ef4a259df7fb9da2c00b", "ruleId": "healing", "affects": "allies" },
    { "part": "effect-6ac5bba1e76188cf0f99", "ruleId": "transfer-life-force", "affects": "enemies" },
    { "part": "effect-728d4c7d6b64b4395e6f", "ruleId": "debuff", "affects": "enemies" }
+ ] },
+ { "id": "spell-d648868c67a17cd5ac43", "name": "Genesis Metamorphosis", "parts": [
+   { "part": "effect-31bf9fad52fd5dc81ee8", "ruleId": "buff", "affects": "allies" },
+   { "part": "effect-b363cffa3081c6343192", "ruleId": "debuff", "affects": "enemies" },
+   { "part": "effect-78d061cd70e06eab460a", "ruleId": "transform-alter", "affects": "allies" }
  ] },
  { "id": "spell-8944752fe11e921b4f07", "name": "Genesis Renewal", "parts": [
    { "part": "effect-0b810b001ff28bf92e74", "ruleId": "healing", "affects": "allies" },
@@ -125,6 +144,9 @@
  { "id": "spell-795838f9d9a997608d13", "name": "Healing Chorus", "parts": [
    { "part": "effect-582693f4dc3ab183ae28", "ruleId": "healing", "affects": "allies" }
  ] },
+ { "id": "spell-1d6d482489f01d2f2076", "name": "Maelstrom Vortex", "parts": [
+   { "part": "effect-cf15009654df2c8053eb", "ruleId": "damage", "affects": "everyone", "text": {"was": "Each Step: enemies in the vortex", "now": "Each Step: everyone in the vortex"} }
+ ], "text": {"was": "All enemies in the vortex are pulled 20 ft inward each step, take 4 damage per step, and must save or be knocked prone.", "now": "Everyone in the vortex is pulled 20 ft inward each step, takes 4 damage per step, and must save or be knocked prone."} },
  { "id": "spell-63c55df413dbfd8c7576", "name": "Maze of Mirrors", "parts": [
    { "part": "effect-712e94dc5790e5bdc207", "ruleId": "illusion-mask", "affects": "enemies" }
  ] },

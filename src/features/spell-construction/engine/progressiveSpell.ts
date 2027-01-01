@@ -234,7 +234,8 @@ function getTier(spell: SpellDocument, level: PractitionerLevel): ProgressiveMil
   return tier;
 }
 
-function applyProgressiveChanges(
+/** Changes a structure step by step. An issue means that the change had nothing to work on. */
+export function applyProgressiveChanges(
   source: ProgressiveSpellStructure,
   changes: readonly ProgressiveChange[],
   level: PractitionerLevel,
