@@ -108,3 +108,17 @@ Nearly every ability in the Creature library says how often it works, most of th
 - **Not yet:** an ability with a limit that answers somebody else's action, and one used outside a fight.
 
 Code: `src/features/creatures/ability-limits.ts` and `src/features/tabletop-operations/creature-ability-uses-service.ts`.
+
+## Spells that act each Round
+
+31 Spells in the library hurt or heal "each Round", such as Hellstorm Crucible and Eternal Jubilee. A fight did it once, when the Spell landed.
+
+- **It acts when it lands, and again as each later Round begins**, before anyone else acts. The G.O.D. resolves it like any other action. Nothing is paid again, and nothing is rolled again: the first roll counts for every Round, for its extra successes and for the part of the body it hits.
+- **Who stands in the area then is reached.** Whoever walked out isn't, and whoever walked in is. Armor and Soak count each time. What the Spell does only once stays done.
+- **How many Rounds** is what its own text says: "3 Combat Rounds" are three. Without a number it is one Round, so most of these Spells still act once.
+- **The G.O.D. decides** each Round whether it still acts when it only lingers, when it lasts "until freed" or is renewable, and when its caster can't act. Where the G.O.D. said how many Rounds a Spell lasts, as for Cycle of Rebirth, that counts. They resolve it, or press **The Spell has ended**, which is there at any time.
+- A Spell that failed or was stopped doesn't go on. When the fight ends, so does this.
+- The Spell creator shows what it understood, such as "Acts each Round · 2 Rounds", beside each part.
+- **Not yet:** outside a fight nobody counts Rounds, so it acts once and the G.O.D. says what follows.
+
+Code: `src/features/spell-construction/each-round.ts`, `action-effect-plan-service.ts` and `src/features/tabletop-battle/state.ts` (`renew`). The tests are named "A Spell that".

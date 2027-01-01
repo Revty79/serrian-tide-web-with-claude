@@ -8,6 +8,7 @@ import {
 } from "@/features/mechanical-effects";
 
 import { rulesById } from "./data/spellRules";
+import { eachRound, type EachRound } from "./each-round";
 import { normalizeDamageTypes } from "@/features/damage-types/damage-types";
 import { resolveProgressiveSpellForLevel } from "./engine/progressiveSpell";
 import { validateSpell } from "./engine/validateSpell";
@@ -45,6 +46,8 @@ export type AdaptedSpellMechanicalEffect = {
   harmful?: boolean;
   scaling?: 'fixed' | 'per-success';
   affects?: SpellSide;
+  /** It acts again every Round while the Spell lasts. */
+  eachRound?: EachRound;
 };
 
 /** Frozen per-effect source metadata; the universal Health effect stays unchanged. */
@@ -55,6 +58,7 @@ export function spellEffectSourceMetadata(entry: AdaptedSpellMechanicalEffect) {
     containerPath: entry.containerPath,
     ...(entry.harmful === undefined ? {} : { harmful: entry.harmful }),
     ...(entry.affects ? { affects: entry.affects } : {}),
+    ...(entry.eachRound ? { eachRound: entry.eachRound } : {}),
     construction: true,
     ...(entry.ruleId === "damage" ? { damageType: entry.damageType ?? "" } : {}),
   };
@@ -132,10 +136,13 @@ function manualEffectFor(
   };
 }
 
+/** A part outside the container with the duration lasts as long as the rest, when the Spell has only one. */
+const nearestDurations = ({ containers }: LocatedSpellEffect, spell: SpellDocument) =>
+  [...containers].reverse().find(container => container.durations.length)?.durations ?? onlyDurations(spell.containers);
+
 /** How long the Spell's own durations make it last. A Round or a step can linger for more steps. */
-function constructionDuration({ containers }: LocatedSpellEffect, spell: SpellDocument): RuntimeDuration | null {
-  // A part outside the container with the duration lasts as long as the rest, when the Spell has only one.
-  const nearest = [...containers].reverse().find(container => container.durations.length)?.durations ?? onlyDurations(spell.containers);
+function constructionDuration(located: LocatedSpellEffect, spell: SpellDocument): RuntimeDuration | null {
+  const nearest = nearestDurations(located, spell);
   const lingering = nearest.filter(({ ruleId, quantity }) => ruleId === 'lingering' && Number.isSafeInteger(quantity) && quantity > 0);
   const others = nearest.filter(entry => !lingering.includes(entry)), linger = lingering[0]?.quantity ?? 0;
   if (lingering.length > 1 || others.length > 1) return null;
@@ -284,6 +291,9 @@ export function adaptSpellToMechanicalEffects(
         )],
       };
     }
+    // Bonuses, penalties and conditions last by themselves. Damage added to a weapon waits for its hits.
+    const again = ["health.damage", "health.heal", "manual"].includes(effect.kind) && !located.effect.damageApplication
+      ? eachRound(located.effect.description, nearestDurations(located, spell)) : undefined;
     effects.push({
       spellEffectId: index ? `${located.effect.id}/${index + 1}` : located.effect.id,
       ruleId: located.effect.ruleId,
@@ -291,6 +301,7 @@ export function adaptSpellToMechanicalEffects(
       containerPath: located.containerPath,
       scaling: located.effect.runtimeApplication?.scaling ?? scaling,
       ...(located.effect.affects ? { affects: located.effect.affects } : {}),
+      ...(again ? { eachRound: again } : {}),
       ...(located.effect.runtimeApplication?.harmful === undefined ? {} : { harmful: located.effect.runtimeApplication.harmful }),
       ...(located.effect.ruleId === "damage" && located.effect.damageType !== undefined ? {
         damageType: normalizeDamageTypes(located.effect.damageType, { multiple: true }),

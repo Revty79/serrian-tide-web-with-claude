@@ -99,7 +99,7 @@ function EffectSelectionEditor({
       ) : null}
 
       {effect.ruleId === "damage" ? (
-        <GuidedField label="Damage Application" help="When this damage is dealt. Casting the Spell deals ordinary damage at once. The other two are left to the G.O.D., so say in the description which weapon it is for, or what has to happen first. This does not change Mana.">
+        <GuidedField label="Damage Application" help="When this damage is dealt. Casting the Spell deals ordinary damage at once. With “each Round” in the description, it is dealt again every Round while the Spell lasts. The other two are left to the G.O.D., so say in the description which weapon it is for, or what has to happen first. This does not change Mana.">
           <select
             value={effect.damageApplication ?? ""}
             onChange={(event) => onChange({

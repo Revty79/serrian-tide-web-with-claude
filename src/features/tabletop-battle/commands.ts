@@ -12,14 +12,14 @@ import {readBorrowedLivesInTransaction} from "@/features/tabletop-operations/com
 import {restoreCreatureAbilityUseInTransaction} from "@/features/tabletop-operations/creature-ability-uses-service";
 import * as clock from "@/features/tabletop-operations/initiative-runtime";
 import type {Command,Order} from "./model";
-import {actor,adjust,boundary,finish,rawMagic,unresolved,type Battle,type Entry} from "./state";
+import {actor,adjust,boundary,finish,rawMagic,renew,unresolved,type Battle,type Entry} from "./state";
 import {initiate,reinforce,placement,site} from "./admission";
 import {gripTarget,settleContests,ruleGrip} from "./grapple";
 import {settleContact,endWork} from "./contact";
 import {comeBack,depart,giveUp} from "./departure";
 import {giveLife} from "./casting";
 import {interrupt} from "./travel";
-import {resolve} from "./resolve";
+import {endSpell,resolve} from "./resolve";
 import {handleRequest} from "./inventory";
 import {distanceRequest} from "./range";
 import {balances} from "./timeline";
@@ -96,6 +96,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   // Cover, a shove or a Spell's own effect counts before the others answer or the results are in.
   if(o.op==="affect")return affect(tx,c,b,o);
   if(o.op==="unaffect")return unaffect(tx,c,b,o);
+  if(o.op==="endSpell")return endSpell(b,o);
   const pending=await windows(tx,b,c);
   if(o.op==="permit")return permit(tx,c,b,pending,o);
   if(o.op==="awareness"||o.op==="respond")return answer(tx,c,b,pending,o);
@@ -164,7 +165,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     case "round":
       await newPools(tx,c,b);
       boundary(b);
-      return [{summary:"Began Round "+b.engine.runtime.roundNumber,actors:[],evidence:b.engine.participants},...await roundWeather(tx,c,b)];
+      return [{summary:"Began Round "+b.engine.runtime.roundNumber,actors:[],evidence:b.engine.participants},...renew(b),...await roundWeather(tx,c,b)];
     case "join":{
       const a=await reinforce(tx,c,b,o);
       return [{summary:a.name+(o.nextRound?" will join next Round.":" arrived."),actors:[a.id],evidence:o}];

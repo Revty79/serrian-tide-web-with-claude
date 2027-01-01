@@ -13,14 +13,20 @@ export function freezeConstructionEffectRanges(effects: readonly FrozenActionAut
   });
 }
 
+type Range = { requiresRuling?: boolean; onlyRange?: boolean; ruleId?: string } | undefined;
+const settled = (effect: FrozenActionAuthoredEffect, more = {}): FrozenActionAuthoredEffect => {
+  const range = effect.instruction.spellRange as Range;
+  return !range?.requiresRuling ? effect : { ...effect, requiresGodReview: !range.onlyRange,
+    instruction: { ...effect.instruction, spellRange: { ruleId: range.ruleId, requiresRuling: false, reason: '', ...more } } };
+};
+/** A Spell that acts again in a later Round is where it was. Its range was settled the first time. */
+export const settledRanges = (effects: readonly FrozenActionAuthoredEffect[]) => effects.map(effect => settled(effect));
+
 /** The map already knows these distances, in feet, so nobody has to confirm the range. */
 export function confirmMeasuredRanges(effects: readonly FrozenActionAuthoredEffect[], measured: Readonly<Record<string, number>>): FrozenActionAuthoredEffect[] {
   return effects.map(effect => {
-    const range = effect.instruction.spellRange as { requiresRuling?: boolean; onlyRange?: boolean; ruleId?: string } | undefined;
     const target = effect.instruction.targetGroupKind === 'aoe' ? 'area' : effect.targetParticipantIds[0];
     const distanceFeet = measured[`${effect.instruction.targetGroupId}:${target}`];
-    if (!range?.requiresRuling || distanceFeet === undefined) return effect;
-    return { ...effect, requiresGodReview: !range.onlyRange,
-      instruction: { ...effect.instruction, spellRange: { ruleId: range.ruleId, requiresRuling: false, reason: '', evidence: { distanceFeet } } } };
+    return distanceFeet === undefined ? effect : settled(effect, { evidence: { distanceFeet } });
   });
 }

@@ -44,7 +44,9 @@ import {
   spendExactItemPowerChargesInTransaction,
 } from "@/features/items/item-charge-service";
 
+import { longest, type EachRound } from "@/features/spell-construction/each-round";
 import {
+  actionWasStopped,
   assertFrozenActionSourceSnapshot,
   buildActionEffectPlanProposal,
   frozenAoeSelections,
@@ -64,7 +66,7 @@ import {
   assertActionChoiceAuthority,
   type ActionDeclarationActor,
 } from "./action-declaration-service";
-import { confirmMeasuredRanges } from "./construction-effect-range";
+import { confirmMeasuredRanges, settledRanges } from "./construction-effect-range";
 import { resolveLockedActionSourceInTransaction } from "./action-source-resolver-service";
 import { bindPersistedEffectDurationInTransaction } from "./duration-lifecycle-service";
 import { bindPeriodicHealthEffectInTransaction } from "./duration-lifecycle-service";
@@ -345,6 +347,31 @@ async function currentSourceDivergence(
   }
 }
 
+type SourceEffect = FrozenActionSourceSnapshot["effects"][number];
+const actsEachRound = ({ instruction }: Pick<SourceEffect, "instruction">) => isRecord(instruction) && isRecord(instruction.eachRound);
+
+/** What a Spell does again in a later Round. It was paid for when it was cast. */
+function eachRoundOnly(source: FrozenActionSourceSnapshot): FrozenActionSourceSnapshot {
+  const { targetGroups, areaEffectTemplates } = source.authoredData;
+  const templates = settledRanges((Array.isArray(areaEffectTemplates) ? areaEffectTemplates as SourceEffect[] : []).filter(actsEachRound));
+  const reached = new Set(templates.map(({ instruction }) => instruction.targetGroupId));
+  return { ...source, resourceCosts: [], effects: settledRanges(source.effects.filter(actsEachRound)), authoredData: { ...source.authoredData, areaEffectTemplates: templates,
+    targetGroups: Array.isArray(targetGroups) ? targetGroups.filter((group) => isRecord(group) && (group.kind !== "aoe" || reached.has(group.id))) : targetGroups } };
+}
+
+/** How long a Spell that has landed goes on by itself, and the areas in which it does. Nothing when it failed or was stopped. */
+export async function readEachRoundInTransaction(tx: ActionEffectPlanTransaction, planId: number): Promise<(EachRound & { groups: string[] }) | undefined> {
+  const [plan] = await tx.select({ source: campaignSessionEncounterEffectPlan.sourceSnapshotJson, roll: campaignSessionEncounterEffectPlan.governingRollSnapshotJson,
+    defense: campaignSessionEncounterEffectPlan.defenseResolutionJson }).from(campaignSessionEncounterEffectPlan).where(eq(campaignSessionEncounterEffectPlan.id, planId));
+  if (!plan || parseRollMechanicalSnapshot(plan.roll)?.resolution.succeeded === false || isRecord(plan.defense) && actionWasStopped(plan.defense)) return;
+  const { authoredData } = eachRoundOnly(assertFrozenActionSourceSnapshot(plan.source)), templates = authoredData.areaEffectTemplates as SourceEffect[];
+  const effects = await tx.select({ authored: campaignSessionEncounterEffect.authoredValueJson }).from(campaignSessionEncounterEffect)
+    .where(and(eq(campaignSessionEncounterEffect.planId, planId), inArray(campaignSessionEncounterEffect.status, ["applied", "manual-resolved"])));
+  const landed = effects.flatMap(({ authored }) => isRecord(authored) && isRecord(authored.instruction) ? [{ instruction: authored.instruction }] : []).filter(actsEachRound);
+  const lasts = longest([...templates, ...landed].map(({ instruction }) => instruction.eachRound as EachRound));
+  return lasts && { ...lasts, groups: [...new Set(templates.map(({ instruction }) => String(instruction.targetGroupId)))] };
+}
+
 async function generateActionEffectPlanInternal(
   tx: ActionEffectPlanTransaction,
   context: OwnedEncounterRuntimeContext,
@@ -353,6 +380,8 @@ async function generateActionEffectPlanInternal(
   ordinaryRuling?: OrdinaryAttackRuling,
   aoeSelections: Readonly<Record<string, readonly number[]>> = {},
   facts?: TableFacts,
+  /** A Spell that acts each Round lands again. The first later Round is 1. */
+  again = 0,
 ): Promise<number> {
   const declarationId = positiveId(declarationIdInput, "Action declaration");
   const [declaration] = await tx.select().from(campaignSessionEncounterActionDeclaration).where(and(
@@ -365,7 +394,7 @@ async function generateActionEffectPlanInternal(
   if (!declaration) throw new Error("That Action declaration does not belong to the selected Encounter.");
   const [existing] = await tx.select({ id: campaignSessionEncounterEffectPlan.id })
     .from(campaignSessionEncounterEffectPlan)
-    .where(eq(campaignSessionEncounterEffectPlan.declarationId, declaration.id))
+    .where(and(eq(campaignSessionEncounterEffectPlan.declarationId, declaration.id), again ? eq(campaignSessionEncounterEffectPlan.firearmPortion, again) : undefined))
     .orderBy(desc(campaignSessionEncounterEffectPlan.firearmPortion))
     .limit(1);
   if (existing) return existing.id;
@@ -380,6 +409,7 @@ async function generateActionEffectPlanInternal(
     throw new Error("Resolve this firearm through its exact firearm attack and bullet allocation before applying consequences.");
   }
   let source = assertFrozenActionSourceSnapshot(locked.authoredSource);
+  if (again) source = eachRoundOnly(source);
   const areaGroups = Array.isArray(source.authoredData.targetGroups) ? source.authoredData.targetGroups.filter((entry) => isRecord(entry) && entry.kind === "aoe") : [];
   if (areaGroups.some((entry) => !isRecord(entry) || typeof entry.id !== "string" || !Object.hasOwn(aoeSelections, entry.id))) {
     throw new Error("Confirm the affected participants for every area before resolving this action, including an explicitly empty area.");
@@ -467,7 +497,7 @@ async function generateActionEffectPlanInternal(
   });
   const locatedProposal = await resolveSpellHitLocationsInTransaction(tx, context.encounterId, source, governingRoll, initialProposal);
   const proposal = await resolveIncomingEffectPlanInTransaction(tx, context, source, locatedProposal);
-  const divergence = await currentSourceDivergence(
+  const divergence = again ? null : await currentSourceDivergence(
     tx,
     context,
     actor,
@@ -482,6 +512,7 @@ async function generateActionEffectPlanInternal(
   const [created] = await tx.insert(campaignSessionEncounterEffectPlan).values({
     declarationId: declaration.id,
     pendingActionId: declaration.pendingActionId,
+    firearmPortion: again,
     encounterId: context.encounterId,
     sceneId: context.sceneId,
     sessionId: context.sessionId,
@@ -1249,7 +1280,7 @@ async function applySupportedEffects(
     .orderBy(asc(campaignSessionEncounterEffect.id))
     .for("update");
   // A receipt for a paid/applied effect permits retry after consuming the source.
-  if (plan.sourceKind === "item" && !effects.some(row => row.status === "applied")) {
+  if (plan.sourceKind === "item" && plan.firearmPortion === 0 && !effects.some(row => row.status === "applied")) {
     const source = assertFrozenActionSourceSnapshot(plan.sourceSnapshotJson);
     if (source.sourceInstanceId !== null) await assertExactInventoryAvailable(tx, plan.actorParticipantId, source.sourceInstanceId);
     else await assertLooseStackAvailable(tx, plan.actorParticipantId, Number(source.sourceId), 1);
@@ -1543,10 +1574,10 @@ export async function readActionEffectWorkspaceInTransaction(
 }
 
 export async function generateActionEffectPlanInTransaction(tx: ActionEffectPlanTransaction, context: OwnedEncounterRuntimeContext,
-  actor: GodActionEffectActor, declarationId: number, ruling?: OrdinaryAttackRuling, aoeSelections: Readonly<Record<string, readonly number[]>> = {}, facts?: TableFacts): Promise<number> {
+  actor: GodActionEffectActor, declarationId: number, ruling?: OrdinaryAttackRuling, aoeSelections: Readonly<Record<string, readonly number[]>> = {}, facts?: TableFacts, again = 0): Promise<number> {
   if (context.encounterId != null) await assertCombatWritableInTransaction(tx, context.encounterId);
   assertGod(context, actor);
-  return generateActionEffectPlanInternal(tx, context, actor, declarationId, ruling, aoeSelections, facts);
+  return generateActionEffectPlanInternal(tx, context, actor, declarationId, ruling, aoeSelections, facts, again);
 }
 
 export async function applyActionEffectPlanInTransaction(tx: ActionEffectPlanTransaction, context: OwnedEncounterRuntimeContext,

@@ -6,6 +6,7 @@ import {
   rulesById,
   serrianTideRules,
 } from "@/features/spell-construction/data/spellRules";
+import { describeEachRound, eachRound } from "@/features/spell-construction/each-round";
 import {
   calculateModifierCost,
   calculateEffectCost,
@@ -104,11 +105,12 @@ function ContainerPreview({
       : selection.damageApplication === "later"
         ? "Later, only when something happens"
         : undefined;
+    const again = ["damage", "healing"].includes(selection.ruleId) && !selection.damageApplication ? eachRound(selection.description, container.durations) : undefined;
     const sideDetail = selection.affects === "allies" ? "Allies only" : selection.affects === "enemies" ? "Enemies only" : undefined;
     return {
       key: selection.id,
       name: rule?.name ?? selection.ruleId,
-      detail: [quantityDetail, damageDetail, healingDetail, sideDetail].filter(Boolean).join(" · ") || undefined,
+      detail: [quantityDetail, damageDetail, healingDetail, again && (container.durations.length ? describeEachRound(again) : "Acts each Round while the Spell lasts"), sideDetail].filter(Boolean).join(" · ") || undefined,
       description: selection.description,
       cost: rule ? calculateEffectCost(rule.cost, selection) : 0,
     };

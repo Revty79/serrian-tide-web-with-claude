@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { horse, human, initiative, openTable, who } from "../fixtures/table.mjs";
 
 const table = await openTable("fight_rules"), { battle, campaign, cast, caster, character, db, health, insert, land, log, open, order, pool, rows, seen, start } = table;
-const { inspectSource, list } = await import("@/features/tabletop-battle/source"), { decisions } = await import("@/features/tabletop-battle/resolve"), { readLasting } = await import("@/features/tabletop-battle/lasting");
+const { inspectSource, list } = await import("@/features/tabletop-battle/source"), { decisions } = await import("@/features/tabletop-battle/resolve"), { readLasting } = await import("@/features/tabletop-battle/lasting"), { landingAreas } = await import("@/features/tabletop-battle/state");
 const { executeCommand } = await import("@/features/tabletop-session/service"), { authorize } = await import("@/features/tabletop-session/authority"), { secondRolls } = await import("@/features/tabletop-multiplayer/reroll");
 type Battle = Awaited<ReturnType<typeof battle>>;
 type Use = Parameters<typeof inspectSource>[4];
@@ -354,7 +354,7 @@ async function raise(spell: string, channeling: number, fallen: Parameters<typeo
   await land(healer, dead[0]);
   return { healer, dead, shown, spell: await waiting() };
 }
-/** Everyone lets this Round go by. */
+/** Everyone lets this Round go by. A Spell that acts again as the next one begins is left to the test. */
 async function nextRound() {
   const { ordinary } = await import("@/features/tabletop-battle/state"), { roundNumber } = (await battle()).engine.runtime;
   for (let i = 0; i < 60; i++) {
@@ -401,6 +401,13 @@ test("M5: a Cycle of Rebirth lasts for its Rounds, nobody dies of their wounds m
   await order({ op: "correct", actor: mended, review, correction: { kind: "damage", key: (await table.headOf(mended)).key, value: 0, includeTotal: false }, reason: "A healer saw to it" });
   await nextRound();
   assert.deepEqual(await unable(...all), ["able", "able", "incapacitated", "able"]);
+  // It heals and drains each Round, for as many Rounds as the G.O.D. said it lasts. This one is written in words only.
+  const due = (await battle()).work.find(w => w.again && !w.settled)!;
+  assert.deepEqual([due.label, due.again?.rounds, due.again?.more], ["Cycle of Rebirth", 2, undefined]);
+  await order({ op: "resolve", areas: [{ work: due.id, groups: landingAreas(due).map(() => [worse]) }] });
+  const [{ effects }] = await seen((tx, _, b) => decisions(tx, b));
+  assert.deepEqual(effects.map(e => e.manual?.notes.at(-1)), ["Each Round: allies in the area", "Each Round: enemies in the area"]);
+  await order({ op: "ruleEffect", work: due.id, decision: "record", reason: "The rest by hand" });
   await nextRound();
   assert.deepEqual(await unable(...all), ["dead", "able", "dead", "dead"], JSON.stringify((await log()).slice(-12)));
   const said = await log();
@@ -687,4 +694,95 @@ test("M10: a Creature's ability works as often as it says, in a fight, and the G
   await assert.rejects(order({ op: "giveBack", actor: beast, use: curl!.id, reason: "Twice" }), /no such use/);
   await use(names[0]);
   await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
+});
+
+/** Cinder Burst, rewritten for one test. Everything in it reaches whoever stands in its area. */
+async function rewrite(effects: Record<string, unknown>[], lasts: string, lingers = 0) {
+  const [{ id, data }] = await rows<{ id: number; data: string }>("select s.id, e.data_json data from skill s join skill_extension e on e.skill_id=s.id where s.name='Cinder Burst' and s.created_by_user_id is null and e.extension_type='spell-construction'");
+  const document = JSON.parse(data) as { containers: { effects: object[]; durations: object[] }[] }, area = document.containers.find(c => c.effects.length)!;
+  for (const container of document.containers) container.durations = [];
+  area.effects = effects.map((effect, i) => ({ id: "part-" + i, ruleId: "damage", damageType: "Fire", ...effect }));
+  area.durations = [{ id: "round", ruleId: "combat-round", quantity: 0, description: lasts }, ...lingers ? [{ id: "linger", ruleId: "lingering", quantity: lingers, description: lasts }] : []];
+  await rows("update skill_extension set data_json=$2 where skill_id=$1 and extension_type='spell-construction'", [id, JSON.stringify(document)]);
+}
+const going = async () => (await table.views()).map(view => view?.kind === "battle" ? view.going.map(({ label, left, due, asks }) => [label, left, due, asks]) : []);
+const dueAgain = async () => (await battle()).work.find(w => w.again && !w.settled);
+const lost = async (...ids: number[]) => Promise.all(ids.map(async id => (await health(id)).state.totalDamage));
+
+test("A Spell that acts each Round does so again for everyone who stands in it then", async () => {
+  await rewrite([{ quantity: 4, description: "Each Round: everyone in the area" }, { quantity: 1, description: "Once: everyone in the area" }], "2 Combat Rounds");
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob", { CON: 60 }), stays = await character("Stays", "god", { CON: 60 }, true);
+  await open(mage, friend, stays); await table.map({ [mage]: { x: 5, y: 5 }, [friend]: { x: 14, y: 5 } });
+  await start({ character: mage, side: "ally" }, { character: friend, side: "ally" }, { character: stays, side: "enemy", at: { x: 11, y: 6 } });
+  await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+  const mana = async () => JSON.stringify(await rows("select * from campaign_character_active_mana where character_id=$1", [mage]));
+  const use = await seen(async (tx, c, b) => {
+    const source = (await list(tx, c, b, mage)).options.find(o => o.kind === "spell")!, pick = { key: source.key, target: mage, spell: [], areas: [{ at: { x: 11, y: 5 } }] } as Use;
+    return { ...pick, review: (await inspectSource(tx, c, b, mage, pick)).review.review };
+  });
+  await order({ op: "choose", actor: mage, pick: { source: "authored", use } }, { id: mage, user: "ann" });
+  await land(mage, mage);
+  const first = await lost(friend, stays), paid = await mana();
+  assert.ok(first[0] > 0 && first[0] === first[1]);
+  assert.deepEqual(await going(), [[["Mage · Cinder Burst", "1 more Round", false, false]], [["Mage · Cinder Burst", "1 more Round", false, false]], [["Mage · Cinder Burst", "1 more Round", false, false]]]);
+
+  // The friend walks out of it. Whoever stays is hurt again as soon as the next Round begins, by that part alone.
+  await order({ op: "balance", actor: friend, value: 80, reason: "Next" });
+  const { mayAct, ordinary } = await import("@/features/tabletop-battle/state");
+  while (!mayAct(await battle(), friend)) await order({ op: "step" });
+  await order({ op: "choose", actor: friend, pick: { source: "move", path: Array.from({ length: 6 }, (_, i) => ({ x: 15 + i, y: 5 })) } }, { id: friend, user: "bob" });
+  await nextRound();
+  assert.deepEqual([(await battle()).actors.find(a => a.id === friend)!.at?.x, (await dueAgain())?.label, ordinary(await battle())], [20, "Cinder Burst", []]);
+  const [decision] = await seen((tx, _, b) => decisions(tx, b));
+  assert.deepEqual([decision.label, decision.areas?.length, decision.plan], ["Mage · Cinder Burst · Round 2 of the Spell", 1, undefined]);
+  await order({ op: "resolve" });
+  const plans = await rows<{ part: number; hits: number }>("select p.firearm_portion part, count(e.*)::int hits from campaign_session_encounter_effect_plan p left join campaign_session_encounter_effect e on e.plan_id=p.id and e.target_participant_id<>$2 where p.encounter_id=$1 group by p.id order by p.id", [(await battle()).encounter, mage]);
+  assert.deepEqual(plans, [{ part: 0, hits: 4 }, { part: 1, hits: 1 }]);
+  const second = await lost(friend, stays);
+  assert.equal(second[0], first[0]); assert.ok(second[1] > first[1] && second[1] - first[1] < first[1]);
+  assert.equal(await mana(), paid);
+  // Two Rounds, and it is over.
+  await nextRound();
+  assert.deepEqual([await dueAgain(), (await going())[0], await lost(friend, stays)], [undefined, [], second]);
+  assert.ok((await log()).includes("Mage · Cinder Burst · has ended"));
+});
+
+test("A Spell that lingers, or lasts until something happens, asks the G.O.D. each Round", async () => {
+  const { proposal } = await import("@/features/tabletop-battle/automation"), { dice } = await import("../fixtures/table.mjs");
+  const begin = async (effects: Record<string, unknown>[], lasts: string, lingers = 0, fails = false) => {
+    await rewrite(effects, lasts, lingers);
+    const mage = await caster("Mage", { spell: "Cinder Burst" }), held = await character("Held", "god", { CON: 60 }, true);
+    await open(mage, held); await start({ character: mage, side: "ally" }, { character: held, side: "enemy" });
+    await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+    if (fails) { await order({ op: "affect", actor: mage, name: "Dazzled", what: "next:attack", amount: -50, lasts: "scene", reason: "Dust" }); dice.length = 0; dice.push(15); }
+    await cast(mage, "Cinder Burst", held); await land(mage, held);
+    return { mage, held };
+  };
+  const { held } = await begin([{ quantity: 2, description: "Each Round: everyone in the area" }], "Combat Round + Lingering (1 step)", 1);
+  assert.deepEqual((await going())[0], [["Mage · Cinder Burst", "may linger, 1 more", false, false]]);
+  await nextRound();
+  assert.deepEqual((await going())[0], [["Mage · Cinder Burst", "may linger, 1 more", true, true]]);
+  const { revision } = (await db.transaction(async tx => (await import("@/features/tabletop-battle/records")).current(tx, { ...table.at(), user: "god" })))!;
+  assert.match(JSON.stringify(await seen((tx, c, b) => proposal(tx, c, b, revision))), /may have ended/);
+  const work = (await dueAgain())!.id, before = await lost(held);
+  await order({ op: "resolve", areas: [{ work, groups: [[held]] }] });
+  assert.ok((await lost(held))[0] > before[0]);
+  await nextRound();
+  assert.deepEqual([await dueAgain(), (await going())[0]], [undefined, []]);
+
+  // Until freed: it goes on and on, and only the G.O.D. ends it.
+  const caught = await begin([{ quantity: 2, description: "Each Round until free: whoever is held" }], "Combat Round");
+  for (let i = 0; i < 3; i++) { await nextRound(); await order({ op: "resolve", areas: [{ work: (await dueAgain())!.id, groups: [[caught.held]] }] }); }
+  assert.deepEqual((await going())[0], [["Mage · Cinder Burst", "until the G.O.D. says it ends", false, false]]);
+  await nextRound();
+  const end = { op: "endSpell" as const, work: (await dueAgain())!.id, reason: "They broke free" }, hurt = await lost(caught.held);
+  await assert.rejects(order(end, { id: caught.mage, user: "ann" }));
+  await order(end);
+  await assert.rejects(order(end), /isn't going on/);
+  await nextRound();
+  assert.deepEqual([await dueAgain(), await lost(caught.held)], [undefined, hurt]);
+
+  // One that failed doesn't go on.
+  const missed = await begin([{ quantity: 2, description: "Each Round: everyone in the area" }], "3 Combat Rounds", 0, true);
+  assert.deepEqual([(await going())[0], await lost(missed.held)], [[], [0]]);
 });

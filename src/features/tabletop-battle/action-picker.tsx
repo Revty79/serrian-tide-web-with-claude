@@ -350,6 +350,16 @@ function Revive({scope,refresh,table,work,effect}:Controls&{work:number;effect:T
     <Reason/>
   </Task>;
 }
+/** Spells that act each Round. When one may have ended, the G.O.D. says so here. Otherwise they resolve it below. */
+export function Going({scope,refresh,table}:Controls){
+  return table.going.map(s=>{
+    const line=s.label+" goes on · "+s.left;
+    return !table.setup?<p key={s.work}>{line}</p>:<details key={s.work+""+s.asks} open={s.asks}><summary>{line}</summary>
+      {s.asks&&<p>It may have ended. Resolve it below if it still acts this Round.</p>}
+      <Task scope={scope} after={refresh} submit="The Spell has ended" action={f=>({kind:"battle",token:table.token,order:{op:"endSpell",work:s.work,reason:f.get("reason")}})}><Reason/></Task>
+    </details>;
+  });
+}
 export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
   const review=useRef<{token:string;effect:number}|null>(null);
   const results=useRef<HTMLDivElement>(null);

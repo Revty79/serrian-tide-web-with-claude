@@ -5,6 +5,7 @@ import type {measurePath} from "@/features/tabletop-operations/tactical-path";
 import type {PercentileTargetModifier,SignedRollModifier} from "@/features/tabletop-operations/percentile-resolution";
 import type {Point,Selection} from "@/features/tabletop-map/model";
 import type {AreaShape} from "@/features/spell-construction/area-shape";
+import type {EachRound} from "@/features/spell-construction/each-round";
 import type {Spot} from "./area";
 import type {Entrant,Order,PickAction} from "./model";
 
@@ -56,7 +57,11 @@ export type Locked={actor:number;pick:PickAction;route?:Route;contest?:Contest;r
 export type Entry={summary:string;actors:number[];evidence?:unknown;private?:boolean;personal?:boolean};
 export type Work={id:number;actor:number;source:string;label:string;reason?:string;route?:Route;contest?:Contest;mode?:ResolvedInitiativeCapacity;settled?:boolean;declaration?:number;review?:Review;cell?:Point;gear?:boolean;equipment?:number;shot?:number;portion?:boolean;aim?:boolean;suspended?:boolean;contact?:number|null;defense?:number[];plan?:number;
   /** Targets who left before it finished. The G.O.D. rules whether it still reaches each one. */
-  away?:{id:number;lands?:boolean;reason?:string}[]};
+  away?:{id:number;lands?:boolean;reason?:string}[];
+  /** It acts each Round while it lasts: how often it has so far, and the areas in which it does. */
+  again?:EachRound&{done:number;groups:string[]};
+  /** How many Rounds the G.O.D. said it lasts, where its own text leaves that open. */
+  rounds?:number};
 export type Battle={
   control?:import("./policy").Control;
   encounter:number;scene:number;title:string;prepared?:number;token:string;
@@ -149,6 +154,26 @@ export function nextEvent(b:Battle){
 }
 export function unresolved(b:Battle){
   return b.work.filter(w=>w.declaration&&!w.settled&&b.engine.pendingActions.some(a=>a.id===w.id&&(a.status==="completed"||w.portion&&a.status==="active")));
+}
+/** The areas that an action reaches when it lands. In a later Round those where it still acts. */
+export const landingAreas=(w:Work)=>(w.review?.areas??[]).filter(g=>!w.again||w.again.groups.includes(g.id));
+/** Whether a Spell still acts this Round is the G.O.D.'s decision: it only lingers, its end is something they see, or its caster is out. */
+export const mayHaveEnded=(b:Battle,{again,actor:id}:Work)=>!!again&&(!!again.open||again.done>=again.rounds||!ready(actor(b,id)));
+/** Spells that act each Round come due again as a new Round begins, before anyone acts. */
+export function renew(b:Battle):Entry[]{
+  return b.work.flatMap(w=>{
+    if(!w.again)return [];
+    const {done,rounds,more=0,open}=w.again;
+    if(!open&&done>=rounds+more){
+      delete w.again;
+      return [{summary:actor(b,w.actor).name+" · "+w.label+" · has ended",actors:[w.actor]}];
+    }
+    w.settled=false;
+    delete w.plan;
+    // Whoever has gone is out of its reach.
+    w.away=aimedAt(w).filter(id=>actor(b,id).absent).map(id=>({id,lands:false,reason:"They have left."}));
+    return [];
+  });
 }
 export function ordinary(b:Battle){
   if(b.rulings?.length||b.conflict||b.ended||unresolved(b).length||b.actors.some(a=>a.disposition!==undefined))return [];

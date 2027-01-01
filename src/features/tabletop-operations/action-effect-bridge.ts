@@ -197,7 +197,7 @@ function defenseDisposition(value: Readonly<Record<string, unknown>> | null): st
   return typeof value?.originalActionDisposition === "string" ? value.originalActionDisposition : null;
 }
 
-function actionWasStopped(value: Readonly<Record<string, unknown>> | null): boolean {
+export function actionWasStopped(value: Readonly<Record<string, unknown>> | null): boolean {
   const disposition = defenseDisposition(value);
   if (disposition === "stopped" || disposition === "cancel") return true;
   const objective = isRecord(value?.objective) ? value.objective : null;

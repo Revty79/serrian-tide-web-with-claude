@@ -150,8 +150,10 @@ export async function openTable(database: string) {
           return;
         }
         if (window) await table.order({ op: "respond", actor: target, opportunity: window.id, choice: "decline" });
-        else if (idle) await table.order({ op: "choose", actor: idle, pick: { source: "hold" } });
-        else await table.order({ op: "step" });
+        else if (idle) {
+          const { player } = b.actors.find(a => a.id === idle)!;
+          await table.order({ op: "choose", actor: idle, pick: { source: "hold" } }, player ? { id: idle, user: player } : undefined);
+        } else await table.order({ op: "step" });
       }
       assert.fail("It never lands.");
     },

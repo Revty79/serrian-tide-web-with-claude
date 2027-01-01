@@ -13,7 +13,7 @@ import {Automation} from "./automation-panel";
 import {Gear,CostDecisions} from "./gear";
 import {Corrections} from "./correct-panel";
 import {SourceRules} from "./source-rules";
-import {ActionPicker,Arrows,Response,Outcomes,Distances,points} from "./action-picker";
+import {ActionPicker,Arrows,Going,Response,Outcomes,Distances,points} from "./action-picker";
 import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
 import {Falls,useFalls} from "./falls";
 import {SecondRolls} from "@/features/tabletop-multiplayer/second-rolls";
@@ -317,6 +317,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh}/>}
+        {!preview&&!b.paused&&<Going scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Outcomes scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
         {p&&<fieldset disabled={preview||b.paused&&!b.setup} key={p.id}><Inspect plan={plan} ctx={ctx} p={p} b={b}/></fieldset>}
         {b.setup&&!b.paused&&<>
