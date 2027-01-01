@@ -43,6 +43,13 @@
       "when": 1798757968817,
       "tag": "0005_adventures",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798780666185,
+      "tag": "0006_roll-modifiers",
+      "breakpoints": true
     }
   ]
 }

@@ -1701,6 +1701,8 @@ export const campaignSessionEffectDurationBinding = pgTable(
     modifierId: integer("modifier_id"),
     durationKind: text("duration_kind").notNull(),
     remainingValue: integer("remaining_value"),
+    /** Combat Steps it goes on for once the counted time is over. */
+    lingerSteps: integer("linger_steps").default(0).notNull(),
     status: campaignSessionEffectDurationBindingStatus("status").default("active").notNull(),
     closedAt: timestamp("closed_at"),
     closeReason: text("close_reason").default("").notNull(),
