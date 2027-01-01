@@ -40,7 +40,7 @@ import {persistClock} from "./clock";
 import {current,elsewhere,persist,recordEvents,saveGrants,shelve} from "./records";
 
 // Orders that bring someone into the fight, move the clock or land a blow.
-const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect","revive","unaffect","giveLife"]);
+const hurts=new Set<Order["op"]>(["start","poison","join","return","step","award","round","resolve","incoming","ruleHit","ruleEffect","revive","backlash","unaffect","giveLife"]);
 
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
@@ -109,7 +109,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   if(o.op==="askCost"||o.op==="ruleCost")return handleRequest(tx,c,b,o);
   if(o.op==="range"||o.op==="distance")return distanceRequest(tx,c,b,o);
   ensure(!b.responding||o.op==="choose"||o.op==="reset","Complete the other simultaneous decisions first.");
-  if(o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="ruleDefense"||o.op==="ruleAway"){
+  if(o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="backlash"||o.op==="ruleDefense"||o.op==="ruleAway"){
     ensure(!b.conflict&&!b.rulings?.length,"Finish the outstanding ruling first.");
     return resolve(tx,c,b,o);
   }
@@ -257,7 +257,7 @@ export async function runBattle(tx:Tx,c:Context,command:Command){
     });
     events=result.entries;
     o=result.order;
-    if(o.op==="correct"||o.op==="poison"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
+    if(o.op==="correct"||o.op==="poison"||o.op==="affect"||o.op==="unaffect"||o.op==="condition"||o.op==="wake"||o.op==="step"||o.op==="award"||o.op==="disposition"||o.op==="giveUp"||o.op==="leave"||o.op==="yield"||o.op==="return"||o.op==="choose"||o.op==="respond"||o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="backlash"||o.op==="ruleDefense"||o.op==="ruleAway")before=await loadInitiativeEngineInTransaction(tx,b.encounter);
     // Other tied clients can commit against the same opportunity. Every
     // other state change invalidates outstanding forms in all windows.
     if(o.op!=="askCost"&&o.op!=="ruleCost"&&o.op!=="range"&&o.op!=="distance"&&(o.op!=="choose"||!b.sealed.length))b.token=randomUUID();

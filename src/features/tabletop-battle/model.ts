@@ -119,6 +119,8 @@ export const order=z.discriminatedUnion("op",[
   // Who a Spell brings back to life, and for how many Rounds when they live only as long as it lasts.
   z.strictObject({op:z.literal("revive"),work:positive,effect:positive,people:z.array(id).min(1).max(100),rounds:positive.max(1000).optional(),reason}),
   z.strictObject({op:z.literal("endSpell"),work:positive,reason}),
+  // A Spell without damage failed and strikes back. The G.O.D. says what it does to its caster.
+  z.strictObject({op:z.literal("backlash"),work:positive,effect:positive,mana:z.boolean(),out:z.boolean(),other:z.string().trim().max(400),reason}),
   // The caster of a Spell that waits changes its moment, lets it go off now, or withdraws it.
   z.strictObject({op:z.literal("delay"),actor:id,work:positive,until:z.union([z.enum(["now","withdraw"]),delay])}),
   z.strictObject({op:z.literal("permit"),opportunity:positive,mode:z.enum(["tackle","intervention"]),label,reason,

@@ -17,6 +17,7 @@ import {
   type MechanicalEffectPlan,
 } from "@/features/mechanical-effects";
 import { tablePrice } from "@/features/spell-construction/at-the-table";
+import { backlashOf } from "@/features/spell-construction/backlash";
 import { castingTerms, usingComponents, type CastingTerms } from "@/features/spell-construction/casting-terms";
 import type { RawCastingCircumstanceId } from "@/features/spell-construction/data/rawCastingRules";
 import { calculateCastingCircumstance } from "@/features/spell-construction/engine/calculateCastingCircumstance";
@@ -216,6 +217,8 @@ export type SpellCastPlan = {
   reach: SpellReach;
   terms: CastingTerms;
   componentsUsed: number;
+  /** The damage that hits the caster when a Spell with Backlash Risk fails. Empty when the G.O.D. decides what happens to them. */
+  backlash: string[] | null;
   automaticEffects: PlannedSpellAutomaticEffect[];
   automaticApplications: PlannedSpellCastApplication[];
   manualEffects: PlannedSpellManualEffect[];
@@ -355,6 +358,7 @@ function emptyPlan(input: {
     reach: { leaveOut: 0, add: 0, sides: [] },
     terms: {},
     componentsUsed: 0,
+    backlash: null,
     automaticEffects: [],
     automaticApplications: [],
     manualEffects: [],
@@ -377,7 +381,7 @@ export function planSpellCast(input: {
   selections?: SpellCastRuntimeSelections;
   targets?: readonly SpellCastTargetContext[];
   check?: SpellCastCheck;
-  /** Successful. A failed roll has no effects to plan. */
+  /** A failed roll only leaves something to plan when the Spell has Backlash Risk. Then it all goes to the caster. */
   roll?: PercentileResolution;
   risksLife?: boolean;
   components?: number;
@@ -436,8 +440,10 @@ export function planSpellCast(input: {
   const byHand = ({ scaling, definition: { effect } }: AdaptedSpellMechanicalEffect) => effect.kind === "manual"
     || !!input.check && "duration" in effect && effect.duration.kind.startsWith("combat-")
     || !!input.check && scaling === "per-success" && effect.kind !== "health.damage" && effect.kind !== "health.heal";
-  const automaticEffects = adaptation.effects.filter((adapted) => !byHand(adapted));
-  const manualEffects: PlannedSpellManualEffect[] = adaptation.effects.flatMap((adapted) => {
+  const terms = castingTerms(effectiveSpell), backlash = terms.backlash ? backlashOf(adaptation) : [];
+  const strikesBack = input.roll?.succeeded === false, parts = strikesBack ? backlash : adaptation.effects;
+  const automaticEffects = parts.filter((adapted) => !byHand(adapted));
+  const manualEffects: PlannedSpellManualEffect[] = parts.flatMap((adapted) => {
     const effect = adapted.definition.effect;
     if (!byHand(adapted)) return [];
     return [{
@@ -498,8 +504,8 @@ export function planSpellCast(input: {
   for (const adapted of automaticEffects) {
     const groupId = targetAnalysis.groupByEffectId.get(adapted.spellEffectId);
     const group = groupId ? groupsById.get(groupId) : null;
-    if (!group || group.missingSelection) continue;
-    for (const targetCharacterId of group.selectedTargetIds) {
+    if (!group || group.missingSelection && !strikesBack) continue;
+    for (const targetCharacterId of strikesBack ? [input.caster.characterId] : group.selectedTargetIds) {
       if (adapted.affects && enemies.has(targetCharacterId) !== (adapted.affects === "enemies")) continue;
       const target = targetsById.get(targetCharacterId);
       if (!target) {
@@ -562,7 +568,7 @@ export function planSpellCast(input: {
   const expectedApplicationKeys = new Set(
     automaticApplications.map(({ applicationKey }) => applicationKey),
   );
-  for (const suppliedApplicationKey of Object.keys(selections.applications)) {
+  if (!strikesBack) for (const suppliedApplicationKey of Object.keys(selections.applications)) {
     if (!expectedApplicationKeys.has(suppliedApplicationKey)) {
       issues.push(`Runtime application selection ${suppliedApplicationKey} is not part of this cast.`);
     }
@@ -606,8 +612,9 @@ export function planSpellCast(input: {
       : issues,
     targetGroups,
     reach: spellReach(effectiveSpell),
-    terms: { ...castingTerms(effectiveSpell), ...(components ? { components } : {}) },
+    terms: { ...terms, ...(components ? { components } : {}) },
     componentsUsed,
+    backlash: terms.backlash ? backlash.flatMap(({ definition: { effect } }) => effect.kind === "manual" ? [] : [formatMechanicalEffectSummary(effect)]) : null,
     automaticEffects: plannedAutomaticEffects,
     automaticApplications,
     manualEffects,
@@ -636,12 +643,14 @@ export type SpellCastExecutionResult = {
     summary: string;
   }>;
   manualEffects: PlannedSpellManualEffect[];
+  /** It failed and struck back at its caster. */
+  backlash: boolean;
   targetResults: SpellCastTargetResult[];
 };
 
 export type SpellCastExecutionOperations = {
   loadAndPlan: () => Promise<SpellCastPlan>;
-  /** Makes the casting roll. Only a success leaves something to apply. */
+  /** Makes the casting roll. A success leaves something to apply, and so does a failure of a Spell with Backlash Risk. */
   roll: (plan: SpellCastPlan) => Promise<{ resolution: PercentileResolution; plan: SpellCastPlan | null }>;
   spendMana: (plan: SpellCastPlan, amount: number) => Promise<ActiveManaPool>;
   /** Takes the hit points and says how many are left. */
@@ -710,6 +719,7 @@ export async function executeSpellCastInTransaction(
       finalMana,
       automaticEffects,
       manualEffects: outcome?.manualEffects ?? [],
+      backlash: !resolution.succeeded && !!outcome,
       targetResults: outcome?.targetResults ?? [],
     };
   });

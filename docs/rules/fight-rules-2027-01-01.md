@@ -176,3 +176,17 @@ Code: `src/features/spell-construction/casting-terms.ts`. The test is named "M11
 That changing it costs no Initiative, and what happens when the caster is unconscious, are our reading. The owner hasn't said.
 
 Code: `delay.ts`, `state.ts` (`release`) and `resolve.ts` (`setDelay`) in `src/features/tabletop-battle/`. The tests are named "M11: … delayed Spell".
+
+## Backlash
+
+"It will backlash any damage the spell was meant to cause. If the spell was not a damaging spell, it will cause certain effects, but that will be up to the G.O.D.: things like a depleted Mana pool, maybe the caster passes out."
+
+- **Backlash Risk** in the Spell creator takes 5 Mana off, as before. Any Spell can get it for the moment in the tabletop Spell calculator.
+- **When the casting roll fails, the damage the Spell was meant to cause hits its caster.** Each part of it counts once, without anything for more successes. The roll says which part of the body it hits, and armor and resistances count as against any other damage. Nobody else is hit.
+- **A Spell without damage asks the G.O.D.** under **Resolve actions**: their Mana is gone, they pass out, something else, or several of these.
+- **Before they commit, the caster is told what a failure would do.** They can still spend 1 Quintessence on a second roll before the G.O.D. resolves it.
+- Only a failed roll strikes back. A Spell that somebody dodges or stops, or that its caster gives up, doesn't.
+- It works the same on the sheet, outside a fight. Magic in an Item that rolls to work follows the same rule.
+- Having Backlash Risk more than once takes more Mana off and adds nothing else. That, and that armor counts, are our reading.
+
+Code: `src/features/spell-construction/backlash.ts` and `action-effect-plan-service.ts`. The tests are named "M11: … Backlash" and "M11: … strikes back".

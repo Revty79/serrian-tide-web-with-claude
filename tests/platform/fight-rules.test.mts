@@ -1044,3 +1044,57 @@ test("M11: a delayed Spell takes its caster's hit points when it is cast, and ac
   await nextRound();
   assert.deepEqual([await given(), await going(), await lost(foe), hurt[1] > hurt[0] && hurt[0] > 0], [life!.hitPoints, [[], []], [hurt[1]], true]);
 });
+
+test("M11: a Spell with Backlash that fails hits its caster with its own damage, in a fight and on the sheet", async () => {
+  await rewrite([{ quantity: 4 }, { quantity: 1 }], "Combat Round", 0, [{ ruleId: "backlash-risk" }]);
+  const { dice } = await import("../fixtures/table.mjs"), { executeCharacterSpellCastInCallerTransaction, prepareCharacterSpellCastInTransaction } = await import("@/features/characters/character-spell-runtime-service");
+  const begin = async (roll: number) => {
+    const mage = await caster("Mage", { spell: "Cinder Burst" }), foe = await character("Foe", "god", { CON: 60 }, true);
+    await rows("update campaign_character_attribute set value=60 where character_id=$1 and attribute_key='CON'", [mage]);
+    await open(mage, foe); await start({ character: mage, side: "ally" }, { character: foe, side: "enemy" });
+    await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+    await order({ op: "affect", actor: mage, name: "Dazzled", what: "next:attack", amount: -50, lasts: "scene", reason: "Dust" }); dice.length = 0; dice.push(roll);
+    const review = await cast(mage, "Cinder Burst", foe); await land(mage, foe); dice.length = 0;
+    return { mage, foe, review };
+  };
+  const works = await begin(95), fails = await begin(15);
+  assert.deepEqual([fails.review.backlash, await lost(works.mage)], [[4, 1], [0]]);
+  assert.ok((await lost(works.foe))[0] > 5);
+  assert.deepEqual(await lost(fails.mage, fails.foe), [5, 0]);
+  assert.ok((await log()).includes("Mage · Cinder Burst · failed, and struck back at its caster"));
+
+  // On the sheet: the roll fails, and it doesn't reach the one it was cast at.
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "ann", { CON: 60 });
+  const [{ allocation }] = await rows<{ allocation: number }>("select a.id allocation from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name='Cinder Burst'", [mage]);
+  const request = (groups: Record<string, number[]> = {}) => ({ casterCharacterId: mage, source: { kind: "catalog" as const, allocationId: allocation }, selections: { targetGroups: groups, applications: {} } });
+  const { plan } = await db.transaction(tx => prepareCharacterSpellCastInTransaction(tx, request(), "ann"));
+  assert.equal(plan.backlash?.length, 2);
+  dice.push(1);
+  const done = await db.transaction(tx => executeCharacterSpellCastInCallerTransaction(tx, request({ [plan.targetGroups[0].id]: [friend] }), "ann", true));
+  assert.deepEqual([done.roll.succeeded, done.backlash, done.automaticEffects.map(e => e.targetCharacterId), await lost(mage, friend)], [false, true, [mage, mage], [5, 0]]);
+});
+
+test("M11: when a Spell without damage strikes back, the G.O.D. says what it does to its caster", async () => {
+  await rewrite([{ ruleId: "healing", damageType: undefined, quantity: 2 }], "Combat Round", 0, [{ ruleId: "backlash-risk" }]);
+  const { dice } = await import("../fixtures/table.mjs"), { readActiveManaInTransaction } = await import("@/features/active-state/active-mana-service");
+  const mage = await caster("Mage", { spell: "Cinder Burst" }), friend = await character("Friend", "bob");
+  await open(mage, friend); await start({ character: mage, side: "ally" }, { character: friend, side: "ally" });
+  await order({ op: "balance", actor: mage, value: 90, reason: "First" });
+  await order({ op: "affect", actor: mage, name: "Dazzled", what: "next:attack", amount: -50, lasts: "scene", reason: "Dust" }); dice.length = 0; dice.push(15);
+  const review = await cast(mage, "Cinder Burst", friend);
+  for (let i = 0; i < 20 && !(await battle()).work.find(w => w.plan); i++) {
+    const b = await battle(), { ordinary, unresolved, landingAreas } = await import("@/features/tabletop-battle/state"), idle = ordinary(b)[0], due = unresolved(b)[0];
+    if (due) await order({ op: "resolve", areas: [{ work: due.id, groups: landingAreas(b, due).map(() => [friend]) }] });
+    else if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }, { id: idle, user: "bob" });
+    else await order({ op: "step" });
+  }
+  const [{ work, effects }] = await seen((tx, _, b) => decisions(tx, b)), strike = effects.find(e => e.backlash)!;
+  assert.deepEqual([review.backlash, strike.target, strike.waiting, strike.manual?.name], [[], mage, true, "Backlash"]);
+  const answer = { op: "backlash" as const, work, effect: strike.id, mana: true, out: true, other: "Their hair turns white", reason: "The dust took the words" };
+  await assert.rejects(order({ ...answer, mana: false, out: false, other: "" }), /Say what it does/);
+  await assert.rejects(order(answer, { id: mage, user: "ann" }));
+  await order(answer);
+  const { pools } = await db.transaction(tx => readActiveManaInTransaction(tx, mage)), fallen = (await battle()).actors.find(a => a.id === mage)!;
+  assert.deepEqual([pools.map(p => p.currentMana), fallen.unable, (await battle()).work.find(w => w.id === work)!.settled], [[0], "incapacitated", true]);
+  assert.ok((await log()).includes("Mage · Backlash: their Mana is gone, they pass out, Their hair turns white."));
+});

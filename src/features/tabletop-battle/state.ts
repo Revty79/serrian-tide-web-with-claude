@@ -49,6 +49,8 @@ export type Picked={leaveOut?:number[];add?:{id:number;as?:"ally"|"enemy"}[]};
 export type Review=Picked&{position?:string;areas?:Area[];
   /** What the Spell's own modifiers mean for this casting, and how many of its components the caster uses. */
   terms?:CastingTerms&{used?:number};
+  /** The damage that hits the caster when it fails. Empty when the G.O.D. decides what happens to them. */
+  backlash?:number[];
   /** When it goes off, if the caster lets it wait. */
   delay?:Delay;
   /** Distances the map measured when it began, in feet, for ranges that are met. */

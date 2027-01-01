@@ -12,6 +12,7 @@ import {castFailedInTransaction,generateActionEffectPlanInTransaction,readEachRo
   ruleIncomingActionEffectInTransaction,confirmActionEffectRulingInTransaction,declineActionEffectPlanInTransaction,withholdActionEffectsInTransaction,resolveManualActionEffectInTransaction} from "@/features/tabletop-operations/action-effect-plan-service";
 import {commitFirearmAttackTriggerInTransaction,fireFirearmAttackInTransaction,finalizeFirearmAttackConsequencesInTransaction} from "@/features/tabletop-operations/firearm-attack-service";
 import {reviveInTransaction} from "@/features/tabletop-operations/combat-spell-recovery-service";
+import {readActiveManaInTransaction,spendActiveManaInTransaction} from "@/features/active-state/active-mana-service";
 import type {Revival} from "@/features/tabletop-operations/combat-recovery-spells";
 import {reconcileFirearmPreparationAfterResponderInTransaction} from "@/features/tabletop-operations/firearm-readiness-service";
 import {controller} from "./source";
@@ -20,13 +21,13 @@ import {endWork} from "./contact";
 import {site} from "./admission";
 import {areas} from "./magic";
 import {sizeKey,stance} from "./landing";
-import {syncConditions} from "./conditions";
+import {ruleCondition,syncConditions} from "./conditions";
 import {actor,landingAreas,mayHaveEnded,ready,release,unresolved,waits,type Battle,type Entry,type Work} from "./state";
 import {describeDelay,reached} from "./delay";
 import type {Order} from "./model";
 
 async function effects(tx:Tx,b:Battle,plan:number){
-  const result=await rows<{lasting:ModifierApplyEffect|ConditionApplyEffect|null;title:string|null;description:string|null;revival:Revival|null;choice:boolean;original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
+  const result=await rows<{lasting:ModifierApplyEffect|ConditionApplyEffect|null;title:string|null;description:string|null;revival:Revival|null;choice:boolean;backlash:boolean;original:string|null;base:string|null;final:string|null;explanation:(string|{message?:string})[]|null;locations:{number:number;name:string;poolKey:string|null}[]|null;id:number;kind:string;status:string;target:number;amount:unknown;result:unknown;summary:string|null;reason:string;ordinary:boolean;location:number|null;supported:boolean}>(tx,sql`select id,effect_type kind,status,
     authored_value_json#>>'{incomingOriginalEffect,kind}' as original,
     authored_value_json#>>'{incomingOriginalEffect,amount}' as base,
     final_value_json#>>'{effect,amount}' as final,
@@ -34,6 +35,7 @@ async function effects(tx:Tx,b:Battle,plan:number){
     authored_value_json#>>'{effect,title}' as title,authored_value_json#>>'{effect,description}' as description,
     authored_value_json#>'{instruction,revival}' as revival,
     jsonb_exists(coalesce(authored_value_json,'{}'::jsonb),'allocationBoundaryKey') as choice,
+    coalesce(authored_value_json#>>'{instruction,backlash}','')='true' as backlash,
     authored_value_json#>'{incomingEffectResolution,issues}' as explanation,
     target_participant_id target,applied_result_json->>'summary' summary,amendment_reason reason,
     effect_key=('ordinary-attack:target:'||target_participant_id) as ordinary,application_supported as supported,
@@ -120,10 +122,11 @@ async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promis
       where m.roll_id=r.id and m.kind='correction' order by m.id desc limit 1),r.result_total) as result,r.label from campaign_session_roll r
     where r.encounter_id=${b.encounter} and r.pending_action_id=${w.id} order by r.id`);
   const secret=w.stage==="waiting";
-  return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(secret?"cast. It goes off "+describeDelay(w.until!,b.engine.runtime.roundNumber)+".":done?status:"G.O.D. review needed"),
+  return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(secret?"cast. It goes off "+describeDelay(w.until!,b.engine.runtime.roundNumber)+".":!done?"G.O.D. review needed":
+    (result||[]).some(e=>e.backlash)?"failed, and struck back at its caster":status),
     personal:secret,actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}};
 }
-export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleAway"|"ruleEffect"|"ruleHit"|"revive"}>){
+export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleAway"|"ruleEffect"|"ruleHit"|"revive"|"backlash"}>){
   ensure(!c.player);
   const ctx=await runtime(tx,c,b.encounter);
   const god={authority:"god-owner" as const,userId:c.user};
@@ -196,6 +199,26 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_effect_plan where id=${w.plan}`);
     logs.push(...order.people.map(id=>({summary:actor(b,id).name+" · back to life with "+e.revival!.health+" Health"+(order.rounds?", for "+order.rounds+(order.rounds===1?" Round":" Rounds"):""),
       actors:[id],evidence:{order},private:actor(b,id).hidden})),await report(tx,b,w,row.status,order.reason));
+  }else if(order.op==="backlash"){
+    const w=due.find(w=>w.id===order.work);
+    const e=w?.plan&&(await effects(tx,b,w.plan)).find(e=>e.id===order.effect&&e.backlash&&e.manual&&e.waiting);
+    ensure(w?.plan&&e,"That Backlash is already settled.");
+    const a=actor(b,e.target),does:string[]=[];
+    if(order.mana){
+      // Everything they have left, in the kind of magic that they cast.
+      const [{system}]=await rows<{system:string|null}>(tx,sql`select source_snapshot_json#>>'{authoredData,casting,caster,system}' as system from campaign_session_encounter_effect_plan where id=${w.plan}`);
+      const pools=(await readActiveManaInTransaction(tx,a.id)).pools.filter(p=>p.currentMana>0&&(!system||p.system===system));
+      for(const {system,currentMana:amount} of pools)await spendActiveManaInTransaction(tx,{characterId:a.id,system,amount});
+      does.push("their Mana is gone");
+    }
+    if(order.out)does.push("they pass out");
+    if(order.other)does.push(order.other);
+    ensure(does.length,"Say what it does to them.");
+    await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason);
+    await resolveManualActionEffectInTransaction(tx,ctx,god,w.plan,e.id,does.join(", "),order.reason);
+    const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_effect_plan where id=${w.plan}`);
+    logs.push(await report(tx,b,w,row.status,order.reason),{summary:a.name+" · Backlash: "+does.join(", ")+".",actors:[a.id],evidence:order,private:a.hidden});
+    if(order.out&&!a.unable)logs.push(...await ruleCondition(tx,c,b,{op:"condition",actor:a.id,status:"incapacitated",treatment:"zero",reason:order.reason}));
   }else if(order.op==="ruleEffect"){
     const w=due.find(w=>w.id===order.work);
     ensure(w&&w.plan&&w.declaration);

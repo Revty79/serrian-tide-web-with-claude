@@ -320,7 +320,7 @@ export const serrianTideRules: SpellRuleProfile = {
     modifier('sense-modifier', 'Sense Modifier', 2, { mastery: 'Novice', guidance: 'Each use applies +/-5 to sensory checks.', stacking: 'multiple' }),
     modifier('component-requirement', 'Component Requirement', -2, { mastery: 'Apprentice', guidance: 'Each use lowers the cost by 2 Mana when the caster uses a component: a spoken word, a gesture or a material. Nobody needs a component to cast.', stacking: 'multiple' }),
     modifier('environmental-dependency', 'Environmental Dependency', -3, { mastery: 'Novice', guidance: 'Each use adds a specified environmental weakness or unusable condition.', stacking: 'multiple' }),
-    modifier('backlash-risk', 'Backlash Risk', -5, { mastery: 'High Master', guidance: 'Each stack adds a risk that failure harms the caster.', stacking: 'multiple' }),
+    modifier('backlash-risk', 'Backlash Risk', -5, { mastery: 'High Master', guidance: 'When the Spell fails, the damage it was meant to cause hits its caster. If it causes no damage, the G.O.D. decides what happens to them.', stacking: 'multiple' }),
     modifier('expose-conceal', 'Expose/Conceal', 2, { mastery: 'Novice', guidance: 'Hides or reveals the magical effect.', stacking: 'single' }),
     modifier('release-delayed', 'Release (Delayed)', 2, { mastery: 'Novice', guidance: 'The caster sets when the Spell goes off. Until then they can change that moment or withdraw the Spell. Its Mana is not given back.', stacking: 'single' }),
     modifier('progressive-spell', 'Progressive Spell', 3, { mastery: 'Apprentice', guidance: 'Creates a tiered path tied to Practitioner Level. Progression conditions remain undefined.', stacking: 'single' }),

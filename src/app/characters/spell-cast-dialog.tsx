@@ -224,6 +224,7 @@ export function SpellCastDialog({
               <div><dt>For your G.O.D.</dt><dd>{result.manualEffects.length}</dd></div>
             </dl>
             {result.life && result.life.hitPointsLeft !== null && result.life.hitPointsLeft <= 0 ? <p><strong>{result.caster.name} {result.life.hitPointsLeft < 0 ? "gave more life than they had, and dies" : "has no hit points left and is unconscious"}.</strong></p> : null}
+            {result.backlash ? <p><strong>Backlash: it strikes back at {result.caster.name}.</strong></p> : null}
             {result.automaticEffects.length > 0 ? (
               <div className="spell-cast-dialog__section">
                 <h4>What happened</h4>
@@ -281,6 +282,7 @@ export function SpellCastDialog({
                 <p>{plan.terms.components.about ? `${plan.terms.components.about}. ` : ""}Each component lowers the Mana cost. The Spell works without them too.</p>
               </div>
             ) : null}
+            {plan.backlash ? <div className="spell-cast-dialog__section is-warning"><h3>Backlash</h3><p>{plan.backlash.length ? `If it fails, its damage hits ${plan.caster.name}: ${plan.backlash.join(", ")}.` : `If it fails, your G.O.D. decides what it does to ${plan.caster.name}.`}</p></div> : null}
             {plan.terms.delayed ? <div className="spell-cast-dialog__section"><p>This Spell can wait before it goes off. Outside a fight nothing counts down, so cast it here at the moment it goes off.</p></div> : null}
             {plan.life ? (
               <div className="spell-cast-dialog__section is-warning">

@@ -573,9 +573,8 @@ async function loadAuthoritativePlan(
     risksLife: request.risksLife,
     components: request.components,
   });
-  const targetIds = preliminary.targetGroups.flatMap(
-    ({ selectedTargetIds }) => selectedTargetIds,
-  );
+  const targetIds = [...new Set([...preliminary.targetGroups.flatMap(({ selectedTargetIds }) => selectedTargetIds),
+    ...(preliminary.terms.backlash ? [casterEntity.characterId] : [])])];
   const targets = await loadSelectedTargets(
     tx,
     subject,
@@ -728,7 +727,7 @@ export async function executeCharacterSpellCastInCallerTransaction(
       roll: async (plan) => {
         const { after, check } = loaded!;
         const resolution = resolvePercentileCheck({ originalTarget: check.original!, modifiers: check.modifiers, resultTotal: await castingRoll(tx, request, subject, plan, check) });
-        if (!resolution.succeeded) return { resolution, plan: null };
+        if (!resolution.succeeded && !plan.terms.backlash) return { resolution, plan: null };
         const outcome = await after(resolution);
         if (!outcome.ready) throw new Error(outcome.issues[0] ?? "The Spell reached a part of the body that this Character has no Health for. Ask your G.O.D.");
         return { resolution, plan: outcome };

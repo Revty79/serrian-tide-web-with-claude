@@ -255,9 +255,10 @@ export function buildActionEffectPlanProposal(input: ActionEffectPlanInput): Act
       const targetOutcomes = input.defenseResolution?.targetOutcomes;
       const targetOutcome = Array.isArray(targetOutcomes) ? targetOutcomes.find((outcome) => isRecord(outcome) && outcome.targetParticipantId === targetParticipantId) : null;
       const targetStopped = isRecord(targetOutcome) ? targetOutcome.attackStopped === true : stopped;
-      const targetUnresolved = unresolved || isRecord(targetOutcome) && targetOutcome.requiresGodRuling === true
-        || originalTargets.length > 1 && stopped && !targetOutcome;
-      const objectivelyPrevented = (targetStopped && !targetUnresolved) || failedRoll;
+      const backlash = authored.instruction.backlash === true;
+      const targetUnresolved = !backlash && (unresolved || isRecord(targetOutcome) && targetOutcome.requiresGodRuling === true
+        || originalTargets.length > 1 && stopped && !targetOutcome);
+      const objectivelyPrevented = !backlash && ((targetStopped && !targetUnresolved) || failedRoll);
       const status: ActionEffectStatus = objectivelyPrevented
         ? "declined"
         : isManual || authored.requiresGodReview || targetUnresolved || unsupportedScaling
@@ -323,7 +324,9 @@ export function buildActionEffectPlanProposal(input: ActionEffectPlanInput): Act
   const consequences = proposals.filter(({ effectType }) => effectType !== "resource.life");
   const areaReportsOnly = consequences.length > 0 && consequences.every((effect) => effect.effectType === "spell.area-report");
   const requiresGod = unresolved && !areaReportsOnly || proposals.some(({ status }) => status === "requires-god-ruling");
-  const explanation = failedRoll
+  const explanation = proposals.some(({ authoredValue }) => isRecord(authoredValue) && isRecord(authoredValue.instruction) && authoredValue.instruction.backlash === true)
+    ? "The Spell failed and strikes back at its caster."
+    : failedRoll
     ? "The governing Roll failed. Authored consequences remain visible but are not applicable."
     : stopped
       ? "Defense/intervention stopped the action. Authored consequences remain visible but are not applicable."

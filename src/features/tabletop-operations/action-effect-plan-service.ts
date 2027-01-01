@@ -485,9 +485,11 @@ async function generateActionEffectPlanInternal(
   if (sourceNeedsRoll(source) && !governingRoll) {
     throw new Error("The exact immutable governing Roll is required before consequences are generated.");
   }
+  // A Spell with Backlash Risk that fails strikes back at its caster.
+  const backlash = governingRoll?.resolution.succeeded === false && Array.isArray(source.authoredData.backlash) ? source.authoredData.backlash as SourceEffect[] : [];
   const targetIds = [...new Set([
     ...locked.targetCharacterIds,
-    ...source.effects.flatMap(({ targetParticipantIds }) => targetParticipantIds),
+    ...[...source.effects, ...backlash].flatMap(({ targetParticipantIds }) => targetParticipantIds),
   ])];
   const targets = targetIds.length ? await tx.select({
     id: campaignSessionEncounterParticipant.characterId,
@@ -510,7 +512,7 @@ async function generateActionEffectPlanInternal(
   const initialProposal = (source.kind === "weapon" || source.kind === "creature-attack" || source.kind === "race-natural-attack") && locked.weapon?.firingModeId == null && governingRoll
     ? await buildOrdinaryAttackConsequenceProposalInTransaction(tx, context, locked, governingRoll, defenseResolution, ordinaryRuling)
     : buildActionEffectPlanProposal({
-    source,
+    source: backlash.length ? { ...source, effects: [...source.effects, ...backlash] } : source,
     actorParticipantId: locked.actorCharacterId,
     targetParticipantIds: targetIds,
     governingRoll,

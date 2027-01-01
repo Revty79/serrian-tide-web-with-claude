@@ -202,6 +202,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         {facts.modifiers.map((m,i)=><span key={i}>{m.label} · {m.value>0?"+":""}{m.value}{m.successes?m.value===1||m.value===-1?" success":" successes":"%"}</span>)}
         {facts.resources.map((r,i)=><span key={i}>{r.name} · {r.amount??"Review"}</span>)}
         {facts.terms?.components&&<span>{facts.terms.used?"Components used · "+facts.terms.used+" of "+facts.terms.components.count:"Without its component"+(facts.terms.components.count===1?"":"s")}</span>}
+        {facts.backlash&&<p role="alert">{facts.backlash.length?"Backlash · if it fails, its "+facts.backlash.join(" and ")+" damage hits the caster.":"Backlash · if it fails, the G.O.D. decides what it does to the caster."}</p>}
         {facts.delay&&<><span>Goes off · {describeDelay(facts.delay,table.round)}</span>
           <small>Until then you can change that moment or withdraw the Spell. Its Mana is spent when it is cast. If they are still casting when the moment comes, it goes off as soon as it is cast.</small></>}
         {facts.position&&<span>Melee reach · {facts.position}</span>}
@@ -390,6 +391,16 @@ function Held({scope,refresh,table,spell:{work,caster,label,when,controls}}:Cont
       <Task scope={scope} after={refresh} submit="The Spell has ended" action={f=>({kind:"battle",token:table.token,order:{op:"endSpell",work,reason:f.get("reason")}})}><Reason/></Task></details>}
   </details>;
 }
+/** A Spell without damage failed and strikes back at its caster. */
+function Backlash({scope,refresh,table,work,effect}:Controls&{work:number;effect:Hit}){
+  const out=table.participants.find(a=>a.id===effect.target)?.state;
+  return <Task scope={scope} after={refresh} submit="Confirm the Backlash" action={f=>({kind:"battle",token:table.token,
+    order:{op:"backlash",work,effect:effect.id,mana:f.has("mana"),out:f.has("out"),other:f.get("other"),reason:f.get("reason")}})}>
+    <label><input type="checkbox" name="mana"/> Their Mana is gone</label>
+    {out!=="incapacitated"&&<label><input type="checkbox" name="out"/> They pass out</label>}
+    <label className="st-field">Something else<input className="st-control" name="other" maxLength={400}/></label>
+    <Reason/></Task>;
+}
 /** Spells that wait, or that act each Round. When one may have ended, the G.O.D. says so here. Otherwise they resolve it below. */
 export function Going({scope,refresh,table}:Controls){
   return [...table.held.map(s=><Held key={"held"+s.work} scope={scope} refresh={refresh} table={table} spell={s}/>),...table.going.map(s=>{
@@ -478,7 +489,8 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
               order:{op:"affect",actor:e.target,reason:o.label,...lastingFrom(f)}})}>
               <LastingFields name={o.label.split(" · ").slice(1).join(" · ")} note={e.manual.notes.join(" ")}/></Task></details>}
           {e.revival&&e.waiting&&<Revive scope={scope} refresh={refresh} table={table} work={o.work} effect={e}/>}
-          {!e.supported&&!e.revival&&e.waiting&&<Task scope={scope} after={refresh} submit="Record manual effect"
+          {e.backlash&&e.manual&&e.waiting&&<Backlash scope={scope} refresh={refresh} table={table} work={o.work} effect={e}/>}
+          {!e.supported&&!e.revival&&!(e.backlash&&e.manual)&&e.waiting&&<Task scope={scope} after={refresh} submit="Record manual effect"
             action={f=>({kind:"battle",token:table.token,order:{op:"ruleEffect",work:o.work,effect:e.id,decision:"record",outcome:f.get("outcome"),reason:f.get("reason")}})}>
             <label className="st-field">Table outcome<input name="outcome" required maxLength={600} className="st-control"/></label><Reason/>
           </Task>}

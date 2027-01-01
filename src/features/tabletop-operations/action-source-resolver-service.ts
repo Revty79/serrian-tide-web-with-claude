@@ -52,6 +52,8 @@ import {
 import { resolveSpellCastTargetSelection, type SpellCastSourceRequest } from "@/features/characters/character-spell-runtime";
 import { resolveSpellRoll } from "@/features/characters/spell-roll";
 import { CHARACTER_ATTRIBUTE_KEYS, type CharacterAttributeKey } from "@/features/characters/models";
+import { backlashOf } from "@/features/spell-construction/backlash";
+import { castingTerms } from "@/features/spell-construction/casting-terms";
 import { adaptSpellToMechanicalEffects, spellEffectSourceMetadata } from "@/features/spell-construction/mechanical-effects-adapter";
 import { resolveProgressiveSpellForLevel } from "@/features/spell-construction/engine/progressiveSpell";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
@@ -166,6 +168,10 @@ function structuredEffect(
     targetParticipantIds: targets,
   };
 }
+
+/** What the caster gets when it fails. See action-effect-plan-service. */
+const backlashEffects = (magic: Parameters<typeof backlashOf>[0], caster: number): FrozenActionAuthoredEffect[] => backlashOf(magic).map((entry) => structuredEffect(`backlash:${entry.spellEffectId}`,
+  entry.definition.effect, [caster], false, { ...spellEffectSourceMetadata(entry), backlash: true, ...(entry.definition.effect.kind === "health.damage" ? { hitLocationMode: "standard-roll" } : {}), application: {} }));
 
 function snapshot(input: Omit<FrozenActionSourceSnapshot, "schemaVersion">): FrozenActionSourceSnapshot {
   return { schemaVersion: 1, ...input };
@@ -699,7 +705,7 @@ async function resolveItemPower(
   const itemRanges = isRecord(itemPayload.selections) && isRecord(itemPayload.selections.ranges) ? itemPayload.selections.ranges as SpellRangeSelections : {};
   effects.splice(0, effects.length, ...freezeConstructionEffectRanges(effects, magicTargetGroups, itemRanges, actorAuthority === 'god-owner'));
   areaEffectTemplates.splice(0, areaEffectTemplates.length, ...freezeConstructionEffectRanges(areaEffectTemplates, magicTargetGroups, itemRanges, actorAuthority === 'god-owner'));
-  return { authoritativeInitiativeCost: row.power.initiativeCost, governing: row.power.resolutionMode === "fixed-roll" ? { status: "resolved", source: { kind: "manual", label: row.power.name, originalTarget: row.power.fixedRollTarget ?? 0 }, rollOverTarget: row.power.fixedRollTarget ?? 0, explanation: "The Ability authored a fixed Roll target." } : null, snapshot: snapshot({ kind: "item", identity: `item-power:${row.power.id};item:${row.itemCanonicalId}${draft.sourceInstanceId ? `;instance:${draft.sourceInstanceId}` : ";stack"}`, sourceId: row.itemId, sourceInstanceId: draft.sourceInstanceId, ownerParticipantId: draft.actorCharacterId, displayName: `${row.itemName} — ${row.power.name}`, authoringHref: `/heavens/items?item=${row.itemId}`, liveRevision, resolutionMode: row.power.resolutionMode === "fixed-roll" ? "fixed-roll" : row.power.resolutionMode === "manual" ? "manual-god-ruling" : "automatic-no-roll", governingSource: row.power.resolutionMode === "fixed-roll" ? { kind: "manual", label: row.power.name, originalTarget: row.power.fixedRollTarget ?? 0 } : null, governingSnapshot: row.power.resolutionMode === "fixed-roll" ? { kind: "manual", label: row.power.name, originalTarget: row.power.fixedRollTarget ?? 0 } : null, authoredData: { ...row.power, targetGroups: magicTargetGroups, areaEffectTemplates }, resourceCosts: costs, effects, warnings: effects.length || areaEffectTemplates.length ? [] : ["This Item Ability has no effects configured."] }) };
+  return { authoritativeInitiativeCost: row.power.initiativeCost, governing: row.power.resolutionMode === "fixed-roll" ? { status: "resolved", source: { kind: "manual", label: row.power.name, originalTarget: row.power.fixedRollTarget ?? 0 }, rollOverTarget: row.power.fixedRollTarget ?? 0, explanation: "The Ability authored a fixed Roll target." } : null, snapshot: snapshot({ kind: "item", identity: `item-power:${row.power.id};item:${row.itemCanonicalId}${draft.sourceInstanceId ? `;instance:${draft.sourceInstanceId}` : ";stack"}`, sourceId: row.itemId, sourceInstanceId: draft.sourceInstanceId, ownerParticipantId: draft.actorCharacterId, displayName: `${row.itemName} — ${row.power.name}`, authoringHref: `/heavens/items?item=${row.itemId}`, liveRevision, resolutionMode: row.power.resolutionMode === "fixed-roll" ? "fixed-roll" : row.power.resolutionMode === "manual" ? "manual-god-ruling" : "automatic-no-roll", governingSource: row.power.resolutionMode === "fixed-roll" ? { kind: "manual", label: row.power.name, originalTarget: row.power.fixedRollTarget ?? 0 } : null, governingSnapshot: row.power.resolutionMode === "fixed-roll" ? { kind: "manual", label: row.power.name, originalTarget: row.power.fixedRollTarget ?? 0 } : null, authoredData: { ...row.power, targetGroups: magicTargetGroups, areaEffectTemplates, ...(resolvedMagic?.adapter.valid && row.power.resolutionMode === "fixed-roll" && castingTerms(resolvedMagic.spell).backlash ? { backlash: backlashEffects(resolvedMagic.adapter, draft.actorCharacterId) } : {}) }, resourceCosts: costs, effects, warnings: effects.length || areaEffectTemplates.length ? [] : ["This Item Ability has no effects configured."] }) };
 }
 
 async function loadSpellDocument(
@@ -856,7 +862,8 @@ async function resolveSpell(
   areaEffectTemplates.splice(0, areaEffectTemplates.length, ...freezeConstructionEffectRanges(areaEffectTemplates, targetGroupAnalysis.groups, ranges, actorAuthority === 'god-owner'));
   const life = payload.risksLife === true ? preview.plan.life : null;
   const authoredData = { spell: loaded.spell, resolvedSpell: effectSpell, casting: preview.plan, targetGroups: targetGroupAnalysis.groups, areaEffectTemplates, catalogSourceId: loaded.catalogSourceId ?? null,
-    ...(spellSkill ? { combatSpellSkill: spellSkill.rollGoverningSourceSnapshot } : {}) };
+    ...(spellSkill ? { combatSpellSkill: spellSkill.rollGoverningSourceSnapshot } : {}),
+    ...(adapted.valid && preview.plan.terms.backlash ? { backlash: backlashEffects(adapted, draft.actorCharacterId) } : {}) };
   // Who comes back is chosen when it lands. The caster only stands for the cast here.
   const revival = revivalOf(authoredData);
   if (revival) effects.push({ ...manualEffect("spell-revival", "Back to life", { revival }, [draft.actorCharacterId]), scaling: "fixed" });
