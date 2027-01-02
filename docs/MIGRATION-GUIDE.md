@@ -29,6 +29,8 @@ Sign in as the Website Owner and open **Admin → Migration Center**.
 4. Under **Uploaded artwork and map files**, enter the path of the original `storage` folder and choose **Copy files**.
 5. Open **Admin → System**. **Official libraries** lists every record that isn't official yet, by name. Tick what is ready and choose **Mark as official**. Everyone then sees those records. What was already official on the old site stays official.
 
+When you don't need a backup any more, choose **Remove** beside it. That deletes the file here and everything that was read from it. What you already brought over stays, and can still be undone.
+
 What was here before step 3 moves to a recovery copy. **Undo** under Past transfers brings it back.
 
 ### Bring only what you choose

@@ -2,7 +2,7 @@
 
 import { act, text, type ActionResult } from "@/platform/action";
 import { requireMember } from "@/platform/authority/access";
-import { settleTransferConflict, startTransfer } from "@/platform/transfer/service";
+import { removeBackup, settleTransferConflict, startTransfer } from "@/platform/transfer/service";
 import type { Picks, TransferCommand } from "@/platform/transfer/model";
 
 export async function beginTransfer(command: TransferCommand, options: { source?: string; owner?: string; leaveBehind?: boolean; run?: string; folder?: string; confirmation?: string; picks?: Picks }): Promise<{ token?: string; message?: string }> {
@@ -14,6 +14,14 @@ export async function beginTransfer(command: TransferCommand, options: { source?
     return "Started.";
   });
   return result.ok ? { token } : { message: result.message };
+}
+
+export async function remove(_: ActionResult | null, form: FormData) {
+  return act(async () => {
+    const member = await requireMember("transfer.run"), name = text(form, "name");
+    await removeBackup(member, name);
+    return `${name} was removed.`;
+  }, "/admin/transfer");
 }
 
 export async function settle(_: ActionResult | null, form: FormData) {

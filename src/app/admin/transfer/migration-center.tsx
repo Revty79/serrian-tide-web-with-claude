@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Picks, TransferCheck, TransferCommand, TransferJob, TransferReport, TransferStatus } from "@/platform/transfer/model";
+import { ActionForm, KeepSaid, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, Empty, Facts, Notice, Panel, styles, Table } from "@/platform/ui/parts";
-import { beginTransfer } from "./actions";
+import { beginTransfer, remove } from "./actions";
 import { ChooseRecords } from "./choose-records";
 
 type Current = { job: TransferJob; status: TransferStatus };
@@ -19,7 +20,8 @@ const DONE: Record<TransferCommand, string> = {
 
 export function MigrationCenter({ backups, live, check, initial }: { check: TransferCheck | null; backups: { name: string; bytes: number; modified: string }[]; live: string | null; initial: Current | null }) {
   const router = useRouter();
-  const [source, setSource] = useState(initial?.job.source && (initial.job.source === "live" || backups.some(file => file.name === initial.job.source)) ? initial.job.source : backups[0]?.name ?? (live ? "live" : ""));
+  const [picked, setSource] = useState(initial?.job.source ?? ""), has = (name?: string) => name === "live" ? !!live : backups.some(file => file.name === name);
+  const source = has(picked) ? picked : backups[0]?.name ?? (live ? "live" : "");
   const [current, setCurrent] = useState(initial);
   const [signedOut, setSignedOut] = useState(false);
   const [problem, setProblem] = useState("");
@@ -74,6 +76,8 @@ export function MigrationCenter({ backups, live, check, initial }: { check: Tran
   const status = current?.status, report = status?.report;
   // The check stays on screen while someone chooses, and after the page is opened again.
   const checked = check?.source === source && !(running && current?.job.command === "rehearse") ? check.report : undefined, reviewing = current?.job.command === "review";
+  // What a check found in a backup goes away with that backup.
+  const gone = current?.job.command === "rehearse" && !running && !has(current.job.source);
   return <>
     <Panel id="transfer-source" title="1. Choose the original data">
       <div className={styles.stack}>
@@ -81,10 +85,14 @@ export function MigrationCenter({ backups, live, check, initial }: { check: Tran
           Make a backup of the original database on the computer where it runs, then add the file here:
           <code style={{ display: "block", marginTop: ".4rem", overflowWrap: "anywhere" }}>pg_dump -h localhost -U postgres -d serrian_tide_dev -Fc -f serrian_tide_dev.dump</code>
         </Notice>}
-        {(backups.length > 0 || live) && <div role="radiogroup" aria-label="Source">
+        <KeepSaid>{(backups.length > 0 || live) && <div role="radiogroup" aria-label="Source">
           {live && <label className={styles.check}><input type="radio" name="source" checked={source === "live"} disabled={running} onChange={() => setSource("live")} /><span>{live}<small>Live connection, reading only</small></span></label>}
-          {backups.map(file => <label key={file.name} className={styles.check}><input type="radio" name="source" checked={source === file.name} disabled={running} onChange={() => setSource(file.name)} /><span>{file.name}<small>{bytes(file.bytes)}, {file.modified}</small></span></label>)}
-        </div>}
+          {backups.map(file => <div key={file.name} role="group" aria-label={file.name} className={`${styles.row} ${styles.between}`}>
+            <label className={styles.check}><input type="radio" name="source" checked={source === file.name} disabled={running} onChange={() => setSource(file.name)} /><span>{file.name}<small>{bytes(file.bytes)}, {file.modified}</small></span></label>
+            <ActionForm action={remove}><input type="hidden" name="name" value={file.name} />
+              <Submit small tone="danger" disabled={running} confirm="Deletes this file here. What you already brought over stays.">Remove</Submit></ActionForm>
+          </div>)}
+        </div>}</KeepSaid>
         <div className={styles.row}>
           <button type="button" className={`${styles.button} ${styles.primary}`} disabled={!source || running} onClick={() => begin("rehearse", { source })}>Check this copy</button>
           <label className={styles.button}>{upload === null ? "Add a backup file" : `Uploading ${upload}%`}
@@ -94,7 +102,7 @@ export function MigrationCenter({ backups, live, check, initial }: { check: Tran
       </div>
     </Panel>
 
-    {current && status && !reviewing && <Panel title={running ? TITLES[current.job.command] : status.state === "done" ? DONE[current.job.command] : "The transfer stopped"}
+    {current && status && !reviewing && !gone && <Panel title={running ? TITLES[current.job.command] : status.state === "done" ? DONE[current.job.command] : "The transfer stopped"}
       actions={<Badge tone={running ? "violet" : status.state === "done" ? "good" : "bad"}>{running ? "Running" : status.state === "done" ? "Done" : "Stopped"}</Badge>}>
       <div className={styles.stack} aria-live="polite">
         {running && <ul className={styles.lines}>{(status.steps.length ? status.steps : ["Starting"]).map((step, index, all) => <li key={index}><span className={index === all.length - 1 ? styles.strong : styles.quiet}>{step}</span><span className={styles.quiet}>{index === all.length - 1 ? "…" : "✓"}</span></li>)}</ul>}

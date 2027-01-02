@@ -1,15 +1,16 @@
 // Bringing only some of the original's records: what comes along, who owns it, and what stays out for good.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { after, before, test } from "node:test";
-import { TEST_PREFIX, dropTestDatabase, loadEnvironment, openWritable, root, withMaintenance } from "../../tools/lib/database.mjs";
+import { TEST_PREFIX, databaseExists, dropTestDatabase, loadEnvironment, openWritable, root, withMaintenance } from "../../tools/lib/database.mjs";
 import { createTestDatabase } from "../../tools/test-database.mjs";
 import { makeOriginal } from "../fixtures/original-site.mjs";
 
 const real = loadEnvironment();
 const originUrl = await createTestDatabase("xfer_origin", real), siteUrl = await createTestDatabase("xfer_site", real);
 process.env.DATABASE_URL = siteUrl; // The engine now treats the disposable site as the website.
+process.env.SERRIAN_TRANSFER_ROOT = ".local/test-storage/choosing"; // Its own import folder, never the one someone uses.
 const engine = await import("../../tools/lib/transfer.mjs"), { listChoices, markPresent, reviewChoices } = await import("../../tools/lib/choose.mjs");
 const file = path.join(root, ".local/test-storage/chosen.dump");
 const password = text => "0123456789abcdef0123456789abcdef:" + text.repeat(64);
@@ -47,7 +48,7 @@ before(async () => {
 after(async () => {
   const all = await withMaintenance(real, async client => (await client.query("select datname from pg_database where datname like $1", [TEST_PREFIX.replaceAll("_", "\\_") + "%"])).rows.map(row => row.datname));
   for (const name of all) if (/_test_(xfer|t_(source|spare|previous|undone|restored))(_|$)/.test(name)) await dropTestDatabase(real, name);
-  rmSync(file, { force: true });
+  rmSync(file, { force: true }); rmSync(path.join(root, ".local/test-storage/choosing"), { recursive: true, force: true });
 });
 
 test("a review shows what a choice needs without changing anything", async () => {
@@ -119,4 +120,19 @@ test("undo takes back only the latest choice, then the first", async () => {
   }
   assert.ok((await names(siteUrl, "skill")).includes("Made Here First"), "everything from before the first transfer is back");
   assert.equal((await query(siteUrl, "select user_id from website_owner"))[0].user_id, "site-owner");
+});
+
+test("removing a backup takes along what was read from it, and nothing else", async () => {
+  // Owner's words: "we need a way to gete rid of a backup if we want to the ones we load into the migraton ceenter".
+  await capture(); mkdirSync(engine.importFolder, { recursive: true }); mkdirSync(path.dirname(engine.checkFile), { recursive: true });
+  const [first, second] = ["first.dump", "second.dump"].map(name => path.join(engine.importFolder, name)), before = await names(siteUrl, "skill");
+  copyFileSync(file, first); writeFileSync(second, "PGDMP another"); writeFileSync(engine.checkFile, JSON.stringify({ source: "first.dump" }));
+  const copy = await engine.preparedCopy(first); assert.ok(copy);
+  await engine.removeBackup("second.dump");
+  assert.deepEqual([existsSync(second), existsSync(first), existsSync(engine.checkFile), await databaseExists(real, copy.name)], [false, true, true, true]);
+  await assert.rejects(engine.removeBackup("second.dump"), /isn’t here any more/);
+  await engine.removeBackup("first.dump");
+  assert.deepEqual([existsSync(first), existsSync(engine.checkFile), await databaseExists(real, copy.name)], [false, false, false]);
+  await engine.removeBackup("../chosen.dump").then(() => assert.fail(), error => assert.match(error.message, /isn’t here any more/)); assert.ok(existsSync(file)); // Only ever a file of that folder.
+  assert.deepEqual(await names(siteUrl, "skill"), before);
 });

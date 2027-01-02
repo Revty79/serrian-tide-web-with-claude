@@ -8,6 +8,7 @@
 //   fetch      Save a backup of the running original (SERRIAN_SOURCE_DATABASE_URL) in .local/import. Changes nothing else.
 //   files      Copy uploaded artwork: --from <the original site's storage folder>
 //   check      List stored files that the database expects but this computer does not have.
+//   remove     Delete a backup from .local/import, with what was read from it: --file <backup.dump>
 //   settle     Decide a conflict: --run <id> --position <n> --keep ours|theirs
 //   undo       Reverse the most recent transfer.
 //   history    List past transfers.
@@ -22,7 +23,7 @@ import { loadEnvironment, openWritable } from "./lib/database.mjs";
 import { listChoices, markPresent, reviewChoices } from "./lib/choose.mjs";
 import { checkFiles, copyFiles } from "./lib/files.mjs";
 import {
-  TransferRefused, bringChosen, checkFile, compareDatabases, describePlan, fetchBackup, hasTransferred, importFolder, localAccounts, madeHere, planCopy, prepareSource, preparedCopy, replaceAll, settleConflict, undo, updateFrom,
+  TransferRefused, bringChosen, checkFile, compareDatabases, describePlan, fetchBackup, hasTransferred, importFolder, localAccounts, madeHere, planCopy, prepareSource, preparedCopy, removeBackup, replaceAll, settleConflict, undo, updateFrom,
 } from "./lib/transfer.mjs";
 
 const [command, ...options] = process.argv.slice(2);
@@ -125,6 +126,10 @@ try {
     report = await undo(id, { log });
   } else if (command === "settle") {
     await settleConflict(option("run"), Number(option("position")), option("keep"));
+  } else if (command === "remove") {
+    if (!option("file")) throw new TransferRefused("Add --file with the backup to remove.");
+    await removeBackup(option("file"));
+    console.log("Removed.");
   } else if (command === "fetch") {
     console.log("Saved as " + path.basename((await fetchBackup(runningSource(), log)).file));
   } else if (command === "files") {
@@ -139,7 +144,7 @@ try {
     const pool = await openWritable(loadEnvironment());
     try { console.table((await pool.query("select id, mode, source, status, started_at from transfer_run order by started_at desc limit 20")).rows); } finally { await pool.end(); }
   } else {
-    console.log("Commands: rehearse, review, choose, replace, update, compare, fetch, files, check, undo, history. See docs/MIGRATION-GUIDE.md.");
+    console.log("Commands: rehearse, review, choose, replace, update, compare, fetch, remove, files, check, undo, history. See docs/MIGRATION-GUIDE.md.");
   }
   // The last check compared the backup with a site that has now changed.
   if (["replace", "update", "choose", "undo"].includes(command)) rmSync(checkFile, { force: true });

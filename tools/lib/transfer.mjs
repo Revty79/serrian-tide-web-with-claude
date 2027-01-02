@@ -5,7 +5,7 @@
 // end, and the previous state is kept for undo.
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, openSync, readSync, closeSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, closeSync, statSync } from "node:fs";
 import path from "node:path";
 import pg from "pg";
 import {
@@ -133,10 +133,23 @@ export async function prepareSource({ file, live, scratch }, log = () => {}) {
 }
 
 /** The scratch copy from an earlier check, if it still holds this same backup. */
-export async function preparedCopy(file) {
-  const base = loadEnvironment(), name = workName(base, "source"), sha256 = await hashFile(assertBackupFile(file));
+export const preparedCopy = file => copyOf(assertBackupFile(file));
+async function copyOf(file) {
+  const base = loadEnvironment(), name = workName(base, "source"), sha256 = await hashFile(file);
   const found = await withMaintenance(base, async client => (await client.query("select shobj_description(oid, 'pg_database') as note from pg_database where datname=$1", [name])).rows[0]);
   return found?.note === sha256 ? { name, url: withDatabase(base, name) } : null;
+}
+
+/** Take a backup out of the import folder, with everything that was read from it. The website isn't touched. */
+export async function removeBackup(name) {
+  const base = loadEnvironment(), file = path.join(importFolder, path.basename(name));
+  if (!existsSync(file)) throw new TransferRefused("That backup isn’t here any more.");
+  await exclusively(base, async () => {
+    const copy = await copyOf(file);
+    rmSync(file);
+    if (copy) await dropTestDatabase(base, copy.name);
+    if (existsSync(checkFile) && JSON.parse(readFileSync(checkFile, "utf8")).source === path.basename(file)) rmSync(checkFile);
+  });
 }
 
 /** Counts, broken references and whether each password meets every condition sign-in checks. */

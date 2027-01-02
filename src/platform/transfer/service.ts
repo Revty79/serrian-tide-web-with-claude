@@ -8,7 +8,8 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { transferConflict, transferRun } from "@/db/transfer-schema";
-import { Refused } from "../authority/core";
+import { type Member, Refused } from "../authority/core";
+import { recordEvent } from "../authority/history";
 import type { ChoiceArea, Picks, TransferCheck, TransferCommand, TransferJob, TransferStatus } from "./model";
 
 const root = process.cwd();
@@ -149,12 +150,23 @@ export async function transferHistory() {
 export async function settleTransferConflict(runId: string, position: number, choice: "ours" | "theirs") {
   const [conflict] = await db.select().from(transferConflict).where(and(eq(transferConflict.runId, runId), eq(transferConflict.position, position)));
   if (!conflict) throw new Refused("That record no longer needs a decision.");
-  const args = [path.join(/* turbopackIgnore: true */ root, "tools", "transfer.mjs"), "settle", "--run", runId, "--position", String(position), "--keep", choice];
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(process.execPath, args, { cwd: root, windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: process.env });
-    let problem = "";
-    child.stderr.on("data", chunk => { problem = (problem + chunk).slice(-500); });
-    child.once("error", reject);
-    child.once("exit", code => code === 0 ? resolve() : reject(new Refused(problem.trim() || "The decision wasn’t saved.")));
-  });
+  await finish(["settle", "--run", runId, "--position", String(position), "--keep", choice], "The decision wasn’t saved.");
+}
+
+/** A short command of the same tool, which the page waits for. */
+const finish = (args: string[], otherwise: string) => new Promise<void>((resolve, reject) => {
+  const child = spawn(process.execPath, [path.join(/* turbopackIgnore: true */ root, "tools", "transfer.mjs"), ...args], { cwd: root, windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: process.env });
+  let problem = "";
+  child.stderr.on("data", chunk => { problem = (problem + chunk).slice(-500); });
+  child.once("error", reject);
+  child.once("exit", code => code === 0 ? resolve() : reject(new Refused(problem.trim() || otherwise)));
+});
+
+/** Delete a backup someone added, with everything that was read from it. What was brought over stays. */
+export async function removeBackup(member: Member, name: string) {
+  if (!member.permissions.has("transfer.run")) throw new Refused("Only the Website Owner can remove a backup.");
+  if ((await currentTransfer())?.status.state === "running") throw new Refused("A transfer is still running. Remove the backup when it is finished.");
+  if (!(await listBackups()).some(file => file.name === name)) throw new Refused("That backup isn’t here any more.");
+  await finish(["remove", "--file", name], "The backup wasn’t removed.");
+  await db.transaction(tx => recordEvent(tx, { actorId: member.id, action: "transfer.backup-removed", subject: name }));
 }

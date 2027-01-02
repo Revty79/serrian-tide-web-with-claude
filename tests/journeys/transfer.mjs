@@ -79,6 +79,17 @@ try {
   await page.getByText(/^live$/i).first().waitFor({ timeout: 30000 });
 
   await page.goto("/admin/transfer");
+  // The backup isn't needed any more. What came from it stays, and can still be undone.
+  const backup = page.getByRole("group", { name });
+  await backup.getByRole("button", { name: "Remove" }).click();
+  await shot(page, "transfer-removing");
+  await backup.getByRole("button", { name: "Cancel" }).click();
+  await backup.getByRole("button", { name: "Remove" }).click();
+  await backup.getByRole("button", { name: "Yes, remove" }).click();
+  await page.getByText(`${name} was removed.`).waitFor();
+  assert.equal(await backup.count(), 0);
+  await page.reload();
+  assert.equal(await backup.count() + await page.getByRole("heading", { name: "2. Choose what to do" }).count(), 0, "there is nothing left to choose from");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByRole("button", { name: "Undo transfer" }).click();
   await page.getByText("The transfer was undone").waitFor({ timeout: 120000 });
