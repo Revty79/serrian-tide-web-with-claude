@@ -31,7 +31,9 @@ export function combatConditionState(local: unknown): CombatConditionState {
     reason: record.defeat ? String(combatObject(record.defeat).reason ?? "Recorded defeat requires a specific G.O.D. recovery ruling.") : "" };
 }
 
-export type BorrowedLife = { effectId: number; conditionId: number; spell: string; status: "active" | "ended" | "settled" };
+export type BorrowedLife = { effectId: number; conditionId: number; spell: string; status: "active" | "ended" | "settled";
+  /** How much total Health the Spell gave them. It is gone when the Spell ends, and what was healed meanwhile stays. */
+  lent?: number };
 /** Spells that brought them back for a while. "ended" is until their wounds have been looked at once more. */
 export function borrowedLives(local: unknown): BorrowedLife[] {
   const lives = combatObject(local).combatRevivals;

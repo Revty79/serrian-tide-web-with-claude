@@ -62,7 +62,15 @@ export async function reconcileCombatRecoveryInTransaction(tx: Tx, context: Owne
     // Once the Spell is over, the wounds they have decide. Whoever looks at everyone's Health next says so.
     const lives = borrowedLives(local), over = [];
     for (const life of lives) if (life.status === "active" && await conditionEnded(tx, id, life.conditionId, local)) over.push(Object.assign(life, { status: "ended" }));
-    if (over.length) await tx.update(member).set({ localStateJson: { ...local, combatRevivals: lives } }).where(eq(member.participantId, row.id));
+    if (over.length) {
+      const lent = over.reduce((sum, life) => sum + (life.lent ?? 0), 0);
+      local = { ...local, combatRevivals: lives };
+      if (lent && id > 0) {
+        const { anatomy, state } = await readActiveHealthInTransaction(tx, id, row.npcKind ?? "race");
+        await persistActiveHealthStateInTransaction(tx, anatomy, { ...state, totalDamage: state.totalDamage + lent });
+      } else if (lent) local.health = { ...object(local.health), totalDamage: Number(object(local.health).totalDamage ?? 0) + lent };
+      await tx.update(member).set({ localStateJson: local }).where(eq(member.participantId, row.id));
+    }
     const previous = combatConditionState(local), condition = object(local.combatCondition), blockers = combatBlockers(local);
     const limbs = combatLimbConditions(local);
     const health = id > 0 && (limbs.some((limb) => !limb.recoveredAt) || blockers.some((blocker) => !blocker.resolvedAt && ["total-hp-exhausted", "head-hp-zero", "whole-body-hp-zero"].includes(String(blocker.evidence?.rule))))
@@ -143,7 +151,7 @@ export async function reviveInTransaction(tx: Tx, context: OwnedEncounterRuntime
     // Back for good, the part that killed them has as much as they have. On borrowed life, every wound stays.
     const mended = new Map(revival.borrowed ? [] : body.pools.filter(({ key }) => combatHealthOutcome({ ...body, totalDamage: 0 }, key).pool)
       .map((pool) => [pool.key, Math.max(0, pool.maximumHp! - revival.health)]));
-    const totalDamage = Math.max(0, body.totalMaximumHp - revival.health);
+    const totalDamage = Math.max(0, body.totalMaximumHp - revival.health), lent = revival.borrowed ? Math.max(0, body.totalDamage - totalDamage) : 0;
     if (id > 0) {
       const { anatomy, state } = await readActiveHealthInTransaction(tx, id, person.npcKind ?? "race");
       await persistActiveHealthStateInTransaction(tx, anatomy, { ...state, totalDamage, pools: state.pools.map((pool) => ({ ...pool, damage: mended.get(pool.poolKey) ?? pool.damage })) });
@@ -153,14 +161,14 @@ export async function reviveInTransaction(tx: Tx, context: OwnedEncounterRuntime
     const earlier = borrowedLives(local).map((life) => ({ ...life, status: "settled" as const }));
     local.combatRevivals = earlier;
     if (revival.borrowed) {
-      const lasting = { kind: "condition.apply" as const, name: source.displayName, description: "Alive only while the Spell lasts. What would still kill them when it ends does.", duration: { kind: "combat-rounds" as const, value: input.rounds! } };
+      const lasting = { kind: "condition.apply" as const, name: source.displayName, description: `Alive only while the Spell lasts. What would still kill them when it ends does.${lent ? ` ${lent} of their Health is the Spell's and ends with it.` : ""}`, duration: { kind: "combat-rounds" as const, value: input.rounds! } };
       let conditionId = outcome.id;
       if (id > 0) {
         const condition = await applyConditionInTransaction(tx, { characterId: id, effect: lasting, source: { kind: "spell", id: source.identity, name: source.displayName }, sourceEffectKey: `revival:${outcome.id}` });
         conditionId = condition.id;
         await bindPersistedEffectDurationInTransaction(tx, context, { kind: "condition", id: condition.id, characterId: id, duration: condition.duration });
       } else local.conditions = [...records(local.conditions), { ...lasting, effectPlanEffectId: outcome.id, sourceName: source.displayName, appliedAt: new Date().toISOString() }];
-      local.combatRevivals = [...earlier, { effectId: outcome.id, conditionId, spell: source.displayName, status: "active" }];
+      local.combatRevivals = [...earlier, { effectId: outcome.id, conditionId, spell: source.displayName, status: "active", ...lent && { lent } }];
     }
     await tx.update(member).set({ localStateJson: { ...local, combatCondition: { ...object(local.combatCondition), blockers } }, updatedAt: new Date() })
       .where(and(eq(member.encounterId, context.encounterId), eq(member.characterId, id)));

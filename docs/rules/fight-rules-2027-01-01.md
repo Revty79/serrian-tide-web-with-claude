@@ -78,6 +78,7 @@ Two Spells do it, and nothing else undoes death. When one of them has worked, th
 - **Cycle of Rebirth**, from a High Master or better, brings back everyone the G.O.D. names, with 5 Health, for as long as the Spell lasts. Their wounds stay as they are. The Spell doesn't say how many Rounds that is, so the G.O.D. enters it.
 - While they live only through the Spell, nobody dies of their wounds, old or new. At 0 total Health they are unconscious.
 - When the Spell ends there is no roll. A wound that would still kill them does. Whoever has mended enough lives.
+- The Health that Cycle of Rebirth gives is only lent, and gone when it ends. What was healed meanwhile stays. So someone who died of all their wounds together has to be healed by as much as they were past 0, and a little more.
 - They go on like someone who comes round, with half their normal Initiative ([ruling 10](owner-rulings-2026-12-31.md)).
 - A fight can't be closed while someone lives only through the Spell. The G.O.D. ends it first, under **Take off a bonus, penalty or condition**, and their wounds decide.
 

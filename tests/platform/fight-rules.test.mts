@@ -447,9 +447,11 @@ test("M3: what the G.O.D. has to settle is settled while others at the same mome
   }
 });
 
+/** Whose fatal wound isn't to the head. */
+const elsewhere = new Map<number, RegExp>();
 /** Someone dies right now. A Character has a wound to the head, and a Creature wounds all over. */
 const kill = async (actor: number) => order({ op: "poison", actor, name: "Venom", amount: actor < 0 ? 200 : 60, every: "combat-rounds", times: 1, first: "immediate", checked: true, reason: "A bad bite",
-  location: actor < 0 ? undefined : (await health(actor)).anatomy.hitLocations.find(({ name }) => name === "Head")!.result });
+  location: actor < 0 ? undefined : (await health(actor)).anatomy.hitLocations.find(({ name }) => (elsewhere.get(actor) ?? /^Head$/).test(name))!.result });
 /** What a Spell left for the G.O.D. to decide. */
 const waiting = async () => (await seen((tx, c, b) => decisions(tx, b))).flatMap(({ work, effects }) => effects.filter(e => e.revival && e.waiting).map(({ id, revival }) => ({ work, effect: id, revival })))[0];
 
@@ -509,8 +511,7 @@ test("M5: a Cycle of Rebirth lasts for its Rounds, nobody dies of their wounds m
   await order({ op: "poison", actor: struck, name: "More", amount: 20, every: "combat-rounds", times: 1, first: "immediate", location: 1, checked: true, reason: "A second bite" });
   assert.deepEqual([await unable(struck), await left(struck)], [["incapacitated"], -15]);
   // One of them gets their head mended in time.
-  const { inspectRecords } = await import("@/features/tabletop-battle/corrections"), { review } = await seen((tx, c, b) => inspectRecords(tx, c, b, mended));
-  await order({ op: "correct", actor: mended, review, correction: { kind: "damage", key: (await table.headOf(mended)).key, value: 0, includeTotal: false }, reason: "A healer saw to it" });
+  await order({ op: "mend", actor: mended, amount: 60, way: "part", part: (await table.headOf(mended)).key, reason: "A healer saw to it" });
   await nextRound();
   assert.deepEqual(await unable(...all), ["able", "able", "incapacitated", "able"]);
   // It heals and drains each Round, for as many Rounds as the G.O.D. said it lasts. This one is written in words only.
@@ -526,6 +527,17 @@ test("M5: a Cycle of Rebirth lasts for its Rounds, nobody dies of their wounds m
   assert.ok(said.includes("Mended · Cycle of Rebirth is over, and they live.") && said.includes("Worse · dead"), JSON.stringify(said.slice(-12)));
   await nextRound();
   assert.deepEqual(await unable(...all), ["dead", "able", "dead", "dead"]);
+});
+
+test("M5: the Health that a Cycle of Rebirth lends is gone when it ends, and what was healed meanwhile counts", async () => {
+  const [healed, untended] = [await character("Healed", "god", {}, true), await character("Untended", "god", {}, true)]; for (const id of [healed, untended]) elsewhere.set(id, /chest|torso/i);
+  const { spell } = await raise("Cycle of Rebirth", 40, [healed, untended]), owed = -await left(healed), past = -await left(untended); assert.ok(owed > 0 && past > 0, owed + " " + past);
+  await order({ op: "revive", work: spell.work, effect: spell.effect, people: [healed, untended], rounds: 1, reason: "They rise" });
+  await order({ op: "ruleEffect", work: spell.work, decision: "record", reason: "The rest by hand" });
+  assert.deepEqual([await unable(healed, untended), await left(healed), await left(untended)], [["able", "able"], 5, 5]);
+  await order({ op: "mend", actor: healed, amount: owed + 1, way: "full-body", reason: "A healer got there in time" });
+  await nextRound();
+  assert.deepEqual([await unable(healed, untended), await left(healed), await left(untended)], [["able", "dead"], 1, -past], JSON.stringify((await log()).slice(-12)));
 });
 
 test("M5: nobody leaves a fight on borrowed life, and ending the Spell decides", async () => {
