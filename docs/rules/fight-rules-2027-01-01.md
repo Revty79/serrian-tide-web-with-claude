@@ -31,8 +31,10 @@ The G.O.D. reads about everyone who is knocked out, dies or loses the use of a l
 
 - The message is at the top of the fight window. When the window is closed, its button says how many there are.
 - It stays until **Mark as read**, in that browser window only. Reading it changes nothing about the person.
+- **Outside a fight** a trap can do the same. The message is at the top of the tabletop then, and stays as long as it is true.
+- Outside a fight, someone unconscious or dead can only talk. They don't walk, search, cast, use an item or change form, until someone heals them or the G.O.D. changes their Health. That is our reading of the rule that holds in a fight.
 
-Code: `src/features/tabletop-battle/falls.tsx` and `read.ts`.
+Code: `src/features/tabletop-battle/falls.tsx` and `read.ts`. Outside a fight: `src/features/tabletop-operations/fallen-service.ts`, tested in `tests/platform/exploration.test.mts`.
 
 ## Walking and flying
 

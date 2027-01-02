@@ -18,6 +18,7 @@ import { speak } from "./conversation";
 import { control } from "@/features/tabletop-multiplayer/control";
 import { keepRoll, reroll } from "@/features/tabletop-multiplayer/reroll";
 import { guardPlay, held, onHold } from "@/features/tabletop-multiplayer/holds";
+import { assertOnTheirFeet } from "@/features/tabletop-operations/fallen-service";
 import { bookmark } from "./chronicle";
 import { handOut, rest } from "./respite";
 import { inWords } from "./refusal";
@@ -83,7 +84,10 @@ export async function executeCommand(user:string,raw:unknown,file?:File){
     }
     if(context.session&&context.status==="active"&&action.kind==="transfer")await requireExploration(tx,context.session);
     if(context.session&&context.scene&&["atlas","hazard","environment","interact"].includes(action.kind))await requireScene(tx,context.session,context.scene);
-    if(context.player&&context.session&&!talk.has(action.kind))ensure(!await held(tx,context.session,context.player),onHold);
+    if(context.player&&context.session&&!talk.has(action.kind)){
+      ensure(!await held(tx,context.session,context.player),onHold);
+      if(action.kind!=="battle")await assertOnTheirFeet(tx,context.player);
+    }
     const work=()=>perform(tx,context,action,art);
     const result=await (mode==="owner"?inWords(work):work());
     await tx.execute(sql`insert into tabletop_receipt(campaign_id,actor,request,fingerprint,result)

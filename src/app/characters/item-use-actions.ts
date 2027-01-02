@@ -1,5 +1,6 @@
 "use server";
 import { assertNoActiveCombatCharacters } from "@/features/convergence/noncombat-service";
+import { assertOnTheirFeet } from "@/features/tabletop-operations/fallen-service";
 import { assertFormEquipmentUseInTransaction } from '@/features/forms/form-capability-service';
 import { assertExactInventoryAvailable, assertLooseStackAvailable } from "@/features/items/inventory-access-service";
 import { resolveRuntimeMechanicalPlansInTransaction } from "@/features/incoming-effects/runtime-plan-service";
@@ -430,6 +431,7 @@ async function assertStandalonePlayerItemTiming(
   actingUserId: string,
 ) {
   await assertNoActiveCombatCharacters(tx, [characterId]);
+  await assertOnTheirFeet(tx, characterId);
   const roles = await tx.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, actingUserId));
   if (roles.some(({ role }) => role === "god")) return null;
   const context = await resolveActivePlayerEncounterInTransaction(tx, characterId, actingUserId);

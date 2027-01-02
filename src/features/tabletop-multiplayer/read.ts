@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { roster, rows, type Context, type Tx } from "@/features/tabletop-session/authority";
+import { readFallen } from "@/features/tabletop-operations/fallen-service";
 import {sharedSheets} from "./sheets";
 import { results } from "./audience";
 import { rollPolicy, standingReach } from "./privacy";
@@ -33,7 +34,8 @@ export async function readLive(tx:Tx,c:Context) {
     request:details.input.kind==="general"?null:details.input.requestId,
     label:details.input.kind==="general"?details.input.label:undefined,
   }));
-  const table={stamp:{session,scene,revision},paused,pending,again:await secondRolls(tx,c),
+  const fallen=await readFallen(tx,player?[player]:scene?(await roster(tx,c,scene)).map(m=>m.id):[]);
+  const table={stamp:{session,scene,revision},paused,pending,fallen,again:await secondRolls(tx,c),
     people:people.map(({id,name})=>({id,name})),cards:await results(tx,c),sheets:await sharedSheets(tx,c,people)};
   const rolls=await rollPolicy(tx,session);
   if(player){

@@ -39,10 +39,15 @@ export async function readBody(tx: Transaction, participantId: number, participa
         poolKey: typeof entry.hpPoolCanonicalId === "string" ? entry.hpPoolCanonicalId : null, specialEffect: entry.locationEffect })),
     };
   }
-  const health = await readActiveHealthInTransaction(tx, participantId, participant.npcKind ?? "race");
+  return readOwnBody(tx, participantId, participant.npcKind, participant.persistentSnapshot);
+}
+
+/** The same for a Character or an NPC anywhere, from their own sheet. */
+export async function readOwnBody(tx: Transaction, characterId: number, npcKind: string | null, persistentSnapshot: string | null): Promise<CombatBody> {
+  const health = await readActiveHealthInTransaction(tx, characterId, npcKind ?? "race");
   let locations: CombatBody["locations"] = health.anatomy.hitLocations.map((entry) => ({ number: entry.result, name: entry.name, poolKey: entry.poolKey, specialEffect: entry.locationEffect }));
-  if (participant.npcKind === "creature" && participant.persistentSnapshot) {
-    const snapshot = object(await effectiveCreatureSnapshotInTransaction(tx, participantId, JSON.parse(participant.persistentSnapshot)));
+  if (npcKind === "creature" && persistentSnapshot) {
+    const snapshot = object(await effectiveCreatureSnapshotInTransaction(tx, characterId, JSON.parse(persistentSnapshot)));
     const authored = Array.isArray(snapshot.hitLocations) ? snapshot.hitLocations.map(object) : [];
     locations = locations.map((location) => ({ ...location, specialEffect: authored.find((entry) => entry.hitLocationNumber === location.number)?.locationEffect }));
   }

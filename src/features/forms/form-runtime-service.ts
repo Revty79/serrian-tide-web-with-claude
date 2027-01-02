@@ -29,6 +29,7 @@ import { stableEvolutionJson } from '@/features/evolutions/evolution-execution';
 import { lockOwnedEncounterRuntimeInTransaction, loadInitiativeEngineInTransaction, persistInitiativeEngineInTransaction } from '@/features/tabletop-operations/runtime-integration-service';
 import { startInitiativeAction, abandonPendingInitiativeAction } from '@/features/tabletop-operations/initiative-runtime';
 import { publishCharacterStateInvalidationInTransaction, publishTabletopInvalidationInTransaction } from '@/features/tabletop-operations/tabletop-live-events';
+import { assertOnTheirFeet } from '@/features/tabletop-operations/fallen-service';
 import { characterFormAccessContextFromFacts, creatureFormAccessContext } from './form-access-context';
 import { evaluateFormAccess } from './form-access';
 import { emptyFormTransformation, normalizeFormTransformation } from './form-transformation';
@@ -379,6 +380,7 @@ async function executeTransitionInTransaction(tx:Tx,input:FormRuntimeCommand,act
     const review=await prepare(tx,input,actor,lifecycle);
     if(review.blockers.length) throw new Error(review.blockers.join(' '));
     if(review.reviewToken!==input.reviewToken) throw new Error('The saved Form, Access, resources or Encounter changed. Refresh the review.');
+    if(!lifecycle&&review.authority!=='god')await assertOnTheirFeet(tx,input.characterId);
     if(review.authority!=='god'&&(Object.keys(input.rulings).length||input.manualTiming)) throw new Error('Only the Campaign-owning G.O.D. may supply rulings.');
     for(const step of review.manualSteps) if(!input.rulings[step.key]?.trim()) throw new Error(`G.O.D. ruling required: ${step.label}`);
     if(review.timing.mode==='time-confirm'&&!input.confirmTime) throw new Error('Confirm that the authored transformation time has been observed.');

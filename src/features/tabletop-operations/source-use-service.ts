@@ -1,5 +1,6 @@
 import "server-only";
 import { assertNoActiveCombatCharacters } from "@/features/convergence/noncombat-service";
+import { assertOnTheirFeet } from "./fallen-service";
 
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { db } from "@/db";
@@ -92,6 +93,7 @@ async function loadSnapshot(tx: Transaction, source: TabletopSourceUse, actor: A
   const characterId = sourceCharacterId(source);
   await authorizeCharacter(tx, characterId, actor);
   await assertNoncombat(tx, [characterId]);
+  await assertOnTheirFeet(tx, characterId);
   const snapshot = source.kind === "spell"
     ? await prepareCharacterSpellCastInTransaction(tx, source.request, actor.userId).then(({ plan }) => {
       if (!plan.ready) throw new Error(plan.issues.join(" ") || "Complete the Spell selections and check available Mana first.");
@@ -187,6 +189,7 @@ async function executeSource(tx: Transaction, actor: Actor, source: TabletopSour
   const characterId = sourceCharacterId(source);
   await authorizeCharacter(tx, characterId, actor);
   await assertNoncombat(tx, [characterId]);
+  await assertOnTheirFeet(tx, characterId);
   const [scene] = await tx.select({ sceneId: campaignSessionScene.id, sessionId: campaignSessionScene.sessionId, campaignId: campaignSessionScene.campaignId })
     .from(campaignSessionScene).innerJoin(campaignSession, eq(campaignSession.id, campaignSessionScene.sessionId))
     .innerJoin(campaignSessionSceneMember, and(eq(campaignSessionSceneMember.sceneId, campaignSessionScene.id), eq(campaignSessionSceneMember.characterId, characterId)))

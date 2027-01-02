@@ -3,6 +3,7 @@ import {sql} from "drizzle-orm";
 import {applyDirectCreatureHealthInTransaction} from "@/features/tabletop-operations/direct-creature-health-service";
 import {applyLocalizedDamageInTransaction,damageFullBodyInTransaction} from "@/features/active-state/active-health-service";
 import {publishCharacterStateInvalidationInTransaction} from "@/features/tabletop-operations/tabletop-live-events";
+import {readFallen} from "@/features/tabletop-operations/fallen-service";
 import {ensure,one,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {handling,includes,type Audience,type Scene} from "@/features/tabletop-interaction/model";
 import {access,logEvent} from "@/features/tabletop-interaction/records";
@@ -28,6 +29,7 @@ export async function fire(tx:Tx,c:Context,h:Hazard,people:Audience[],cause:stri
         and (is_npc or player_user_id=${m.owner}) for update`);
       // Amounts are explicitly adjudicated final amounts, never raw attacks.
       // Keep anatomy validation and the same Character combat-writer guard.
+      const [was]=await readFallen(tx,[m.id]);
       try{
         await asRuling(tx,[m.id],()=>tx.transaction(async t=>{
           if(h.location!==undefined)await applyLocalizedDamageInTransaction(t,{characterId:m.id,amount:h.damage!,hitLocationNumber:h.location,
@@ -35,6 +37,8 @@ export async function fire(tx:Tx,c:Context,h:Hazard,people:Audience[],cause:stri
           else await damageFullBodyInTransaction(t,m.id,record.kind,h.damage!);
         }));
         evidence=h.damage+" damage · "+(h.location!==undefined?"hit location "+h.location:"full body");
+        const [fell]=await readFallen(tx,[m.id]);
+        if(fell&&fell.reason!==was?.reason)evidence+=" · "+fell.name+": "+fell.reason;
         await publishCharacterStateInvalidationInTransaction(tx,m.id);
       }catch(error){
         if(!(error instanceof Error)||!/is not part of this anatomy|has no .*anatomy/i.test(error.message))throw error;

@@ -10,6 +10,7 @@ import { playerTabletopRequestAnchor } from "@/features/tabletop-operations/play
 import { TableFrame } from "./frame";
 import { defaultLayout, initialPlacement, raise, safeLayout, type Layout } from "./layout";
 import { Percentile, Recent, type Receipt } from "./percentile";
+import { Fallen } from "@/features/tabletop-multiplayer/fallen";
 import { ToolWindow } from "./tool-window";
 import { Calculator, Preferences, Reference } from "./utilities";
 
@@ -152,6 +153,7 @@ export function PlayTable({favorites,partyList,scope,maps,party,role,account,tit
         <div className="ct-stat">{status}</div>
         {role==="god" && <button className="st-button is-primary" aria-expanded={menu==="quick"} onClick={()=>show(menu==="quick"?null:"quick")}>+ Quick Add</button>}
       </div>
+      <Fallen mine={role==="player"}/>
       {message && <div className="ct-glass" role="status">{message} <button className="st-button" onClick={()=>tell("")}>Dismiss</button></div>}
       <div ref={area} className="ct-area" onKeyDown={e=>{if (e.key==="Escape" && menu) {show(null);toolbar.current?.focus();}}}>
         <div className="ct-board" data-inspector={!!inspector}>

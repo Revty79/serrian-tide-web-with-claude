@@ -40,6 +40,7 @@ import type {
   SpellDocument,
 } from "@/features/spell-construction/models/spell";
 import { loadCharacterSkillLineageInputInTransaction } from "@/features/items/character-weapon-governance-service";
+import { assertOnTheirFeet } from "@/features/tabletop-operations/fallen-service";
 import { governingSkillIds, type RollGoverningSourceRequest } from "@/features/tabletop-operations/roll-mechanical-snapshot";
 import { readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
 import { calculateFinalPercentileTarget, type PercentileResolution, type PercentileTargetModifier, resolvePercentileCheck } from "@/features/tabletop-operations/percentile-resolution";
@@ -782,6 +783,7 @@ export async function executeCharacterSpellCast(
   return db.transaction(async tx=>{
     const {assertFormOrdinaryActionAllowedInTransaction}=await import('@/features/forms/form-lifecycle-service');
     await assertFormOrdinaryActionAllowedInTransaction(tx,request.casterCharacterId);
+    await assertOnTheirFeet(tx,request.casterCharacterId);
     const result=await executeCharacterSpellCastInCallerTransaction(tx,request,session.user.id,confirmed);
     const {reconcileFormLifecycleInTransaction}=await import('@/features/forms/form-runtime-service');
     await reconcileFormLifecycleInTransaction(tx,{characterIds:[request.casterCharacterId,...result.targetResults.map(t=>t.characterId)],cause:'Completed sheet Spell effects'});

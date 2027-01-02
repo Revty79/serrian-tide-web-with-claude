@@ -10,6 +10,10 @@ const { access } = await import("@/features/tabletop-interaction/records");
 const { checkCloseout, held, pauses } = await import("@/features/tabletop-multiplayer/holds");
 const { ordinary } = await import("@/features/tabletop-battle/state");
 const { mapRequest } = await import("@/features/tabletop-map/read");
+const { readLive } = await import("@/features/tabletop-multiplayer/read");
+const { executeUnruledSourceUseInTransaction } = await import("@/features/tabletop-operations/source-use-service");
+const { healAreaInTransaction } = await import("@/features/active-state/active-health-service");
+const { authorize } = await import("@/features/tabletop-session/authority");
 type Point = { x: number; y: number };
 type Order = Parameters<typeof table.hazard>[0];
 type Scene = import("@/features/tabletop-interaction/model").Scene;
@@ -119,6 +123,57 @@ test("Automatic: a trap that stops movement holds the walker, and letting them g
   assert.deepEqual([await hurt(), await waiting(), (await look(people.Ann)).activity.resume], [[0, 0, 0], [], { x: 11, y: 6 }]);
   assert.equal(await walk(people.Ann, [11, 6]), "arrived");
   assert.deepEqual(await hurt(), [0, 0, 0]);
+});
+
+test("whoever a trap drops outside a fight can only talk until someone helps them, and the G.O.D. reads about everyone", async () => {
+  /** Who is down, as the G.O.D. or this player reads it. Loading the page only reads. */
+  const fallen = async (id?: number) => (await db.transaction(async tx => readLive(tx, await authorize(tx, { ...table.at(), user: id ? owners[id] : "god", player: id }, id ? "player" : "owner")),
+    { isolationLevel: "repeatable read", accessMode: "read only" }))!.fallen.map(p => p.name + " · " + p.reason);
+  const drop = async (damage: number, location: number, ann: Point = { x: 10, y: 5 }) => {
+    await explore({ ann, bob: { x: 30, y: 5 }, guard: { x: 11, y: 5 } }); await mode("automatic");
+    await trigger((await trap({ trigger: "manual", damage, location })).id);
+  };
+  const moments = async () => (await rows<{ body: string }>("select body from tabletop_moment where session_id=$1", [table.session])).map(m => m.body).join("\n");
+  await explore();
+  const { anatomy } = await table.health(people.Ann), part = (name: RegExp) => {
+    const place = anatomy.hitLocations.find(l => name.test(l.name))!;
+    return { number: place.result, pool: place.poolKey!, name: anatomy.pools.find(p => p.key === place.poolKey)!.name, health: anatomy.pools.find(p => p.key === place.poolKey)!.maximumHp! };
+  };
+  const head = part(/head/i), leg = part(/leg/i);
+
+  // One less than it takes: nothing to say, and she walks on.
+  await drop(head.health - 1, head.number);
+  assert.deepEqual([await fallen(), await fallen(people.Ann), await walk(people.Ann, [10, 6])], [[], [], "arrived"]);
+
+  // Unconscious. Bob reads nothing about it, and can go to her.
+  await drop(head.health, head.number);
+  const out = `${head.name} at 0 Health. Unconscious.`;
+  assert.deepEqual([await fallen(), await fallen(people.Ann), await fallen(people.Bob)], [["Ann · " + out, "Guard · " + out], ["Ann · " + out], []]);
+  assert.ok((await moments()).includes("Ann: " + out), await moments());
+  await assert.rejects(walk(people.Ann, [10, 6]), /Ann is unconscious and can’t do that\. The G\.O\.D\. says what happens next\./);
+  assert.deepEqual(await at(people.Ann), { x: 10, y: 5 });
+  await act({ kind: "say", speaker: "player", body: "Was that a trap?" }, people.Ann);
+  assert.equal(await walk(people.Bob, [29, 5]), "arrived");
+  // She can't cast or use anything from her sheet either.
+  const source = { kind: "spell" as const, request: { casterCharacterId: people.Ann, source: { kind: "catalog" as const, allocationId: 1 }, selections: { targetGroups: {}, applications: {} } } };
+  const use = () => db.transaction(tx => executeUnruledSourceUseInTransaction(tx, { userId: "ann", role: "player" }, source));
+  await assert.rejects(use(), /Ann is unconscious/);
+  // One Health is enough to stand up again.
+  await db.transaction(tx => healAreaInTransaction(tx, people.Ann, "race", head.pool, 1));
+  assert.deepEqual([await fallen(people.Ann), await walk(people.Ann, [10, 6])], [[], "arrived"]);
+  await assert.rejects(use(), error => error instanceof Error && !/unconscious/.test(error.message));
+
+  // Dead, and a limb that is only lost.
+  await drop(head.health + 1, head.number);
+  assert.deepEqual(await fallen(people.Ann), [`Ann · ${head.name} at -1 Health or lower. Dead.`]);
+  await assert.rejects(walk(people.Ann, [10, 6]), /Ann is dead/);
+  await drop(leg.health, leg.number);
+  assert.deepEqual([await fallen(people.Ann), await walk(people.Ann, [10, 6])], [[`Ann · ${leg.name} disabled`], "arrived"]);
+
+  // In a fight its own window says it, with the G.O.D.'s rulings. When it ends, this does again.
+  await drop(head.health, head.number);
+  await start(people.Ann, people.Bob);
+  assert.deepEqual(await fallen(people.Ann), []);
 });
 
 test("the G.O.D. sets off a trap: everyone in the area, players and NPC, once each", async () => {
