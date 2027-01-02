@@ -55,7 +55,7 @@ export async function letVenomsWork() {
 }
 
 export async function correctWeapons() {
-  return act(async () => `${await applyWeaponSheet(await requireMember("admin.enter"))} weapons now have the numbers of your sheet.`, "/admin/system");
+  return act(async () => `${await applyWeaponSheet(await requireMember("admin.enter"))} weapons and armors now have their new numbers.`, "/admin/system");
 }
 
 export async function saveArmorLayers(_: ActionResult | null, form: FormData) {

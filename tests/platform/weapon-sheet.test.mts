@@ -36,11 +36,36 @@ test("the sheet corrects what is still as it was imported, by ID and name, once"
   await assert.rejects(applyWeaponSheet(await member("god"), backUp), /Only an administrator/);
   await assert.rejects(applyWeaponSheet(await member("bob"), async () => { throw new Error("full"); }), /no weapon was changed/);
   assert.equal(await applyWeaponSheet(await member("bob"), backUp), 4); assert.equal(backups, 1);
-  assert.deepEqual([await numbers("Great Axe"), await numbers("Recurve Bow"), (await numbers(".17 HMR Standard Cartridge"))[0]], [["12", 12, 7, null, 99], ["", 3, 3, 3, 140], "2"]);
+  assert.deepEqual([await numbers("Great Axe"), await numbers("Recurve Bow"), (await numbers(".17 HMR Standard Cartridge"))[0]], [["12", 12, 7, null, 99], ["", 3, 3, 3, 700], "2"]);
   // Owner's ruling where the site and the sheet differ: "always go with he sheet".
   assert.equal((await numbers("Rapier"))[0], "5");
   assert.ok((await weaponSheet()).every(({ changes }) => !changes.length)); await assert.rejects(applyWeaponSheet(await member("bob"), backUp), /already has the numbers/);
   const [{ n }] = await rows<{ n: number }>("select count(*)::int n from admin_event where action='system.weapon-sheet-used'"); assert.equal(n, 1);
+});
+
+test("Durability is five times the sheet's, armor's five times its own, and what had a decimal is rounded up, once", async () => {
+  // Owner's words: "enter 5x the ammount on the sheet please", for armor "same", and "tell him to round them up".
+  const gun = await item("Blunderbuss"), [shirt, round, cell] = ["Bullwhip", "Handaxe", "Torch"];
+  const become = (from: string, { id, name }: { id: string; name: string }, durability: number) => rows("update items set canonical_id=$2, name=$3, durability=$4 where name=$1", [from, id, name, durability]);
+  const rifle = entry("LR-2 Burst Laser Rifle"), chain = entry("Chain Shirt"), cartridge = entry("6.5 PRC Standard Cartridge"), battery = entry("Laser Rifle Power Cell (30 charges)");
+  const [{ id: profile }] = await rows<{ id: number }>("select id from weapon_profiles where item_id=$1", [gun]);
+  await become("Blunderbuss", rifle, 60); await become(shirt, chain, 75); await become(round, cartridge, 10); await become(cell, battery, 35);
+  await rows("delete from weapon_firing_modes where weapon_profile_id=$1", [profile]);
+  for (const [n, [name, cost]] of ([["Single", 0.5], ["Burst", 1.5], ["Automatic", 2.5]] as const).entries()) await insert("weapon_firing_modes", { weapon_profile_id: profile, name, normalized_name: name.toLowerCase(), sort_order: n, base_cycling_initiative_cost: 0, base_recoil_reset_initiative_cost: cost, delivery_cadence: "per-trigger", rounds_per_cadence: 1, mechanics_review_required: false });
+  await rows("update weapon_profiles set ammunition_recoil_reset_initiative_modifier=0.25 where item_id=(select id from items where name=$1)", [cartridge.name]);
+  await rows("insert into magazine_profiles (item_id, capacity_rounds, fill_initiative_cost_per_round) select id, 30, 0.5 from items where name=$1", [battery.name]);
+  assert.ok((await applyWeaponSheet(await member("bob"), async () => "site-20270101000001")) >= 4);
+  const durability = async (name: string) => (await rows<{ d: number }>("select durability d from items where name=$1", [name]))[0].d;
+  assert.deepEqual([await durability(rifle.name), await durability(chain.name)], [300, 375]);
+  assert.deepEqual((await rows<{ c: number }>("select base_recoil_reset_initiative_cost c from weapon_firing_modes where weapon_profile_id=$1 order by sort_order", [profile])).map(({ c }) => c), [1, 2, 3]);
+  assert.equal((await rows<{ c: number }>("select ammunition_recoil_reset_initiative_modifier c from weapon_profiles p join items i on i.id=p.item_id where i.name=$1", [cartridge.name]))[0].c, 1);
+  assert.equal((await rows<{ c: number }>("select fill_initiative_cost_per_round c from magazine_profiles p join items i on i.id=p.item_id where i.name=$1", [battery.name]))[0].c, 1);
+  // Pressing it again can't multiply anything again.
+  await assert.rejects(applyWeaponSheet(await member("bob"), async () => "site-20270101000002"), /already has the numbers/); assert.deepEqual([await durability(rifle.name), await durability(chain.name)], [300, 375]);
+  // The list itself: five times what the sheet says, and nothing that changes has a decimal left.
+  const now = (sheet as unknown as Record<string, unknown>[]).flatMap(({ id, name, modes, ...parts }) => [...Object.values(parts), ...Object.values(modes ?? {})] as number[][]).map(([, next]) => next);
+  await rows("update items set name='Blunderbuss' where id=$1", [gun]); await rows("delete from weapon_firing_modes where weapon_profile_id=$1 and name<>'Single'", [profile]);
+  assert.ok(now.length > 1000 && now.every(Number.isInteger)); assert.deepEqual([entry("Longsword").durability, entry("Arming Sword").durability].map(pair => (pair as number[])[1] % 5), [0, 0]);
 });
 
 /** Ann with a bow or a crossbow that is loaded, and someone to shoot at. */
