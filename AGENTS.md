@@ -27,6 +27,7 @@ These are the rules for everyone who works here, person or program. `CLAUDE.md` 
 - Only ever change `serrian_tide_claude` and `serrian_tide_claude_test_*`. Go through `tools/lib/database.mjs`, which checks the connected name. `serrian_tide_dev` may be read, never written.
 - **`serrian_tide_claude` on the owner's computer is their site, with their data.** Develop and test in `serrian_tide_claude_test_*` only. The tests and `npm run dev:test` make their own. A test imports the site only after it has made its database (`openTable` refuses otherwise).
 - One test run at a time: they share names.
+- **A correction of records reaches every site as a button in Admin → System**, never by hand in one database. The page shows each one before and after, the site makes a backup first, and what somebody changed themselves stays. Find records by their ID, and expect a site that has only some of them or an older version.
 - No real data, no deployment and no migration of a site in use unless the owner asks for that one thing.
 - Change the database in `src/db/`, then run `npm run db:generate -- --name <what-changed>`. Never edit a file in `drizzle/` that is on GitHub. Don't leave tables, columns or code that nothing uses.
 
