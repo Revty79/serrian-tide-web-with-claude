@@ -1,5 +1,5 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {CardPanel} from "@/components/cards";
 import {GiveLife} from "@/app/characters/give-life";
@@ -309,11 +309,32 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
   </details>;
 }
 
+/** What waits for the one who is looking, by what it is and its number. */
+function questions(b:Active){
+  const own=b.responses.filter(r=>b.setup?r.review||r.controls:r.controls&&!r.review).map(r=>"answer"+r.id);
+  return !b.setup?own:[...own,...b.strains?.map(s=>"strain"+s.id)??[],...b.costs?.map(r=>"cost"+r.id)??[],...b.asks?.map(r=>"ask"+r.id)??[],
+    ...b.distances?.map(r=>"distance"+r.id)??[],...b.outcomes.map(o=>"outcome"+o.work)];
+}
+/** Brings a new question into view. Only this window scrolls, and not while somebody is writing in it. */
+function useQuestions(waiting:string){
+  const box=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const asks=box.current,panel=asks?.closest<HTMLElement>(".tb-panel");
+    if(!waiting||!asks||!panel||panel.contains(document.activeElement)&&document.activeElement!.matches("input,textarea,select"))return;
+    const shown=panel.getBoundingClientRect(),at=asks.getBoundingClientRect();
+    if(at.top>=shown.top&&Math.min(at.bottom,at.top+140)<=shown.bottom)return;
+    panel.scrollTo({top:panel.scrollTop+at.top-shown.top-12,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+  },[waiting]);
+  return box;
+}
+
 export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id:number)=>void;plan:Planner;scope:AtTable;data:Table;refresh:()=>void;preview:boolean}){
   const [opened,open]=useState<boolean>();
   const [focus,inspect]=useState<number>();
   const b=data.battle;
   const falls=useFalls(b?.kind==="battle"?b.falls:[]);
+  const asked=b?.kind==="battle"&&!b.paused&&!preview?questions(b):[];
+  const box=useQuestions(opened===false?"":asked.join());
   if(!b)return !preview&&scope.player?<Archive scope={scope}/>:null;
   if(b.kind==="waiting"){
     if(scope.player||preview)return <small>Exploration is on hold. Your place is saved.</small>;
@@ -327,7 +348,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
   const expanded=opened??b.kind==="battle";
   return <>
     {b.kind==="setup"&&!expanded&&!preview&&<Archive scope={scope}/>}
-    <button className="st-button" aria-expanded={expanded} onClick={()=>open(!expanded)}>{b.kind==="setup"?"Start a fight":"Combat · Round "+b.round+(falls.length?" · "+falls.length+(falls.length===1?" message":" messages"):"")}</button>
+    <button className="st-button" aria-expanded={expanded} onClick={()=>open(!expanded)}>{b.kind==="setup"?"Start a fight":"Combat · Round "+b.round+(asked.length&&!expanded?" · your answer is needed":"")+(falls.length?" · "+falls.length+(falls.length===1?" message":" messages"):"")}</button>
     {expanded&&<CardPanel className="tb-panel" data-aiming={plan.aiming||undefined} aria-label="Combat controls" onKeyDown={e=>{if(e.key==="Escape")open(false);}}>
       <div className="tb-line"><strong>{b.kind==="setup"?"New encounter":b.title}</strong>
         <button className="st-button" onClick={()=>open(false)}>Minimize</button></div>
@@ -346,16 +367,18 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         <div className="tb-list">{b.participants.map(a=><button className="st-button" key={a.id} onClick={()=>{plan.cancel();inspect(a.id);}} aria-pressed={p?.id===a.id}>
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>
         {!preview&&!b.ended&&!b.aside&&<Automation table={b} refresh={refresh} scope={scope}/>}
-        {!preview&&!b.paused&&b.setup&&b.responses.some(r=>r.bystander)&&<div className="tb-line">
-          <span>Could step in: {[...new Set(b.responses.filter(r=>r.bystander).map(r=>r.name))].join(", ")}</span>
-          <Action ctx={ctx} order={{op:"nobodyElse"}} label="Nobody else steps in"/></div>}
-        {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
-        {b.setup&&!b.aside&&<Strains scope={scope} table={b} refresh={refresh}/>}
-        {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
-        {b.setup&&!b.paused&&<DeedRequests scope={scope} table={b} refresh={refresh}/>}
-        {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
-        {!preview&&!b.paused&&<Going scope={scope} table={b} refresh={refresh}/>}
-        {b.setup&&!b.paused&&<Outcomes scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
+        <div className="tb-asks" ref={box}>
+          {!preview&&!b.paused&&b.setup&&b.responses.some(r=>r.bystander)&&<div className="tb-line">
+            <span>Could step in: {[...new Set(b.responses.filter(r=>r.bystander).map(r=>r.name))].join(", ")}</span>
+            <Action ctx={ctx} order={{op:"nobodyElse"}} label="Nobody else steps in"/></div>}
+          {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
+          {b.setup&&!b.aside&&<Strains scope={scope} table={b} refresh={refresh}/>}
+          {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
+          {b.setup&&!b.paused&&<DeedRequests scope={scope} table={b} refresh={refresh}/>}
+          {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
+          {!preview&&!b.paused&&<Going scope={scope} table={b} refresh={refresh}/>}
+          {b.setup&&!b.paused&&<Outcomes scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
+        </div>
         {p&&<fieldset disabled={preview||b.paused&&!b.setup} key={p.id}><Inspect plan={plan} ctx={ctx} p={p} b={b}/></fieldset>}
         {b.setup&&!b.paused&&<>
           {b.rulings?.map(r=><Task key={r.work} scope={scope} submit="Record outcome" after={refresh}
