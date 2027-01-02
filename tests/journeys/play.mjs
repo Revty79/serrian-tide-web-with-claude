@@ -251,7 +251,9 @@ step("a Character looks like their Race from the start, and the player dresses t
   const { race } = await one("select r.name race from campaign_character_profile p join races r on r.id=p.race_id where p.character_id=$1", [id]);
   const open = async () => { await page.goto("/realms/characters/" + id); await page.getByRole("tab", { name: "Appearance" }).click(); await page.getByText("On the character sheet").waitFor(); await page.getByRole("button", { name: "Clothes", exact: true }).click(); };
   page.on("response", keep); await open(); await settled(page); page.off("response", keep);
-  assert.ok(seen.some(line => line.startsWith("200 /art/races/" + race.toLowerCase().replaceAll(" ", "-"))), race + ": " + seen.filter(line => line.includes("/art/")).join(", "));
+  const art = "/art/races/" + race.toLowerCase().replaceAll(" ", "-");
+  // 304: the browser has the picture already, and the site says it is still the same.
+  assert.ok(seen.some(line => [200, 304].some(status => line.startsWith(status + " " + art))), race + ": " + seen.filter(line => line.includes("/art/")).join(", "));
   const cloak = page.getByRole("button", { name: "Cloak", exact: true }); await cloak.click(); await shot(page, "play-dress", { fullPage: true });
   await page.getByRole("button", { name: "Save appearance", exact: true }).first().click(); await page.getByText("Appearance saved.").waitFor();
   await open(); await cloak.and(page.locator("[aria-pressed=true]")).waitFor();
