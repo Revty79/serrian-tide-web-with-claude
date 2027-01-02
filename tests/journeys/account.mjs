@@ -63,7 +63,8 @@ try {
   const [mail, ...others] = mails().filter(({ to }) => [address, "nobody-here@example.test"].includes(to[0])); assert.deepEqual([mail.to, others.length], [[address], 0]); const link = mail.text.match(/http\S+/)[0];
   const choose = async password => { await guest.goto(link); await guest.getByLabel("New password", { exact: true }).fill(password); await guest.getByLabel("Confirm new password", { exact: true }).fill(password); await guest.getByRole("button", { name: "Reset password" }).click(); };
   await choose("Synthetic-changed-2"); await guest.getByText("Your password has been reset.").waitFor();
-  await away.goto("/access"); await away.waitForURL(/\/login/); await signIn(away, account, "Synthetic-changed-2"); await away.waitForURL(/\/access/);
+  // More than three sign-ins within ten seconds have to wait.
+  await away.goto("/access"); await away.waitForURL(/\/login/); await away.waitForTimeout(11_000); await signIn(away, account, "Synthetic-changed-2"); await away.waitForURL(/\/access/);
   await choose("Synthetic-changed-3"); await guest.getByText("has already been used").waitFor();
   // Refusals this journey asks for: a wrong password, an unreadable picture and a used link.
   assert.deepEqual(problems.flat().filter(text => !/status of (400|401)/.test(text)), []);
