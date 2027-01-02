@@ -2,7 +2,7 @@ import "server-only";
 import {randomUUID} from "node:crypto";
 import {sql} from "drizzle-orm";
 import {readIncomingEffectEncounterTargetInTransaction} from "@/features/incoming-effects/incoming-effect-target-service";
-import {isPoison} from "@/features/poison/poison";
+import {isPoison,poisonsAtWork} from "@/features/poison/poison";
 import {readActivePoisons,readPoisonDefenses} from "@/features/poison/poison-service";
 import {bindPeriodicHealthEffectInTransaction} from "@/features/tabletop-operations/duration-lifecycle-service";
 import {ensure,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
@@ -23,7 +23,7 @@ export async function poison(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"poiso
       ...(interactionRules?.rules??[]).filter(r=>r.conditions.some(k=>k.kind==="damage-type"&&isPoison(k.damageType))).map(r=>r.name+("percentage" in r&&r.percentage?" "+r.percentage+"%":"")+"."),
       ...(await readPoisonDefenses(tx,a.id)).map(d=>d.name+": "+d.note)];
     const active=await readActivePoisons(tx,b.encounter,a.id);
-    if(active.length)helps.push("Already poisoned by "+active.map(p=>p.name).join(", ")+". No rule says what a second poison does.");
+    if(active.length)helps.push("Already poisoned by "+poisonsAtWork(active.map(p=>p.name))+". No rule says what a second poison does.");
     ensure(!helps.length,a.name+" · "+helps.join(" ")+" Set the damage with that in mind, then tick the box and send it again.");
   }
   const [person]=await rows<{kind:string}>(tx,sql`select coalesce(npc_kind,'race') as kind from campaign_character where id=${a.id}`);

@@ -52,6 +52,7 @@ test("30, 31: Poison Resistance and Poison Immunity stay apart, and neither inve
 });
 
 test("29: a second lasting poison waits for the G.O.D.", () => {
-  assert.match(land(target({ defenses: [], active: ["Bog Venom"] })).amendmentReason, /Already poisoned by Bog Venom/);
+  assert.match(land(target({ defenses: [], active: ["Bog Venom"] })).amendmentReason, /Already poisoned by Bog Venom\. /);
+  assert.match(land(target({ defenses: [], active: ["Bog Venom", "Ash", "Bog Venom"] })).amendmentReason, /Already poisoned by Bog Venom × 2, Ash\. /);
   assert.equal(land(target({ defenses: [], active: ["Bog Venom"] }), { kind: "health.damage", amount: 2, application: "full-body", damageType: "Poison" }).status, "calculated", "poison that hurts once does not overlap");
 });

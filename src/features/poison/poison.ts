@@ -20,11 +20,15 @@ export type PoisonStanding = {
   active: string[];
 };
 
+/** What is at work already, each once: "Bog Venom × 2". */
+export const poisonsAtWork = (names: readonly string[]) => [...new Set(names)]
+  .map((name) => { const times = names.filter((other) => other === name).length; return times > 1 ? `${name} × ${times}` : name; }).join(", ");
+
 /** Why the G.O.D. has to look at this poison first, or nothing when the calculation stands. */
 export function poisonQuestions(standing: PoisonStanding | undefined, repeats: boolean): string[] {
   if (!standing) return [];
   return [
     ...standing.defenses.map(({ name, note }) => `${name}: ${note}`),
-    ...(repeats && standing.active.length ? [`Already poisoned by ${standing.active.join(", ")}. No rule says what a second poison does. Enter its damage to let both run, or prevent it.`] : []),
+    ...(repeats && standing.active.length ? [`Already poisoned by ${poisonsAtWork(standing.active)}. No rule says what a second poison does. Enter its damage to let both run, or prevent it.`] : []),
   ];
 }
