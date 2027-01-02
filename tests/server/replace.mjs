@@ -116,6 +116,12 @@ try {
   assert.ok(isNew());
   await live.page.goto("/profile"); assert.doesNotMatch(live.page.url(), /login/, "nobody has to sign in again");
 
+  step("Email, once its two settings are in .env");
+  const offersEmail = () => page3003("/forgot-password").includes("Email of your account"); assert.equal(offersEmail(), false);
+  appendFileSync(path.join(site, ".env"), 'RESEND_API_KEY=re_made_up\nSERRIAN_EMAIL_FROM="Serrian Tide <noreply@serrian.test>"\n');
+  works("restart");
+  assert.equal(run("docker", ["exec", "serrian-tide-site", "printenv", "SERRIAN_EMAIL_FROM"]).trim(), "Serrian Tide <noreply@serrian.test>"); assert.ok(offersEmail());
+
   step("Backup and restore");
   const backup = /Backup (site-\d+) is complete/.exec(works("backup"))[1];
   sql("update skill set name='Spoiled' where name='Added Last Minute'");

@@ -7,6 +7,7 @@
 #   ./serrian go-live [https://<domain>] Takes the old site's place, at the same addresses unless you name others
 #   ./serrian go-back                    Puts the old site back
 #   ./serrian update                     Newest version. Goes back by itself if anything fails
+#   ./serrian restart                    Starts the site again, with what you changed in .env
 #   ./serrian backup                     Saves the database and uploaded files
 #   ./serrian restore <backup name>
 #   ./serrian status | logs
@@ -174,6 +175,7 @@ main() {
     go-live) go_live "$@" ;;
     go-back) go_back ;;
     update) update ;;
+    restart) installed; start_site || stop "The site didn't start. The reason is above. Look at what you changed in .env."; say "The site is running: $(setting SERRIAN_ADDRESS)" ;;
     restore) restore "$@" ;;
     backup) installed; backup ;;
     collect) collect ;;
