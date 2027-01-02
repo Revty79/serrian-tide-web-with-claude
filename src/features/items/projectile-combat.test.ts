@@ -28,6 +28,13 @@ test("bow preparation is paid once with the shot; crossbow release is separate",
   for (const cost of [null, 0, -1, NaN, Infinity]) assert.throws(() => rangedShotInitiativeCost({ ...bow, reloadInitiativeCost: cost }), /positive/);
 });
 
+test("a crossbow pays to work its lever between shots, a bow never does", () => {
+  const worked = { ...single, baseCyclingInitiativeCost: 3, baseRecoilResetInitiativeCost: 0 };
+  const lever = resolveAmmunitionWeaponMode("Crossbow", worked, 8, 9).timing;
+  assert.deepEqual([lever?.followUpPreparationInitiativeCost, lever?.totalThroughNextTriggerPullInitiativeCost], [3, 4]);
+  assert.equal(resolveAmmunitionWeaponMode("Bow", worked, 8, 9).timing?.followUpPreparationInitiativeCost, 0);
+});
+
 test("Single projectile modes retain identity without firearm cycling, recoil or burst delivery", () => {
   for (const type of ["Bow", "Crossbow"]) {
     const mode = resolveAmmunitionWeaponMode(type, single, 8, 9);

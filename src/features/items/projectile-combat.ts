@@ -15,12 +15,16 @@ export function ammunitionSelectionInitiativeCost(profile: { weaponType?: string
   return projectileWeaponFamily(profile.weaponType ?? "") === "bow" ? 0 : profile.reloadInitiativeCost;
 }
 
+/** The one way a bow or a crossbow shoots. */
+export const isSingleShot = ({ name }: { name: string }) => name.trim().toLowerCase() === "single";
+
 export function resolveAmmunitionWeaponMode(weaponType: string, mode: FirearmFiringModeDraft,
   cyclingModifier = 0, recoilModifier = 0): ResolvedFirearmFiringMode {
   if (!projectileWeaponFamily(weaponType)) return resolveFirearmFiringMode(mode, cyclingModifier, recoilModifier);
   // Retain the catalog mode identity and Skill links. Bow/crossbow preparation
   // belongs to reload/shot timing, not firearm cycling or recoil modifiers.
-  if (mode.name.trim().toLowerCase() !== "single") return { ...mode, timing: null };
-  return resolveFirearmFiringMode({ ...mode, baseCyclingInitiativeCost: 0, baseRecoilResetInitiativeCost: 0,
+  // A crossbow that is worked between shots, like the lever of a Repeating Crossbow, pays for that before the next one.
+  if (!isSingleShot(mode)) return { ...mode, timing: null };
+  return resolveFirearmFiringMode({ ...mode, baseCyclingInitiativeCost: projectileWeaponFamily(weaponType) === "crossbow" ? mode.baseCyclingInitiativeCost ?? 0 : 0, baseRecoilResetInitiativeCost: 0,
     deliveryCadence: "per-trigger", roundsPerCadence: 1, mechanicsReviewRequired: false });
 }

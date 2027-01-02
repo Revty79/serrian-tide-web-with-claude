@@ -11,7 +11,9 @@ import { readActiveEffectsInTransaction } from "@/features/active-state/active-e
 import { readCharacterEquipmentStateInTransaction } from "@/features/items/equipment-state-service";
 import { readMagazineInventoryInTransaction } from "@/features/items/magazine-inventory-service";
 import { readCharacterFirearmSetup } from "@/features/items/firearm-setup-service";
-import { ORDINARY_TRIGGER_PULL_INITIATIVE_COST, resolveFirearmFiringMode } from "@/features/items/firearm-timing";
+import { projectileWeaponFamily } from "@/features/items/firearm-classification";
+import { ORDINARY_TRIGGER_PULL_INITIATIVE_COST } from "@/features/items/firearm-timing";
+import { resolveAmmunitionWeaponMode } from "@/features/items/projectile-combat";
 import { resolveItemPowerConstruction } from "@/features/items/item-powers";
 import { parseSpellDocument } from "@/features/spell-construction/spellDocumentCodec";
 import { readWeaponSkillGovernanceInTransaction } from "@/features/items/weapon-skill-governance-service";
@@ -110,13 +112,13 @@ export async function readPaperCharacterRuntime(tx: Transaction, aggregate: Char
       const source = resolved && "source" in resolved ? resolved.source : null;
       const damage = getCharacterWeaponDamage(item);
       const modifier = getCharacterWeaponDamageAttributeKeys(item).map((key) => `${key} ${paperSigned(getAttributeModifier(draft.attributes[key]))}`).join(" / ");
-      const timing = mode ? resolveFirearmFiringMode({ ...mode, deliveryCadence: mode.deliveryCadence as "per-trigger" | "sustained-per-initiative" | null },
+      const timing = mode ? resolveAmmunitionWeaponMode(profile.weaponType, { ...mode, deliveryCadence: mode.deliveryCadence as "per-trigger" | "sustained-per-initiative" | null },
         ammunition?.ammunitionCyclingInitiativeModifier ?? 0,
         ammunition?.ammunitionRecoilResetInitiativeModifier ?? 0).timing : null;
       result.weapons[item.id].push({ mode: mode?.name ?? "", target: source?.originalTarget ?? null,
         governing: source ? source.kind === "skill" ? source.allocationPath.map(({ skillName }) => skillName).join(" → ") : source.kind === "attribute" ? source.attributeKey : source.label : "G.O.D. ruling required",
         damage: `${damage.damage ?? "Not recorded"}${damage.damageType ? ` ${damage.damageType}` : ""}; ${modifier} conditional modifier${damage.sourceName ? `; ammunition: ${damage.sourceName}` : ""}`,
-        initiative: paperNumber(mode ? ORDINARY_TRIGGER_PULL_INITIATIVE_COST : profile.initiativeCost), range: range.full, compactRange: range.compact,
+        initiative: paperNumber(!mode ? profile.initiativeCost : projectileWeaponFamily(profile.weaponType) === "bow" ? profile.reloadInitiativeCost : ORDINARY_TRIGGER_PULL_INITIATIVE_COST), range: range.full, compactRange: range.compact,
         timing: mode ? [timing ? `${mode.name}: cycle ${timing.effectiveCyclingInitiativeCost}; recoil reset ${timing.effectiveRecoilResetInitiativeCost}; follow-up preparation ${timing.followUpPreparationInitiativeCost}; through next trigger ${timing.totalThroughNextTriggerPullInitiativeCost} Initiative.` : `${mode.name}: timing not fully authored.`,
           `Delivery: ${mode.deliveryCadence ?? "not recorded"}; rounds per cadence: ${paperNumber(mode.roundsPerCadence)}.${mode.mechanicsReviewRequired ? " Mechanics review required." : ""}`] : [],
       });
