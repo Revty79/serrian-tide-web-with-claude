@@ -53,7 +53,7 @@ test("a shared room counts from the first visit, a private message at once", asy
   const next = await say("ben", HALL, "Something new"); await say("ada", HALL, "My own words");
   assert.equal((await state("ada", HALL)).unread, 1);
   // A late report from another window never makes read messages new again, and nobody can read ahead.
-  await reading.pulse("ada", commons, { roomSlug: HALL, messageId: 999_999 }); await reading.pulse("ada", commons, { roomSlug: HALL, messageId: next.id - 1 });
+  await reading.pulse("ada", commons, { roomSlug: HALL, messageId: 999_999_999 }); await reading.pulse("ada", commons, { roomSlug: HALL, messageId: next.id - 1 });
   assert.equal((await state("ada", HALL)).unread, 0);
   await say("ben", HALL, "After that"); assert.equal((await state("ada", HALL)).unread, 1);
   await community.blockMember("ada", "ben"); assert.equal((await state("ada", HALL)).unread, 0); await community.unblockMember("ada", "ben");
