@@ -1294,8 +1294,10 @@ export async function reconcileResponderOpportunityInTransaction(
   }
   const next = getNextInitiativeTimelineEvent(engine);
   const pendingAction = row.pendingActionId === null ? null : engine.pendingActions.find(({ id }) => id === row.pendingActionId) ?? null;
+  // In a live fight everyone who chose together has begun by now, and nobody chooses while a response is open. Whoever is left answers first.
   if (
-    pendingAction !== null
+    !("tabletopBattle" in context && context.tabletopBattle === true)
+    && pendingAction !== null
     && opportunity.reachedAtInitiative === pendingAction.startInitiative
     && next.kind === "normal-opportunity"
     && next.initiative === opportunity.reachedAtInitiative

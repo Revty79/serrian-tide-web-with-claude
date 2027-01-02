@@ -382,6 +382,21 @@ test("M3: someone whose Initiative was raised past the moment still defends them
   assert.ok((await table.lands(beast, { [id]: "Dodge" }))[id].includes("Dodge"));
 });
 
+test("M3: someone who reaches the moment an attack began at may answer it, or not, before they choose their own action", async () => {
+  const { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
+  const pending = () => seen((tx, c, b) => windows(tx, b, c)), set = (actor: number, value: number) => order({ op: "balance", actor, value, reason: "Placed" });
+  for (const answers of [false, true]) {
+    const id = await character("Target", "ann", { CON: 60 }), friend = await character("Friend", "bob", { CON: 60 }); await open(id, friend); await start({ character: id, side: "enemy" }, { character: friend, side: "enemy" }, { creature: horse, side: "ally" });
+    const beast = who(await battle(), "Horse").id;
+    await set(beast, 12); await set(id, 11); await set(friend, 11); await order({ op: "step" });
+    await order(await table.strike(beast, id)); assert.deepEqual(await pending(), []); await set(friend, 12);
+    const [window] = await pending(); assert.deepEqual([window.responder, window.requiresReview, ordinary(await battle())], [friend, true, [friend]]);
+    await order({ op: "awareness", opportunity: window.id, allow: answers, reason: "Close enough or not" });
+    if (answers) await order({ op: "respond", actor: friend, opportunity: window.id, choice: "decline" }, { id: friend, user: "bob" });
+    assert.deepEqual([await pending(), ordinary(await battle())], [[], [friend]]);
+  }
+});
+
 /** Someone dies right now. A Character has a wound to the head, and a Creature wounds all over. */
 const kill = async (actor: number) => order({ op: "poison", actor, name: "Venom", amount: actor < 0 ? 200 : 60, every: "combat-rounds", times: 1, first: "immediate", checked: true, reason: "A bad bite",
   location: actor < 0 ? undefined : (await health(actor)).anatomy.hitLocations.find(({ name }) => name === "Head")!.result });
