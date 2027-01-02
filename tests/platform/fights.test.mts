@@ -175,7 +175,7 @@ test("someone who arrives late with more Initiative and someone already there ma
   for (const lateFirst of [true, false]) {
     await open(ann, bob);
     await start(ann, bob);
-    await order({ op: "join", person: { creature: horse, side: "enemy", hidden: false, width: 1, height: 1 }, nextRound: false, reason: "It bolts through the gate" });
+    await order({ op: "join", people: [{ creature: horse, side: "enemy", hidden: false, width: 1, height: 1 }], nextRound: false, reason: "It bolts through the gate" });
     const b = await battle(), late = b.actors.find(a => a.id < 0)!.id;
     assert.ok(initiative(b, late).currentInitiative > b.engine.runtime.timelineInitiative, "It should arrive with more Initiative than the clock");
     const theirs = async () => order(await strike(late, ann));
@@ -186,6 +186,31 @@ test("someone who arrives late with more Initiative and someone already there ma
     assert.deepEqual([ann, bob].map(id => initiative({ engine } as Battle, id).participationStatus), ["holding", "holding"]);
     assert.ok(engine.pendingActions.some(a => a.actorCharacterId === late && a.status === "active"));
   }
+});
+
+test("several arrive at once: the G.O.D. places the first, and the rest stand around it", async () => {
+  const sentry = await character("Sentry", "god", {}, true), wave = (quantity: number, more: object = {}) => Array.from({ length: quantity }, (_, i) =>
+    ({ creature: horse, side: "enemy" as const, hidden: false, width: 1, height: 1, ...i ? {} : more }));
+  await open(ann, bob, sentry);
+  const details = { creature: horse, quantity: 3, characters: [sentry], encounter: 1 };
+  await insert("tabletop_preparation", { campaign_id: campaign, session_id: table.session, scene_id: table.scene, actor: "god", kind: "reinforcement", title: "Second wave", body: "", instructions: "", details });
+  await start(ann, bob);
+  const view = (await table.views())[0]; assert.ok(view?.kind === "battle");
+  assert.deepEqual(view.setup!.groups.map(({ title, late, creature, quantity, characters }) => ({ title, late, creature, quantity, characters })), [{ title: "Second wave", late: true, creature: horse, quantity: 3, characters: [sentry] }]);
+  // Without a map, and for the next Round.
+  await order({ op: "join", people: [...wave(3), { character: sentry, side: "ally", hidden: false, width: 1, height: 1 }], nextRound: true, reason: "The gate gives way" });
+  let b = await battle(); const arrived = b.actors.slice(2);
+  assert.deepEqual(arrived.map(a => [a.name.startsWith("Horse"), !!a.waiting, a.side]), [[true, true, "enemy"], [true, true, "enemy"], [true, true, "enemy"], [false, true, "ally"]]);
+  assert.equal(new Set(arrived.map(a => a.name)).size, 4); assert.equal((await log()).filter(line => line.endsWith("will join next Round.")).length, 4);
+
+  await open(ann, bob); await table.map({ [ann]: { x: 5, y: 5 }, [bob]: { x: 6, y: 5 } }); await start(ann, bob);
+  // If one of them can't come, nobody does.
+  await assert.rejects(order({ op: "join", people: [...wave(2, { at: { x: 8, y: 5 } }), ...wave(1, { at: { x: 5, y: 5 } })], nextRound: false, reason: "No room" }), /Choose open space/);
+  assert.equal((await battle()).actors.length, 2);
+  await order({ op: "join", people: wave(5, { at: { x: 7, y: 5 } }), nextRound: false, reason: "They come through the hedge" });
+  b = await battle(); const squares = b.actors.map(a => a.at!.x + "," + a.at!.y);
+  assert.deepEqual(squares, ["5,5", "6,5", "7,5", "8,5", "7,6", "7,4", "9,5"]);
+  assert.ok(b.actors.slice(2).every(a => initiative(b, a.id).currentInitiative > 0), "They are in the fight at once");
 });
 
 /** What the G.O.D. sees when calling a Check: the number to roll, before any changes. */

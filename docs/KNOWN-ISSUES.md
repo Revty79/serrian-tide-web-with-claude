@@ -20,7 +20,7 @@
 - **Uploads through Cloudflare stop at 100 MB** on its free plan. The Shop accepts files up to 200 MB. Larger ones work from the home network.
 - **Uploaded files aren't in a database backup.** Copy the original `storage` folder too. The Migration Center lists what is missing.
 - **The tabletop is built through 11B.** 11C has not been started. The [handoff](HANDOFF-11B.md#known-gaps) lists the gaps of this stage. The owner's [fight rules of January 1](rules/fight-rules-2027-01-01.md) are all in the live fight.
-- **What the G.O.D. still handles by hand in a live fight.** What a Creature's ability does when it is only written in words. Bringing in several Creatures at once after the fight has begun: they come one by one.
+- **What the G.O.D. still handles by hand in a live fight.** What a Creature's ability does when it is only written in words.
 - **A Campaign's setting for traps and chests is kept with the Session it was chosen in.** Deleting that Session forgets it, and the Campaign goes back to an earlier choice or to Assisted.
 - **Artwork storage only grows.** Artwork can be archived, not deleted, and an upload that was discarded still counts. Pictures on tabletop handouts are kept in the database and aren't counted yet.
 - **A plan change starts at the next renewal.** Charging the difference in the middle of a period needs a decision and a real payment provider.

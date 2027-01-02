@@ -52,18 +52,22 @@ function admission(row:Row,data:FormData,index:number):Entrant{
     at:data.has(cell+"x")&&value(data,cell+"x")&&value(data,cell+"y")?{x:number(data,cell+"x"),y:number(data,cell+"y")}:undefined,
     ruling:value(data,id+"why")?{dexterity:number(data,id+"dex"),movement:number(data,id+"move"),reason:value(data,id+"why")}:undefined};
 }
-function Choice({row,mapped,count,groups,matched}:{matched:boolean;row:Row;mapped:boolean;count:number;groups?:Setup["groups"]}){
+function Choice({row,mapped,count,groups,matched}:{matched:boolean;row:Row;mapped:boolean;count:number;groups:Setup["groups"]}){
   const id=key(row);
   const [chosen,choose]=useState(count>0);
   const [amount,setAmount]=useState(String(count||1));
-  const copies=groups&&chosen?Math.min(100,Math.max(1,Math.floor(Number(amount)||1))):1;
+  const several=row.kind==="creature",copies=several&&chosen?Math.min(100,Math.max(1,Math.floor(Number(amount)||1))):1;
+  const place=(i:number)=><div className="tb-line" key={i}>{["x","y"].map(k=>
+    <label className="st-field" key={k}>{copies>1?"#"+(i+1)+" ":""}{k.toUpperCase()}
+      <input className="st-control" type="number" name={(i?id+"-"+i+"-":id)+k} required={several&&!i} min={0}/>
+    </label>)}</div>;
   return <div className="tb-person" hidden={!chosen&&!matched} style={!chosen&&!matched?{display:"none"}:undefined}>
     <label><input type="checkbox" value={id} name="members" checked={chosen} onChange={e=>choose(e.target.checked)}/> {row.name}</label>
-    {groups?.map(g=><button type="button" key={g.id} className="st-button" onClick={()=>{choose(true);setAmount(String(g.quantity));}}>
-      Use {g.title} × {g.quantity}
+    {groups.map(g=><button type="button" key={g.id} className="st-button" onClick={()=>{choose(true);if(several)setAmount(String(g.quantity));}}>
+      Use {g.title}{several&&" × "+g.quantity}
     </button>)}
     {chosen&&<>
-      {groups&&<label className="st-field">Quantity of {row.name}
+      {several&&<label className="st-field">Quantity of {row.name}
         <input className="st-control" type="number" min={1} max={100} step={1} required name={id+"quantity"} value={amount} onChange={e=>setAmount(e.target.value)}/>
       </label>}
       <div className="tb-line">
@@ -71,11 +75,9 @@ function Choice({row,mapped,count,groups,matched}:{matched:boolean;row:Row;mappe
           <option value="ally">Ally</option><option value="enemy">Enemy</option><option value="neutral">Neutral</option></select>
         {row.kind!=="player"&&<label><input type="checkbox" name={id+"hidden"}/> Hidden</label>}
       </div>
-      {mapped&&row.kind!=="player"&&Array.from({length:copies},(_,i)=>
-        <div className="tb-line" key={i}>{["x","y"].map(k=>
-          <label className="st-field" key={k}>{copies>1?"#"+(i+1)+" ":""}{k.toUpperCase()}
-            <input className="st-control" type="number" name={(i?id+"-"+i+"-":id)+k} required={row.kind==="creature"} min={0}/>
-          </label>)}</div>)}
+      {mapped&&row.kind!=="player"&&<>{place(0)}
+        {copies>1&&<><p>The others stand on the nearest open ground around #1.</p>
+          <details><summary>Place the others yourself</summary>{Array.from({length:copies-1},(_,i)=>place(i+1))}</details></>}</>}
       <details><summary>Size, movement or missing statistics</summary>
         <div className="tb-line">{["width","height"].map(k=><label className="st-field" key={k}>{k}<input name={id+k} type="number" min={1} max={32} defaultValue={1} className="st-control"/></label>)}</div>
         <label className="st-field">Movement mode<input name={id+"mode"} className="st-control" placeholder="First available"/></label>
@@ -98,21 +100,21 @@ function Roster({data,setup,ctx,b}:{data:Table;setup:Setup;ctx:Controls;b?:Activ
   return <div>
     {!b&&setup.prepared.length>0&&<label className="st-field">Start from<select className="st-control" value={draft} onChange={e=>select(+e.target.value)}>
       <option value={0}>Improvise</option>{setup.prepared.map(e=><option key={e.id} value={e.id}>{e.title}</option>)}</select></label>}
-    <Task key={draft} scope={ctx.scope} after={ctx.refresh} submit={b?"Bring in participant":"Start combat"} action={f=>{
+    <Task key={draft} scope={ctx.scope} after={ctx.refresh} submit={b?"Bring them in":"Start combat"} action={f=>{
       const people=rows.filter(p=>f.getAll("members").includes(key(p))).flatMap(p=>
         Array.from({length:Math.min(100,number(f,key(p)+"quantity")||1)},(_,i)=>admission(p,f,i)));
-      if(b)return {kind:"battle",token:ctx.token,order:{op:"join",person:people.length===1?people[0]:undefined,nextRound:f.has("next"),reason:value(f,"reason")}};
+      if(b)return {kind:"battle",token:ctx.token,order:{op:"join",people,nextRound:f.has("next"),reason:value(f,"reason")}};
       return command(ctx.token,{op:"start",title:value(f,"title"),people,prepared:prepared?.id,
         ...mapped?data.selection:{},feet:number(f,"feet")||undefined,scaleReason:value(f,"why")||undefined});
     }}>
       {!b&&<Prompt label="Encounter name" initial={prepared?.title??"Unexpected encounter"} required limit={120}/>}
-      <p>{b?"Choose one arrival.":"Choose who’s involved. Everyone else keeps their place while exploration waits."}</p>
+      <p>{b?"Choose everyone who arrives now.":"Choose who’s involved. Everyone else keeps their place while exploration waits."}</p>
       {mapped&&<p>Players keep their positions. Give each new opponent a clear starting square.</p>}
-      {!b&&<p>Choose a Creature to set its quantity. A prepared group fills in the number. Review up to 100 participants in total.</p>}
+      <p>Choose a Creature to set its quantity. A prepared group fills in the number. {b?"Up to 100 can arrive at once.":"Review up to 100 participants in total."}</p>
       <label className="st-field">Find a participant<input type="search" className="st-control" value={search} onChange={e=>filter(e.target.value)}/></label>
       <div className="tb-roster">{rows.map(row=><div key={key(row)}>
         <Choice row={row} mapped={mapped} matched={row.name.toLowerCase().includes(search.trim().toLowerCase())} count={prepared?(row.kind==="creature"?prepared.creatures:prepared.characters).filter(id=>id===row.id).length:0}
-          groups={!b&&row.kind==="creature"?setup.groups.filter(g=>g.creature===row.id):undefined}/>
+          groups={setup.groups.filter(g=>(b||!g.late)&&(row.kind==="creature"?g.creature===row.id:g.characters.includes(row.id)))}/>
       </div>)}</div>
       {mapped&&!b&&<details><summary>Set or correct map scale</summary>
         <label className="st-field">Feet per square<input name="feet" type="number" step="any" min="0" className="st-control"/></label>
@@ -362,7 +364,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
           {!b.ended&&<><div className="tb-line">
             <Action ctx={ctx} label="Advance Initiative" order={{op:"step"}} disabled={b.next!=="Advance"}/>
             <Action ctx={ctx} label="Next Round" order={{op:"round"}} disabled={b.next!=="Round"}/></div>
-            <details><summary>Quick Add participant</summary><Roster data={data} setup={b.setup} b={b} ctx={ctx}/></details></>}
+            <details><summary>Bring in more</summary><Roster data={data} setup={b.setup} b={b} ctx={ctx}/></details></>}
           {b.ended&&b.next==="Choose"&&<p>Resolve outstanding actions before returning to exploration.</p>}
           {b.ended&&b.next==="Advance"&&<Action ctx={ctx} label="Advance continued actions" order={{op:"step"}}/>}
           {b.ended&&b.next==="Reconcile"&&<Rewards settings={b.automation!.settings} scope={scope} token={b.token} key={b.token} refresh={refresh}/>}

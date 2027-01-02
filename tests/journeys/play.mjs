@@ -643,6 +643,7 @@ step("a prepared group and several of one Creature join a fight, each on its own
   for (const name of Object.values(who)) await fight.getByRole("checkbox", { name, exact: true }).check();
   await fight.getByLabel("Find a participant").fill("wolf");
   await button(fight, "Use Harbor pack × 3").click();
+  await fight.getByText("Place the others yourself").click();
   for (const [i, [x, y]] of [[2, 2], [4, 2], [6, 2]].entries()) { await fight.getByLabel(`#${i + 1} X`).fill(String(x)); await fight.getByLabel(`#${i + 1} Y`).fill(String(y)); }
   await fight.getByText("Set or correct map scale").click();
   await fight.getByLabel("Feet per square").fill("3");

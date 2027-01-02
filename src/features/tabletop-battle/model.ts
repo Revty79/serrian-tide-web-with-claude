@@ -76,7 +76,7 @@ export const order=z.discriminatedUnion("op",[
     reaction:z.enum(["ask","decline","dodge"]),foes:z.array(id).max(100),overrides:settings.shape.overrides}),
   z.strictObject({op:z.literal("take"),actors:z.array(id).min(1).max(100),manual:z.boolean(),reason}),
   z.strictObject({op:z.literal("assist"),fingerprint:selection.shape.key,automatic:z.boolean()}),
-  z.strictObject({op:z.literal("join"),person:entrant,nextRound:z.boolean(),reason}),
+  z.strictObject({op:z.literal("join"),people:z.array(entrant).min(1).max(100),nextRound:z.boolean(),reason}),
   z.strictObject({op:z.literal("leave"),...change}),
   z.strictObject({op:z.literal("yield"),...change}),
   z.strictObject({op:z.literal("return"),...change}),

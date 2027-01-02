@@ -4,7 +4,7 @@ On January 1, 2027 seven things in a live fight still went by hand. The owner: "
 
 Under **Judgement** stands what the owner didn't say and the site decided by a rule it already had. The owner can change each of these.
 
-Each has a test in `tests/platform/fight-rules.test.mts`, `fight-actions.test.mts`, `one-for-many.test.mts` or `bare-hands.test.mts`.
+Each has a test in `tests/platform/fight-rules.test.mts`, `fight-actions.test.mts`, `one-for-many.test.mts`, `bare-hands.test.mts` or `fights.test.mts`.
 
 ## Real dice, and a roll that has to be put right
 
@@ -92,3 +92,12 @@ Judgement:
 - A hurt arm or leg still works until it has nothing left.
 
 Code: `unarmedGovernance` in `src/features/tabletop-operations/defense-intervention.ts`, `defense-intervention-service.ts`, and `src/features/tabletop-battle/hands.ts`.
+
+## Several arrivals at once
+
+- **Bring in more**, in the fight, works like starting one: tick everyone who arrives, and say how many of each Creature. They all come now, or all next Round.
+- **Reinforcements** prepared for the Scene, and prepared groups, fill in the Creature, its number and the NPCs that come with it.
+- On a map only the first of each kind needs a square. The others stand on the nearest open ground around it. The same goes for starting a fight.
+- If one of them can't come, nobody does, and the G.O.D. is told why.
+
+Code: `enrollAll` in `src/features/tabletop-battle/admission.ts`.

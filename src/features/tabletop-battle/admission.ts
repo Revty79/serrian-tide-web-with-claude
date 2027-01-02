@@ -14,6 +14,7 @@ import {calculateNormalTotalInitiative} from "@/features/tabletop-operations/ini
 import {resolveInitiativeCapacityInTransaction,type ResolvedInitiativeCapacity} from "@/features/tabletop-operations/initiative-capacity-service";
 import {spawnEncounterCreaturesInTransaction} from "@/features/tabletop-operations/creature-spawn-service";
 import {lockOwnedEncounterRuntimeInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
+import {index,type Point} from "@/features/tabletop-map/model";
 import type {Entrant,Order} from "./model";
 import {add,start,type Field,type Actor,type Battle} from "./state";
 
@@ -46,13 +47,26 @@ export type Site=Awaited<ReturnType<typeof site>>;
 export function occupies(a:Actor,x:number,y:number){
   return !!a.at&&!a.absent&&x>=a.at.x&&x<a.at.x+a.width&&y>=a.at.y&&y<a.at.y+a.height;
 }
+function fits(s:NonNullable<Site>,people:Actor[],a:Actor,at:Point){
+  for(let x=at.x;x<at.x+a.width;x++)for(let y=at.y;y<at.y+a.height;y++)
+    if(!s.area.cell({x,y}).clear||people.some(p=>p.id!==a.id&&occupies(p,x,y))||
+      Object.entries(s.table.locations).some(([id,p])=>Number(id)!==a.id&&p.map===s.field.map&&p.x===x&&p.y===y))return false;
+  return true;
+}
 export function placement(s:Site,people:Actor[],a:Actor){
   if(!s){ensure(!a.at);return;}
   ensure(a.at,"Choose a starting square for "+a.name+".");
-  for(let x=a.at.x;x<a.at.x+a.width;x++)for(let y=a.at.y;y<a.at.y+a.height;y++){
-    ensure(s.area.cell({x,y}).clear&&!people.some(p=>p.id!==a.id&&occupies(p,x,y))&&
-      !Object.entries(s.table.locations).some(([id,p])=>Number(id)!==a.id&&p.map===s.field.map&&p.x===x&&p.y===y),
-      "Choose open space for the whole footprint of "+a.name+".");
+  ensure(fits(s,people,a,a.at),"Choose open space for the whole footprint of "+a.name+".");
+}
+/** The nearest open ground to a square, without passing through a wall. */
+function around(s:NonNullable<Site>,people:Actor[],a:Actor,from:Point){
+  const queue=[from],seen=new Set<number>();
+  for(let i=0;i<queue.length&&seen.size<1024;i++){
+    const p=queue[i],key=index(p,s.area.width);
+    if(!s.area.inside(p)||seen.has(key)||!s.area.cell(p).clear)continue;
+    seen.add(key);
+    if(fits(s,people,a,p))return p;
+    for(const [x,y] of [[1,0],[0,1],[-1,0],[0,-1]])queue.push({x:s.area.wrap(p.x+x),y:p.y+y});
   }
 }
 
@@ -71,7 +85,7 @@ async function capacity(tx:Tx,c:Context,id:number,e:Entrant,name:string,player?:
   }
 }
 
-async function enroll(tx:Tx,c:Context,encounter:number,entry:Entrant,order:number,s:Site,people:Actor[]){
+async function enroll(tx:Tx,c:Context,encounter:number,entry:Entrant,order:number,s:Site,people:Actor[],first?:Actor){
   ensure(!c.player&&c.scene&&c.session);
   let id=entry.character;
   let player:string|undefined,name:string;
@@ -120,8 +134,18 @@ async function enroll(tx:Tx,c:Context,encounter:number,entry:Entrant,order:numbe
   }
   const a:Actor={id,name,player,at,knownBy,width:entry.width,height:entry.height,hidden:entry.hidden,side:entry.side,
     capacity:await capacity(tx,c,id,entry,name,player),ruling:entry.ruling?.reason};
+  if(s&&!a.at&&first?.at)a.at=around(s,people,a,first.at);
   placement(s,people,a);
   return a;
+}
+/** Of several Creatures of one kind only the first needs a square. The others stand around it. */
+async function enrollAll(tx:Tx,c:Context,encounter:number,entries:Entrant[],s:Site,people:Actor[],arrive:(a:Actor)=>void){
+  const first=new Map<number,Actor>();
+  for(const e of entries){
+    const a=await enroll(tx,c,encounter,e,people.length,s,people,e.creature?first.get(e.creature):undefined);
+    if(e.creature&&!first.has(e.creature))first.set(e.creature,a);
+    arrive(a);
+  }
 }
 
 export async function initiate(tx:Tx,c:Context,op:Opening){
@@ -142,13 +166,13 @@ export async function initiate(tx:Tx,c:Context,op:Opening){
     select ${campaign},${session},${scene},${op.title},coalesce(max(sequence_number),0)+1,'combat','active',now(),
       ${template?.description??""},${template?.notes??""} from campaign_session_encounter where scene_id=${scene} returning id`);
   const people:Actor[]=[];
-  for(const e of op.people)people.push(await enroll(tx,c,id,e,people.length,field,people));
+  await enrollAll(tx,c,id,op.people,field,people,a=>people.push(a));
   await recordTransition(tx,campaign,session,user,"Encounter",id,op.title,"start");
   return start(id,scene,op.title,people,randomUUID(),field?.field,op.prepared);
 }
 
 export async function reinforce(tx:Tx,c:Context,b:Battle,cmd:Extract<Order,{op:"join"}>){
-  const member=await enroll(tx,c,b.encounter,cmd.person,b.actors.length,await site(tx,c,b.field),b.actors);
-  add(b,member,cmd.nextRound);
-  return member;
+  const arrived:Actor[]=[];
+  await enrollAll(tx,c,b.encounter,cmd.people,await site(tx,c,b.field),b.actors,a=>{add(b,a,cmd.nextRound);arrived.push(a);});
+  return arrived;
 }

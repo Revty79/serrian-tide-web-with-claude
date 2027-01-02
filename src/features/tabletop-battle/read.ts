@@ -30,13 +30,13 @@ async function setup(tx:Tx,c:Context){
     array(select creature_id from campaign_session_encounter_participant p where p.encounter_id=e.id and p.creature_id is not null) as creatures
     from campaign_session_encounter e where e.campaign_id=${c.campaign} and e.session_id=${c.session}
     and e.scene_id=${c.scene} and e.status='planned' and e.encounter_type='combat' order by e.sequence_number`);
-  // Owner setup only. Saved groups are proposals, never a spawn instruction.
-  const groups=await rows<{id:number;title:string;creature:number;quantity:number}>(tx,sql`
-    select id,title,(details->>'creature')::int as creature,(details->>'quantity')::int as quantity
+  // Owner setup only. Saved groups are proposals, never a spawn instruction. Reinforcements wait for the fight to begin.
+  const groups=await rows<{id:number;title:string;late:boolean;creature:number|null;quantity:number;characters:number[]}>(tx,sql`
+    select id,title,kind='reinforcement' as late,(details->>'creature')::int as creature,(details->>'quantity')::int as quantity,
+      coalesce(details->'characters','[]'::jsonb) as characters
     from tabletop_preparation where campaign_id=${c.campaign} and session_id=${c.session}
-      and kind='group' and (scene_id is null or scene_id=${c.scene}) and details->>'creature' is not null
-    order by id desc`);
-  return {people,creatures,prepared,groups:groups.filter(g=>creatures.some(p=>p.id===g.creature))};
+      and kind in ('group','reinforcement') and (scene_id is null or scene_id=${c.scene}) order by id desc`);
+  return {people,creatures,prepared,groups};
 }
 
 /** Who fell in this fight, or lost the use of a limb. The G.O.D. reads everyone's, and a Player only their own. */

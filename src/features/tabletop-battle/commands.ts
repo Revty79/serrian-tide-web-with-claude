@@ -180,8 +180,8 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
       boundary(b);
       return [{summary:"Began Round "+b.engine.runtime.roundNumber,actors:[],evidence:b.engine.participants},...renew(b),...release(b),...await roundWeather(tx,c,b)];
     case "join":{
-      const a=await reinforce(tx,c,b,o);
-      return [{summary:a.name+(o.nextRound?" will join next Round.":" arrived."),actors:[a.id],evidence:o}];
+      const {people,...given}=o;
+      return (await reinforce(tx,c,b,o)).map((a,i)=>({summary:a.name+(o.nextRound?" will join next Round.":" arrived."),actors:[a.id],evidence:{...given,person:people[i]}}));
     }
     case "offer":{
       const a=actor(b,o.actor);
