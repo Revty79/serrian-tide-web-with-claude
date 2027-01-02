@@ -758,16 +758,18 @@ async function holds(page) {
 }
 /** Lets time pass until something shows. Nobody else does anything about it meanwhile. */
 async function passes(god, shown, players) {
-  const advance = button(panel(god), "Advance Initiative"), asked = button(panel(god), "Review responses"), aware = button(panel(god), "Record eligibility");
+  const advance = button(panel(god), "Advance Initiative"), asked = button(panel(god), "Review responses"), nobody = button(panel(god), "Nobody else steps in"), aware = button(panel(god), "Record eligibility");
   for (let i = 0; i < 90; i++) {
     if (await shown.count()) return;
     // Several can be due at the same moment, and it goes on once each of them has chosen.
     const turns = (await panel(god).locator(".tb-list button").allInnerTexts()).map(text => text.split("\n")[0]).filter(text => text.startsWith("▶")).map(text => text.slice(2).replace(" · hidden", ""));
-    if (await asked.count()) {
+    // Whoever isn't aimed at could step in, and here nobody does. The question may be gone by the time it is answered.
+    if (await nobody.count()) await nobody.click({ timeout: 3000 }).catch(() => {});
+    else if (await asked.count()) {
       // A player who is being waited for answers on their own screen, which may follow a moment later.
       await god.waitForTimeout(3000); if (await shown.count()) return;
       await asked.first().click(); await panel(god).getByRole("button", { name: /^No defense/ }).first().click(); await panel(god).getByRole("button", { name: /^Confirm No defense/ }).click(); }
-    // Whether somebody who isn't the target can step in is for the G.O.D. to say. The question may be gone by the time it is filled in, and then it is looked at again.
+    // Whoever is aimed at may not see it coming. That is for the G.O.D. to say as well.
     else if (await aware.count()) {
       const form = panel(god).locator("form").filter({ has: god.getByRole("button", { name: "Record eligibility", exact: true }) }).first(), soon = { timeout: 3000 };
       await form.getByLabel("Can they respond?").selectOption("no", soon).then(() => form.locator("[name=reason]").fill("They are too far away.", soon)).then(() => aware.first().click(soon)).catch(() => {});

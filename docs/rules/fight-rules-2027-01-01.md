@@ -66,6 +66,7 @@ Someone who holds keeps their Initiative and may step in later, "for example to 
 - They act with the Initiative they kept, so they are ahead of everyone slower. Someone who held 23 and uses 2 is done at 21, before whoever starts at 20. Time never runs backward for it.
 - Whoever they step in on can defend themselves as against any other attack: when their own Initiative is at or above the point where it is done. Somebody whose Initiative was raised past the moment can too. Someone who held 90 and uses 6 is done at 84, so a target at 60 can't answer yet, just as if they hadn't held.
 - Passing is different. Who passes is out for the Round, and can't defend either. The fight says so before they confirm it.
+- While an attack is on its way, anyone nearby who isn't aimed at might step in. Whether they can is for the G.O.D. to say: for each of them, or for all at once with **Nobody else steps in**. Whoever is aimed at still answers for themselves.
 - The automatic helper doesn't go on by itself while someone holds and decides for themselves. It asks the G.O.D. first and names them.
 
 Code: `src/features/tabletop-battle/state.ts` (`stepsIn`) and `declare.ts`.

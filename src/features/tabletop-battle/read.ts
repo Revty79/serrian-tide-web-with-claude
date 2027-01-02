@@ -10,7 +10,7 @@ import {grappleCost} from "@/features/tabletop-operations/round-continuity";
 import {recognized,actor,mayAct,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle,type Distance} from "./state";
 import {fightRolls} from "./dice";
 import {decisions,going,held} from "./resolve";
-import {windows} from "./response";
+import {bystander,windows} from "./response";
 import {combatConditionAlerts} from "@/features/tabletop-operations/combat-condition-alerts";
 import {readActivePoisons} from "@/features/poison/poison-service";
 import {pace,type Burden} from "./load";
@@ -117,7 +117,7 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
     const attacker=active.participants.find(p=>p.id===w.attacker);
     const work=b.work.find(item=>item.id===w.work);
     const mayHelp=!viewer&&w.responder!==w.target&&!work?.aim&&!work?.review?.others&&!work?.review?.areas?.length&&work?.review?.targets?.length!==0;
-    return [{mayHelp,tackle:!!w.opposes,canTackle:!viewer&&!!w.partner,id:w.id,actor:w.responder,name:actor(b,w.responder).name,review:w.requiresReview,blocked:w.blocked,
+    return [{mayHelp,tackle:!!w.opposes,canTackle:!viewer&&!!w.partner,id:w.id,actor:w.responder,name:actor(b,w.responder).name,review:w.requiresReview,bystander:bystander(w),blocked:w.blocked,
       controls:viewer?viewer===w.responder:!actor(b,w.responder).player,attacker:attacker?.name}];
   });
   const injuries:Record<number,Awaited<ReturnType<typeof readTimingLimbsInTransaction>>>={};

@@ -315,7 +315,7 @@ export function Response({table,scope,refresh,plan,request:r}:Controls&{plan:Pla
         <Reason/>
       </Task>
     </details>}
-    {table.setup&&!r.tackle&&<details open={r.review}><summary>Check awareness and eligibility</summary>
+    {table.setup&&!r.tackle&&<details open={r.review&&!r.bystander}><summary>Check awareness and eligibility</summary>
       <Task scope={scope} after={refresh} submit="Record eligibility"
         action={f=>({kind:"battle",token:table.token,order:{op:"awareness",opportunity:r.id,allow:f.get("answer")==="yes",reason:f.get("reason")}})}>
         <label className="st-field">Can they respond?<select name="answer" required className="st-control" defaultValue="">

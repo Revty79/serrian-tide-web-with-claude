@@ -151,6 +151,8 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("permit"),opportunity:positive,mode:z.enum(["tackle","intervention"]),label,reason,
     cost:fact.optional(),target:z.number().min(-100000).max(100000).optional()}),
   z.strictObject({op:z.literal("awareness"),opportunity:positive,allow:z.boolean(),reason}),
+  // The same answer for everyone who isn't aimed at and could still step in.
+  z.strictObject({op:z.literal("nobodyElse")}),
   z.strictObject({op:z.literal("respond"),actor:id,opportunity:positive,choice:z.string().min(1).max(160),path:z.array(point).min(1).max(128).optional(),dice}),
   // The G.O.D. confirms what a player threw with their own dice, or corrects a roll that doesn't count yet.
   z.strictObject({op:z.literal("roll"),roll:positive,total:dice,reason:reason.optional()}),

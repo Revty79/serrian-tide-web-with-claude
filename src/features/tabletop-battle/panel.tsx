@@ -346,6 +346,9 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         <div className="tb-list">{b.participants.map(a=><button className="st-button" key={a.id} onClick={()=>{plan.cancel();inspect(a.id);}} aria-pressed={p?.id===a.id}>
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>
         {!preview&&!b.ended&&!b.aside&&<Automation table={b} refresh={refresh} scope={scope}/>}
+        {!preview&&!b.paused&&b.setup&&b.responses.some(r=>r.bystander)&&<div className="tb-line">
+          <span>Could step in: {[...new Set(b.responses.filter(r=>r.bystander).map(r=>r.name))].join(", ")}</span>
+          <Action ctx={ctx} order={{op:"nobodyElse"}} label="Nobody else steps in"/></div>}
         {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
         {b.setup&&!b.aside&&<Strains scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}

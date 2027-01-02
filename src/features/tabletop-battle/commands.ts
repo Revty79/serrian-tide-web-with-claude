@@ -26,7 +26,7 @@ import {distanceRequest} from "./range";
 import {balances} from "./timeline";
 import {correct} from "./corrections";
 import {approved,configure} from "./automation";
-import {answer,permit,windows} from "./response";
+import {answer,nobodyElse,permit,windows} from "./response";
 import {affect,unaffect} from "./lasting";
 import {cure,poison} from "./poison";
 import {injure,mend} from "./wounds";
@@ -119,6 +119,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   const pending=await windows(tx,b,c);
   if(o.op==="permit")return permit(tx,c,b,pending,o);
   if(o.op==="awareness"||o.op==="respond")return answer(tx,c,b,pending,o);
+  if(o.op==="nobodyElse")return nobodyElse(tx,c,b,pending);
   // The G.O.D. can stop raw magic while its caster is being attacked, so they can still defend.
   ensure(!pending.length||o.op==="giveUp"&&!c.player&&rawMagic(b,o.actor)&&pending.some(w=>w.responder===o.actor),"Resolve the pending responses before continuing.");
   if(pending.length&&o.op==="giveUp")return giveUp(tx,c,b,o);

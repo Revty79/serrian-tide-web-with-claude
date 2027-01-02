@@ -400,6 +400,30 @@ test("M3: someone who reaches the moment an attack began at may answer it, or no
   }
 });
 
+test("M3: the G.O.D. says once that nobody else steps in, and whoever is aimed at or was let in still answers", async () => {
+  const { windows } = await import("@/features/tabletop-battle/response"), pending = async () => (await seen((tx, c, b) => windows(tx, b, c))).map(w => [w.responder, w.requiresReview]).sort(([a], [b]) => Number(a) - Number(b));
+  const set = (actor: number, value: number) => order({ op: "balance", actor, value, reason: "Placed" });
+  for (const unseen of [false, true]) {
+    const id = await character("Target", "ann", { CON: 60 }), friend = await character("Friend", "bob", { CON: 60 }), guard = await character("Guard", "god", { CON: 60 }, true); await open(id, friend, guard);
+    await start({ character: id, side: "enemy" }, { character: friend, side: "enemy" }, { character: guard, side: "enemy" }, { creature: horse, side: "ally" });
+    const beast = who(await battle(), "Horse").id;
+    await set(beast, 12); for (const other of [id, friend, guard]) await set(other, 11); await order({ op: "step" });
+    await order(await table.strike(beast, id)); if (unseen) await order({ op: "reveal", actor: beast, visible: false });
+    await assert.rejects(order({ op: "nobodyElse" }), /Nobody else is waiting/);
+    await order({ op: "step" });
+    assert.deepEqual(await pending(), [[id, unseen], [friend, true], [guard, true]]);
+    const views = await table.views(), shown = views.map(view => view?.kind === "battle" ? view.responses.map(r => [r.actor, r.bystander]).sort(([a], [b]) => Number(a) - Number(b)) : []);
+    assert.deepEqual(shown, [[[id, false], [friend, true], [guard, true]], unseen ? [] : [[id, false]], []]);
+    await assert.rejects(order({ op: "nobodyElse" }, { id: friend, user: "bob" }));
+    if (!unseen) await order({ op: "awareness", opportunity: (await seen((tx, c, b) => windows(tx, b, c))).find(w => w.responder === friend)!.id, allow: true, reason: "Right beside them" });
+    await order({ op: "nobodyElse" });
+    assert.deepEqual(await pending(), unseen ? [[id, true]] : [[id, false], [friend, false]]);
+    // Only the G.O.D. reads who could have stepped in.
+    const told = new RegExp(unseen ? "Nobody else steps in: Friend, Guard\\." : "Nobody else steps in: Guard\\.");
+    assert.deepEqual((await table.views()).map(view => told.test(JSON.stringify(view?.kind === "battle" && view.events))), [true, false, false]);
+  }
+});
+
 test("M3: two attacks land at once, and whoever pays to answer the first one isn't waited for with the second", async () => {
   await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
   const { windows } = await import("@/features/tabletop-battle/response"), all = () => seen((tx, c, b) => windows(tx, b, c)), set = (actor: number, value: number) => order({ op: "balance", actor, value, reason: "Placed" });

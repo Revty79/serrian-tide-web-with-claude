@@ -134,6 +134,18 @@ export async function prepareResponses(tx:Tx,c:Context,b:Battle,response:Window)
   return {context,who,choices,reach:choices.some(({key})=>key==="dodge")?await dodgeReach(tx,c,b,response.responder):undefined};
 }
 
+/** Someone who isn't aimed at. Whether they can step in is for the G.O.D. to say. */
+export function bystander(w:Window){return w.target!==w.responder&&w.requiresReview&&!w.opposes;}
+
+export async function nobodyElse(tx:Tx,c:Context,b:Battle,pending:Window[]):Promise<Entry[]>{
+  const others=pending.filter(bystander);
+  ensure(!c.player&&others.length,"Nobody else is waiting to step in.");
+  const ctx=await runtime(tx,c,b.encounter);
+  for(const w of others)await reconcileResponderOpportunityInTransaction(tx,ctx,{authority:"god-owner",userId:c.user},w.id,{decision:"ineligible",reason:"Nobody else steps in."});
+  const actors=[...new Set(others.map(w=>w.responder))];
+  return [{summary:"Nobody else steps in: "+actors.map(id=>actor(b,id).name).join(", ")+".",actors,evidence:{op:"nobodyElse",opportunities:others.map(w=>w.id)},private:true}];
+}
+
 export async function answer(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract<Order,{op:"awareness"|"respond"}>):Promise<Entry[]>{
   const window=pending.find(w=>w.id===o.opportunity);
   ensure(window,"That response has already closed.");
