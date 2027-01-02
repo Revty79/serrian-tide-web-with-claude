@@ -245,6 +245,13 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
   }else if(order.op==="ruleEffect"){
     const w=due.find(w=>w.id===order.work);
     ensure(w&&w.plan&&w.declaration);
+    // Applying what is left accepts the place and the damage that each hit shows. Without them there is nothing to apply yet.
+    if(order.decision!=="decline"&&!order.effect)for(const e of await effects(tx,b,w.plan)){
+      if(!e.ordinary||!e.waiting)continue;
+      ensure(e.final!==null&&e.location!==null&&e.locations?.length!==0,"Decide the hit on "+actor(b,e.target).name+" first: where it lands and how much damage it does.");
+      await ruleOrdinaryAttackConsequenceInTransaction(tx,ctx,god,w.plan,{targetParticipantId:e.target,hitLocationNumber:e.location,
+        finalDamage:Number(e.final),reason:order.reason,defeated:false});
+    }
     if(order.decision==="decline"){
       await declineActionEffectPlanInTransaction(tx,ctx,god,w.plan,order.reason);
       logs.push(...await report(tx,c,b,w,"declined",order.reason));

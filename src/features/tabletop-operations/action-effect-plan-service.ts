@@ -1738,7 +1738,8 @@ export async function ruleOrdinaryAttackConsequenceInTransaction(tx: ActionEffec
         amendmentReason: ruling.reason, amendedByUserId: actor.userId, updatedAt: new Date() }).where(eq(campaignSessionEncounterEffect.id, entry.id));
     }
     const remaining = await tx.select({ status: campaignSessionEncounterEffect.status }).from(campaignSessionEncounterEffect).where(eq(campaignSessionEncounterEffect.planId, planId));
-    await tx.update(campaignSessionEncounterEffectPlan).set({ status: remaining.some(({ status }) => status === "requires-god-ruling") ? "requires-god-ruling" : "calculated" }).where(eq(campaignSessionEncounterEffectPlan.id, planId));
+    // What was already applied stays applied. Only the rest waits.
+    if (plan.status !== "partially-applied") await tx.update(campaignSessionEncounterEffectPlan).set({ status: remaining.some(({ status }) => status === "requires-god-ruling") ? "requires-god-ruling" : "calculated" }).where(eq(campaignSessionEncounterEffectPlan.id, planId));
     return;
   }
   if (!["calculated", "requires-god-ruling", "approved"].includes(plan.status)) throw new Error("Only unapplied ordinary consequences may receive a new ruling.");

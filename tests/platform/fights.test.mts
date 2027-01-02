@@ -119,6 +119,7 @@ test("someone who left cannot be hit until the G.O.D. says so", async () => {
       // The official Horse has no written damage for its kick, so the G.O.D. gives it, as for anyone still here.
       const [{ effects: [hit] }] = await seen((tx, _, b) => decisions(tx, b));
       assert.deepEqual([hit.target, hit.status], [target, "requires-god-ruling"]);
+      await assert.rejects(order({ op: "ruleEffect", work: waiting.work, decision: "approve", reason: "Agreed" }), /Decide the hit on Target first/);
       await order({ op: "ruleHit", work: waiting.work, effect: hit.id, location: hit.location!, damage: 3, defeated: false, reason: "A glancing kick" });
       await order({ op: "ruleEffect", work: waiting.work, decision: "approve", reason: "Agreed" });
     }
