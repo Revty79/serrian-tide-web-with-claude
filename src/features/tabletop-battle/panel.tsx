@@ -193,7 +193,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
         {["Strength","Grappling"].includes(selected.source)&&<p>{selected.label==="Break free"?"The one holding on is paralyzed. No roll is needed.":<>Opposed {selected.source} · a failed escape still costs Initiative.</>}</p>}
         {rolls&&<DiceField dice={dice}/>}
         {selected.source==="hold"&&<p>Keep your balance and stay ready to intervene.</p>}
-        {selected.source==="pass"&&<p>Finish your choices for this Round. Keep unused Initiative.</p>}
+        {selected.source==="pass"&&<p>You are done for this Round: no more actions, and no defense either. Unused Initiative stays yours. Hold keeps you ready.</p>}
         <div className="tb-line"><Action ctx={{...ctx,refresh:()=>{select("");ctx.refresh();}}} order={{op:"choose",actor:p.id,pick:{source:selected.source,target:selected.source==="Grapple"?target:undefined,mode:selected.source==="mode"?mode:undefined,dice:rolls?dice.dice:undefined}}} disabled={rolls&&dice.missing||selected.cost<0||selected.cost>(p.initiative??0)||selected.source==="Grapple"&&!target||selected.source==="mode"&&!mode} label={"Confirm "+selected.label}/>
           <button className="st-button" onClick={()=>select("")}>Cancel</button></div></div>}
     {!selected&&acting&&<ActionPicker key={b.token} plan={plan} table={b} actor={p} scope={ctx.scope} refresh={ctx.refresh}/>}
