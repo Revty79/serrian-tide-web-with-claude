@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { pageMember } from "@/platform/authority/access";
+import { sendsEmail } from "@/platform/email";
 import { paymentProvider } from "@/platform/store/provider";
 import { armorLayers } from "@/platform/system/armor-layers";
 import { dodgeSkills } from "@/platform/system/dodge-skills";
@@ -11,7 +12,7 @@ import { waitingVenoms } from "@/platform/system/venoms";
 import { weaponSheet, weaponSheetSize } from "@/platform/system/weapon-sheet";
 import { ActionForm, KeepSaid, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, Empty, Facts, moment, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
-import { startBackup } from "./actions";
+import { startBackup, testEmail } from "./actions";
 import { ArmorLayers } from "./armor-layers";
 import { DodgeSkills } from "./dodge-skills";
 import { OfficialRecords } from "./official-records";
@@ -32,7 +33,7 @@ export default async function SystemPage() {
     {full && <Notice tone="warn">The disk is almost full: {bytes(report.disk.free)} left.</Notice>}
     <div className={styles.columns}>
       <Panel title="Database" actions={<Badge tone={behind ? "bad" : "good"}>{behind ? "Update needed" : "Up to date"}</Badge>}><Facts items={[["Name", report.database.name], ["Size", bytes(report.database.bytes)], ["PostgreSQL", report.database.version], ["Connections", String(report.database.connections)], ["Database changes", `${report.changes.applied} of ${report.changes.total}`]]} /></Panel>
-      <Panel title="Website"><Facts items={[["Running for", report.uptime < 3600 ? span(report.uptime / 60, "minute") : report.uptime < 172_800 ? span(report.uptime / 3600, "hour") : span(report.uptime / 86_400, "day")], ["Node.js", report.node], ["Payments", provider?.label ?? "Not set up"], ["Free disk space", `${bytes(report.disk.free)} of ${bytes(report.disk.total)}`]]} /></Panel>
+      <Panel title="Website" actions={sendsEmail() && <ActionForm action={testEmail} className={styles.row}><Submit small>Send me a test email</Submit></ActionForm>}><Facts items={[["Running for", report.uptime < 3600 ? span(report.uptime / 60, "minute") : report.uptime < 172_800 ? span(report.uptime / 3600, "hour") : span(report.uptime / 86_400, "day")], ["Node.js", report.node], ["Payments", provider?.label ?? "Not set up"], ["Email", sendsEmail() ? "Through Resend" : "Not set up"], ["Free disk space", `${bytes(report.disk.free)} of ${bytes(report.disk.total)}`]]} /></Panel>
     </div>
     <Panel id="libraries" title="Official libraries" note="Members see a library record once it is official. These are the site’s own records. What members made for themselves is never listed or changed here." actions={<Badge tone={waiting.length ? "warn" : "good"}>{waiting.length ? "Some not official" : "All official"}</Badge>}><div className={styles.stack}>
       <Table label="Official libraries" head={["Library", { label: "Official", right: true }, { label: "Not official yet", right: true }]}>{libraries.map(library => <tr key={library.id}><td>{library.label}</td><td data-align="right">{library.official.toLocaleString("en-US")}</td><td data-align="right">{library.waiting.length.toLocaleString("en-US")}</td></tr>)}</Table>

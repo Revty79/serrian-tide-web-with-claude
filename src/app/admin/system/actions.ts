@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { act, type ActionResult } from "@/platform/action";
 import { Refused, requireMember } from "@/platform/authority/access";
 import { recordEvent } from "@/platform/authority/history";
+import { sendEmail, sendsEmail } from "@/platform/email";
 import { addDodgeSkill, removeDodgeSkill } from "@/platform/system/dodge-skills";
 import { setArmorLayers } from "@/platform/system/armor-layers";
 import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries";
@@ -20,6 +21,17 @@ export async function startBackup() {
     await recordEvent(db, { actorId: member.id, action: "system.backup-created", subject: name });
     return "The backup is complete.";
   }, "/admin/system");
+}
+
+/** Shows whether the key and the sender work, which a lost password never tells. */
+export async function testEmail() {
+  return act(async () => {
+    const member = await requireMember("admin.enter");
+    if (!member.roles.includes("admin") || !sendsEmail()) throw new Refused("Only administrators can test the email, once it is set up.");
+    try { await sendEmail({ to: member.email, subject: "Serrian Tide can send email", lines: ["This is the test you asked for in Admin. Members can get a link by email when they lose their password."] }); }
+    catch (error) { console.error(error); throw new Refused(error instanceof Error && error.message.startsWith("Resend") ? error.message : "Resend can’t be reached. Check this server’s connection."); }
+    return "Sent to the address of your account. It can take a minute.";
+  });
 }
 
 export async function correctSpells() {
