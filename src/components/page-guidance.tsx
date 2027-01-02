@@ -35,7 +35,7 @@ function PageGuide({ pathname, inline }: { pathname: string; inline: boolean }) 
       <p>{guide.introduction}</p>
       <p>G.O.D. means the person running your game.</p>
       <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-      <label className="st-field" htmlFor={`${id}-search`}>Find a field or topic<input className="st-control" id={`${id}-search`} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="For example: Soak, Initiative, Save" /></label>
+      <label className="st-field" htmlFor={`${id}-search`}>Find a field or topic<input className="st-control" id={`${id}-search`} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="For example: Soak or Initiative" /></label>
       <div className={styles.topics}>{topics.map(([name, text]) => <section key={name}><h3>{name}</h3><p>{text}</p></section>)}</div>
       {!topics.length ? <p role="status">No matching topic on this page. Try a shorter term. For an unresolved tabletop rule, ask the G.O.D.</p> : null}
     </dialog>
