@@ -55,7 +55,10 @@ export async function letVenomsWork() {
 }
 
 export async function correctWeapons() {
-  return act(async () => `${await applyWeaponSheet(await requireMember("admin.enter"))} weapons and armors now have their new numbers.`, "/admin/system");
+  return act(async () => {
+    const corrected = await applyWeaponSheet(await requireMember("admin.enter"));
+    return `${corrected} ${corrected === 1 ? "weapon or armor now has its" : "weapons and armors now have their"} new numbers.`;
+  }, "/admin/system");
 }
 
 export async function saveArmorLayers(_: ActionResult | null, form: FormData) {

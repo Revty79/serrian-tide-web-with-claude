@@ -1,18 +1,32 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useActionState, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { ActionResult } from "../action";
 import styles from "./platform.module.css";
 
 type Action = (previous: ActionResult | null, form: FormData) => Promise<ActionResult>;
 
+const Said = createContext<((message: string) => void) | null>(null);
+const Message = ({ ok, children }: { ok: boolean; children: string }) => <p className={`${styles.message} ${styles.wide}`} data-ok={ok} role={ok ? "status" : "alert"}>{children}</p>;
+
+/** For a form that leaves the page once its work is done: what it said stays here. */
+export function KeepSaid({ children }: { children: ReactNode }) {
+  const [said, say] = useState("");
+  return <Said value={say}>{said && <Message ok>{said}</Message>}{children}</Said>;
+}
+
 /** A form that keeps what was typed when something needs fixing, and says what happened. */
 export function ActionForm({ action, children, className, reset = false, goTo }: {
   action: Action; children: ReactNode; className?: string; reset?: boolean; goTo?: string;
 }) {
-  const [result, run] = useActionState(action, null);
+  const say = useContext(Said), done = useRef("");
+  const [result, run] = useActionState(say ? async (previous: ActionResult | null, sent: FormData) => {
+    const answer = await action(previous, sent); done.current = answer.ok ? answer.message : "";
+    return answer;
+  } : action, null);
+  useEffect(() => () => { if (done.current) say?.(done.current); }, [say]);
   const form = useRef<HTMLFormElement>(null), router = useRouter();
   // React clears a form after its action. Put the values back unless it succeeded and should clear.
   const typed = useRef<[string, string][]>([]);
@@ -31,7 +45,7 @@ export function ActionForm({ action, children, className, reset = false, goTo }:
   return <form ref={form} action={run} className={className ?? styles.stack}
     onSubmit={event => { typed.current = [...new FormData(event.currentTarget)].filter((entry): entry is [string, string] => typeof entry[1] === "string"); }}>
     {children}
-    {result && <p className={`${styles.message} ${styles.wide}`} data-ok={result.ok} role={result.ok ? "status" : "alert"}>{result.message}</p>}
+    {result && <Message ok={result.ok}>{result.message}</Message>}
   </form>;
 }
 

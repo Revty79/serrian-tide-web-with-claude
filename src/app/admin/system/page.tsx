@@ -9,7 +9,7 @@ import { systemReport } from "@/platform/system/service";
 import { spellAmounts, spellBonuses, spellGrowthReport, spellSidesReport } from "@/platform/system/spell-amounts";
 import { waitingVenoms } from "@/platform/system/venoms";
 import { weaponSheet } from "@/platform/system/weapon-sheet";
-import { ActionForm, Submit } from "@/platform/ui/action-form";
+import { ActionForm, KeepSaid, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, Empty, Facts, moment, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { startBackup } from "./actions";
 import { ArmorLayers } from "./armor-layers";
@@ -38,12 +38,12 @@ export default async function SystemPage() {
       <Table label="Official libraries" head={["Library", { label: "Official", right: true }, { label: "Not official yet", right: true }]}>{libraries.map(library => <tr key={library.id}><td>{library.label}</td><td data-align="right">{library.official.toLocaleString("en-US")}</td><td data-align="right">{library.waiting.length.toLocaleString("en-US")}</td></tr>)}</Table>
       <OfficialRecords areas={waiting.map(({ id, label, waiting }) => ({ id, label, records: waiting.map(record => ({ key: String(record.id), name: record.name, detail: record.detail })) }))} />
     </div></Panel>
-    <SpellAmounts spells={spells} />
-    <SpellSides spells={sides} ready={!spells.some(({ state }) => state === "waiting")} />
-    <SpellGrowth spells={growth} ready={![...spells, ...sides].some(({ state }) => state === "waiting")} />
-    <SpellBonuses spells={bonuses} ready={![...spells, ...sides, ...growth].some(({ state }) => state === "waiting")} />
-    <Venoms waiting={venoms} />
-    <WeaponSheet weapons={weapons} />
+    <KeepSaid><SpellAmounts spells={spells} /></KeepSaid>
+    <KeepSaid><SpellSides spells={sides} ready={!spells.some(({ state }) => state === "waiting")} /></KeepSaid>
+    <KeepSaid><SpellGrowth spells={growth} ready={![...spells, ...sides].some(({ state }) => state === "waiting")} /></KeepSaid>
+    <KeepSaid><SpellBonuses spells={bonuses} ready={![...spells, ...sides, ...growth].some(({ state }) => state === "waiting")} /></KeepSaid>
+    <KeepSaid><Venoms waiting={venoms} /></KeepSaid>
+    <KeepSaid><WeaponSheet weapons={weapons} /></KeepSaid>
     <ArmorLayers armor={armor} />
     <DodgeSkills skills={dodge} />
     <Panel title="Stored files"><Table label="Stored files" head={["Folder", { label: "Files", right: true }, { label: "Size", right: true }]}>{report.storage.map(entry => <tr key={entry.label}><td>{entry.label}</td><td data-align="right">{entry.files.toLocaleString("en-US")}</td><td data-align="right">{bytes(entry.bytes)}</td></tr>)}</Table></Panel>

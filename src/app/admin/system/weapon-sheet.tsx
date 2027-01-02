@@ -14,8 +14,8 @@ export function WeaponSheet({ weapons }: { weapons: Weapon[] }) {
   const waiting = weapons.filter(({ changes }) => changes.length), own = weapons.filter(entry => entry.own.length);
   if (!waiting.length) return null;
   return <Panel id="weapons" title="Weapon sheet" note="Your sheet has other numbers for these weapons than the import. This puts them in, with five times the Durability for weapons and armor." actions={<Badge tone="warn">{`${waiting.length} to correct`}</Badge>}><div className={styles.stack}>
-    <details className={styles.details}><summary>See every weapon, before and after</summary>
-      <Table label="Weapon sheet" head={["Weapon", ...COLUMNS.map(([label]) => ({ label, right: true as const })), "Also"]}>{waiting.map(weapon => <tr key={weapon.id}><td>{weapon.name}</td>{COLUMNS.map(([label, part]) => {
+    <details className={styles.details}><summary>See everything, before and after</summary>
+      <Table label="Weapon sheet" head={["Weapon or armor", ...COLUMNS.map(([label]) => ({ label, right: true as const })), "Also"]}>{waiting.map(weapon => <tr key={weapon.id}><td>{weapon.name}</td>{COLUMNS.map(([label, part]) => {
         const change = weapon.changes.find(entry => entry.part === part);
         return <td key={label} data-align="right">{change ? `${change.has} → ${change.now}` : "—"}</td>;
       })}<td>{more(weapon) || "—"}</td></tr>)}</Table>
