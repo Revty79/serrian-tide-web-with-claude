@@ -33,6 +33,7 @@
 20. **Fights that got stuck go on.** That happened when nobody could answer a critical roll, when someone's turn came at the moment an attack began, when two attacks landed at once on someone who could pay to answer only one, when a hold came due while others still had to choose, and when the G.O.D. approved a critical hit as it was. A player who reaches the Scene late joins the fight on a square the G.O.D. picks. A Character made after the move from the old site can roll every Skill in a fight.
 21. **Corrections and backups.** Every correction of records is a button in Admin → System. It shows what changes, makes a backup, and works on a site that has only some of the records. In the Migration Center the Website Owner can remove a backup that is no longer needed.
 22. **Lost passwords.** Members get a link by email, sent through Resend once its key is on the server. It works once, for an hour, and signs out every device. Nothing tells whether an address has an account. Recovery codes work as before, and an administrator can make a link for someone who can't get into their email. [How to set it up](SERVER.md#email-for-lost-passwords).
+23. **What the first practice evenings showed.** Somebody who falls unconscious or dies outside a fight is told so, and can only talk. A potion, a salve or an antidote names its Initiative cost in a fight. A new question in a fight scrolls into view, and the G.O.D. says once for everybody that nobody else steps in. The fight says before someone passes that they can't defend either.
 
 ## Continuing the work
 
