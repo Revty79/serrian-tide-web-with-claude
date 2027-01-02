@@ -26,10 +26,10 @@ const LIBRARIES: Library[] = [
   { id: "inventory", label: "Inventory", root: "item", table: item, name: item.name, detail: sql<string>`${item.category}`, only: eq(item.catalogScope, "inventory") },
 ];
 /** Until someone claims the site, its administrators stand in for the owner. */
-const siteOwn = ({ table, only }: Library) => and(only, isNull(table.archivedAt), or(isNull(table.createdByUserId),
+const siteOwn = ({ table, only }: Pick<Library, "table" | "only">) => and(only, isNull(table.archivedAt), or(isNull(table.createdByUserId),
   sql`${table.createdByUserId} in (select user_id from website_owner union all select user_id from user_role where role = 'admin' and not exists (select 1 from website_owner))`));
 
-export const siteSkills = siteOwn(LIBRARIES.find(({ id }) => id === "skill")!), siteEquipment = siteOwn(LIBRARIES.find(({ id }) => id === "equipment")!), siteCreatures = siteOwn(LIBRARIES.find(({ id }) => id === "creature")!);
+export const siteSkills = siteOwn(LIBRARIES.find(({ id }) => id === "skill")!), siteEquipment = siteOwn(LIBRARIES.find(({ id }) => id === "equipment")!), siteCreatures = siteOwn(LIBRARIES.find(({ id }) => id === "creature")!), siteItems = siteOwn({ table: item });
 
 export type LibraryPicks = Partial<Record<CatalogKey, number[]>>;
 

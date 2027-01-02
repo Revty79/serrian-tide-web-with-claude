@@ -10,6 +10,7 @@ import { type LibraryPicks, publishLibraries } from "@/platform/system/libraries
 import { backUpNow } from "@/platform/system/service";
 import { correctSpellAmounts, correctSpellBonuses, setSpellGrowth, setSpellSides } from "@/platform/system/spell-amounts";
 import { setVenoms } from "@/platform/system/venoms";
+import { applyWeaponSheet } from "@/platform/system/weapon-sheet";
 
 export async function startBackup() {
   return act(async () => {
@@ -51,6 +52,10 @@ export async function growSpells() {
 
 export async function letVenomsWork() {
   return act(async () => `The venom of these Creatures now works by itself: ${(await setVenoms(await requireMember("admin.enter"))).join(", ")}.`, "/admin/system");
+}
+
+export async function correctWeapons() {
+  return act(async () => `${await applyWeaponSheet(await requireMember("admin.enter"))} weapons now have the numbers of your sheet.`, "/admin/system");
 }
 
 export async function saveArmorLayers(_: ActionResult | null, form: FormData) {
