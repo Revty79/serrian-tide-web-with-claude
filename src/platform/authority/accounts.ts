@@ -6,8 +6,10 @@ import { userRole, type SerrianRole } from "@/db/authorization-schema";
 import { membershipPlan, membershipTerm } from "@/db/membership-schema";
 import { memberProfile, staffAssignment, staffRole, websiteOwner } from "@/db/administration-schema";
 import { lockAdministratorRosterInTransaction } from "@/features/authorization/admin-roster-lock";
+import { issuePasswordResetInTransaction, PASSWORD_LINK_LIFETIME_SECONDS, passwordResetLink } from "@/features/authorization/password-recovery-service";
 import { publishLiveSessionRevocationInTransaction } from "@/features/authorization/live-session-revocation";
 import { authorityOf, confirmPermission, ensureProfile, Refused, type Transaction } from "./core";
+import { sendEmail, sendsEmail } from "../email";
 import { levelOf } from "../membership/level";
 import { recordEvent } from "./history";
 import { isAssignable } from "./permissions";
@@ -31,7 +33,7 @@ export async function signOutEverywhere(tx: Transaction, userId: string) {
 }
 
 async function target(tx: Transaction, userId: string) {
-  const [found] = await tx.select({ id: user.id, name: user.name, username: user.username }).from(user).where(eq(user.id, userId)).for("update");
+  const [found] = await tx.select({ id: user.id, name: user.name, username: user.username, email: user.email }).from(user).where(eq(user.id, userId)).for("update");
   if (!found) throw new Refused("That account no longer exists.");
   return found;
 }
@@ -60,6 +62,30 @@ export async function endSessions(actorId: string, userId: string) {
     await signOutEverywhere(tx, userId);
     await recordEvent(tx, { actorId, targetId: userId, action: "account.signed-out", subject: person.name });
   });
+}
+
+/**
+ * For someone who can't get into their email and has no recovery code: a link to hand over in person. It opens the account to whoever has it,
+ * so it is written in the history, staff accounts are left to the Website Owner, and the account's own address hears about it.
+ */
+export async function makePasswordLink(actorId: string, userId: string, rawReason: unknown) {
+  const reason = requireReason(rawReason);
+  const { email, token } = await db.transaction(async tx => {
+    const actor = await confirmPermission(tx, actorId, "users.recover"), person = await target(tx, userId), theirs = await authorityOf(tx, userId);
+    if (userId === actorId) throw new Refused("You are signed in. Change your own password in your Profile.");
+    if (theirs.owner) throw new Refused("Nobody can make a link for the Website Owner’s account.");
+    if (theirs.permissions.size && !actor.permissions.has("staff.manage")) throw new Refused("Only the Website Owner can do this for an administrator or staff.");
+    if (!theirs.active) throw new Refused("Restore this account first.");
+    const token = await issuePasswordResetInTransaction(tx, userId, PASSWORD_LINK_LIFETIME_SECONDS);
+    await recordEvent(tx, { actorId, targetId: userId, action: "account.password-link", subject: person.name, reason });
+    return { email: person.email, token };
+  });
+  if (sendsEmail()) void sendEmail({
+    to: email, subject: "Help with your Serrian Tide account",
+    lines: ["Somebody told us that they can't get into your Serrian Tide account, and an administrator made a link for them to choose a new password. It works once, for an hour.",
+      "If you didn't ask for this, sign in now, change your password in your Profile, and tell us."],
+  }).catch(error => console.error("An account wasn't told about its password link.", error));
+  return passwordResetLink(token);
 }
 
 const ID = sql.raw(`"user"."id"`), level = levelOf(ID);

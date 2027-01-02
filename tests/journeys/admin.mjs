@@ -1,7 +1,7 @@
 // Ownership, staff access, suspension and the activity history, through the real screens.
 import assert from "node:assert/strict";
 import { launch, shot, visitor } from "./browser.mjs";
-import { grantRoles, register, testPool } from "./accounts.mjs";
+import { grantRoles, register, signIn, testPool } from "./accounts.mjs";
 
 const browser = await launch(), pool = await testPool();
 try {
@@ -80,6 +80,14 @@ try {
 
   const { rows: [{ id }] } = await pool.query(`select id from "user" where username=$1`, [person.username]);
   await owner.page.goto("/admin/users/" + id);
+  // Someone who can't get into their email: the administrator makes a link and hands it over.
+  await owner.page.getByText("Help them choose a new password").click(); const help = owner.page.locator("details", { hasText: "Help them choose a new password" });
+  await help.getByLabel("Reason").fill("Lost their mailbox"); await help.getByRole("button", { name: "Make a link" }).click();
+  const link = await help.getByLabel("Link to choose a new password").inputValue(); await shot(owner.page, "admin-password-link");
+  person.password = "Synthetic-handed-1"; const elsewhere = await visitor(browser); await elsewhere.page.goto(link);
+  await elsewhere.page.getByLabel("New password", { exact: true }).fill(person.password); await elsewhere.page.getByLabel("Confirm new password").fill(person.password); await elsewhere.page.getByRole("button", { name: "Reset password" }).click();
+  await elsewhere.page.getByText("Your password has been reset.").waitFor(); assert.deepEqual(elsewhere.problems, []);
+  await signIn(member.page, person.username, person.password);
   await owner.page.getByRole("textbox", { name: "Reason", exact: true }).fill("Testing suspension");
   await owner.page.getByRole("button", { name: "Suspend account" }).click();
   await owner.page.getByRole("button", { name: /^Yes/ }).click();
@@ -98,7 +106,7 @@ try {
   await member.page.waitForURL(/\/access/);
 
   await owner.page.goto("/admin/history");
-  for (const text of ["Suspended", "Restored", "Claimed", "Assigned"]) await owner.page.getByText(text, { exact: false }).first().waitFor();
+  for (const text of ["Suspended", "Restored", "Claimed", "Assigned", "Lost their mailbox"]) await owner.page.getByText(text, { exact: false }).first().waitFor();
   await shot(owner.page, "admin-history");
   assert.deepEqual(owner.problems, []);
   assert.deepEqual(member.problems.filter(text => !/40[13]/.test(text)), []);

@@ -6,6 +6,7 @@ export const PERMISSIONS = {
   "history.read": { group: "Administration", label: "Read activity history", detail: "See who changed accounts, access, orders and settings." },
   "users.read": { group: "Accounts", label: "Look up accounts", detail: "See names, usernames, email addresses, roles and status." },
   "users.status": { group: "Accounts", label: "Suspend and restore accounts", detail: "Pause sign-in for a member or let them back in." },
+  "users.recover": { group: "Accounts", label: "Help someone sign in again", detail: "Make a link that sets a new password. Whoever has the link gets into the account." },
   "users.roles": { group: "Accounts", label: "Set Player and G.O.D. levels", detail: "Make someone a Player or a G.O.D., or take their access away." },
   "memberships.manage": { group: "Accounts", label: "Manage memberships", detail: "Set someone’s level, give memberships until a date, and add extra hosting." },
   "store.products": { group: "Shop", label: "Manage official products", detail: "Create, price and publish official Serrian Tide products." },

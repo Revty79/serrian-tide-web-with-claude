@@ -1,4 +1,4 @@
-// Signing up, signing in, a saved recovery code and a link by email, through the login library the site really uses.
+// Signing up, signing in, a saved recovery code, and links by email or from an administrator, through the login library the site really uses.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { loadEnvironment } from "../../tools/lib/database.mjs";
@@ -85,7 +85,27 @@ test("the site offers email only when it has both the key and the sender", async
   process.env.RESEND_API_KEY = " "; assert.ok(!sendsEmail()); process.env.RESEND_API_KEY = key; process.env.SERRIAN_EMAIL_FROM = ""; assert.ok(!sendsEmail()); process.env.SERRIAN_EMAIL_FROM = from;
 });
 
+test("an administrator makes a link for a member, and only the Website Owner does it for staff", async () => {
+  const { makePasswordLink } = await import("@/platform/authority/accounts"), ids: Record<string, string> = {};
+  for (const name of ["crown", "warden", "second", "helper"]) ids[name] = (await auth.api.signUpEmail({ body: { name, email: name + "@example.test", password: "First-password-1", username: name } })).user.id;
+  const { user: { id: member } } = (await signIn("Third-password-3"))!;
+  for (const name of ["crown", "warden", "second"]) await rows("insert into user_role (user_id, role) values ($1, 'admin')", [ids[name]]);
+  await rows("insert into website_owner (user_id) values ($1)", [ids.crown]);
+  const [role] = await rows("insert into staff_role (name, description, permissions) values ('Desk', '', '{admin.enter,users.read,users.status}') returning id"); await rows("insert into staff_assignment (user_id, role_id) values ($1, $2)", [ids.helper, role.id]);
+  const why = "Lost their mailbox"; mails.length = 0;
+  await assert.rejects(makePasswordLink(ids.helper, member, why), /permission/); await assert.rejects(makePasswordLink(member, ids.warden, why), /permission/);
+  await assert.rejects(makePasswordLink(ids.warden, member, " "), /reason/); await assert.rejects(makePasswordLink(ids.warden, ids.warden, why), /your own password/);
+  for (const staff of [ids.second, ids.helper]) await assert.rejects(makePasswordLink(ids.warden, staff, why), /Only the Website Owner/);
+  await assert.rejects(makePasswordLink(ids.warden, ids.crown, why), /Nobody/); assert.ok(await makePasswordLink(ids.crown, ids.second, why));
+  const older = await makePasswordLink(ids.warden, member, why), link = await makePasswordLink(ids.warden, member, why), token = new URL(link).searchParams.get("token")!;
+  // The account hears about it at its own address, without the link.
+  const told = (await arrived(3)).text; assert.ok(told.includes("an administrator made a link") && !told.includes("token="));
+  assert.deepEqual(await rows("select action, actor_id, reason, previous, resulting from admin_event where target_id=$1", [member]), Array(2).fill({ action: "account.password-link", actor_id: ids.warden, reason: why, previous: null, resulting: null }));
+  await assert.rejects(auth.api.resetPassword({ body: { token: new URL(older).searchParams.get("token")!, newPassword: "Fourth-password-4" } }), /invalid token/i);
+  await auth.api.resetPassword({ body: { token, newPassword: "Fourth-password-4" } }); await assert.rejects(signIn("Third-password-3")); assert.equal((await signIn("Fourth-password-4"))!.user.id, member);
+});
+
 test("a suspended account can't start a session", async () => {
   await rows("update member_profile set status='suspended'");
-  await assert.rejects(signIn("Third-password-3"), /suspended/);
+  await assert.rejects(signIn("Fourth-password-4"), /suspended/);
 });

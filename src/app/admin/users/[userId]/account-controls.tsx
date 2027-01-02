@@ -12,6 +12,7 @@ import { EndGrant, GiveHosting, GivePlan } from "@/platform/ui/membership-forms"
 import { Badge, bytes, day, Meter, moment, Panel, styles } from "@/platform/ui/parts";
 import { AccessControls } from "@/platform/ui/access-controls";
 import { changeStatus, setAccountLevel, setUserRole, signOutMember } from "../actions";
+import { PasswordLink } from "./password-link";
 
 export async function AccountControls({ member, userId }: { member: Member; userId: string }) {
   const memberships = member.permissions.has("memberships.manage");
@@ -36,6 +37,7 @@ export async function AccountControls({ member, userId }: { member: Member; user
           </ActionForm>
           {!suspended && <ActionForm action={signOutMember} className={styles.row}><input type="hidden" name="userId" value={userId} /><Submit small>Sign out on every device</Submit></ActionForm>}
         </>}
+        {member.permissions.has("users.recover") && member.id !== userId && !suspended && !current.owner && <PasswordLink userId={userId} />}
       </div>
     </Panel>
     <Panel title="Level"><div className={styles.stack}>

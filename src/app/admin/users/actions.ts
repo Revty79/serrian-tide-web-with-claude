@@ -10,11 +10,13 @@ import { auth } from "@/lib/auth";
 import { act, text, type ActionResult } from "@/platform/action";
 import { setLevel } from "@/platform/membership/service";
 import { requireMember } from "@/platform/authority/access";
-import { endSessions, setAccountStatus } from "@/platform/authority/accounts";
+import { endSessions, makePasswordLink, setAccountStatus } from "@/platform/authority/accounts";
 
 export type DeleteAdminAccountActionResult =
   | { ok: true; deletedUserId: string }
   | { ok: false; message: string };
+
+export type PasswordLinkResult = ActionResult & { link: string };
 
 export async function setAccountLevel(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   return act(async () => {
@@ -46,6 +48,16 @@ export async function signOutMember(_: ActionResult | null, formData: FormData) 
     await endSessions((await requireMember("users.status")).id, text(formData, "userId"));
     return "Signed out on every device.";
   }, "/admin/users/[userId]");
+}
+
+/** The link is shown to whoever made it, once. It is kept nowhere. */
+export async function helpSignIn(_: PasswordLinkResult | null, formData: FormData): Promise<PasswordLinkResult> {
+  let link = "";
+  const result = await act(async () => {
+    link = await makePasswordLink((await requireMember("users.recover")).id, text(formData, "userId"), formData.get("reason"));
+    return "Give this link to them yourself, by phone or in person. It works once, for an hour, and it isn’t shown again.";
+  }, "/admin/users/[userId]");
+  return { ...result, link };
 }
 
 export async function deleteAdminAccount(
