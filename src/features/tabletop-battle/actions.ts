@@ -90,10 +90,10 @@ export async function reviewAction(input:unknown){
           const record=measure&&matching(b,measure);
           if(measure&&!record?.accepted)return {kind:"measure" as const,measure:{...measure,about:undefined},waiting:!!record&&record.accepted===undefined,rejection:record?.reason};
         }
-        const {review,aimable,healable}=await withBattleRules(tx,c,b,()=>inspectSource(tx,c,b,id,choice));
+        const {review,aimable,healable,onePart}=await withBattleRules(tx,c,b,()=>inspectSource(tx,c,b,id,choice));
         // The G.O.D. may have said that it also hits someone this player doesn't know about.
         const others=a.player?review.others?.filter(id=>recognized(b.actors.find(p=>p.id===id)!,a)):review.others;
-        return {kind:"review" as const,review:{...review,others:others?.length?others:undefined},aimable,healable};
+        return {kind:"review" as const,review:{...review,others:others?.length?others:undefined},aimable,healable,onePart};
       }
       const {options}=await list(tx,c,b,id);
       return {kind:"options" as const,options:options.map(({key,kind,ref,position,name,instanceId,rangeMode,modes,distanceUnit,handedness,unavailable,preparation,uses,blast})=>

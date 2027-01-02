@@ -58,7 +58,7 @@ export type HealthHealEffect = {
   amount: number;
   /** "area" heals one part and the rest is lost. "moves-on" starts with one part and goes on to the next. */
   scope: "full-body" | "area" | "moves-on";
-  /** The name of the part that healing which moves on starts with. Without one, it starts where it is needed most. */
+  /** The name of the part that is healed, or that healing which moves on starts with. Without one, it goes where it is needed most. */
   first?: string;
   timing?: HealthEffectTiming;
 };

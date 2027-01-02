@@ -262,3 +262,35 @@ test("A salve costs the Initiative its Item names, and without one the G.O.D. is
   await table.land(id, guard);
   assert.deepEqual([await hurt(), await carries(id, salve), before - await left()], [0, 2, 2]);
 });
+
+test("An Item's own Ability heals one part: the one that was chosen, or else the one that needs it most, on anybody who is there", async () => {
+  const { inspectSource, list } = await import("@/features/tabletop-battle/source");
+  const salve = await item("Torch"), id = await character("Ann", "ann"), bob = await character("Bob", "bob");
+  const power = await insert("item_powers", { item_id: salve, name: "Bandage", trigger: "activated", activation_label: "Bandage", initiative_cost: 2, resource_cost_kind: "consume-item", resource_cost_amount: 1, resolution_mode: "automatic", sort_order: 0 });
+  await insert("item_power_effects", { item_power_id: power, schema_version: 1, effect_json: JSON.stringify({ kind: "health.heal", amount: 5, scope: "area" }), sort_order: 0 });
+  await insert("campaign_character_item", { character_id: id, item_id: salve, quantity: 9, unit_cost_credits: 1 });
+  await open(id, bob); await start({ character: id, side: "ally" }, { character: bob, side: "ally" }, { creature: horse, side: "ally" }); await first(id);
+  const beast = who(await battle(), "Horse").id;
+  const hurts = (actor: number, location: number, amount: number) => order({ op: "injure", actor, name: "A fall", amount, type: "Crushing", location, protected: false, reason: "For the test" });
+  const wounds = async (actor: number) => actor > 0 ? (await table.health(actor)).state.pools.filter(({ damage }) => damage > 0).map(({ poolNameSnapshot, damage }) => [poolNameSnapshot, damage]).sort()
+    : Object.values((await rows<{ pools: Record<string, number> }>("select local_state_json->'health'->'poolDamage' pools from campaign_session_encounter_participant where encounter_id=$1 and character_id=$2", [(await battle()).encounter, actor]))[0].pools).filter(damage => damage > 0);
+  const bandage = async (target: number, heal?: string) => {
+    const { use, found } = await seen(async (tx, c, b) => {
+      const { key } = (await list(tx, c, b, id)).options.find(o => o.name === "Torch · Bandage")!, use = { key, target, spell: [[target]], distance: 1, ...heal && { heal } };
+      return { use, found: await inspectSource(tx, c, b, id, use) };
+    });
+    await order({ op: "choose", actor: id, pick: { source: "authored", use: { ...use, review: found.review.review } } }, { id, user: "ann" }); await table.land(id, target);
+    return found;
+  };
+  for (const actor of [id, bob]) { await hurts(actor, 9, 4); await hurts(actor, 5, 2); } await hurts(beast, 9, 3);
+  const [[leg], [chest]] = await wounds(id) as [string, number][]; assert.deepEqual(await wounds(id), [[leg, 2], [chest, 4]]);
+
+  const { review, healable, onePart } = await bandage(id, leg);
+  assert.deepEqual([review.cost, onePart, healable!.includes(leg), review.effects], [2, true, true, ["Base healing 5 in one part"]]);
+  // The leg only needed 2 of it. The rest is lost, and the chest stays as it is.
+  assert.deepEqual(await wounds(id), [[chest, 4]]);
+  await bandage(bob); assert.equal((await wounds(bob)).length, 1, "one part, and nobody had to say which");
+  await bandage(beast); assert.deepEqual(await wounds(beast), []);
+  await bandage(id); assert.deepEqual([await wounds(id), await carries(id, salve)], [[], 5]);
+  await assert.rejects(bandage(id, "Tail"), /no such part/);
+});

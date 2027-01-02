@@ -116,7 +116,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
   const [mode,changeMode]=useState("melee");
   const [firing,changeFiring]=useState(0);
   const [pending,wait]=useState(false);
-  const [review,preview]=useState<{choice:Selection;facts:Review;aimable:AimPoint[];healable:string[]}>();
+  const [review,preview]=useState<{choice:Selection;facts:Review;aimable:AimPoint[];healable:string[];onePart:boolean}>();
   const nonce=useRef(0),dice=useDice();
   function clear(){plan.settle();measure(undefined);nonce.current++;wait(false);warn("");show(undefined);preview(undefined);select(undefined);}
   async function inspect(choice?:Selection,spellKey?:string){
@@ -129,7 +129,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
       if(response.kind==="spell")setMagic(response);
       if(response.kind==="options")show(response.options);
       if(choice&&response.kind==="measure")measure({choice,response});
-      if(choice&&response.kind==="review"){measure(undefined);plan.hold();preview({choice,facts:response.review,aimable:"aimable" in response?response.aimable??[]:[],healable:"healable" in response?response.healable??[]:[]});}
+      if(choice&&response.kind==="review"){measure(undefined);plan.hold();preview({choice,facts:response.review,aimable:"aimable" in response?response.aimable??[]:[],healable:"healable" in response?response.healable??[]:[],onePart:"onePart" in response&&!!response.onePart});}
     }catch{if(request===nonce.current)warn("Reconnect and review the action again.");}
     finally{if(request===nonce.current)wait(false);}
   }
@@ -221,7 +221,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
           onChange={e=>void inspect({...review.choice,called:e.target.value===""?undefined:Number(e.target.value)})}>
           <option value="">Anywhere · the roll decides</option>
           {review.aimable.map(p=><option key={p.location} value={p.location}>{p.name}{p.penalty?" · −"+p.penalty+"% to hit":""}</option>)}</select></label>}
-        {review.healable.length>1&&<label className="st-field">Heal first<select className="st-control" disabled={pending} value={review.choice.heal??""}
+        {review.healable.length>1&&<label className="st-field">{review.onePart?"Which part to heal":"Heal first"}<select className="st-control" disabled={pending} value={review.choice.heal??""}
           onChange={e=>void inspect({...review.choice,heal:e.target.value||undefined})}>
           <option value="">Where it is needed most</option>{review.healable.map(name=><option key={name}>{name}</option>)}</select></label>}
         {facts.targetNumber!==null&&<span>Roll {facts.targetNumber} or higher</span>}

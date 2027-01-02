@@ -201,7 +201,8 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   const parts=[...frozen.effects.filter(e=>e.instruction.targetGroupKind!=="aoe"),
     ...Array.isArray(frozen.authoredData.areaEffectTemplates)?frozen.authoredData.areaEffectTemplates as typeof frozen.effects:[]];
   // Healing for the whole body needs no part, and neither does an attack.
-  const healable=parts.some(({effect})=>effect?.kind==="health.heal"&&effect.scope==="moves-on")?await readBodyPartsInTransaction(tx,b.encounter,choice.targetIds.length?choice.targetIds:[a.id]):[];
+  const partly=parts.flatMap(({effect})=>effect?.kind==="health.heal"&&effect.scope!=="full-body"?effect.scope:[]),onePart=!!partly.length&&!partly.includes("moves-on");
+  const healable=partly.length?await readBodyPartsInTransaction(tx,b.encounter,choice.targetIds.length?choice.targetIds:[a.id]):[];
   ensure(!selection.heal||healable.includes(selection.heal),"They have no such part to heal first.");
   const {life,castingCircumstance,terms,componentsUsed}=(frozen.authoredData.casting??{}) as Partial<SpellCastPlan>;
   const backlash=Array.isArray(frozen.authoredData.backlash)?{backlash:(frozen.authoredData.backlash as typeof frozen.effects).flatMap(({effect})=>effect?.kind==="health.damage"?effect.amount:[])}:{};
@@ -215,7 +216,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
         case "condition.apply":return "Apply "+effect.name+side;
         case "modifier.apply":return effect.label+side;
         case "health.damage":return "Base damage "+effect.amount+(effect.application==="full-body"?" to every part of the body":"")+side;
-        case "health.heal":return "Base healing "+effect.amount+(effect.scope==="full-body"?" in every injured part":effect.scope==="moves-on"?" in one part, and what is left moves on":"")+side;
+        case "health.heal":return "Base healing "+effect.amount+(effect.scope==="full-body"?" in every injured part":effect.scope==="moves-on"?" in one part, and what is left moves on":" in one part")+side;
         case "manual":return manualPart(effect.title).name+side+" (by the G.O.D.)";
         default:return instruction.revival?"Back to life (by the G.O.D.)":"G.O.D. review";
       }
@@ -223,7 +224,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     targetNumber:targetNumber==null?null:calculateFinalPercentileTarget(targetNumber,modifiers.map(targetModifier)),
   };
   const review:Review={...data,review:createHash("sha256").update(JSON.stringify([b.token,a.id,data,frozen.identity,frozen.liveRevision,choice.spellSelections,choice.itemTargetIds])).digest("hex")};
-  return {context,who,draft,review,aimable,healable};
+  return {context,who,draft,review,aimable,healable,onePart};
 }
 
 export type Planned={id:number}&Awaited<ReturnType<typeof inspectSource>>;

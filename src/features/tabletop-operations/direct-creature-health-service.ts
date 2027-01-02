@@ -32,7 +32,8 @@ function assertPool(snapshot: JsonObject, poolKey: string): void {
 }
 
 /** A Creature in a fight keeps its Health with the fight. Same body and state as everyone else's, so the same rules apply. */
-function creatureOccurrenceBody(participantId: number, snapshot: JsonObject, health: JsonObject): { anatomy: ActiveHealthAnatomy; state: ActiveHealthState } {
+export function creatureOccurrenceBody(participantId: number, snapshotValue: unknown, healthValue: unknown): { anatomy: ActiveHealthAnatomy; state: ActiveHealthState } {
+  const snapshot = object(snapshotValue), health = object(healthValue);
   const amount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
   const pools = (Array.isArray(snapshot.hpPools) ? snapshot.hpPools.map(object) : []).map((pool, sortOrder) => ({ key: String(pool.canonicalId), name: String(pool.poolName ?? ""),
     maximumHp: typeof pool.maximumHp === "number" ? pool.maximumHp : null, percentage: null, sortOrder }));

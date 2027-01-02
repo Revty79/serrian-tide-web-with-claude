@@ -155,7 +155,8 @@ function structuredEffect(
   instruction: Readonly<Record<string, unknown>> = {},
 ): FrozenActionAuthoredEffect {
   const application = isRecord(instruction.application) ? instruction.application : null;
-  const selectionRequired = (effect.kind === "health.damage" && (effect.application === "area" || effect.application === "localized")) || (effect.kind === "health.heal" && effect.scope === "area");
+  // Healing for one part needs no ruling: without a choice it goes where it is needed most.
+  const selectionRequired = effect.kind === "health.damage" && (effect.application === "area" || effect.application === "localized");
   const selectionPresent = !selectionRequired || instruction.hitLocationMode === "standard-roll" || (application !== null && (
     typeof application.poolKey === "string" && application.poolKey.trim().length > 0
     || Number.isSafeInteger(application.hitLocationNumber)
@@ -1264,10 +1265,10 @@ async function resolveLockedActionSourceBaseInTransaction(
   return descriptive;
 }
 
-/** Healing that moves on starts with the part its caster chose. */
+/** Healing that isn't for the whole body starts with the part that whoever gives it chose. */
 function healingFirst(snapshot: FrozenActionSourceSnapshot, part: unknown): FrozenActionSourceSnapshot {
   if (typeof part !== "string" || !part.trim()) return snapshot;
-  const chosen = (entries: readonly FrozenActionAuthoredEffect[]) => entries.map((entry) => entry.effect?.kind === "health.heal" && entry.effect.scope === "moves-on"
+  const chosen = (entries: readonly FrozenActionAuthoredEffect[]) => entries.map((entry) => entry.effect?.kind === "health.heal" && entry.effect.scope !== "full-body"
     ? { ...entry, effect: { ...entry.effect, first: part.trim() } } : entry);
   const { areaEffectTemplates } = snapshot.authoredData;
   return { ...snapshot, effects: chosen(snapshot.effects),

@@ -117,8 +117,8 @@ export function validateMechanicalEffect(input: unknown): MechanicalEffectValida
       if (input.scope === "moves-on" && (input.timing as { mode?: unknown } | undefined)?.mode === "over-time") {
         issues.push(invalid("unsupported-scope", "timing", "Healing over time is for the whole body or for one part."));
       }
-      if (input.first !== undefined && (input.scope !== "moves-on" || typeof input.first !== "string" || !input.first.trim())) {
-        issues.push(invalid("unsupported-scope", "first", "Only healing that moves on starts with a part, by its name."));
+      if (input.first !== undefined && (input.scope === "full-body" || typeof input.first !== "string" || !input.first.trim())) {
+        issues.push(invalid("unsupported-scope", "first", "Only healing for one part, or that moves on, starts with a part, by its name."));
       }
       break;
     case "health.damage":

@@ -188,6 +188,12 @@ function injuredParts(state: ActiveHealthState, anatomy: ActiveHealthAnatomy) {
   }).sort((a, b) => Number(b.first) - Number(a.first) || a.left - b.left);
 }
 
+/** Where healing for one part goes: to the part that was named, or else to the one that needs it most. */
+export function partToHeal(state: ActiveHealthState, anatomy: ActiveHealthAnatomy, first?: string | null): string {
+  const wanted = first?.trim().toLowerCase(), parts = injuredParts(state, anatomy).filter(({ key }) => anatomy.pools.some((pool) => pool.key === key));
+  return (parts.find(({ key, name }) => key.toLowerCase() === wanted || name.trim().toLowerCase() === wanted) ?? parts[0] ?? anatomy.pools[0])?.key ?? "";
+}
+
 /** Healing that isn't for the whole body starts with one part. What that part doesn't need goes on to the
  * next, until it is used up or nothing is injured (owner's ruling of January 1, 2027). `first` is the part
  * the caster chose, by its key or its name. Without it, or when this body has no such part, it starts where

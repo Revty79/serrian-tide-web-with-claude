@@ -11,6 +11,7 @@ import {
   applyLocalizedDamage,
   applyMovingHealing,
   createEmptyActiveHealthState,
+  partToHeal,
   resolveActiveHealthView,
   resolveLocalizedDamageTarget,
   restoreAllHealth,
@@ -234,6 +235,9 @@ test("healing that moves on fills one part, then the next, until it is used up o
   assert.deepEqual(after(lost, 7), [0, { rightArm: 0, tail: 0 }]);
   assert.deepEqual(after(createEmptyActiveHealthState(10), 4), [0, {}]);
   assert.throws(() => applyMovingHealing(wounded, anatomy, 0), /Healing/);
+  // Healing for one part goes to the same place first. A part that isn't hurt has no use for it.
+  assert.deepEqual(["Right Leg", "rightLeg", undefined, "Tail", "Head"].map((first) => partToHeal(wounded, anatomy, first)), ["rightLeg", "rightLeg", "leftArm", "leftArm", "leftArm"]);
+  assert.equal(partToHeal(createEmptyActiveHealthState(10), anatomy), anatomy.pools[0].key);
 });
 
 test("Creature anatomy uses current non-humanoid Pool IDs and exact locations", () => {

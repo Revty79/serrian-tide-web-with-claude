@@ -85,7 +85,8 @@ import { resolveIncomingEffectPlanInTransaction } from "@/features/incoming-effe
 import { partAmounts } from "@/features/incoming-effects/whole-body";
 import { isPoison } from "@/features/poison/poison";
 import { storedIncomingResolution, recalculateFrozenIncoming, proposalFromEffectRow, incomingProposalFields, resolveIncomingEffectProposal } from "@/features/incoming-effects/effect-proposal";
-import { applyDirectCreatureHealthInTransaction } from "./direct-creature-health-service";
+import { partToHeal } from "@/features/active-state/health-rules";
+import { applyDirectCreatureHealthInTransaction, creatureOccurrenceBody } from "./direct-creature-health-service";
 import { availableWeaponHitSource, unavailableWeaponHitPowers } from "./weapon-hit-resource-service";
 
 /** What the surroundings do to a Spell: how strong it is here, in percent. The G.O.D. decides (owner's ruling of January 1, 2027). */
@@ -1110,6 +1111,10 @@ function finalMechanicalEffect(value: unknown): { effect: MechanicalEffect; appl
   };
 }
 
+/** Healing for one part whose place nobody settled yet. */
+const healsOnePart = (final: ReturnType<typeof finalMechanicalEffect>): final is typeof final & { effect: HealthHealEffect } =>
+  final.effect.kind === "health.heal" && final.effect.scope === "area" && !final.application.poolKey && !Number.isInteger(final.application.hitLocationNumber);
+
 async function applyCharacterEffect(
   tx: ActionEffectPlanTransaction,
   context: OwnedEncounterRuntimeContext,
@@ -1197,6 +1202,7 @@ async function applyCharacterEffect(
   const health = final.effect.kind === "health.damage" || final.effect.kind === "health.heal"
     ? await lockActiveHealthInTransaction(tx, target.id, target.npcKind)
     : null;
+  if (health && healsOnePart(final)) final.application = { ...final.application, poolKey: partToHeal(health.state, health.anatomy, final.effect.first) };
   const planned = planMechanicalEffect({
     effect: final.effect,
     source: { kind: "system", id: `action-effect:${effectRow.id}`, name: plan.sourceIdentity },
@@ -1276,6 +1282,10 @@ async function applyDirectCreatureEffect(
     throw new Error("The direct Creature occurrence-local state is missing or malformed.");
   }
   const final = finalMechanicalEffect(effectRow.finalValueJson);
+  if (healsOnePart(final)) {
+    const { anatomy, state } = creatureOccurrenceBody(effectRow.targetParticipantId, participant.snapshot, participant.localState.health);
+    effectRow = { ...effectRow, finalValueJson: { effect: final.effect, application: { ...final.application, poolKey: partToHeal(state, anatomy, final.effect.first) } } };
+  }
   if ((final.effect.kind === "health.damage" || final.effect.kind === "health.heal") && final.effect.timing?.mode === "over-time") {
     const [initiative] = await tx.select({ roundNumber: campaignSessionEncounterInitiative.roundNumber, stepNumber: campaignSessionEncounterInitiative.stepNumber }).from(campaignSessionEncounterInitiative).where(eq(campaignSessionEncounterInitiative.encounterId, context.encounterId)).limit(1);
     if (!initiative) throw new Error("The Encounter Initiative Runtime is unavailable for a periodic Health Effect.");
