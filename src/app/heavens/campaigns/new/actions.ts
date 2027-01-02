@@ -209,14 +209,14 @@ export async function createCampaign(formData: FormData) {
     "fatePointMethod",
   );
 
-  // Only the fields of the chosen method are on the form.
-  const fateField = (name: string) => formData.get(name)?.toString().trim() || null;
-  const assignedFateText = fateField("assignedFatePoints");
+  // Of the Fate Points, only the fields of the chosen method are on the form.
+  const field = (name: string) => formData.get(name)?.toString().trim() || null;
+  const assignedFateText = field("assignedFatePoints");
   const fate = normalizeFateSetup({
     method: fatePointMethodValue,
     assigned: assignedFateText === null ? null : Number(assignedFateText),
-    share: fateField("fatePointShare"),
-    rounding: fateField("fatePointRounding"),
+    share: field("fatePointShare"),
+    rounding: field("fatePointRounding"),
   });
 
   /*
@@ -434,6 +434,7 @@ export async function createCampaign(formData: FormData) {
 
         currencySystem,
         ...fate,
+        gearWears: field("gearWears") !== "off",
         legacyDerivedAbilityCompatibilityResolved: true,
 
         /*

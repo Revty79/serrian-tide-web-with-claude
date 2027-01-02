@@ -32,6 +32,7 @@ import { readEffectiveFirearmState, readCompatibleMagazineCopies, swapFirearmMag
 import { firearmMagazineAttachment } from "@/db/magazine-schema";
 import { lockEquipmentStateCharacterInTransaction, setInstanceEquipmentStateInTransaction } from "@/features/items/equipment-state-service";
 import { assertInstanceLooseInTransaction } from "@/features/items/containment-ownership-service";
+import { ammunitionAtHand, loadWorn, unloadWorn } from "@/features/durability/ammunition";
 import { getStartingItemInstanceCharges } from "@/features/items/item-ownership";
 import { itemPowerResource } from "@/db/item-schema";
 
@@ -526,17 +527,15 @@ async function ammunitionInventoryRow(
   tx: FirearmReadinessTransaction,
   characterId: number,
   ammunitionItemId: number,
-  lock: boolean,
 ) {
-  const query = tx.select({
+  const [row] = await tx.select({
     quantity: campaignCharacterItem.quantity,
     unitCostCredits: campaignCharacterItem.unitCostCredits,
   }).from(campaignCharacterItem).where(and(
     eq(campaignCharacterItem.characterId, characterId),
     eq(campaignCharacterItem.itemId, ammunitionItemId),
-  )).limit(1);
-  const rows = lock ? await query.for("update") : await query;
-  return rows[0] ?? null;
+  )).limit(1).for("update");
+  return row ?? null;
 }
 
 async function updateAmmunitionInventory(
@@ -589,7 +588,8 @@ async function progressSingleLoading(tx: FirearmReadinessTransaction, preparatio
   if (state.version !== preparation.stateVersion) throw new Error("The firearm changed during Single loading. Resolve the preparation before continuing.");
   if (!preparation.ammunitionItemId || !preparation.ammunitionProfileId || state.capacityRounds === null || state.loadedRounds + inserted > state.capacityRounds
     || state.loadedRounds > 0 && state.loadedAmmunitionItemId !== preparation.ammunitionItemId) throw new Error("The remaining Single insertions no longer fit this firearm and its exact ammunition.");
-  const inventory = await ammunitionInventoryRow(tx, state.characterId, preparation.ammunitionItemId, true);
+  await loadWorn(tx, { characterId: state.characterId, itemId: preparation.ammunitionItemId, rounds: inserted, into: state.itemInstanceId, holds: state.loadedRounds });
+  const inventory = await ammunitionInventoryRow(tx, state.characterId, preparation.ammunitionItemId);
   if (!inventory || inventory.quantity < inserted) throw new Error("The next completed insertion needs compatible loose ammunition. Restore the missing rounds or interrupt this reload.");
   const loadedRounds = state.loadedRounds + inserted;
   const unitCost = (state.loadedRounds * (state.loadedAmmunitionUnitCostCredits ?? 0) + inserted * inventory.unitCostCredits) / loadedRounds;
@@ -674,7 +674,8 @@ async function completeFirearmPreparationById(
       ? state.loadedAmmunitionItemId
       : preparation.ammunitionItemId;
     if (ammunitionItemId === null) throw new Error("The firearm preparation lost its exact ammunition identity.");
-    const inventory = await ammunitionInventoryRow(tx, state.characterId, ammunitionItemId, true);
+    if (preparation.operation !== "unload" && preparation.requestedRounds) await loadWorn(tx, { characterId: state.characterId, itemId: ammunitionItemId, rounds: preparation.requestedRounds, into: state.itemInstanceId, holds: state.loadedRounds });
+    const inventory = await ammunitionInventoryRow(tx, state.characterId, ammunitionItemId);
     const transition = planFirearmAmmunitionTransition({
       operation: preparation.operation as "load" | "reload" | "unload",
       loadedRounds: state.loadedRounds,
@@ -696,6 +697,7 @@ async function completeFirearmPreparationById(
       transition.inventoryRounds,
       sourceUnitCost,
     );
+    if (preparation.operation === "unload" && preparation.partialLoadDisposition === "retain") await unloadWorn(tx, { characterId: state.characterId, itemId: ammunitionItemId, from: state.itemInstanceId, holds: state.loadedRounds });
     updates.loadedRounds = transition.loadedRounds;
     updates.loadedAmmunitionItemId = transition.loadedRounds > 0 ? preparation.ammunitionItemId : null;
     updates.loadedAmmunitionProfileId = transition.loadedRounds > 0 ? preparation.ammunitionProfileId : null;
@@ -1240,12 +1242,11 @@ export async function readFirearmWorkspaceInTransaction(
     sql`lower(trim(${weaponProfile.profileRecordType})) = 'ammunition'`,
   )) : [];
   const ammoById = new Map(ammoRows.map((row) => [row.itemId, row]));
-  const inventoryRows = ammoIds.length ? await tx.select({ itemId: campaignCharacterItem.itemId, quantity: campaignCharacterItem.quantity })
-    .from(campaignCharacterItem).where(and(
-      eq(campaignCharacterItem.characterId, selectedCharacterId),
-      inArray(campaignCharacterItem.itemId, ammoIds),
-    )) : [];
-  const inventoryById = new Map(inventoryRows.map((row) => [row.itemId, row.quantity]));
+  const inventoryById = new Map<number, number>();
+  for (const id of ammoIds) {
+    const { loose, worn } = await ammunitionAtHand(tx, selectedCharacterId, id);
+    inventoryById.set(id, loose + worn.length);
+  }
 
   const firearms = instanceRows.map((row): FirearmInstanceView => {
     const state = states.get(row.itemInstanceId) ?? null;
@@ -1446,11 +1447,11 @@ async function prepareHandling(tx: FirearmReadinessTransaction, context: OwnedEn
     if (command.operation !== "unload" && command.replaceCurrentLoad) throw new Error("Single reloads insert additional rounds. Unload first if you intend to replace the existing ammunition.");
     const ammoItemId = command.operation === "unload" ? state.loadedAmmunitionItemId : profile.ammunitionItemId;
     if (ammoItemId === null || !ammunition) throw new Error("The Weapon Profile has no exact supported ammunition Profile relationship.");
-    const inventory = await ammunitionInventoryRow(tx, state.characterId, ammoItemId, false);
+    const { loose, worn } = await ammunitionAtHand(tx, state.characterId, ammoItemId);
     planFirearmAmmunitionTransition({
       operation: command.operation,
       loadedRounds: state.loadedRounds,
-      inventoryRounds: inventory?.quantity ?? 0,
+      inventoryRounds: loose + worn.length,
       capacityRounds: state.capacityRounds,
       requestedRounds: command.requestedRounds,
       replaceCurrentLoad: command.replaceCurrentLoad,

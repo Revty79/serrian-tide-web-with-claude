@@ -8,6 +8,7 @@ import {skill,skillExtension} from "@/db/skill-schema";
 import {effectiveCreatureSnapshotInTransaction} from "@/features/forms/effective-form-service";
 import {loadCharacterDerivedAbilitiesInTransaction} from "@/features/derived-abilities/character-derived-ability-service";
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
+import {BROKEN,durabilityText} from "@/features/durability/rules";
 import {readTableSpellRollInTransaction} from "@/features/characters/character-spell-runtime-service";
 import {weaponAttackMode} from "@/features/items/weapon-range";
 import {isExplosiveWeaponType} from "@/features/items/firearm-classification";
@@ -24,7 +25,7 @@ import {ensure,type Tx} from "@/features/tabletop-session/authority";
 
 export type Missing={cost:boolean;check:"choice"|"automatic"|"opposed"|"natural";anatomy?:boolean;existing?:string};
 export type Option=CombatSourceChoice&{key:string;position?:boolean;missing?:Missing;
-  /** How often they can still use it, when it has a limit. */
+  /** How often they can still use it, when it has a limit, or what a weapon has left. */
   uses?:string;preparation?:import("./equipment").Preparation;reach?:number|null;
   /** A punch or a kick of somebody who has nothing better. It reaches whoever is beside them. */
   unarmed?:"arm"|"leg";
@@ -93,9 +94,9 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     let rangeMode:string|undefined;
     try{rangeMode=w.rangeMode==="hybrid"?"hybrid":weaponAttackMode(w.rangeMode,null,!!w.ammunitionTiming,w.weaponType);}
     catch{ /* Preserve the source, explicitly require a ruling. */ }
-    add({name:w.itemName,kind:"weapon",ref:w.ownershipKey,itemId:w.itemId,instanceId:w.instanceId,handedness:w.handedness,rangeMode,
+    add({name:w.itemName,kind:"weapon",ref:w.ownershipKey,itemId:w.itemId,instanceId:w.instanceId,handedness:w.handedness,rangeMode,uses:w.durability?"Durability "+durabilityText(w.durability):undefined,
       modes:w.firingModes.flatMap(m=>m.id?[{id:m.id,name:m.name,sustained:m.deliveryCadence==="sustained-per-initiative"}]:[]),
-      distanceUnit:w.distanceUnit,reach:profile?.reach,blast:isExplosiveWeaponType(w.weaponType),unavailable:w.firingModes.length&&!w.firingModes.some(m=>m.id)?"Review the firing mode for this weapon.":!rangeMode?"Review this weapon’s attack mode.":w.initiativeCost==null&&!w.firingModes.length?"Review the missing weapon timing.":undefined});
+      distanceUnit:w.distanceUnit,reach:profile?.reach,blast:isExplosiveWeaponType(w.weaponType),unavailable:w.durability?.broken?"Broken. "+BROKEN:w.firingModes.length&&!w.firingModes.some(m=>m.id)?"Review the firing mode for this weapon.":!rangeMode?"Review this weapon’s attack mode.":w.initiativeCost==null&&!w.firingModes.length?"Review the missing weapon timing.":undefined});
   }
   const learned=await tx.select({name:skill.name,id:allocation.id,points:allocation.points}).from(allocation)
     .innerJoin(skill,eq(skill.id,allocation.skillId)).innerJoin(skillExtension,and(eq(skillExtension.skillId,skill.id),

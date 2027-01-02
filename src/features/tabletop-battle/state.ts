@@ -125,6 +125,8 @@ export type Battle={
   responding?:{remaining:number[];prior:Record<number,number>;events:Entry[];
     /** Who moves while dodging this action, once everyone at this point has answered. */
     dodgers?:{actor:number;work:number;path:Point[]}[]};
+  /** Shots that were a critical failure. The G.O.D. says what each one cost the weapon. */
+  strains?:import("@/features/durability/attack-wear").Strain[];
   rulings?:{work:number;reason:string}[];
   conflict?:{ids:number[];tied:number[];rolls:Record<string,number>};
   allocated:number[];grants:Grant[];paused:boolean;ended:boolean;reconciled:boolean;

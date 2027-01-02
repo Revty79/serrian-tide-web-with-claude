@@ -16,6 +16,7 @@ import {Deeds,DeedRequests} from "./deeds-form";
 import {Corrections} from "./correct-panel";
 import {SourceRules} from "./source-rules";
 import {WoundsForm} from "./wounds-form";
+import {DurabilityForm,Strains} from "./durability-form";
 import {ActionPicker,Arrows,Going,Response,Outcomes,Distances,points} from "./action-picker";
 import {LastingFields,lastingFrom,lastingLine} from "./lasting-form";
 import {Falls,useFalls} from "./falls";
@@ -243,6 +244,7 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
       {p.id>0&&p.state!=="Away"&&<option value="correct">Correct damage, Mana or conditions</option>}
       {p.state!=="Away"&&!paused&&p.state!=="dead"&&<option value="injure">Hurt by a fall, a fire or the like</option>}
       {p.state!=="Away"&&<option value="mend">Give Health back</option>}
+      {p.id>0&&<option value="durability">Set the Durability of their gear</option>}
       {p.state!=="Away"&&!paused&&<option value="poison">Poison</option>}
       {!!p.detail?.poisons.length&&<option value="cure">Cure a poison</option>}
       {p.state!=="Away"&&<option value="affect">Give a bonus, penalty or condition</option>}
@@ -253,7 +255,7 @@ function Ruling({ctx,p,paused}:{ctx:Controls;p:Person;paused:boolean}){
       {!paused&&!p.player&&p.id>0&&p.state!=="Gave up"&&<option value="yield">Gives up</option>}
       {!paused&&<><option value="leave">Confirm departure</option><option value="return">{p.state==="Gave up"?"Fights again":"Return to combat"}</option></>}</select></label>
     {option==="side"?<div className="tb-line">{(["ally","enemy","neutral"] as const).filter(side=>side!==p.side).map(side=>
-      <Action key={side} ctx={{...ctx,refresh:saved}} label={side==="ally"?"Make an ally":side==="enemy"?"Make an enemy":"Belongs to neither side"} order={{op:"side",actor:p.id,side}}/>)}</div>:option==="correct"?<Corrections key={ctx.token} {...ctx} actor={p.id} refresh={saved}/>:option==="injure"||option==="mend"?<WoundsForm key={option+ctx.token} {...ctx} what={option} actor={p.id} refresh={saved}/>:option==="sourceRule"?<SourceRules key={ctx.token} {...ctx} actor={p.id}/>:option&&<Task key={option} scope={ctx.scope} after={saved} submit="Record change" action={f=>({kind:"battle",token:ctx.token,order:{actor:p.id,op:option,reason:value(f,"reason"),
+      <Action key={side} ctx={{...ctx,refresh:saved}} label={side==="ally"?"Make an ally":side==="enemy"?"Make an enemy":"Belongs to neither side"} order={{op:"side",actor:p.id,side}}/>)}</div>:option==="correct"?<Corrections key={ctx.token} {...ctx} actor={p.id} refresh={saved}/>:option==="injure"||option==="mend"?<WoundsForm key={option+ctx.token} {...ctx} what={option} actor={p.id} refresh={saved}/>:option==="durability"?<DurabilityForm key={option+ctx.token} {...ctx} actor={p.id} refresh={saved}/>:option==="sourceRule"?<SourceRules key={ctx.token} {...ctx} actor={p.id}/>:option&&<Task key={option} scope={ctx.scope} after={saved} submit="Record change" action={f=>({kind:"battle",token:ctx.token,order:{actor:p.id,op:option,reason:value(f,"reason"),
       ...option==="condition"?{status:value(f,"condition"),treatment:value(f,"condition")==="incapacitated"?value(f,"treatment"):undefined}:option==="hands"?{hands:value(f,"hands")}:option==="load"?{movement:value(f,"movement")===""?null:number(f,"movement")}:option==="freeze"?{aware:f.has("aware")}:option==="recover"?{mayStop:f.has("stop")}:
         option==="balance"||option==="grappling"?{value:number(f,"value")}:option==="offer"?{label:value(f,"label"),cost:number(f,"cost")}:option==="cure"?{poison:number(f,"poison")}:option==="giveBack"?{use:number(f,"use")}:option==="unaffect"?{effect:value(f,"effect")}:option==="affect"?lastingFrom(f):
         option==="poison"?{name:value(f,"name"),amount:number(f,"amount"),every:value(f,"every"),times:number(f,"times"),first:value(f,"first"),location:value(f,"location")===""?undefined:number(f,"location"),checked:f.has("checked")}:{}}})}>
@@ -340,6 +342,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
           <span>{a.current?"▶ ":""}{a.name}{a.hidden?" · hidden":""}</span><strong>{a.initiative??a.state}</strong></button>)}</div>
         {!preview&&!b.ended&&!b.aside&&<Automation table={b} refresh={refresh} scope={scope}/>}
         {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
+        {b.setup&&!b.aside&&<Strains scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<DeedRequests scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}

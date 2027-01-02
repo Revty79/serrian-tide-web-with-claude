@@ -1,4 +1,5 @@
 import type { IncomingEffectInput, IncomingEffectResolution } from "./models";
+import { absorbed } from "@/features/durability/rules";
 import { resolveIncomingEffect } from "./resolve-incoming-effect";
 
 /** Damage to the whole body reaches every part once (owner's ruling, December 31, 2026).
@@ -27,13 +28,16 @@ export function resolveWholeBodyDamage(supplied: IncomingEffectInput): IncomingE
     parts.set(poolKey!, part);
   }
   const amounts = [...parts].map(([poolKey, part]) => ({ poolKey, name: part.name, damage: part.amounts.size === 1 ? [...part.amounts][0] : null }));
+  // One blow, so a piece that covers several parts wears once.
+  const worn: Record<string, number> = {};
+  for (const { result } of results) for (const [key, amount] of Object.entries(absorbed(result).worn)) worn[key] = Math.max(worn[key] ?? 0, amount);
   const explanation = amounts.map(({ name, damage }) => `${name}: ${damage ?? "to be decided"} damage.`);
   const open = amounts.filter(({ damage }) => damage === null).map(({ name }) => ({ code: "part-protection", stage: "worn" as const, sourceIds: [],
     message: `Only some of the ${name} is protected. Enter the damage that reaches it.` }));
-  if (open.length) return { ...whole, parts: amounts, issues: open, explanation: [...explanation, ...open.map(({ message }) => `G.O.D. review: ${message}`)] };
+  if (open.length) return { ...whole, parts: amounts, absorbed: worn, issues: open, explanation: [...explanation, ...open.map(({ message }) => `G.O.D. review: ${message}`)] };
 
   const highest = results.reduce((most, entry) => entry.result.finalEffect!.damage > most.result.finalEffect!.damage ? entry : most);
-  return { ...highest.result, status: "resolved", input: whole.input, parts: amounts, explanation };
+  return { ...highest.result, status: "resolved", input: whole.input, parts: amounts, absorbed: worn, explanation };
 }
 
 /** What each part loses, or nothing to say when every part loses the same. */

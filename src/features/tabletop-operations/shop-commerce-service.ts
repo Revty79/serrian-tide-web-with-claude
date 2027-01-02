@@ -1,5 +1,6 @@
 import { assertCampaignCreature } from "@/features/campaigns/campaign-creature-service";
 import { assertCreatureVesselsUnboundInTransaction } from "@/features/creatures/creature-vessel-guards";
+import { durability, type Durability } from "@/features/durability/rules";
 import { assertExactInventoryAvailable, assertLooseStackAvailable } from "@/features/items/inventory-access-service";
 import "server-only";
 import {merchantGate} from "@/features/tabletop-interaction/trade-access";
@@ -188,6 +189,7 @@ export type ShopCommerceView = Readonly<{
     category: string;
     currentCharges: number;
     equipmentState: string;
+    durability?: Durability | null;
     shopBuyingPriceCredits: number | null;
   }[];
   ownedCreatures?: readonly { characterId: number; name: string; creatureId: number; itemId: number; listingName: string; shopBuyingPriceCredits: number | null }[];
@@ -1104,7 +1106,8 @@ async function removeSoldOwnership(
         eq(campaignCharacterItemInstance.id, instance.id),
         isNull(campaignCharacterItemInstance.retiredAt),
       ));
-      if (input.context.soldItemHandling === "add-to-shop-stock") {
+      // A worn piece of an ordinary Item goes back among the others. The shop puts right what it sells again.
+      if (input.context.soldItemHandling === "add-to-shop-stock" && ownershipStrategy(input.definitions.get(instance.itemId)!) === "instance") {
         await tx.insert(shopResaleItemInstance).values({
           campaignId: input.context.campaignId,
           shopId: input.context.shopId,
@@ -1855,7 +1858,7 @@ async function buildSaleRequestLines(
       }
     } else {
       const owned = instanceById.get(selected.itemInstanceId);
-      if (strategy !== "instance" || !owned || owned.itemId !== selected.itemId) {
+      if (!owned || owned.itemId !== selected.itemId) {
         throw new Error("The selected exact Item copy is not available to this Character.");
       }
       if (owned.equipmentState !== "inactive") {
@@ -2490,6 +2493,8 @@ export async function readShopCommerceInTransaction(
       category: item.category,
       currentCharges: campaignCharacterItemInstance.currentCharges,
       equipmentState: campaignCharacterItemInstance.equipmentState,
+      maximumDurability: item.durability,
+      durabilityLost: campaignCharacterItemInstance.durabilityLost,
       canonicalPriceCredits: item.credits,
       buyingPriceOverrideCredits: shopOffering.buyingPriceOverrideCredits,
     }).from(campaignCharacterItemInstance)
@@ -2600,6 +2605,7 @@ export async function readShopCommerceInTransaction(
       category: entry.category,
       currentCharges: entry.currentCharges,
       equipmentState: entry.equipmentState,
+      durability: durability(entry.maximumDurability, entry.durabilityLost),
       shopBuyingPriceCredits: entry.buyingPriceOverrideCredits ?? entry.canonicalPriceCredits,
     })),
     ownedCreatures: ownedCreatures.map(row => ({ ...row, shopBuyingPriceCredits: row.buyingPriceOverrideCredits ?? row.canonicalPriceCredits })),

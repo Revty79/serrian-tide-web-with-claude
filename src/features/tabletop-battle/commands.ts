@@ -30,6 +30,7 @@ import {answer,permit,windows} from "./response";
 import {affect,unaffect} from "./lasting";
 import {cure,poison} from "./poison";
 import {injure,mend} from "./wounds";
+import {mendGear,strain} from "./wear";
 import {ruleCondition,ruleWake,reviewHealth,wake} from "./conditions";
 import {ruleSource} from "./source-ruling";
 import {choose} from "./declare";
@@ -47,7 +48,7 @@ const hurts=new Set<Order["op"]>(["start","poison","injure","join","return","ste
 
 // What the G.O.D. can put right while play is on hold. The clock stands still meanwhile.
 export const corrections=new Set<Order["op"]>(["pause","correct","condition","wake","balance","freeze","recover","hands","load","grappling",
-  "release","stop","cure","mend","giveBack","affect","unaffect","side","reveal","roll"]);
+  "release","stop","cure","mend","strain","durability","giveBack","affect","unaffect","side","reveal","roll"]);
 const personal=new Set<Order["op"]>(["choose","respond","disposition","giveUp","giveLife","askCost","range","delay","ask"]);
 
 /** Everyone shares one clock, so a paused Scene, a paused fighter or an undecided trap holds the fight.
@@ -69,6 +70,8 @@ async function close(tx:Tx,c:Context,b:Battle){
   ensure(!b.engine.pendingActions.some(p=>p.status==="active"),"Resolve the actions that continued after combat.");
   const [spell]=held(b);
   ensure(!spell,spell?.label+" still waits to go off. Let it go off, or end it, first.");
+  const open=b.strains?.[0];
+  ensure(!open,open&&"Say first how much Durability "+actor(b,open.actor).name+"'s "+open.name+" loses.");
   const borrowed=await readBorrowedLivesInTransaction(tx,b.encounter);
   ensure(!borrowed.length,borrowed.map(id=>actor(b,id).name).join(", ")+": alive only while a Spell lasts. End it under Manage participant, with Take off a bonus, penalty or condition.");
   await prepareTabletopLifecycleMutationInTransaction(tx,{entityKind:"encounter",entityId:b.encounter},
@@ -112,6 +115,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   if(o.op==="unaffect")return unaffect(tx,c,b,o);
   if(o.op==="roll")return ruleRoll(tx,c,b,o);
   if(o.op==="endSpell")return endSpell(b,o);
+  if(o.op==="strain")return strain(tx,c,b,o);
   const pending=await windows(tx,b,c);
   if(o.op==="permit")return permit(tx,c,b,pending,o);
   if(o.op==="awareness"||o.op==="respond")return answer(tx,c,b,pending,o);
@@ -137,7 +141,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     return [{summary:"G.O.D. reopened the simultaneous choices. Nothing was spent.",actors:[],evidence:o}];
   }
   ensure(!b.sealed.length||o.op==="choose","Waiting for the rest of the simultaneous choices.");
-  ensure(!b.ended||["grant","recover","disposition","giveUp","step","reconcile","award","stop","release","delay"].includes(o.op),"Combat has ended.");
+  ensure(!b.ended||["grant","recover","disposition","giveUp","step","reconcile","award","stop","release","delay","durability"].includes(o.op),"Combat has ended.");
   switch(o.op){
     case "correct":return correct(tx,c,b,o);
     case "condition":return ruleCondition(tx,c,b,o);
@@ -149,6 +153,7 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
     case "cure":return cure(tx,c,b,o);
     case "injure":return injure(tx,c,b,o);
     case "mend":return mend(tx,c,b,o);
+    case "durability":return mendGear(tx,c,b,o);
     case "giveBack":{
       const ability=await restoreCreatureAbilityUseInTransaction(tx,b.encounter,o.actor,o.use,c.user,o.reason);
       return [{summary:actor(b,o.actor).name+" can use "+ability+" once more.",actors:[o.actor],private:true,evidence:o}];

@@ -35,12 +35,13 @@ export async function readProtectionLayersInTransaction(tx: Transaction, target:
   if (!Number.isSafeInteger(characterId) || characterId <= 0) throw new Error("Protection needs a saved Character or exact Encounter participant.");
   const [character] = await tx.select({ npcKind: campaignCharacter.npcKind }).from(campaignCharacter).where(eq(campaignCharacter.id, characterId)).limit(1);
   if (!character) throw new Error("Protection Character no longer exists.");
-  const equipment = await readCharacterEquipmentStateInTransaction(tx, characterId);
+  // Broken armor protects nobody until it is repaired.
+  const wornArmor = (await readCharacterEquipmentStateInTransaction(tx, characterId)).wornArmor.filter(({ durability }) => !durability?.broken);
   const effects = await readActiveEffectsInTransaction(tx, characterId);
-  const itemIds = [...new Set(equipment.wornArmor.map(({ itemId }) => itemId))];
+  const itemIds = [...new Set(wornArmor.map(({ itemId }) => itemId))];
   const armor = itemIds.length ? await tx.select({ itemId: armorProfile.itemId, text: armorProfile.damageModifiersSourceText }).from(armorProfile).where(inArray(armorProfile.itemId, itemIds)) : [];
   const damageModifiers = itemIds.length ? await tx.select().from(itemArmorDamageModifier).where(inArray(itemArmorDamageModifier.itemId, itemIds)).orderBy(asc(itemArmorDamageModifier.sortOrder), asc(itemArmorDamageModifier.id)) : [];
-  const worn = equipment.wornArmor.map((entry) => ({ ...entry, damageModifiersSourceText: armor.find(({ itemId }) => itemId === entry.itemId)?.text ?? "",
+  const worn = wornArmor.map((entry) => ({ ...entry, damageModifiersSourceText: armor.find(({ itemId }) => itemId === entry.itemId)?.text ?? "",
     damageModifiers: damageModifiers.filter(({ itemId }) => itemId === entry.itemId).map(({ id, damageType, modifier, modifierText, notes }) => ({ id, damageType, modifier, modifierText, notes })) }));
   const active = await readEffectiveFormInTransaction(tx, characterId);
   if (active?.kind === 'creature') return buildProtectionLayers({ target, creature: { snapshot: active.effective, identity: `creature-npc:${characterId}:form:${active.identity.entryEventId}` }, worn, modifiers: effects.modifiers });

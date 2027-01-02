@@ -79,9 +79,11 @@ export function assertItemOwnershipStrategy(
   runtimeProfile: ItemOwnershipRuntimeProfile,
   actualStrategy: ItemOwnershipStrategy,
   label = "Item",
-  options: { requiresExactInstance?: boolean; allowLegacyExactStack?: boolean; powerResource?: ItemPowerResourceDefinition } = {},
+  options: { requiresExactInstance?: boolean; allowLegacyExactStack?: boolean; existingCopy?: boolean; powerResource?: ItemPowerResourceDefinition } = {},
 ): void {
   const requiredStrategy = getItemOwnershipStrategy(runtimeProfile, options.requiresExactInstance, options.powerResource);
+  // One piece that has worn out some is a copy of its own, next to the rest of its stack.
+  if (actualStrategy === "instance" && options.existingCopy) return;
   if (requiredStrategy === "instance" && actualStrategy === "stack" && options.allowLegacyExactStack && options.requiresExactInstance) {
     return;
   }
@@ -94,14 +96,13 @@ export function assertItemOwnershipStrategy(
   }
 }
 
-export function assertNoStackInstanceOwnershipCollision(input: {
+/** What is counted one by one is never in a stack. */
+export function assertOwnedItems(input: {
   definitions: readonly ItemOwnershipDefinition[];
   stacks: readonly OwnedItemStackLike[];
   instances: readonly OwnedItemInstanceLike[];
 }): void {
   const definitions = new Map(input.definitions.map((entry) => [entry.itemId, entry]));
-  const stackIds = new Set<number>();
-  const instanceIds = new Set<number>();
 
   for (const stack of input.stacks) {
     const definition = definitions.get(stack.itemId);
@@ -111,21 +112,9 @@ export function assertNoStackInstanceOwnershipCollision(input: {
       allowLegacyExactStack: true,
       powerResource: definition.powerResource,
     });
-    stackIds.add(stack.itemId);
   }
-  for (const instance of input.instances) {
-    const definition = definitions.get(instance.itemId);
-    if (!definition) throw new Error(`Owned Item ${instance.itemId} is missing its runtime definition.`);
-    assertItemOwnershipStrategy(definition.runtimeProfile, "instance", `Owned Item ${instance.itemId}`, {
-      requiresExactInstance: definition.requiresExactInstance,
-      powerResource: definition.powerResource,
-    });
-    instanceIds.add(instance.itemId);
-  }
-  for (const itemId of stackIds) {
-    if (instanceIds.has(itemId) && !definitions.get(itemId)?.requiresExactInstance) {
-      throw new Error(`Owned Item ${itemId} cannot exist as both a stack and individual instances.`);
-    }
+  for (const { itemId } of input.instances) {
+    if (!definitions.has(itemId)) throw new Error(`Owned Item ${itemId} is missing its runtime definition.`);
   }
 }
 

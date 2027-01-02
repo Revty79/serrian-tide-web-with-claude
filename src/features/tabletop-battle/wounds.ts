@@ -11,7 +11,10 @@ import {partAmounts,resolveWholeBodyDamage} from "@/features/incoming-effects/wh
 import {reconcileFormLifecycleInTransaction} from "@/features/forms/form-runtime-service";
 import {publishCharacterStateInvalidationInTransaction} from "@/features/tabletop-operations/tabletop-live-events";
 import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority";
+import {absorbed} from "@/features/durability/rules";
+import {gearWears,wearArmor} from "@/features/durability/wear-service";
 import {runtime} from "./clock";
+import {told} from "./wear";
 import {syncConditions} from "./conditions";
 import {actor,type Battle,type Entry} from "./state";
 import type {Order} from "./model";
@@ -56,18 +59,25 @@ async function settle(tx:Tx,c:Context,b:Battle,id:number){
   await syncConditions(tx,b);
 }
 
+/** Damage to one part that nothing protects. */
+export async function hurt(tx:Tx,c:Context,b:Battle,{id,kind,...o}:{id:number;kind:string;amount:number;part:string;number?:number}){
+  await change(tx,c,b,id,kind,{kind:"health.damage",...o});
+  await settle(tx,c,b,id);
+}
+
 /** A fall, a fire or anything else that hurts someone without an attack. What protects them counts, unless the G.O.D. says nothing does. */
 export async function injure(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"injure"}>):Promise<Entry[]>{
   const {a,kind,body}=await present(tx,c,b,o.actor);
   ensure(a.unable!=="dead",a.name+" is already dead.");
   const place=o.location===undefined?undefined:body.locations.find(l=>l.number===o.location&&l.poolKey);
   ensure(place||o.location===undefined,"Choose a part of their body.");
-  let damage=o.amount,healing=0,parts:Record<string,number>|undefined;
+  let damage=o.amount,healing=0,parts:Record<string,number>|undefined,worn:Record<string,number>={};
   if(o.protected){
     const input={effect:{label:o.name,amount:o.amount,harmful:true},hitLocationKey:place?String(place.number):null,
       target:await readIncomingEffectEncounterTargetInTransaction(tx,await runtime(tx,c,b.encounter),a.id),
       source:{damageType:o.type??null,magical:false,sourceKind:null,weaponFamily:"none" as const,itemProperties:[],itemTags:[],mechanicalEffectKind:"health.damage" as const,conditionName:null}};
     const found=place?resolveIncomingEffect(input):resolveWholeBodyDamage(input);
+    worn=absorbed(found).worn;
     const open=found.issues.every(({code})=>code==="part-protection")?found.parts?.filter(({damage})=>damage===null)??[]:[];
     if(open.length){
       ensure(o.partly!==undefined,"Armor covers only some of this part of "+a.name+": "+open.map(({poolKey,name})=>body.pools.find(({key})=>key===poolKey)?.name??name).join(", ")+". Say how much gets through there.");
@@ -86,7 +96,8 @@ export async function injure(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"injur
   const where=place?place.name:"every part of the body";
   const does=healing?"heals "+healing+" · "+where:!damage?"nothing gets through":
     parts?body.pools.map(({key,name})=>name+" "+(parts![key]??damage)).join(", "):damage+" damage · "+where;
-  return [{summary:a.name+" · "+o.name+" · "+does+".",actors:[a.id],evidence:{order:o,damage,healing,parts},private:a.hidden}];
+  const wear=a.id>0&&await gearWears(tx,c.campaign)?await wearArmor(tx,a.id,worn,"injure:"+b.token,b.encounter):[];
+  return [{summary:a.name+" · "+o.name+" · "+does+".",actors:[a.id],evidence:{order:o,damage,healing,parts},private:a.hidden},...wear.flatMap(w=>told(b,w))];
 }
 
 /** The G.O.D. gives someone Health back. Nobody rises from the dead by it. */

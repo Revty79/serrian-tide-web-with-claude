@@ -1,4 +1,5 @@
 import { buildCharacterPrintData, selectCharacterQuickRolls } from "./character-print";
+import { durabilityText } from "@/features/durability/rules";
 import { armorLocationLabel } from "@/features/items/armor-coverage";
 import { CHARACTER_ATTRIBUTE_KEYS, type CharacterAggregate } from "./models";
 import { characterAggregateToDraft, getAttributeModifier, getAttributeRollTarget, getBaseInitiative, getCharacterBaseMagic, getCharacterMovementBaseValue, getMovementInitiative, getNamedSupernaturalSkillSystems, normalizeSkillAttributeKey } from "./character-rules";
@@ -60,7 +61,7 @@ export function buildPaperCharacter(aggregate: CharacterAggregate, runtime: Pape
       ? `${instance.currentCharges}/${maximum ?? "?"} charges` : "";
     return { id: `INV${String(index + 1).padStart(2, "0")}`, key: row.rowKey, itemId: row.owned.itemId, name: row.displayName,
       quantity: row.owned.quantity, state, active: instance ? instance.state !== "inactive" : !!stack && stack.inactiveQuantity < stack.ownedQuantity,
-      weapon: row.isWeapon, armor: row.isArmor, status: [charges, ...(copy?.instanceId ? runtime.ammunition[copy.instanceId] ?? [] : [])].filter(Boolean).join("; "),
+      weapon: row.isWeapon, armor: row.isArmor, status: [charges, instance?.durability ? `Durability ${durabilityText(instance.durability)}` : "", ...(copy?.instanceId ? runtime.ammunition[copy.instanceId] ?? [] : [])].filter(Boolean).join("; "),
       reference: references.get(row.owned.itemId)! };
   });
   const skills = data.skills.map((row, index) => {
@@ -82,7 +83,7 @@ export function buildPaperCharacter(aggregate: CharacterAggregate, runtime: Pape
         : profile?.useMode === "unlimited" ? `${profile.activationLabel}: no charge or quantity cost.` : "";
     return { id: references.get(id)!, equipment: data.ownedItems.some(row => row.owned.itemId === id && (row.isWeapon || row.isArmor || row.item?.catalogScope === "equipment")), name: item?.name ?? aggregate.items.find((row) => row.itemId === id)?.name ?? `Item ${id}`,
       details: [item?.description, use, profile?.useNotes, profile?.rechargeNotes ? `Recharge: ${profile.rechargeNotes}` : "",
-        item?.durability != null ? `Authored durability: ${item.durability}. Current durability: not recorded.` : "",
+        item?.durability != null ? `Durability when new: ${item.durability}.` : "",
         item?.weaponRulesText, item?.armorRulesText, item?.armorDamageModifiers,
         ...(runtime.itemRules[id] ?? []), ...(runtime.weapons[id] ?? []).flatMap((weapon) => [
           `${weapon.mode || "Attack"}: ${weapon.target == null ? weapon.governing : `${weapon.target}%+ (${weapon.governing})`}; damage ${weapon.damage}; attack Initiative ${weapon.initiative}; ${weapon.range}.`, ...weapon.timing,
@@ -117,14 +118,14 @@ export function buildPaperCharacter(aggregate: CharacterAggregate, runtime: Pape
         skinColor: profile.skinColor, hairColor: profile.hairColor, eyeColor: profile.eyeColor, deity: profile.deity, definingMarks: profile.definingMarks },
       baseMagic: getCharacterBaseMagic(aggregate.selectedRace?.race.baseMagic, profile.baseMagicSteps),
       weapons: data.ownedItems.filter(row => row.isWeapon && row.item?.recordType.toLowerCase() !== "ammunition" && row.item?.weaponType?.toLowerCase() !== "cartridge" && !row.item?.isMagazine).flatMap(row => (runtime.weapons[row.owned.itemId] ?? [null]).map(weapon => ({
-        name: row.displayName, quantity: row.owned.quantity, type: row.item?.weaponType ?? "", durability: row.item?.durability ?? null,
+        name: row.displayName, quantity: row.owned.quantity, type: row.item?.weaponType ?? "", durability: row.durability,
         baseDamage: row.item ? getCharacterWeaponDamage(row.item).damage ?? "" : "",
         damageType: row.item ? getCharacterWeaponDamage(row.item).damageType ?? "" : "", weapon,
         damageSummary: row.item ? getCharacterWeaponDamageSummary(row.item, draft.attributes) : null,
       }))),
       armor: data.ownedItems.filter(row => row.isArmor).map(row => ({ name: row.displayName, quantity: row.owned.quantity,
         coverage: row.item?.coverage ?? "", properties: (runtime.protection.worn.find(entry => entry.itemId === row.owned.itemId)?.damageModifiers ?? []).map(entry => entry.modifierText || `${entry.damageType} ${entry.modifier}`).join("; "),
-        durability: row.item?.durability ?? null, soak: row.item?.baseSoak ?? null })),
+        durability: row.durability, soak: row.item?.baseSoak ?? null })),
       protectionNotes: [...runtime.protection.natural.map(entry => `${entry.name}: soak ${paperNumber(entry.soak)}${entry.armor == null ? "" : `; armor ${paperNumber(entry.armor)}`}`)],
       effects: [
         ...runtime.effects.conditions.filter(entry => !entry.resolvedAt).map(entry => `${entry.name}${entry.duration.label ? ` (${entry.duration.label})` : ""}`),

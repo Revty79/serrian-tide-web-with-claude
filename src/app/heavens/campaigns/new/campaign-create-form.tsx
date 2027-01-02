@@ -61,6 +61,7 @@ export function CampaignCreateForm({
     );
 
   const [fateShare, setFateShare] = useState<FateShare | "">("");
+  const [gearWears, setGearWears] = useState("on");
   const [fateMethod, setFateMethod] =
     useState<"Assigned" | "Rolled">(
       "Assigned",
@@ -501,6 +502,11 @@ export function CampaignCreateForm({
               options={[["up", "Up · a 7 gives 4"], ["down", "Down · a 7 gives 3"]]} />}
           </div>
         )}
+
+        <div className="mt-5 max-w-md">
+          <Choice label="Weapons and armor" name="gearWears" value={gearWears} onChange={setGearWears}
+            options={[["on", "Wear out in fights, until they are repaired"], ["off", "Never wear out"]]} />
+        </div>
       </section>
 
       {/* DERIVED CURRENCY */}

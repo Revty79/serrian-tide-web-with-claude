@@ -11,6 +11,7 @@ import {inWords,told} from "@/features/tabletop-session/refusal";
 import {endReview} from "./rewards";
 import {inspectRecords} from "./corrections";
 import {readWounds} from "./wounds";
+import {readGear} from "./wear";
 import {guardFight} from "./commands";
 import {current,history} from "./records";
 import {windows,prepareResponses} from "./response";
@@ -25,12 +26,12 @@ import {proposal} from "./automation";
 import {selection} from "./model";
 
 const query=envelope.pick({campaign:true,session:true,scene:true,player:true,playRevision:true}).extend({
-  token:z.uuid(),records:z.literal(true).optional(),wounds:z.literal(true).optional(),rulings:z.literal(true).optional(),spellKey:selection.shape.key.optional(),gear:z.literal(true).optional(),deeds:z.literal(true).optional(),actor:z.int(),opportunity:z.int().positive().optional(),choice:selection.optional()
+  token:z.uuid(),records:z.literal(true).optional(),wounds:z.literal(true).optional(),pieces:z.literal(true).optional(),rulings:z.literal(true).optional(),spellKey:selection.shape.key.optional(),gear:z.literal(true).optional(),deeds:z.literal(true).optional(),actor:z.int(),opportunity:z.int().positive().optional(),choice:selection.optional()
 }).strict();
 export async function reviewAction(input:unknown){
   const {user}=await requireSession();
   try{
-    const {token,records,wounds,rulings,spellKey,gear,deeds:other,actor:id,choice,opportunity,...scope}=query.parse(input);
+    const {token,records,wounds,pieces,rulings,spellKey,gear,deeds:other,actor:id,choice,opportunity,...scope}=query.parse(input);
     const look=()=>db.transaction(async tx=>{
       const c=await authorize(tx,{user:user.id,...scope},scope.player?"player":"owner",true);
       const b=(await current(tx,c,true))?.data;
@@ -44,6 +45,7 @@ export async function reviewAction(input:unknown){
         ensure(!c.player&&!b.ended);
         return {kind:"wounds" as const,...await readWounds(tx,c,b,id)};
       }
+      if(pieces)return {kind:"pieces" as const,...await readGear(tx,c,b,id)};
       if(rulings){
         const {options,choices}=await optionsForRuling(tx,c,b,id);
         return {kind:"rulings" as const,options:options.map(({key,name,missing,target})=>({key,name,missing,target})),

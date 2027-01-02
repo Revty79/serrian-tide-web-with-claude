@@ -107,4 +107,6 @@ export type IncomingEffectResolution = {
   explanation: string[];
   /** Whole-body damage where armor protects some parts more than others. Null waits for the G.O.D. */
   parts?: { poolKey: string; name: string; damage: number | null }[];
+  /** Whole-body damage: what each worn piece took out of it, where it took the most. */
+  absorbed?: Record<string, number>;
 };

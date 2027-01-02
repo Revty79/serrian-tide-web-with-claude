@@ -30,6 +30,7 @@ import {
 import {
   readCharacterEquipmentStateInTransaction,
 } from "@/features/items/equipment-state-service";
+import { BROKEN } from "@/features/durability/rules";
 import {
   resolveCharacterWeaponGovernanceInTransaction,
 } from "@/features/items/character-weapon-governance-service";
@@ -427,6 +428,7 @@ async function buildAuthoritativeSnapshot(
     const equipped = equipment?.wieldedWeapons.find((entry) => (
       entry.itemId === draft.weaponItemId && entry.instanceId === draft.sourceInstanceId
     )) ?? null;
+    if (equipped?.durability?.broken) throw new Error(`${equipped.itemName} is broken. ${BROKEN}`);
     const [ownedPreparationSource] = firearmPreparation ? await tx.select({
       itemId: campaignCharacterItemInstance.itemId,
       instanceId: campaignCharacterItemInstance.id,

@@ -4,7 +4,7 @@ import {sql} from "drizzle-orm";
 import {changeFormInFight,readFormChoicesInFight} from "@/features/forms/form-runtime-service";
 import {reaches,verbs} from "@/features/tabletop-interaction/access";
 import {carryOut,handOver,pile,versions,witness} from "@/features/tabletop-interaction/commands";
-import {carries,deposit,free,leave,letFall,pack,type Carried} from "@/features/tabletop-interaction/inventory";
+import {carries,deposit,free,lay,leave,letFall,pack,type Carried} from "@/features/tabletop-interaction/inventory";
 import {coinage,inCoins,trade} from "@/features/tabletop-interaction/market";
 import {covers,type Target} from "@/features/tabletop-interaction/model";
 import {interactions,save} from "@/features/tabletop-interaction/records";
@@ -54,6 +54,20 @@ async function around(tx:Tx,c:Context,b:Battle,a:Actor){
     return t;
   };
   return {data,revision,who,near,beside,find,where:place&&a.at?{...a.at,map:place.field.map,pin:place.field.pin}:undefined};
+}
+
+/** Arrows and bolts lie where they were shot at, for anyone to pick up. Without room for them there they are back with whoever shot them. */
+export async function scatter(tx:Tx,c:Context,b:Battle,target:number,arrows:Parameters<typeof lay>[3][]):Promise<boolean>{
+  const spot=[target,arrows[0].character].map(id=>b.actors.find(a=>a.id===id)).find(a=>a&&(!b.field||a.at));
+  if(!spot)return false;
+  const {data,revision,where}=await around(tx,c,b,spot),prior=versions(data),at=(t?:Target["where"])=>t&&[t.map,t.pin,t.x,t.y].join();
+  let pileHere=data.targets.find(t=>t.type==="ground"&&t.name===pile().name&&t.visibility==="public"&&t.take&&t.open&&!t.locked&&at(t.where)===at(where));
+  if(pileHere)pileHere.version++;
+  else if(data.targets.length<300)data.targets.push(pileHere=pile(where));
+  else return false;
+  for(const arrow of arrows)await lay(tx,c,pileHere,arrow);
+  await witness(tx,c,data,prior);await save(tx,c,revision,data);
+  return true;
 }
 
 /** What a merchant sells from a shelf. Animals and services are for when nobody is fighting. */

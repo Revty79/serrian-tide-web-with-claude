@@ -12,6 +12,8 @@ import { getItemChargeDisplay } from "@/features/items/item-ownership";
 import type { ActiveEffectsView } from "@/features/active-state/active-effects";
 import { getItemUseActivatability } from "@/features/items/item-use";
 import { readyOwnedWeaponAction, setInstanceEquipmentStateAction, setStackEquipmentRoleAction } from "./equipment-state-actions";
+import { durabilityText } from "@/features/durability/rules";
+import { DurabilityControl } from "./durability-control";
 import { OwnerInventoryControl } from "./owner-inventory-control";
 import { ItemUseDialog } from "./item-use-dialog";
 
@@ -74,6 +76,7 @@ export function OwnedEquipmentList({ locations, aggregate, draft, equipment, dis
       const saved = row.key.startsWith("stack-") || row.instanceId !== null;
       const persisted = aggregate.itemInstances.find(item => item.id === row.instanceId);
       const chargeDisplay = persisted && (definition?.powerResource || definition?.runtimeProfile.useMode === "charges") ? getItemChargeDisplay({ currentCharges: persisted.currentCharges, maximumCharges: definition.powerResource?.maximumCharges ?? definition.runtimeProfile.maximumCharges }) : null;
+      const worn = (copy ?? stack)?.durability;
       const damage = definition?.equipmentGroup === "weapon" ? getCharacterWeaponDamageSummary(definition, draft.attributes) : null;
       return <article key={row.key} className="character-owned-equipment__row">
         <div className="flex items-center gap-3">
@@ -81,6 +84,7 @@ export function OwnedEquipmentList({ locations, aggregate, draft, equipment, dis
           <div className="min-w-0">
             <strong>{name}</strong><small>{row.instanceId !== null ? `Copy #${row.instanceId}` : `${row.quantity} owned`}{chargeDisplay ? ` · ${chargeDisplay.label}` : ""}</small>
             {chargeDisplay?.exceedsCurrentMaximum ? <small>Above current template maximum; saved charges preserved.</small> : null}
+            {worn ? <small>Durability {durabilityText(worn)}{stack && stack.ownedQuantity > 1 ? " each" : ""}</small> : null}
             {stack ? <small>{EQUIPMENT_STATES.map(state => [state, stackQuantity(stack, state)] as const).filter(([, quantity]) => quantity > 0).map(([state, quantity]) => `${quantity} ${state}`).join(" · ")}</small> : null}
           </div>
         </div>
@@ -90,6 +94,7 @@ export function OwnedEquipmentList({ locations, aggregate, draft, equipment, dis
             {EQUIPMENT_STATES.map(state => <option key={state} value={state}>{state[0].toUpperCase() + state.slice(1)}</option>)}
           </select></label> : null}
           {definition && activation?.executable && saved ? <ItemUseDialog sourceCharacterId={aggregate.character.id} itemId={row.itemId} itemInstanceId={row.instanceId} itemName={name} activationLabel={definition.runtimeProfile.activationLabel} disabled={useDisabled || busy || locations.busy} onComplete={onUseComplete} /> : null}
+          {aggregate.sheetAccess?.canAccessPrivateGod && worn && (copy || stack) ? <DurabilityControl key={`${row.key}:${worn.left}`} characterId={aggregate.character.id} itemId={row.itemId} instanceId={row.instanceId} name={name} durability={worn} disabled={ownerDisabled || busy || locations.busy} onComplete={onUseComplete} /> : null}
           {aggregate.sheetAccess?.canAccessPrivateGod && saved ? <OwnerInventoryControl characterId={aggregate.character.id} version={aggregate.profile.commerceVersion ?? 0} disabled={ownerDisabled || busy || locations.busy} remove={{ itemId: row.itemId, name, instanceId: row.instanceId, charges: chargeDisplay?.label, states: stack ? EQUIPMENT_STATES.map(state => ({ state, quantity: stackQuantity(stack, state) })).filter(entry => entry.quantity > 0) : [{ state: copy?.state ?? "inactive", quantity: row.quantity }] }} onComplete={onUseComplete} /> : null}
         </div>
         <InventoryLocationControl locations={locations} itemId={row.itemId} instanceId={row.instanceId} saved={saved} disabled={disabled || busy} />
@@ -107,7 +112,6 @@ export function OwnedEquipmentList({ locations, aggregate, draft, equipment, dis
             {definition.handedness ? <div><dt>Handedness</dt><dd>{definition.handedness}</dd></div> : null}
             {definition.armorDamageModifiers ? <div><dt>Armor damage modifiers</dt><dd>{definition.armorDamageModifiers}</dd></div> : null}
             {definition.equipmentGroup === "armor" ? <>{definition.armorLayer ? <div><dt>Armor layer</dt><dd>{definition.armorLayer}</dd></div> : null}<div><dt>Coverage</dt><dd>{definition.coverage || "Not recorded"}</dd></div><div><dt>Base Soak</dt><dd>{definition.baseSoak ?? "Not recorded"}</dd></div></> : null}
-            {definition.durability !== null ? <div><dt>Durability</dt><dd>{definition.durability}</dd></div> : null}
           </dl> : null}
           {definition?.weaponRulesText || definition?.armorRulesText ? <p>{definition.weaponRulesText || definition.armorRulesText}</p> : null}
         </details>

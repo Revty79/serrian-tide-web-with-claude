@@ -9,6 +9,7 @@ import { firearmMagazineAttachment } from "@/db/magazine-schema";
 import { campaignCharacter, campaignCharacterProfile, campaignCharacterItem, campaignCharacterItemInstance, campaignCharacterItemEquipmentState, campaignInventoryItem } from "@/db/realm-schema";
 import { campaignCharacterFirearmState } from "@/db/tabletop-operations-schema";
 import { asRuling } from "@/features/tabletop-multiplayer/holds";
+import { setDurability } from "@/features/durability/wear-service";
 import { requireSession } from "@/lib/server-access";
 import { assertCharacterCombatWritableInTransaction } from "@/features/tabletop-operations/combat-freeze-service";
 import { publishCharacterStateInvalidationInTransaction } from "@/features/tabletop-operations/tabletop-live-events";
@@ -49,6 +50,21 @@ export async function getOwnerGrantItems(characterId: number) {
     const target = await requireOwner(tx, characterId, session.user.id);
     return availableItems(tx, target.campaignId);
   });
+}
+
+/** What one of their weapons or pieces of armor has left, outside a fight: a repair, or a ruling. During a fight the G.O.D. does this at the table. */
+export async function setOwnedDurability({ characterId, itemId, instanceId, left, reason }: { characterId: number; itemId: number; instanceId: number | null; left: number; reason: string }) {
+  const { user } = await requireSession(), why = String(reason).trim();
+  if (![characterId, itemId, instanceId ?? 1].every(value => Number.isSafeInteger(value) && value > 0)) throw new Error("Choose something they own.");
+  if (!why || why.length > 600) throw new Error("Enter a reason for the record, up to 600 characters.");
+  await db.transaction(tx => asRuling(tx, [characterId], async () => {
+    await requireOwner(tx, characterId, user.id);
+    await assertCharacterCombatWritableInTransaction(tx, characterId);
+    await assertOutsideCombatEquipmentHandling(tx, characterId);
+    await requireOwner(tx, characterId, user.id, true);
+    await setDurability(tx, { characterId, itemId, instanceId, left, reason: why, userId: user.id, encounterId: null });
+    await publishCharacterStateInvalidationInTransaction(tx, characterId);
+  }));
 }
 
 /** A locked monotonic inventory version makes repeats fail closed without a new receipt schema. */
@@ -96,7 +112,6 @@ export async function adjustOwnerInventoryInTransaction(tx: Transaction, userId:
       const powerResource = definition.maximumCharges === null ? null : { maximumCharges: definition.maximumCharges };
       const strategy = getItemOwnershipStrategy(runtime, exact, powerResource);
       const [stack] = await tx.select().from(campaignCharacterItem).where(and(eq(campaignCharacterItem.characterId, command.characterId), eq(campaignCharacterItem.itemId, command.itemId))).for("update");
-      const [copy] = await tx.select({ id: campaignCharacterItemInstance.id }).from(campaignCharacterItemInstance).where(and(eq(campaignCharacterItemInstance.characterId, command.characterId), eq(campaignCharacterItemInstance.itemId, command.itemId), isNull(campaignCharacterItemInstance.retiredAt))).limit(1);
       if (strategy === "instance") {
         if (stack && !exact) throw new Error("Existing ownership uses a different tracking rule. Resolve it before granting more copies.");
         const charges = getStartingItemInstanceCharges(runtime, exact, powerResource);
@@ -105,7 +120,6 @@ export async function adjustOwnerInventoryInTransaction(tx: Transaction, userId:
           await tx.insert(campaignCharacterItemInstance).values(Array.from({ length: Math.min(remaining, 500) }, () => ({ characterId: command.characterId, itemId: command.itemId, currentCharges: charges, unitCostCredits: 0 })));
         }
       } else {
-        if (copy) throw new Error("Existing ownership uses individual copies. Resolve it before granting a stack.");
         const quantity = (stack?.quantity ?? 0) + command.quantity;
         if (!Number.isSafeInteger(quantity) || quantity > 2147483647) throw new Error("The resulting owned quantity is too large.");
         // Existing weighted acquisition-cost convention: free copies add no purchase cost.

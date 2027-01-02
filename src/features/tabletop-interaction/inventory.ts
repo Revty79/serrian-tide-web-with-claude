@@ -4,7 +4,7 @@ import {and,asc,isNull,eq,sql} from "drizzle-orm";
 import {item} from "@/db/item-schema";
 import {catalogVisibilityPredicate} from "@/features/catalog-visibility/catalog-query";
 import {campaignInventoryItem,campaignCharacterItem} from "@/db/realm-schema";
-import {inventoryCustodyEvent} from "@/db/inventory-access-schema";
+import {inventoryCustodyEvent,inventoryInstanceCustody,inventoryStackCustody} from "@/db/inventory-access-schema";
 import {handleInventoryInTransaction} from "@/features/items/inventory-custody-service";
 import {beginContainerMutation} from "@/features/items/inventory-containment-service";
 import {assertExactInventoryAvailable,assertLooseStackAvailable} from "@/features/items/inventory-access-service";
@@ -121,6 +121,22 @@ export async function leave(tx:Tx,c:Context,t:Target,character:number,fallen:{it
     sql`update inventory_stack_custody set note=${note(id)} where id=(select max(id) from inventory_stack_custody where quantity=${quantity} and ${mine})
       returning id as custody,(select name from items where id=${what}) as label`);
   t.lots.push({id,custody,character,item:what,instance,quantity,label});
+}
+/** What was shot lies here now. Arrows that are as good as new lie together. */
+export async function lay(tx:Tx,c:Context,t:Target,{character,item:what,instance,label,key}:{character:number;item:number;instance:number|null;label:string;key:string}){
+  ensure(c.session&&c.scene);
+  const same=instance?undefined:t.lots.find(l=>l.character===character&&l.item===what&&l.custody&&l.label===label),id=same?.id??randomUUID();
+  const place={sessionId:c.session,sceneId:c.scene,note:note(id),actorUserId:c.user};
+  if(same){
+    await one(tx,sql`update inventory_stack_custody set quantity=quantity+1,updated_at=now() where id=${same.custody} and quantity=${same.quantity} and note=${note(id)} returning id`);
+    same.quantity++;
+  }else{
+    let custody:number|null=null;
+    if(instance)await tx.insert(inventoryInstanceCustody).values({instanceId:instance,characterId:character,itemId:what,status:"dropped",...place});
+    else [{id:custody}]=await tx.insert(inventoryStackCustody).values({characterId:character,itemId:what,quantity:1,status:"dropped",...place}).returning({id:inventoryStackCustody.id});
+    t.lots.push({id,custody,character,item:what,instance,quantity:1,label});
+  }
+  await tx.insert(inventoryCustodyEvent).values({characterId:character,itemId:what,instanceId:instance,quantity:1,operation:"shot",previousStatus:"loaded",newStatus:"dropped",requestKey:key,evidence:{allocation:id},...place});
 }
 async function releaseTo(tx:Tx,c:Context,lot:Lot,quantity:number,version:number){
   const from=lot.character,to=c.player;ensure(to&&from!==to);

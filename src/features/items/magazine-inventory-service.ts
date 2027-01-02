@@ -14,8 +14,9 @@ import { canMutateActiveHealth, canReadActiveState } from "@/features/active-sta
 import { lockEquipmentStateCharacterInTransaction } from "./equipment-state-service";
 import { inventoryInstanceLocation } from "@/db/container-schema";
 import { assertLooseStackAvailable, readInventoryAccessInTransaction } from "./inventory-access-service";
-import { availableLooseQuantity, resolveInventoryAvailability } from "./inventory-access";
+import { resolveInventoryAvailability } from "./inventory-access";
 import { assertInstanceLooseInTransaction } from "./containment-ownership-service";
+import { ammunitionAtHand, loadWorn, unloadWorn } from "@/features/durability/ammunition";
 export type MagazineTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export type MagazineCommand = {
   formEquipmentReason?: string; characterId: number; instanceId: number; requestKey: string; operation: "fill" | "add" | "empty"; ammunitionItemId: number | null; rounds: number | null; expectedRounds: number; expectedAmmunitionItemId: number | null };
@@ -61,7 +62,12 @@ export async function readMagazineInventoryInTransaction(tx: MagazineTransaction
       .leftJoin(loose, and(eq(loose.itemId, item.id), eq(loose.characterId, characterId)))
       .where(eq(magazineAmmunition.magazineItemId, entry.itemId)).orderBy(asc(item.name));
     const availability = resolveInventoryAvailability(accessGraph, { instanceId: entry.instanceId });
-    magazines.push({ ...entry, availability, archived: !!entry.archived, ammunition: ammunition.map((ammo) => ({ ...ammo, archived: !!ammo.archived, quantity: availableLooseQuantity(accessGraph, ammo.id) })) });
+    const stocked = [];
+    for (const ammo of ammunition) {
+      const { loose: fresh, worn } = await ammunitionAtHand(tx, characterId, ammo.id);
+      stocked.push({ ...ammo, archived: !!ammo.archived, quantity: fresh + worn.length });
+    }
+    magazines.push({ ...entry, availability, archived: !!entry.archived, ammunition: stocked });
   }
   return { characterId, canManage, combatActive: await combatActive(tx, characterId), magazines };
 }
@@ -91,6 +97,10 @@ export async function handleMagazineInTransaction(tx: MagazineTransaction, userI
   let loadedRounds = owned.loadedRounds, ammunitionItemId = owned.loadedAmmunitionItemId, unitCost = owned.loadedAmmunitionUnitCostCredits;
   const ammoId = command.operation === "empty" ? ammunitionItemId : command.ammunitionItemId;
   if (!ammoId && (command.operation !== "empty" || loadedRounds > 0)) throw new Error("Select a compatible ammunition type.");
+  if (ammoId && command.operation !== "empty") {
+    const rounds = command.operation === "fill" ? model.capacity - loadedRounds : command.rounds!;
+    if (Number.isSafeInteger(rounds)) await loadWorn(tx, { characterId: command.characterId, itemId: ammoId, rounds, into: owned.id, holds: loadedRounds });
+  }
   const [stack] = ammoId ? await tx.select().from(loose).where(and(eq(loose.characterId, command.characterId), eq(loose.itemId, ammoId))).for("update") : [];
   let transferred = 0;
   if (command.operation === "empty") {
@@ -100,6 +110,7 @@ export async function handleMagazineInTransaction(tx: MagazineTransaction, userI
       const cost = ((stack?.quantity ?? 0) * (stack?.unitCostCredits ?? 0) + transferred * unitCost) / quantity;
       await tx.insert(loose).values({ characterId: command.characterId, itemId: ammoId, quantity, unitCostCredits: cost })
         .onConflictDoUpdate({ target: [loose.characterId, loose.itemId], set: { quantity, unitCostCredits: cost } });
+      await unloadWorn(tx, { characterId: command.characterId, itemId: ammoId, from: owned.id, holds: transferred });
     }
     loadedRounds = 0; ammunitionItemId = null; unitCost = 0;
   } else {

@@ -96,6 +96,8 @@ export type CampaignAdminDraft = {
   assignedFatePoints: number | null;
   fatePointShare: FateSetup["fatePointShare"];
   fatePointRounding: FateSetup["fatePointRounding"];
+  /** Whether weapons and armor wear out in fights. */
+  gearWears: boolean;
   allowedSystems: CampaignSystem[];
   skillExclusions: CampaignSkillExclusion[];
   skillConflicts: CampaignSkillConflict[];
@@ -254,6 +256,7 @@ export async function getCampaignAdmin(campaignId: number): Promise<CampaignAdmi
     assignedFatePoints: core.assignedFatePoints,
     fatePointShare: core.fatePointShare,
     fatePointRounding: core.fatePointRounding,
+    gearWears: core.gearWears,
     allowedSystems: getEffectiveCampaignSystems(
       systems.map(({ system }) => system),
       {
@@ -462,6 +465,7 @@ export async function saveCampaignAdmin(input: CampaignAdminDraft): Promise<Camp
       startingCreditAmount: nonNegative(input.startingCreditAmount, "Starting Credits"),
       currencySystem: input.currencySystem,
       ...fate,
+      gearWears: input.gearWears !== false,
       legacyDerivedAbilityCompatibilityResolved: true,
       updatedAt: new Date(),
     }).where(eq(campaign.id, input.id));

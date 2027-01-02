@@ -165,6 +165,6 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   const standing=mine?.owner===c.user?{ordinary:mine.ordinary,reaction:mine.reaction}:undefined;
   const automation=viewer||aside?undefined:{revision:saved!.revision,settings:control.settings,actors:control.actors,
     permissions:Object.entries(control.standing).map(([id,s])=>({id:Number(id),ordinary:s.ordinary,reaction:s.reaction}))};
-  return {kind:"battle" as const,token:b.token,falls:await falls(tx,b,viewer),rolls:aside?[]:await fightRolls(tx,c,b,viewer),standing,automation,costs,asks,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),held:held(b,viewer),setup:viewer||aside?undefined:await setup(tx,c),events,aside,elsewhere:others,...active};
+  return {kind:"battle" as const,token:b.token,strains:viewer?undefined:b.strains,falls:await falls(tx,b,viewer),rolls:aside?[]:await fightRolls(tx,c,b,viewer),standing,automation,costs,asks,distances,injuries,responses,outcomes,going:going(b).filter(w=>active.participants.some(p=>p.id===w.caster)),held:held(b,viewer),setup:viewer||aside?undefined:await setup(tx,c),events,aside,elsewhere:others,...active};
 }
 export type BattleView=Awaited<ReturnType<typeof viewBattle>>;

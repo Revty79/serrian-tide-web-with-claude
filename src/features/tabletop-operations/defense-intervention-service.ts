@@ -40,6 +40,7 @@ import {
 import { loadCharacterDerivedAbilitiesInTransaction } from "@/features/derived-abilities/character-derived-ability-service";
 import { lockActiveItemRootInTransaction } from "@/features/items/active-item-root-service";
 import { readCharacterEquipmentStateInTransaction } from "@/features/items/equipment-state-service";
+import { BROKEN } from "@/features/durability/rules";
 import {
   loadCharacterSkillLineageInputInTransaction,
   resolveCharacterWeaponGovernanceInTransaction,
@@ -524,6 +525,7 @@ async function buildSourceAndCost(
     const instanceId = optionalPositiveId(input.instanceId, "Defending Item instance");
     const weapon = equipment.wieldedWeapons.find((candidate) => candidate.itemId === itemId && candidate.instanceId === instanceId);
     if (!weapon) throw new Error("Parry or Block requires an exact currently wielded owned Item.");
+    if (weapon.durability?.broken) throw new Error(`${weapon.itemName} is broken. ${BROKEN}`);
     const formEquipment = await assertFormEquipmentUseInTransaction(tx, loaded.opportunity.responderCharacterId,
       await readFormEquipmentApprovalInTransaction(tx, context.encounterId, loaded.opportunity.responderCharacterId, "weapon", weapon.ownershipKey)
         ?? (isGod && godReason ? { userId: actor.userId, reason: godReason } : null));

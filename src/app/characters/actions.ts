@@ -136,7 +136,7 @@ import type {
 } from "@/features/derived-abilities/models";
 import {
   assertItemOwnershipStrategy,
-  assertNoStackInstanceOwnershipCollision,
+  assertOwnedItems,
   getOwnedItemPurchaseCost,
   getStartingItemInstanceCharges,
   getStartingStackUnitCost,
@@ -147,6 +147,7 @@ import {
   reconcileEquipmentAfterOwnershipMutationInTransaction,
   validateEquipmentOwnershipMutationInTransaction,
 } from "@/features/items/equipment-state-service";
+import { durability } from "@/features/durability/rules";
 import { readOverrideIdsForAllocationsInTransaction } from "@/features/items/weapon-governance-management-service";
 import {
   DEFAULT_ITEM_RUNTIME_PROFILE,
@@ -639,6 +640,8 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       category: item.category,
       isMagical: item.isMagical,
       currentCharges: campaignCharacterItemInstance.currentCharges,
+      maximumDurability: item.durability,
+      durabilityLost: campaignCharacterItemInstance.durabilityLost,
       unitCostCredits: campaignCharacterItemInstance.unitCostCredits,
       weight: item.weight,
       weightUnit: item.weightUnit,
@@ -836,6 +839,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       assignedFatePoints: campaign.assignedFatePoints,
       fatePointShare: campaign.fatePointShare,
       fatePointRounding: campaign.fatePointRounding,
+      gearWears: campaign.gearWears,
       legacyDerivedAbilityCompatibilityResolved:
         campaign.legacyDerivedAbilityCompatibilityResolved,
     }).from(campaignCharacter)
@@ -864,7 +868,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
     effectiveAllowedRaceRows.push({ id: selectedRace.race.id, name: `${selectedRace.race.name} (current historical Race)`, archivedAt: historicalRace.archivedAt });
   }
 
-  assertNoStackInstanceOwnershipCollision({
+  assertOwnedItems({
     definitions: authorizedRows.map((entry) => ({
       itemId: entry.id,
       runtimeProfile: readItemRuntimeProfile(entry),
@@ -1039,6 +1043,7 @@ export async function getCharacter(characterId: number, godMode = false): Promis
       category: entry.category,
       isMagical: entry.isMagical,
       currentCharges: validateCurrentItemCharges(entry.currentCharges),
+      durability: durability(entry.maximumDurability, entry.durabilityLost, core.gearWears),
       unitCostCredits: entry.unitCostCredits,
       weight: entry.weight,
       weightUnit: entry.weightUnit,
@@ -1243,6 +1248,7 @@ function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, go
       throw new Error("Archived Items cannot be added as new owned instances.");
     }
     assertItemOwnershipStrategy(authorized.runtimeProfile, "instance", authorized.name, {
+      existingCopy: entry.instanceId !== null,
       requiresExactInstance: authorized.isFirearm === true || authorized.isMagazine === true || authorized.isContainer === true || authorized.isCreatureVessel === true,
       powerResource: authorized.powerResource,
     });
@@ -1270,7 +1276,7 @@ function normalizeDraft(aggregate: CharacterAggregate, draft: CharacterDraft, go
     return entry;
   });
 
-  assertNoStackInstanceOwnershipCollision({
+  assertOwnedItems({
     definitions: aggregate.authorizedItems.map((entry) => ({
       itemId: entry.id,
       runtimeProfile: entry.runtimeProfile,

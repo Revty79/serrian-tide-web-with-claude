@@ -52,7 +52,7 @@ import {
 import { CHARACTER_ATTRIBUTE_KEYS } from "@/features/characters/models";
 import {
   assertItemOwnershipStrategy,
-  assertNoStackInstanceOwnershipCollision,
+  assertOwnedItems,
   getStartingItemInstanceCharges,
   planOwnedItemInstancePersistence,
   validateCurrentItemCharges,
@@ -80,6 +80,7 @@ import {
   type NpcBuildMode,
   type NpcOrigin,
 } from "@/features/npcs/npc-workflow";
+import { durability, type Durability } from "@/features/durability/rules";
 import { requireGodOrAdminAccessContext } from "@/lib/server-access";
 import { setCreatureOwnerInTransaction } from "@/features/creatures/creature-ownership-service";
 import { readCompanionMaximums } from "@/features/evolutions/evolution-execution-service";
@@ -109,6 +110,8 @@ export type CreatureNpcDraft = {
   itemInstances: Array<DraftOwnedItemInstance & {
     currentCharges: number;
     acquiredAt: string | null;
+    /** Read-only: what it has left. */
+    durability?: Durability | null;
   }>;
   authorizedItems: Array<{
     id: number;
@@ -718,6 +721,7 @@ export async function getCreatureNpc(characterId: number): Promise<CreatureNpcDr
       archivedAt: campaignCharacter.archivedAt,
       archiveReason: campaignCharacter.archiveReason,
       campaignName: campaign.name,
+      gearWears: campaign.gearWears,
     })
     .from(campaignCharacter)
     .innerJoin(campaign, eq(campaign.id, campaignCharacter.campaignId))
@@ -773,6 +777,8 @@ export async function getCreatureNpc(characterId: number): Promise<CreatureNpcDr
       id: campaignCharacterItemInstance.id,
       itemId: campaignCharacterItemInstance.itemId,
       currentCharges: campaignCharacterItemInstance.currentCharges,
+      maximumDurability: item.durability,
+      durabilityLost: campaignCharacterItemInstance.durabilityLost,
       unitCostCredits: campaignCharacterItemInstance.unitCostCredits,
       acquiredAt: campaignCharacterItemInstance.acquiredAt,
       runtimeUseMode: itemRuntimeProfile.useMode,
@@ -834,7 +840,7 @@ export async function getCreatureNpc(characterId: number): Promise<CreatureNpcDr
       .orderBy(asc(item.name)),
   ]);
 
-  assertNoStackInstanceOwnershipCollision({
+  assertOwnedItems({
     definitions: [
       ...ownedItems.map((entry) => ({ itemId: entry.itemId, runtimeProfile: readItemRuntimeProfile(entry), powerResource: entry.powerMaximumCharges === null ? null : { maximumCharges: entry.powerMaximumCharges }, requiresExactInstance: entry.isFirearm === true || entry.isMagazine === true || entry.isContainer === true || entry.isCreatureVessel === true })),
       ...ownedItemInstances.map((entry) => ({ itemId: entry.itemId, runtimeProfile: readItemRuntimeProfile(entry), powerResource: entry.powerMaximumCharges === null ? null : { maximumCharges: entry.powerMaximumCharges }, requiresExactInstance: entry.isFirearm === true || entry.isMagazine === true || entry.isContainer === true || entry.isCreatureVessel === true })),
@@ -868,6 +874,7 @@ export async function getCreatureNpc(characterId: number): Promise<CreatureNpcDr
       instanceId: entry.id,
       itemId: entry.itemId,
       currentCharges: validateCurrentItemCharges(entry.currentCharges),
+      durability: durability(entry.maximumDurability, entry.durabilityLost, core.gearWears),
       unitCostCredits: entry.unitCostCredits,
       acquiredAt: entry.acquiredAt.toISOString(),
     })),
@@ -1002,6 +1009,7 @@ export async function saveCreatureNpc(input: CreatureNpcDraft): Promise<Creature
     const source = authorizedById.get(entry.itemId);
     if (!source) throw new Error("Creature NPC Item instances must use Campaign-authorized Items.");
     assertItemOwnershipStrategy(source.runtimeProfile, "instance", source.name, {
+      existingCopy: entry.instanceId !== null,
       requiresExactInstance: source.isFirearm === true || source.isMagazine === true || source.isContainer === true || source.isCreatureVessel === true,
       powerResource: source.powerResource,
     });
@@ -1031,7 +1039,7 @@ export async function saveCreatureNpc(input: CreatureNpcDraft): Promise<Creature
     }
     return entry;
   });
-  assertNoStackInstanceOwnershipCollision({
+  assertOwnedItems({
     definitions: current.authorizedItems.map((entry) => ({ itemId: entry.id, runtimeProfile: entry.runtimeProfile, powerResource: entry.powerResource, requiresExactInstance: entry.isFirearm === true || entry.isMagazine === true || entry.isContainer === true || entry.isCreatureVessel === true })),
     stacks: items,
     instances: itemInstances,

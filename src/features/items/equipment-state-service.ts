@@ -60,6 +60,7 @@ import { decodeMechanicalEffect, planMechanicalEffect } from "@/features/mechani
 import { requireSession } from "@/lib/server-access";
 import { lockActiveItemRootInTransaction } from "./active-item-root-service";
 import { validateContainmentOwnershipMutationInTransaction } from "./containment-ownership-service";
+import { durability } from "@/features/durability/rules";
 import { assertInstanceCanBeWornInTransaction, assertStackCanBeWornInTransaction } from "./inventory-physical-service";
 import { assertExactInventoryAvailable, assertLooseStackAvailable, readInventoryAccessInTransaction } from "./inventory-access-service";
 import { resolveInventoryAvailability, type InventoryAccessGraph } from "./inventory-access";
@@ -109,7 +110,10 @@ export type EquipmentStateMutationResult = {
 };
 
 type OwnedEquipmentSnapshot = {
+  /** Whether gear wears out in this Campaign. */
+  wears: boolean;
   stacks: Array<{
+    maximumDurability: number | null;
     itemId: number;
     itemName: string;
     equipmentGroup: string;
@@ -122,6 +126,8 @@ type OwnedEquipmentSnapshot = {
     itemName: string;
     equipmentGroup: string;
     currentCharges: number;
+    maximumDurability: number | null;
+    durabilityLost: number;
     state: EquipmentState;
   }>;
   activeStackQuantities: Map<number, Partial<Record<ActiveEquipmentState, number>>>;
@@ -163,6 +169,7 @@ async function loadOwnedEquipmentInTransaction(
       itemName: item.name,
       equipmentGroup: item.equipmentGroup,
       ownedQuantity: campaignCharacterItem.quantity,
+      maximumDurability: item.durability,
     }).from(campaignCharacterItem)
       .innerJoin(item, eq(item.id, campaignCharacterItem.itemId))
       .where(and(eq(campaignCharacterItem.characterId, characterId), eq(item.catalogScope, "equipment")))
@@ -182,6 +189,8 @@ async function loadOwnedEquipmentInTransaction(
       currentCharges: campaignCharacterItemInstance.currentCharges,
       isMagazine: sql<boolean>`exists(select 1 from magazine_profiles where magazine_profiles.item_id = ${item.id})`,
       state: campaignCharacterItemInstance.equipmentState,
+      maximumDurability: item.durability,
+      durabilityLost: campaignCharacterItemInstance.durabilityLost,
     }).from(campaignCharacterItemInstance)
       .innerJoin(item, eq(item.id, campaignCharacterItemInstance.itemId))
       .where(and(
@@ -199,7 +208,9 @@ async function loadOwnedEquipmentInTransaction(
     states[row.state as ActiveEquipmentState] = row.quantity;
     activeStackQuantities.set(row.itemId, states);
   }
+  const [rule] = await tx.select({ wears: campaign.gearWears }).from(campaignCharacter).innerJoin(campaign, eq(campaign.id, campaignCharacter.campaignId)).where(eq(campaignCharacter.id, characterId));
   return {
+    wears: rule?.wears ?? true,
     stacks: stacks.map((row) => ({
       ...row,
       equipmentGroup: row.equipmentGroup ?? "general",
@@ -464,12 +475,16 @@ export async function readCharacterEquipmentStateInTransaction(
       : []
   ));
 
+  // Several of a kind are told apart by their number.
+  const copyName = ({ itemId, itemName, instanceId }: { itemId: number; itemName: string; instanceId: number }) =>
+    snapshot.instances.filter(entry => entry.itemId === itemId).length + (snapshot.stacks.find(entry => entry.itemId === itemId)?.ownedQuantity ?? 0) > 1 ? `${itemName} · Copy #${instanceId}` : itemName;
   const wornArmor = [
     ...snapshot.stacks.flatMap((entry) => {
       const activeQuantity = snapshot.activeStackQuantities.get(entry.itemId)?.worn ?? 0;
       const profile = armorByItem.get(entry.itemId);
       return activeQuantity > 0 && profile ? [{
         ownershipKey: `stack:${entry.itemId}`,
+        durability: durability(entry.maximumDurability, 0, snapshot.wears),
         instanceId: null,
         itemId: entry.itemId,
         itemName: entry.itemName,
@@ -486,9 +501,10 @@ export async function readCharacterEquipmentStateInTransaction(
       const profile = entry.state === "worn" ? armorByItem.get(entry.itemId) : null;
       return profile ? [{
         ownershipKey: `instance:${entry.instanceId}`,
+        durability: durability(entry.maximumDurability, entry.durabilityLost, snapshot.wears),
         instanceId: entry.instanceId,
         itemId: entry.itemId,
-        itemName: `${entry.itemName} · Copy #${entry.instanceId}`,
+        itemName: copyName(entry),
         activeQuantity: 1,
         baseSoak: profile.baseSoak,
         coverage: profile.coverage,
@@ -505,6 +521,7 @@ export async function readCharacterEquipmentStateInTransaction(
       const profile = weaponByItem.get(entry.itemId);
       return activeQuantity > 0 && profile ? [{
         ownershipKey: `stack:${entry.itemId}`,
+        durability: durability(entry.maximumDurability, 0, snapshot.wears),
         instanceId: null,
         itemId: entry.itemId,
         itemName: entry.itemName,
@@ -522,9 +539,10 @@ export async function readCharacterEquipmentStateInTransaction(
       const profile = entry.state === "wielded" ? weaponByItem.get(entry.itemId) : null;
       return profile ? [{
         ownershipKey: `instance:${entry.instanceId}`,
+        durability: durability(entry.maximumDurability, entry.durabilityLost, snapshot.wears),
         instanceId: entry.instanceId,
         itemId: entry.itemId,
-        itemName: `${entry.itemName} · Copy #${entry.instanceId}`,
+        itemName: copyName(entry),
         activeQuantity: 1,
         weaponType: profile.weaponType,
         handedness: profile.handedness,
@@ -543,13 +561,14 @@ export async function readCharacterEquipmentStateInTransaction(
       const activeQuantity = getActiveStackQuantity(active);
       return {
         ...entry,
+        durability: durability(entry.maximumDurability, 0, snapshot.wears),
         equippedQuantity: active.equipped ?? 0,
         wornQuantity: active.worn ?? 0,
         wieldedQuantity: active.wielded ?? 0,
         inactiveQuantity: getInactiveStackQuantity(entry.ownedQuantity, activeQuantity),
       };
     }),
-    instances: snapshot.instances,
+    instances: snapshot.instances.map(entry => ({ ...entry, durability: durability(entry.maximumDurability, entry.durabilityLost, snapshot.wears) })),
     wornArmor: wornArmor.filter(operational),
     wieldedWeapons: wieldedWeapons.filter(operational),
     activeManualPassives,

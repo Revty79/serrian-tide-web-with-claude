@@ -6,13 +6,14 @@ import { campaignCharacter, campaignCharacterItemInstance as copy, campaignChara
 import { campaignCharacterFirearmState as stateTable, campaignCharacterFirearmEvent } from "@/db/tabletop-operations-schema";
 import { firearmMagazineAttachment } from "@/db/magazine-schema";
 import { inventoryInstanceLocation } from "@/db/container-schema";
-import { assertExactInventoryAvailable, readInventoryAccessInTransaction } from "./inventory-access-service";
+import { assertExactInventoryAvailable, assertLooseStackAvailable, readInventoryAccessInTransaction } from "./inventory-access-service";
 import { resolveInventoryAvailability } from "./inventory-access";
 import { assertInstanceLooseInTransaction } from "./containment-ownership-service";
 import { readMagazineInventoryInTransaction, assertOutsideCombatEquipmentHandling } from "./magazine-inventory-service";
 import { readCompatibleMagazineCopies, readEffectiveFirearmState, swapFirearmMagazine } from "./firearm-magazine-service";
 import { lockEquipmentStateCharacterInTransaction } from "./equipment-state-service";
 import { AMMUNITION_WEAPON_TYPES } from "./firearm-classification";
+import { loadWorn, unloadWorn } from "@/features/durability/ammunition";
 import { initializeFirearmStateInTransaction } from "@/features/tabletop-operations/firearm-readiness-service";
 import { planFirearmAmmunitionTransition } from "@/features/tabletop-operations/firearm-readiness";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -70,15 +71,18 @@ export async function prepareCharacterFirearm(tx: Tx, userId: string, command: {
     if (!ammunitionItemId) throw new Error("Set the weapon's exact Ammunition Item before loading, or choose a firearm with rounds to unload.");
     const [ammo] = await tx.select({ id: weaponProfile.id }).from(weaponProfile).where(and(eq(weaponProfile.itemId, ammunitionItemId), sql`lower(trim(${weaponProfile.profileRecordType})) = 'ammunition'`));
     if (!ammo) throw new Error("This ammunition needs its supported Ammunition Profile in Heavens → Items.");
+    if (command.operation === "load" && Number.isSafeInteger(command.rounds)) await loadWorn(tx, { characterId: command.characterId, itemId: ammunitionItemId, rounds: command.rounds!, into: state.itemInstanceId, holds: state.loadedRounds });
     const [stock] = await tx.select().from(loose).where(and(eq(loose.characterId, command.characterId), eq(loose.itemId, ammunitionItemId))).for("update");
     const transition = planFirearmAmmunitionTransition({ operation: command.operation === "unload" ? "unload" : state.loadedRounds ? "reload" : "load",
       loadedRounds: state.loadedRounds, inventoryRounds: stock?.quantity ?? 0, capacityRounds: profile.capacityRounds ?? state.capacityRounds, requestedRounds: command.rounds,
       disposition: command.operation === "unload" ? "retain" : "none", loadedAmmunitionItemId: state.loadedAmmunitionItemId,
       requestedAmmunitionItemId: command.operation === "unload" ? null : ammunitionItemId, canonicalAmmunitionItemId: profile.ammunitionItemId });
+    if (command.operation === "load") await assertLooseStackAvailable(tx, command.characterId, ammunitionItemId, command.rounds!);
     const unitCost = command.operation === "unload" ? ((stock?.quantity ?? 0) * (stock?.unitCostCredits ?? 0) + state.loadedRounds * (state.loadedAmmunitionUnitCostCredits ?? 0)) / transition.inventoryRounds : stock!.unitCostCredits;
     if (!transition.inventoryRounds) await tx.delete(loose).where(and(eq(loose.characterId, command.characterId), eq(loose.itemId, ammunitionItemId)));
     else await tx.insert(loose).values({ characterId: command.characterId, itemId: ammunitionItemId, quantity: transition.inventoryRounds, unitCostCredits: unitCost })
       .onConflictDoUpdate({ target: [loose.characterId, loose.itemId], set: { quantity: transition.inventoryRounds, unitCostCredits: unitCost } });
+    if (command.operation === "unload") await unloadWorn(tx, { characterId: command.characterId, itemId: ammunitionItemId, from: state.itemInstanceId, holds: state.loadedRounds });
     await tx.update(stateTable).set({ capacityRounds: profile.capacityRounds ?? state.capacityRounds, capacitySource: profile.capacityRounds === null ? state.capacitySource : "canonical",
       loadedRounds: transition.loadedRounds, loadedAmmunitionItemId: transition.loadedRounds ? ammunitionItemId : null,
       loadedAmmunitionProfileId: transition.loadedRounds ? ammo.id : null, loadedAmmunitionUnitCostCredits: transition.loadedRounds

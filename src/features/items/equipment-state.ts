@@ -2,6 +2,7 @@ import {
   validateMechanicalEffect,
   type MechanicalEffect,
 } from "@/features/mechanical-effects";
+import type { Durability } from "@/features/durability/rules";
 import type { ResolvedFirearmFiringMode } from "./firearm-timing";
 
 export const EQUIPMENT_STATES = ["inactive", "equipped", "worn", "wielded"] as const;
@@ -27,6 +28,8 @@ export type StackEquipmentState = {
   wornQuantity: number;
   wieldedQuantity: number;
   inactiveQuantity: number;
+  /** What each piece of a stack has. One that wears becomes a copy of its own. */
+  durability?: Durability | null;
 };
 
 export type InstanceEquipmentState = {
@@ -37,6 +40,7 @@ export type InstanceEquipmentState = {
   equipmentGroup: string;
   currentCharges: number;
   state: EquipmentState;
+  durability?: Durability | null;
 };
 
 export type WornArmorRuntimeContext = {
@@ -51,6 +55,7 @@ export type WornArmorRuntimeContext = {
   armorType: string;
   armorLayer: string;
   rulesText: string;
+  durability?: Durability | null;
 };
 
 export type WieldedWeaponRuntimeContext = {
@@ -61,6 +66,7 @@ export type WieldedWeaponRuntimeContext = {
   activeQuantity: number;
   weaponType: string;
   handedness: string;
+  durability?: Durability | null;
   damage: string;
   damageType: string;
   authoredDamage: string;

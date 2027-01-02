@@ -23,6 +23,7 @@ import {site} from "./admission";
 import {areas} from "./magic";
 import {sizeKey,stance} from "./landing";
 import {ruleCondition,syncConditions} from "./conditions";
+import {wearAfter} from "./wear";
 import {actor,recognized,landingAreas,mayHaveEnded,ready,release,unresolved,waits,type Battle,type Entry,type Work} from "./state";
 import {describeDelay,reached} from "./delay";
 import {throwing} from "@/features/tabletop-multiplayer/dice";
@@ -120,7 +121,7 @@ export function endSpell(b:Battle,order:Extract<Order,{op:"endSpell"}>):Entry[]{
   w.settled=true;
   return [{summary:actor(b,w.actor).name+" · "+w.label+" · has ended",actors:[w.actor],personal:secret,evidence:order}];
 }
-async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promise<Entry>{
+async function report(tx:Tx,c:Context,b:Battle,w:Work,status:string,reason?:string):Promise<Entry[]>{
   const result=w.plan&&await effects(tx,b,w.plan);
   const plan=w.plan;
   const done=status==="applied"||status==="declined";
@@ -143,9 +144,10 @@ async function report(tx:Tx,b:Battle,w:Work,status:string,reason?:string):Promis
       where m.roll_id=r.id and m.kind='correction' order by m.id desc limit 1),r.result_total) as result,r.label from campaign_session_roll r
     where r.encounter_id=${b.encounter} and r.pending_action_id=${w.id} order by r.id`);
   const secret=w.stage==="waiting";
-  return {summary:actor(b,w.actor).name+" · "+w.label+" · "+(secret?"cast. It goes off "+describeDelay(w.until!,b.engine.runtime.roundNumber)+".":!done?"G.O.D. review needed":
+  return [{summary:actor(b,w.actor).name+" · "+w.label+" · "+(secret?"cast. It goes off "+describeDelay(w.until!,b.engine.runtime.roundNumber)+".":!done?"G.O.D. review needed":
     (result||[]).some(e=>e.backlash)?"failed, and struck back at its caster":status),
-    personal:secret,actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}};
+    personal:secret,actors:[w.actor],evidence:{review:w.review,declaration:w.declaration,plan,result,rolls,status,reason}},
+    ...done&&plan?await wearAfter(tx,c,b,plan):[]];
 }
 export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"resolve"|"incoming"|"ruleDefense"|"ruleAway"|"ruleEffect"|"ruleHit"|"revive"|"backlash"}>){
   ensure(!c.player);
@@ -219,7 +221,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     w.rounds=order.rounds;
     const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_effect_plan where id=${w.plan}`);
     logs.push(...order.people.map(id=>({summary:actor(b,id).name+" · back to life with "+e.revival!.health+" Health"+(order.rounds?", for "+order.rounds+(order.rounds===1?" Round":" Rounds"):""),
-      actors:[id],evidence:{order},private:actor(b,id).hidden})),await report(tx,b,w,row.status,order.reason));
+      actors:[id],evidence:{order},private:actor(b,id).hidden})),...await report(tx,c,b,w,row.status,order.reason));
   }else if(order.op==="backlash"){
     const w=due.find(w=>w.id===order.work);
     const e=w?.plan&&(await effects(tx,b,w.plan)).find(e=>e.id===order.effect&&e.backlash&&e.manual&&e.waiting);
@@ -238,14 +240,14 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason);
     await resolveManualActionEffectInTransaction(tx,ctx,god,w.plan,e.id,does.join(", "),order.reason);
     const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_effect_plan where id=${w.plan}`);
-    logs.push(await report(tx,b,w,row.status,order.reason),{summary:a.name+" · Backlash: "+does.join(", ")+".",actors:[a.id],evidence:order,private:a.hidden});
+    logs.push(...await report(tx,c,b,w,row.status,order.reason),{summary:a.name+" · Backlash: "+does.join(", ")+".",actors:[a.id],evidence:order,private:a.hidden});
     if(order.out&&!a.unable)logs.push(...await ruleCondition(tx,c,b,{op:"condition",actor:a.id,status:"incapacitated",treatment:"zero",reason:order.reason}));
   }else if(order.op==="ruleEffect"){
     const w=due.find(w=>w.id===order.work);
     ensure(w&&w.plan&&w.declaration);
     if(order.decision==="decline"){
       await declineActionEffectPlanInTransaction(tx,ctx,god,w.plan,order.reason);
-      logs.push(await report(tx,b,w,"declined",order.reason));
+      logs.push(...await report(tx,c,b,w,"declined",order.reason));
     }else if(order.decision==="record"){
       // One part, or everything the G.O.D. carries out at the table. What the site can do itself comes first.
       ensure(!order.effect||order.outcome,"Write down what happened.");
@@ -253,9 +255,9 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       const parts=order.effect?[order.effect]:failed?[]:(await effects(tx,b,w.plan)).filter(e=>e.manual&&e.waiting&&!e.choice).map(e=>e.id);
       for(const id of parts)await resolveManualActionEffectInTransaction(tx,ctx,god,w.plan,id,order.outcome??order.reason,order.reason);
       const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_effect_plan where id=${w.plan}`);
-      logs.push(await report(tx,b,w,row.status,order.reason));
+      logs.push(...await report(tx,c,b,w,row.status,order.reason));
     }else{
-      logs.push(await report(tx,b,w,await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason),order.reason));
+      logs.push(...await report(tx,c,b,w,await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason),order.reason));
     }
   }else{
     const s=due.some(w=>!w.plan&&landingAreas(b,w).length)&&b.field?await site(tx,c,b.field):undefined;
@@ -349,7 +351,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
         if(missed.length)await withholdActionEffectsInTransaction(tx,ctx,god,w.plan,missed.map(t=>t.id),
           missed.map(t=>t.reason).join(" ").slice(0,600));
         const result=await applyRoutineCombatConsequencesInTransaction(tx,ctx,god,w.declaration!,w.plan);
-        logs.push(await report(tx,b,w,result.status));
+        logs.push(...await report(tx,c,b,w,result.status));
       }
       for(const w of due.filter(w=>w.shot&&w.aim)){
         const a=actor(b,w.actor);

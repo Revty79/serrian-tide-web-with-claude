@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   assertItemOwnershipStrategy,
-  assertNoStackInstanceOwnershipCollision,
+  assertOwnedItems,
   createDraftOwnedItemInstances,
   getItemChargeDisplay,
   getItemOwnershipStrategy,
@@ -44,7 +44,7 @@ test("firearm copies receive exact instance identity without inventing charges",
   assert.equal(getStartingItemInstanceCharges(ordinary, true), 0);
   assert.doesNotThrow(() => assertItemOwnershipStrategy(ordinary, "instance", "Firearm", { requiresExactInstance: true }));
   assert.doesNotThrow(() => assertItemOwnershipStrategy(ordinary, "stack", "Legacy firearm", { requiresExactInstance: true, allowLegacyExactStack: true }));
-  assert.doesNotThrow(() => assertNoStackInstanceOwnershipCollision({
+  assert.doesNotThrow(() => assertOwnedItems({
     definitions: [{ itemId: 41, runtimeProfile: ordinary, requiresExactInstance: true }],
     stacks: [{ itemId: 41, quantity: 1 }],
     instances: [{ itemId: 41 }],
@@ -81,7 +81,7 @@ test("Power Charge Pools create exact instances even when legacy Item Use is dis
   });
   assert.equal(getStartingItemInstanceCharges(profile("none"), false, { maximumCharges: 12 }), 12);
   assert.equal(instances.length, 1);
-  assert.throws(() => assertNoStackInstanceOwnershipCollision({
+  assert.throws(() => assertOwnedItems({
     definitions: [{ itemId: 42, runtimeProfile: profile("none"), powerResource: { maximumCharges: 12 } }],
     stacks: [{ itemId: 42, quantity: 1 }],
     instances: [],
@@ -125,13 +125,21 @@ test("an unrelated save produces no instance persistence work", () => {
   });
 });
 
-test("stack and instance invariants reject the wrong ownership path and collisions", () => {
+test("one piece of an ordinary Item that wore out is a copy next to its stack, and nobody makes such a copy themselves", () => {
+  const ordinary = profile("none");
+  assert.doesNotThrow(() => assertOwnedItems({ definitions: [{ itemId: 7, runtimeProfile: ordinary }], stacks: [{ itemId: 7, quantity: 2 }], instances: [{ itemId: 7 }] }));
+  assert.doesNotThrow(() => assertItemOwnershipStrategy(ordinary, "instance", "Sword", { existingCopy: true }));
+  assert.throws(() => assertItemOwnershipStrategy(ordinary, "instance", "Sword"), /stack-owned/);
+  assert.throws(() => assertOwnedItems({ definitions: [], stacks: [], instances: [{ itemId: 7 }] }), /missing its runtime definition/);
+});
+
+test("stack and instance invariants reject the wrong ownership path", () => {
   const charged = profile("charges", 10);
   const ordinary = profile("none");
   assert.throws(() => assertItemOwnershipStrategy(charged, "stack"), /individual owned instances/);
   assert.doesNotThrow(() => assertItemOwnershipStrategy(ordinary, "stack"));
   assert.throws(
-    () => assertNoStackInstanceOwnershipCollision({
+    () => assertOwnedItems({
       definitions: [{ itemId: 40, runtimeProfile: charged }],
       stacks: [{ itemId: 40, quantity: 2 }],
       instances: [],

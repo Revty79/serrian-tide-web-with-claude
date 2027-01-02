@@ -1120,6 +1120,7 @@ export function evaluateCharacterReadiness(
       }
       try {
         assertItemOwnershipStrategy(source.runtimeProfile, "instance", source.name, {
+          existingCopy: !!existing,
           requiresExactInstance: source.isFirearm === true || source.isMagazine === true || source.isContainer === true || source.isCreatureVessel === true,
           powerResource: source.powerResource,
         });

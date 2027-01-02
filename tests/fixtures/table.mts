@@ -173,6 +173,8 @@ export async function openTable(database: string) {
         } else if (b.engine.pendingActions.find(a => a.id === work.id)?.status === "completed") {
           await table.order({ op: "resolve" });
           const now = (await table.battle()).work.find(w => w.id === work.id);
+          // After a critical failure the G.O.D. says how it goes on.
+          for (const reaction of now?.defense ?? []) await table.order({ op: "ruleDefense", work: work.id, reaction, success: false, reason: "It goes on" });
           // A good Block costs the attacker more Initiative first.
           if (now && !now.plan && !now.settled) continue;
           if (now?.plan && !now.settled) await table.order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" });

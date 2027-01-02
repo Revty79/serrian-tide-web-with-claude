@@ -27,7 +27,7 @@ test("tabletop data stays brief and places Derived Abilities in front status; am
   const data = tabletopPdfFixture();
   const [front, back] = buildTabletopPdfPages(data, ["Character Front", "Skills Back"]);
   assert.equal(front.quick[1], "Blink Step 68%");
-  assert.equal(front.tables[3].rows[0][3], "60");
+  assert.equal(front.tables[3].rows[0][3], "1095/1100");
   assert.equal(front.tables[3].rows[0][6], "+2");
   assert.equal(front.tables[3].rows[0][2], "S/M/L 25/50/100 feet");
   assert.deepEqual(front.resources, [{ label: "Credits", value: "500" }]);

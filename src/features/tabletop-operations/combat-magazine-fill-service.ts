@@ -12,6 +12,7 @@ import { campaignSessionEncounterActionDeclaration as declaration, campaignSessi
 import { readMagazineInventoryInTransaction } from "@/features/items/magazine-inventory-service";
 import { lockEquipmentStateCharacterInTransaction } from "@/features/items/equipment-state-service";
 import { assertInstanceLooseInTransaction } from "@/features/items/containment-ownership-service";
+import { loadWorn } from "@/features/durability/ammunition";
 import { createActionDeclarationDraftInTransaction, lockActionDeclarationInTransaction, commitActionDeclarationInTransaction, assertActionChoiceAuthority, assertInstantPreparationOpportunity, type ActionDeclarationActor } from "./action-declaration-service";
 import { assertCombatWritableInTransaction } from "./combat-freeze-service";
 import { loadInitiativeEngineInTransaction, type RuntimeIntegrationTransaction as Tx, type OwnedEncounterRuntimeContext } from "./runtime-integration-service";
@@ -44,7 +45,6 @@ export async function startCombatMagazineFill(tx: Tx, context: OwnedEncounterRun
   if (selected.attachedWeaponInstanceId) throw new Error("Remove the magazine from its firearm before filling it.");
   await assertInstanceLooseInTransaction(tx, command.characterId, selected.instanceId, "Move this magazine to Loose before filling it.");
   const ammo = selected.ammunition.find((entry) => entry.id === command.ammunitionItemId && !entry.archived);
-  await assertLooseStackAvailable(tx, command.characterId, command.ammunitionItemId, command.rounds);
   if (!ammo || ammo.quantity < command.rounds) throw new Error("Choose compatible loose ammunition and an available number of rounds.");
   if (selected.loadedRounds > 0 && selected.ammunitionItemId !== command.ammunitionItemId) throw new Error("Choose the ammunition already in this magazine; mixed loads are not supported.");
   if (selected.loadedRounds + command.rounds > selected.capacity) throw new Error("These rounds exceed the magazine's capacity. Add fewer rounds.");
@@ -85,6 +85,7 @@ async function progressFill(tx: Tx, receiptId: number, spent: number, actionStat
     if (!selected || selected.attachedWeaponInstanceId || selected.loadedRounds !== request.initialRounds + result.roundsCompleted
       || selected.loadedRounds + inserted > selected.capacity || selected.loadedRounds > 0 && selected.ammunitionItemId !== request.ammunitionItemId) throw new Error("This magazine changed during filling. Interrupt the action and review its exact contents.");
     const [owned] = await tx.select().from(copy).where(eq(copy.id, request.instanceId)).for("update");
+    await loadWorn(tx, { characterId: request.characterId, itemId: request.ammunitionItemId, rounds: inserted, into: request.instanceId, holds: owned.loadedRounds });
     const [stock] = await tx.select().from(loose).where(and(eq(loose.characterId, request.characterId), eq(loose.itemId, request.ammunitionItemId))).for("update");
     await assertLooseStackAvailable(tx, request.characterId, request.ammunitionItemId, inserted);
     if (!stock || stock.quantity < inserted) throw new Error("The next magazine insertion needs more compatible loose ammunition. Restore those rounds or interrupt filling.");

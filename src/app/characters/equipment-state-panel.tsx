@@ -20,6 +20,8 @@ import {
   setStackEquipmentStateAction,
   readyOwnedWeaponAction,
 } from "./equipment-state-actions";
+import { durabilityText, type Durability } from "@/features/durability/rules";
+import { DurabilityControl } from "./durability-control";
 import "./equipment-state-panel.css";
 import { FirearmSetupPanel } from "./firearm-setup-panel";
 
@@ -30,6 +32,8 @@ type Props = {
   compact?: boolean;
   revision?: string;
   onPreparationChange?: () => void;
+  /** Given to the G.O.D., who can set what a piece has left. */
+  onDurabilityChange?: () => void | Promise<void>;
   onChange: (state: CharacterEquipmentStateView) => void;
   onActiveEffectsChange: (state: ActiveEffectsView) => void;
 };
@@ -38,7 +42,7 @@ function stateLabel(state: EquipmentState) {
   return state[0].toUpperCase() + state.slice(1);
 }
 
-export function EquipmentStatePanel({ state, disabled = false, includeEffectHistory = false, compact = false, revision = "", onPreparationChange, onChange, onActiveEffectsChange }: Props) {
+export function EquipmentStatePanel({ state, disabled = false, includeEffectHistory = false, compact = false, revision = "", onPreparationChange, onDurabilityChange, onChange, onActiveEffectsChange }: Props) {
   const live=useLive();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,13 +61,17 @@ export function EquipmentStatePanel({ state, disabled = false, includeEffectHist
   function changeStack(itemId: number, equipmentState: ActiveEquipmentState, quantity: number) {
     void run(() => setStackEquipmentStateAction({ characterId: state.characterId, itemId, state: equipmentState, quantity, includeEffectHistory }, live?.stamp));
   }
+  const wear = ({ itemId, itemName, durability }: { itemId: number; itemName: string; durability?: Durability | null }, instanceId: number | null) => durability ? <>
+    <small>Durability {durabilityText(durability)}</small>
+    {onDurabilityChange ? <DurabilityControl key={durability.left} characterId={state.characterId} itemId={itemId} instanceId={instanceId} name={itemName} durability={durability} disabled={disabled || busy} onComplete={onDurabilityChange} /> : null}
+  </> : null;
   return <section className={`equipment-state-panel${compact ? " equipment-state-panel--compact" : ""}`} aria-label="Equipment State">
     <header><div>{!compact ? <p>RUNTIME EQUIPMENT</p> : null}<h3>{compact ? "Wear & wield" : "Equipment State"}</h3></div>{!compact ? <span>State is explicit. No slots, attacks, or Initiative spending are inferred.</span> : null}</header>
     {error ? <p className="equipment-state-panel__error" role="alert">{error}</p> : null}
     {!state.stacks.length && !state.instances.length ? <p className="equipment-state-panel__empty">No owned Equipment is available for an active role.</p> : null}
     <div className="equipment-state-panel__owned">
       {state.stacks.map((entry) => <article key={`stack-${entry.itemId}`}>
-        <header><div><strong>{entry.itemName} ×{entry.ownedQuantity}</strong><span>{entry.equipmentGroup} · Stack-owned</span></div><b>Inactive: {entry.inactiveQuantity}</b></header>
+        <header><div><strong>{entry.itemName} ×{entry.ownedQuantity}</strong><span>{entry.equipmentGroup} · Stack-owned</span>{wear(entry, null)}</div><b>Inactive: {entry.inactiveQuantity}</b></header>
         {entry.equipmentGroup === "weapon" ? <button type="button" className="st-button" disabled={disabled || busy || entry.wieldedQuantity >= entry.ownedQuantity}
           aria-label={`Ready weapon ${entry.itemName}`} onClick={() => void run(() => readyOwnedWeaponAction({ characterId: state.characterId, itemId: entry.itemId, instanceId: null, wieldedQuantity: entry.wieldedQuantity + 1 }, live?.stamp))}>
           {entry.wieldedQuantity >= entry.ownedQuantity ? "Weapon wielded" : entry.wieldedQuantity > 0 ? "Ready another weapon" : "Ready weapon"}</button> : null}
@@ -73,7 +81,7 @@ export function EquipmentStatePanel({ state, disabled = false, includeEffectHist
         })}</div>
       </article>)}
       {state.instances.map((entry) => <article key={`instance-${entry.instanceId}`}>
-        <header><div><strong>{entry.itemName} · Copy #{entry.instanceId}</strong><span>{entry.equipmentGroup} · {entry.isMagazine ? "Magazine" : `${entry.currentCharges} Charges`}</span></div></header>
+        <header><div><strong>{entry.itemName} · Copy #{entry.instanceId}</strong><span>{[entry.equipmentGroup, entry.isMagazine ? "Magazine" : entry.currentCharges ? `${entry.currentCharges} Charges` : ""].filter(Boolean).join(" · ")}</span>{wear(entry, entry.instanceId)}</div></header>
         {entry.equipmentGroup === "weapon" && !entry.isMagazine ? <button type="button" className="st-button" disabled={disabled || busy || entry.state === "wielded"}
           aria-label={`Ready weapon ${entry.itemName} copy ${entry.instanceId}`} onClick={() => void run(() => readyOwnedWeaponAction({ characterId: state.characterId, itemId: entry.itemId, instanceId: entry.instanceId, wieldedQuantity: 1 }, live?.stamp))}>
           {entry.state === "wielded" ? "Weapon wielded" : "Ready weapon"}</button> : null}

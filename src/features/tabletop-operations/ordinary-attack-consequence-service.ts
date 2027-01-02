@@ -116,7 +116,7 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
       totalMaximumHp = health.anatomy.totalMaximumHp;
       if (sharedIncoming) { armor = 0; soak = 0; } else {
       const equipment = await readCharacterEquipmentStateInTransaction(tx, targetParticipantId);
-      const protection = equipment.wornArmor.filter(({ coveredLocationKeys }) => armorCoversLocation(coveredLocationKeys, { key: String(hitLocationNumber), name: locationName }));
+      const protection = equipment.wornArmor.filter(({ coveredLocationKeys, durability }) => !durability?.broken && armorCoversLocation(coveredLocationKeys, { key: String(hitLocationNumber), name: locationName }));
       const combined = layersCombine(protection);
       armor = combined && protection.every(({ baseSoak }) => baseSoak !== null) ? protection.reduce((sum, { baseSoak }) => sum + baseSoak!, 0) : null;
       const armorIds = protection.map(({ itemId }) => itemId);

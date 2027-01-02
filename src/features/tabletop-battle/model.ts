@@ -115,6 +115,9 @@ export const order=z.discriminatedUnion("op",[
     partly:z.number().min(0).max(1e9).optional(),reason}),
   // Without an amount, all their Health.
   z.strictObject({op:z.literal("mend"),actor:id,amount:z.number().gt(0).max(1e9).optional(),way:z.enum(["full-body","part","moves-on"]),part:z.string().max(256).optional(),reason}),
+  // What a critical failure cost the bow, crossbow or gun, and what a piece of gear has left.
+  z.strictObject({op:z.literal("strain"),id:z.string().min(1).max(60),amount:z.int().min(0).max(100000)}),
+  z.strictObject({op:z.literal("durability"),...change,item:positive,instance:positive.nullable(),left:z.int().min(0).max(100000)}),
   z.strictObject({op:z.literal("cure"),...change,poison:positive}),
   z.strictObject({op:z.literal("giveBack"),...change,use:positive}),
   z.strictObject({op:z.literal("affect"),...change,name:label,what:z.enum(lastingChanges),amount:z.int().min(-1000).max(1000).refine(x=>x!==0).optional(),

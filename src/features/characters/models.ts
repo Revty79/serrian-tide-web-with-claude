@@ -10,6 +10,7 @@ import type {
   CharacterDerivedAbilityStatus,
   DerivedAbilityDefinition,
 } from "@/features/derived-abilities/models";
+import type { Durability } from "@/features/durability/rules";
 import type { DraftOwnedItemInstance } from "@/features/items/item-ownership";
 import type { ItemRuntimeProfile } from "@/features/items/item-runtime";
 
@@ -155,6 +156,8 @@ export type CharacterOwnedItemInstance = {
   category: string;
   isMagical: boolean;
   currentCharges: number;
+  /** What it has left. */
+  durability?: Durability | null;
   unitCostCredits: number;
   weight: number | null;
   weightUnit: string;

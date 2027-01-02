@@ -19,6 +19,7 @@ import type {
   CharacterDraft,
   CharacterRaceAggregate,
 } from "./models";
+import { durability, durabilityText } from "@/features/durability/rules";
 import { getItemChargeDisplay } from "@/features/items/item-ownership";
 import { resolveCharacterDerivedAbilities } from "@/features/derived-abilities/character-derived-ability-resolver";
 import type {
@@ -290,6 +291,8 @@ export type PrintableCharacterOwnedItem = {
   item: CharacterAuthorizedItem | null;
   isWeapon: boolean;
   isArmor: boolean;
+  /** What is left of how much, or nothing for what never wears. */
+  durability: string;
 };
 
 export function getPrintableCharacterOwnedItems(
@@ -299,6 +302,7 @@ export function getPrintableCharacterOwnedItems(
   const itemMap = new Map(
     aggregate.authorizedItems.map((item) => [item.id, item]),
   );
+  const unworn = (item: CharacterAuthorizedItem | null) => { const piece = durability(item?.durability, 0); return piece ? durabilityText(piece) : ""; };
   const stacks = draft.items.map((owned) => {
     const item = itemMap.get(owned.itemId) ?? null;
     return {
@@ -310,6 +314,7 @@ export function getPrintableCharacterOwnedItems(
       isWeapon:
         item?.equipmentGroup === "weapon" || Boolean(item?.weaponType),
       isArmor: item?.equipmentGroup === "armor" || Boolean(item?.armorType),
+      durability: unworn(item),
     };
   });
   const instances = draft.itemInstances.map((instance, index) => {
@@ -325,7 +330,8 @@ export function getPrintableCharacterOwnedItems(
     return {
       rowKey: `instance:${instance.draftId}`,
       displayName: `${item?.name ?? persisted?.name ?? `Item ${instance.itemId}`} · ${copyLabel}`,
-      stateSummary: `${chargeDisplay.label}${chargeDisplay.exceedsCurrentMaximum ? " · Above current maximum" : ""}`,
+      stateSummary: persisted?.durability && !persisted.currentCharges && !item?.runtimeProfile.maximumCharges ? `Durability ${durabilityText(persisted.durability)}`
+        : `${chargeDisplay.label}${chargeDisplay.exceedsCurrentMaximum ? " · Above current maximum" : ""}`,
       owned: {
         itemId: instance.itemId,
         quantity: 1,
@@ -334,6 +340,7 @@ export function getPrintableCharacterOwnedItems(
       item,
       isWeapon: item?.equipmentGroup === "weapon" || Boolean(item?.weaponType),
       isArmor: item?.equipmentGroup === "armor" || Boolean(item?.armorType),
+      durability: persisted?.durability ? durabilityText(persisted.durability) : unworn(item),
     };
   });
   return [...stacks, ...instances];

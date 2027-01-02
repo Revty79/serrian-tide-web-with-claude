@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Based on | serrian-tide-website `6009dede`, December 31, 2026, its work through 11B. [Handoff](HANDOFF-11B.md) |
-| Database | One history in `drizzle/`: 398 tables |
+| Database | One history in `drizzle/`: 399 tables |
 | Tests | [Results](TEST-RESULTS.md) |
 | Open | [Next steps](NEXT-STEPS.md), [known issues](KNOWN-ISSUES.md) |
 
@@ -28,6 +28,8 @@
 15. **The fight rules of January 1, 2027.** Called shots, giving up, messages about who falls, walking and flying, a step while dodging, stepping in after a Hold, raising the dead, Spells and venom that act every Round, abilities with a limit, and setting a fight aside to play another Scene. Spells can wait for a moment, use components, strike back when they fail and depend on their surroundings. One Quintessence throws a roll again. While a Character is made, points run out and a Race's maximum holds, and a rolled Fate Point stays on record. [Rule by rule](rules/fight-rules-2027-01-01.md).
 16. **What a live fight could not do.** Healing Spells heal by themselves, in one part that moves on or in the whole body. Players may throw their own dice, and the G.O.D. corrects a roll that doesn't count yet. Falls and fires hurt, Health is given back, doors and things on the ground are within reach, people hand over and trade, and someone changes Form. One attack can hit several people, bare hands block, and several arrive at once. **Rest & rewards** lets everyone rest and hands out loot and money. [Gap by gap](rules/live-fight-gaps-2027-01-01.md).
 17. **Every card moves.** Cards in Convergence, The Realms, Worlds, Memberships and the other pages have their own pixel scenes now, like the dashboard. [How they are made](VISUAL-DESIGN.md#the-moving-pictures).
+18. **The owner's weapon sheet.** One button in Admin → System gives every weapon the sheet's numbers, without decimals, and weapons and armor five times the Durability. It makes a backup first and leaves what somebody changed since. Extra successes add damage to every single shot, and "Dodge rolls" can have a bonus of their own. [The sheet](rules/weapon-sheet-2027-01-01.md).
+19. **Weapons and armor wear out in fights,** and each Campaign can turn that off. What a blow, a parry or a shot costs is the owner's ruling; what worn armor absorbs hurts whoever bites or punches it. Something broken stays and waits for a repair, and the G.O.D. sets what a piece has left. Arrows and bolts can be picked up again. [The rule](rules/durability-2027-01-01.md).
 
 ## Continuing the work
 

@@ -56,6 +56,7 @@ import { getCharacterWeaponDamage } from "@/features/characters/character-sheet-
 import { resolveCharacterWeaponGovernanceInTransaction } from "@/features/items/character-weapon-governance-service";
 import type { CharacterWeaponOneActionOverride } from "@/features/items/character-weapon-governance";
 import { readCharacterEquipmentStateInTransaction } from "@/features/items/equipment-state-service";
+import { assertWhole } from "@/features/durability/wear-service";
 
 import {
   cancelActionDeclarationInTransaction,
@@ -466,6 +467,7 @@ async function loadFoundation(
   if (state.selectedFiringModeId !== positiveId(command.firingModeId, "Firing Mode")) {
     throw new Error("The selected Firing Mode does not match this exact firearm's authoritative runtime state.");
   }
+  await assertWhole(tx, state.itemInstanceId);
   const [owned] = await tx.select({
     equipmentState: campaignCharacterItemInstance.equipmentState,
     itemName: item.name,
@@ -1180,7 +1182,7 @@ async function persistentCharacterProtection(
   }
   const equipment = await readCharacterEquipmentStateInTransaction(tx, positiveId(preview.target.participantId, "Target Character"));
   const location = preview.target.anatomy?.hitLocations.find(({ result }) => result === hitLocationNumber);
-  const relevantArmor = equipment.wornArmor.filter(({ coveredLocationKeys }) => armorCoversLocation(coveredLocationKeys, { key: String(hitLocationNumber), name: location?.name ?? "" }));
+  const relevantArmor = equipment.wornArmor.filter(({ coveredLocationKeys, durability }) => !durability?.broken && armorCoversLocation(coveredLocationKeys, { key: String(hitLocationNumber), name: location?.name ?? "" }));
   const itemIds = [...new Set(relevantArmor.map(({ itemId }) => itemId))];
   const damageModifiers = itemIds.length ? await tx.select().from(itemArmorDamageModifier)
     .where(inArray(itemArmorDamageModifier.itemId, itemIds)).orderBy(asc(itemArmorDamageModifier.itemId), asc(itemArmorDamageModifier.sortOrder), asc(itemArmorDamageModifier.id)) : [];
@@ -1898,8 +1900,13 @@ async function fireFirearmAttackInternal(
   const damageRows: Array<Record<string, unknown>> = [];
   for (let index = 1; index <= allocation.initialBulletHits; index += 1) {
     const cancelledByReactionId = cancelledReactionIds[index - 1] ?? null;
+    const gross = { authoredBulletDamage: preview.authoredDamage.numeric, calledShot: attack.calledShotDeclared, deliveryKind: preview.delivery.kind, dexDamageModifier: preview.dexDamageModifier,
+      additionalSuccesses: roll.mechanicalSnapshot.resolution.additionalSuccesses, activeDamageModifier: preview.damageModifiers?.activeModifier ?? 0 };
     if (cancelledByReactionId !== null) {
+      // What it would have done is what the weapon or shield stopped.
+      const { grossDamage } = calculateFirearmBulletDamage({ ...gross, armor: 0, soak: 0, protectionSupported: true });
       bullets.push({
+        grossDamage,
         attackId: attack.id,
         encounterId: context.encounterId,
         sceneId: context.sceneId,
@@ -1918,12 +1925,7 @@ async function fireFirearmAttackInternal(
       continue;
     }
     const damage = calculateFirearmBulletDamage({
-      authoredBulletDamage: preview.authoredDamage.numeric,
-      calledShot: attack.calledShotDeclared,
-      deliveryKind: preview.delivery.kind,
-      dexDamageModifier: preview.dexDamageModifier,
-      additionalSuccesses: roll.mechanicalSnapshot.resolution.additionalSuccesses,
-      activeDamageModifier: preview.damageModifiers?.activeModifier ?? 0,
+      ...gross,
       armor: protection.armor,
       soak: protection.soak,
       protectionSupported: protection.supported && hitLocation !== null && Boolean(hitLocation.poolKey),
