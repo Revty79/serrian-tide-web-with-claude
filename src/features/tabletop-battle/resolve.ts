@@ -235,7 +235,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       does.push("their Mana is gone");
     }
     if(order.out)does.push("they pass out");
-    if(order.other)does.push(order.other);
+    if(order.other)does.push(order.other.replace(/\.$/,""));
     ensure(does.length,"Say what it does to them.");
     await confirmActionEffectRulingInTransaction(tx,ctx,god,w.plan,order.reason);
     await resolveManualActionEffectInTransaction(tx,ctx,god,w.plan,e.id,does.join(", "),order.reason);
