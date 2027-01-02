@@ -555,7 +555,7 @@ export function Outcomes({scope,refresh,table,grid}:Controls&{grid?:Grid}){
             <option value="">Choose</option>
             {o.effects.some(e=>e.manual&&e.waiting&&!e.choice)&&<option value="record">Apply them, and I do the rest by hand</option>}
             <option value="approve">Approve and apply</option>
-            {!o.effects.some(e=>e.status==="applied")&&<option value="decline">Decline this plan</option>}
+            {!o.effects.some(e=>e.status==="applied"||e.manual&&e.status==="approved")&&<option value="decline">Decline this plan</option>}
           </select></label><Reason/>
         </Task></details>}
     </div>)}
