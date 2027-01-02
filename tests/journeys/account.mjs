@@ -57,11 +57,11 @@ try {
   assert.equal((await guest.request.get("/api/members/anyone/portrait")).status(), 401);
   // Whoever forgot their password gets a link by email. It signs out every device and works once.
   const address = (await pool.query(`select email from "user" where username=$1`, [account.username])).rows[0].email, mails = () => readFileSync(".local/test-storage/mail.jsonl", "utf8").trim().split("\n").map(line => JSON.parse(line));
-  const ask = async email => { await guest.getByLabel("Email of your account").fill(email); await guest.getByRole("button", { name: "Email me a link" }).click(); await guest.getByText("If an account uses this address, a link is on its way.").waitFor(); };
-  await guest.goto("/login"); await guest.getByRole("link", { name: "Forgot your password?" }).click(); await guest.getByLabel("Recovery code").waitFor();
+  const ask = async email => { await guest.getByLabel("Email of your account", { exact: true }).fill(email); await guest.getByRole("button", { name: "Email me a link" }).click(); await guest.getByText("If an account uses this address, a link is on its way.").waitFor(); };
+  await guest.goto("/login"); await guest.getByRole("link", { name: "Forgot your password?" }).click(); await guest.getByLabel("Recovery code", { exact: true }).waitFor();
   await ask("nobody-here@example.test"); await ask(address); await shot(guest, "forgot-password");
   const [mail, ...others] = mails().filter(({ to }) => [address, "nobody-here@example.test"].includes(to[0])); assert.deepEqual([mail.to, others.length], [[address], 0]); const link = mail.text.match(/http\S+/)[0];
-  const choose = async password => { await guest.goto(link); await guest.getByLabel("New password", { exact: true }).fill(password); await guest.getByLabel("Confirm new password").fill(password); await guest.getByRole("button", { name: "Reset password" }).click(); };
+  const choose = async password => { await guest.goto(link); await guest.getByLabel("New password", { exact: true }).fill(password); await guest.getByLabel("Confirm new password", { exact: true }).fill(password); await guest.getByRole("button", { name: "Reset password" }).click(); };
   await choose("Synthetic-changed-2"); await guest.getByText("Your password has been reset.").waitFor();
   await away.goto("/access"); await away.waitForURL(/\/login/); await signIn(away, account, "Synthetic-changed-2"); await away.waitForURL(/\/access/);
   await choose("Synthetic-changed-3"); await guest.getByText("has already been used").waitFor();

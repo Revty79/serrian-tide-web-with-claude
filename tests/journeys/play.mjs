@@ -816,8 +816,8 @@ async function ends(god) {
   await panel(god).getByText(/^Round \d+/).first().waitFor(); await god.waitForTimeout(1000);
   if (await button(panel(god), "Resolve actions").count()) await resolves(god);
   if (await panel(god).locator("summary", { hasText: "End encounter" }).count()) await closing(god, "End encounter", "End combat");
-  const last = panel(god).locator("summary", { hasText: "Reconcile and return to exploration" });
-  for (let i = 0; i < 12; i++) { await onward.or(last).first().waitFor(); if (!await onward.count()) break; await onward.click(); await god.waitForTimeout(800); }
+  await panel(god).locator("summary", { hasText: "Reconcile and return to exploration" }).waitFor(); const rest = button(panel(god), "Resolve actions"), back = panel(god).locator("button", { hasText: "Resume exploration" });
+  for (let i = 0; i < 20 && !await back.isEnabled(); i++) { if (await rest.count()) await resolves(god); else if (await onward.count()) await onward.click(); await god.waitForTimeout(800); }
   await closing(god, "Reconcile and return to exploration", "Resume exploration"); await button(god, "Start a fight").first().waitFor({ timeout: 60000 });
 }
 step("a called shot, a Dodge with a step and a second roll, and an NPC gives up", async () => {

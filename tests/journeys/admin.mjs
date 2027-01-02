@@ -88,7 +88,8 @@ try {
   await elsewhere.page.getByLabel("New password", { exact: true }).fill(person.password); await elsewhere.page.getByLabel("Confirm new password").fill(person.password); await elsewhere.page.getByRole("button", { name: "Reset password" }).click();
   await elsewhere.page.getByText("Your password has been reset.").waitFor(); assert.deepEqual(elsewhere.problems, []);
   await signIn(member.page, person.username, person.password);
-  await owner.page.getByRole("textbox", { name: "Reason", exact: true }).fill("Testing suspension");
+  const why = button => owner.page.locator("form").filter({ has: owner.page.getByRole("button", { name: button }) }).getByLabel("Reason");
+  await why("Suspend account").fill("Testing suspension");
   await owner.page.getByRole("button", { name: "Suspend account" }).click();
   await owner.page.getByRole("button", { name: /^Yes/ }).click();
   await owner.page.getByRole("button", { name: "Restore account" }).waitFor();
@@ -99,7 +100,7 @@ try {
   await member.page.fill("#username", person.username); await member.page.fill("#password", person.password);
   await member.page.locator("form[method=post] button[type=submit]").click();
   await member.page.getByText("This account is suspended").waitFor();
-  await owner.page.getByRole("textbox", { name: "Reason", exact: true }).fill("Testing finished");
+  await why("Restore account").fill("Testing finished");
   await owner.page.getByRole("button", { name: "Restore account" }).click();
   await owner.page.getByRole("button", { name: "Suspend account" }).waitFor();
   await member.page.locator("form[method=post] button[type=submit]").click();
