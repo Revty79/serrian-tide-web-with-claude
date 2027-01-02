@@ -88,6 +88,8 @@ export async function depart(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"leave
   // The others stay sealed until everyone still here has chosen.
   if(b.responding){
     b.responding.remaining=b.responding.remaining.filter(id=>id!==a.id);
+    // Whoever left doesn't move out of a blow any more.
+    if(leaves)b.responding.dodgers=b.responding.dodgers?.filter(d=>d.actor!==a.id);
     if(b.responding.remaining.some(id=>!b.sealed.some(s=>s.actor===id)))return entries;
   }else if(!b.sealed.length||ordinary(b).length)return entries;
   if(b.sealed.length)return [...entries,...await reveal(tx,c,b)];

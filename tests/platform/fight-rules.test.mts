@@ -300,7 +300,7 @@ test("M2: a blow that stopped halfway follows whoever dodged it, and misses whoe
 test("M2: two who dodge at the same moment roll for the square they both want", async () => {
   const id = await character("Left", "ann"), other = await character("Right", "bob"), { dice } = await import("../fixtures/table.mjs");
   const both = async (...rolls: number[]) => {
-    await open(id, other); await table.map({ [id]: { x: 10, y: 10 }, [other]: { x: 12, y: 10 } });
+    const leaves = !rolls.length; await open(id, other); await table.map({ [id]: { x: 10, y: 10 }, [other]: { x: 12, y: 10 } });
     await start({ character: id, side: "ally" }, { character: other, side: "ally" }, { creature: horse, side: "enemy", at: { x: 9, y: 10 } }, { creature: horse, side: "enemy", at: { x: 13, y: 10 } });
     const beasts = (await battle()).actors.filter(({ id }) => id < 0).map(({ id }) => id), { ordinary } = await import("@/features/tabletop-battle/state");
     for (const one of [id, other]) await order({ op: "balance", actor: one, value: 20, reason: "Same moment" });
@@ -313,12 +313,15 @@ test("M2: two who dodge at the same moment roll for the square they both want", 
     await answer(id, answering[0], "ann");
     // Nobody sees where the first one goes until the other has answered too.
     assert.deepEqual(await place(id), [10, 10]);
+    if (leaves) await order({ op: "leave", actor: id, reason: "Called away" });
     await answer(other, answering[1], "bob");
     dice.length = 0;
     return [await place(id), await place(other)];
   };
   assert.deepEqual(await both(80, 30), [[11, 10], [12, 10]]);
   assert.deepEqual(await both(50, 50), [[10, 10], [12, 10]]);
+  // Someone who leaves the fight before the other has answered doesn't move any more, and takes no square.
+  assert.deepEqual(await both(), [[10, 10], [11, 10]]);
 });
 
 test("M3: whoever holds steps in with their own attack, and it lands before the slower one's", async () => {
