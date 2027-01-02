@@ -45,7 +45,9 @@ function Action({ctx,order,label,disabled}:{ctx:Controls;order:Order;label:strin
 function Explanation(){return <Prompt label="Reason for the record" name="reason" limit={600} required/>;}
 type Row={id:number;kind:"player"|"npc"|"creature";name:string;
   /** Where a player already stands on this map, they stay. */
-  standing?:boolean};
+  standing?:boolean;
+  /** More than one way to move. */
+  modes?:string[]};
 function key(row:Row){return row.kind+row.id;}
 function admission(row:Row,data:FormData,index:number):Entrant{
   const id=key(row),cell=index?id+"-"+index+"-":id;
@@ -83,7 +85,8 @@ function Choice({row,mapped,count,groups,matched}:{matched:boolean;row:Row;mappe
           <details><summary>Place the others yourself</summary>{Array.from({length:copies-1},(_,i)=>place(i+1))}</details></>}</>}
       <details><summary>Size, movement or missing statistics</summary>
         <div className="tb-line">{["width","height"].map(k=><label className="st-field" key={k}>{k}<input name={id+k} type="number" min={1} max={32} defaultValue={1} className="st-control"/></label>)}</div>
-        <label className="st-field">Movement mode<input name={id+"mode"} className="st-control" placeholder="First available"/></label>
+        {row.modes?<label className="st-field">How they move<select name={id+"mode"} className="st-control">{row.modes.map(mode=><option key={mode} value={mode}>{mode}</option>)}</select></label>:
+          <label className="st-field">Movement mode<input name={id+"mode"} className="st-control" placeholder="First available"/></label>}
         <p>Only if the saved statistics are incomplete, rule on both values for this encounter.</p>
         <div className="tb-line">{["dex","move"].map(k=><label className="st-field" key={k}>{k==="dex"?"Dexterity":"Movement"}<input name={id+k} type="number" step="any" min={0} className="st-control"/></label>)}</div>
         <label className="st-field">Ruling<input name={id+"why"} className="st-control"/></label>

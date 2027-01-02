@@ -23,7 +23,10 @@ import {otherModes} from "./modes";
 import {usually} from "./deeds";
 
 async function setup(tx:Tx,c:Context){
-  const creatures=(await listCreatureCatalogInTransaction(tx,c.user,c.campaign)).map(({id,name,size})=>({id,name,size}));
+  // How each of them can move, in the order they are written: someone who walks and flies arrives the way the G.O.D. says.
+  const modes=new Map((await rows<{id:number;modes:string[]}>(tx,sql`select creature_id id,array_agg(movement_mode order by sort_order,id) modes from creature_movement
+    where variant_id is null and movement_value>0 group by creature_id having count(*)>1`)).map(m=>[m.id,m.modes]));
+  const creatures=(await listCreatureCatalogInTransaction(tx,c.user,c.campaign)).map(({id,name,size})=>({id,name,size,modes:modes.get(id)}));
   const people=(await roster(tx,c,c.scene)).filter(m=>!m.npc).map(({id,name})=>({id,name}));
   const prepared=await rows<{id:number;title:string;characters:number[];creatures:number[]}>(tx,sql`select e.id,e.title,
     array(select character_id from campaign_session_encounter_participant p where p.encounter_id=e.id and p.character_id>0) as characters,

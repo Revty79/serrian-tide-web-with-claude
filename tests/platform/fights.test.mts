@@ -195,8 +195,11 @@ test("several arrive at once: the G.O.D. places the first, and the rest stand ar
   await open(ann, bob, sentry);
   const details = { creature: horse, quantity: 3, characters: [sentry], encounter: 1 };
   await insert("tabletop_preparation", { campaign_id: campaign, session_id: table.session, scene_id: table.scene, actor: "god", kind: "reinforcement", title: "Second wave", body: "", instructions: "", details });
+  await insert("creature_movement", { creature_id: slime, movement_mode: "Fly", movement_value: 4, sort_order: 9 });
   await start(ann, bob);
   const view = (await table.views())[0]; assert.ok(view?.kind === "battle");
+  // Whoever can move in more than one way arrives the way the G.O.D. picks.
+  const ways = (creature: number) => view.setup!.creatures.find(({ id }) => id === creature)!.modes; assert.equal(ways(horse), undefined); assert.equal(ways(slime)?.at(-1), "Fly"); assert.ok(ways(slime)!.length > 1);
   assert.deepEqual(view.setup!.groups.map(({ title, late, creature, quantity, characters }) => ({ title, late, creature, quantity, characters })), [{ title: "Second wave", late: true, creature: horse, quantity: 3, characters: [sentry] }]);
   // Without a map, and for the next Round.
   await order({ op: "join", people: [...wave(3), { character: sentry, side: "ally", hidden: false, width: 1, height: 1 }], nextRound: true, reason: "The gate gives way" });
