@@ -239,6 +239,7 @@ export const shopCommerceOperationKind = pgEnum("shop_commerce_operation_kind", 
   "accept-terms",
   "cancel-request",
   "give-money",
+  "hand-over-money",
   "character-balance-correction",
   "shop-balance-correction",
 ]);
@@ -267,6 +268,8 @@ export const shopMoneyEventKind = pgEnum("shop_money_event_kind", [
   "sale-shop-debit",
   "sale-character-credit",
   "grant-character-credit",
+  "gift-character-debit",
+  "gift-character-credit",
   "character-balance-correction",
   "shop-balance-correction",
 ]);
