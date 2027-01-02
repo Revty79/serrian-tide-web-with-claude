@@ -96,6 +96,15 @@ test("Attribute and exact Skill allocation identity are immutable snapshot data"
   assert.deepEqual(parseRollMechanicalSnapshot(buildRollMechanicalSnapshot(skill, 70, [], "original-roll"))?.governingSource, skill);
 });
 
+test("a Character made on a site that took over another one can roll: its own records have numbers above a million", () => {
+  const own: SkillGoverningSourceSnapshot = { kind: "skill", characterId: 1_000_010, allocationId: 1_000_052, skillId: 1_000_001, skillName: "Bell Lore", skillClassification: "standard", skillTier: 1,
+    skillPath: [{ allocationId: 1_000_052, skillId: 1_000_001, skillName: "Bell Lore", skillTier: 1 }], calculatedPercentage: 48, originalTarget: 48 };
+  assert.deepEqual(parseRollMechanicalSnapshot(buildRollMechanicalSnapshot(own, 70, [], "original-roll"))?.governingSource, own);
+  const asked = { governingSource: { kind: "skill", characterId: 1_000_010, allocationId: 1_000_052, calculatedPercentage: 48 }, modifiers: [] };
+  assert.equal((normalizeRollMechanicalRequest(asked)?.governingSource as { characterId: number }).characterId, 1_000_010);
+  for (const characterId of [0, -4, 1.5, "7", undefined]) assert.throws(() => normalizeRollMechanicalRequest({ ...asked, governingSource: { ...asked.governingSource, characterId } }), /stored positive identifier/);
+});
+
 test("browser mechanical input is normalized and cannot inject resolution output", () => {
   const normalized = normalizeRollMechanicalRequest({
     governingSource: { kind: "manual", label: "  G.O.D. target  ", originalTarget: 50 },

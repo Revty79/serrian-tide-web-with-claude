@@ -10,12 +10,13 @@ import {
 } from "./lib/database.mjs";
 import { importOfficialContent } from "./lib/content.mjs";
 import { inspectDatabase, updateDatabase } from "./lib/migrations.mjs";
+import { reserveLocalIds } from "./lib/transfer.mjs";
 
 export const TEMPLATE = TEST_PREFIX + "template";
 
 /** Changes with anything the official content is made from. */
 export function contentStamp() {
-  const hash = createHash("sha256");
+  const hash = createHash("sha256").update("own records count from a million");
   for (const folder of ["data", "tools/content"]) {
     const files = readdirSync(path.join(root, folder), { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => path.join(entry.parentPath, entry.name));
     for (const file of files.sort()) hash.update(path.relative(root, file).replaceAll("\\", "/")).update(readFileSync(file));
@@ -38,6 +39,9 @@ export async function ensureTemplate(base = loadEnvironment()) {
     const pool = await openWritable(url, { testOnly: true });
     try { await updateDatabase(pool); } finally { await pool.end(); }
     importOfficialContent(url);
+    // A site that took over another one counts its own new records from a million. The tests count like it, so a limit on IDs shows up here.
+    const own = await openWritable(url, { testOnly: true });
+    try { await reserveLocalIds(own, (await own.query("select tablename as name from pg_tables where schemaname='public'")).rows); } finally { await own.end(); }
     await withMaintenance(base, client => client.query(`comment on database "${TEMPLATE}" is '${stamp}'`));
   } catch (error) { await dropTestDatabase(base, TEMPLATE); throw error; }
   return TEMPLATE;

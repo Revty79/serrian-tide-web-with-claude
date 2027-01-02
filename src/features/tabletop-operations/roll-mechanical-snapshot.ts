@@ -125,10 +125,10 @@ function integer(value: unknown, label: string): number {
   return number;
 }
 
+/** A record's ID. On a site that took over another one, its own records start at 1,000,001, so the bound of a roll doesn't count here. */
 function positiveInteger(value: unknown, label: string): number {
-  const number = integer(value, label);
-  if (number <= 0) throw new Error(`${label} is not a stored positive identifier.`);
-  return number;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) throw new Error(`${label} is not a stored positive identifier.`);
+  return value;
 }
 
 function nonnegativeInteger(value: unknown, label: string): number {
