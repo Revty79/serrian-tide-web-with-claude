@@ -112,6 +112,13 @@
   color: var(--soft);
 }
 
+/* One way in above another. */
+.choice {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--edge);
+}
+
 .field label {
   display: block;
   font-size: 0.875rem;

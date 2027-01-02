@@ -8,8 +8,9 @@ import { db } from "@/db";
 import * as schema from "@/db/auth-schema";
 import { userRole } from "@/db/authorization-schema";
 import { memberProfile } from "@/db/administration-schema";
-import { finishPasswordRecovery, passwordResetIdentifier, PASSWORD_RESET_LIFETIME_SECONDS } from "@/features/authorization/password-recovery-service";
+import { emailPasswordResetLink, finishPasswordRecovery, passwordResetIdentifier, PASSWORD_LINK_LIFETIME_SECONDS } from "@/features/authorization/password-recovery-service";
 import { passwordRecovery } from "@/features/authorization/password-recovery-plugin";
+import { sendsEmail } from "@/platform/email";
 
 export const auth = betterAuth({
   // A callback extends Better Auth's base-URL trust instead of replacing it.
@@ -35,7 +36,11 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 8,
     maxPasswordLength: 128,
-    resetPasswordTokenExpiresIn: PASSWORD_RESET_LIFETIME_SECONDS,
+    resetPasswordTokenExpiresIn: PASSWORD_LINK_LIFETIME_SECONDS,
+    // The answer doesn't wait for the email. Neither its words nor its speed tell whether an account exists.
+    sendResetPassword: sendsEmail() ? async ({ user, token }) => {
+      void emailPasswordResetLink(user, token).catch((error) => console.error("A password email was not sent.", error));
+    } : undefined,
     revokeSessionsOnPasswordReset: true,
     onPasswordReset: async ({ user }) => finishPasswordRecovery(user.id),
   },
@@ -92,5 +97,5 @@ export const auth = betterAuth({
       immutableUsername: true,
     }),
   ],
-  rateLimit: { enabled: true },
+  rateLimit: { enabled: true, customRules: { "/request-password-reset": { window: 15 * 60, max: 5 } } },
 });

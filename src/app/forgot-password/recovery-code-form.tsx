@@ -46,7 +46,7 @@ export function RecoveryCodeForm() {
     <p className="text-sm text-slate-400">After using a code, you have ten minutes to set a new password. If you lose the reset page, use another saved code.</p>
     {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
     <button type="submit" className={styles.submit} disabled={pending}>{pending ? "Checking code..." : "Continue to reset password"}</button>
-    <p className="text-sm text-slate-400">Recovery codes must be saved in Profile before you forget your password. If you have no saved codes and cannot sign in, the server owner will need to help restore access.</p>
+    <p className="text-sm text-slate-400">Recovery codes must be saved in Profile before you forget your password. Without a saved code, an administrator can help you sign in again.</p>
     <p className="text-center"><Link href="/login" className={styles.link}>Return to sign in</Link></p>
   </CredentialForm>;
 }

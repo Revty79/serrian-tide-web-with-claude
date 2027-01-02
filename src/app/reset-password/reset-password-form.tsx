@@ -56,8 +56,8 @@ export function ResetPasswordForm({ token, invalidLink }: { token?: string; inva
   </div>;
 
   if (invalid) return <div className="mt-8 space-y-5 text-center">
-    <p role="alert" className="text-red-300">This reset link is missing, expired, or has already been used. Try another saved recovery code.</p>
-    <Link href="/forgot-password" className="st-button is-primary">Get help resetting your password</Link>
+    <p role="alert" className="text-red-300">This reset link is missing, expired, or has already been used. Ask for a new one, or use a saved recovery code.</p>
+    <Link href="/forgot-password" className="st-button is-primary">Try again</Link>
     <p><Link href="/login" className={styles.link}>Return to sign in</Link></p>
   </div>;
 
