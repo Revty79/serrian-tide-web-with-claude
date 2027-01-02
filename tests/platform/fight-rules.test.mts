@@ -372,6 +372,16 @@ test("M3: a player who holds goes before those whose turn it is, and the helper 
   await assert.rejects(order({ op: "choose", actor: other, pick: { source: "move", path: [{ x: 13, y: 10 }] } }, bob));
 });
 
+test("M3: someone whose Initiative was raised past the moment still defends themselves against whoever steps in", async () => {
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  const id = await character("Hastened", "ann", { CON: 60 }); await open(id); await start({ character: id, side: "enemy" }, { creature: horse, side: "ally" });
+  const beast = who(await battle(), "Horse").id, set = (actor: number, value: number) => order({ op: "balance", actor, value, reason: "Placed" });
+  await set(id, 12); await set(beast, 15); await order({ op: "step" }); await order({ op: "choose", actor: beast, pick: { source: "hold" } }); await order({ op: "step" });
+  await set(id, 59); await set(beast, 60); assert.equal((await battle()).engine.runtime.timelineInitiative, 12);
+  await order(await table.strike(beast, id));
+  assert.ok((await table.lands(beast, { [id]: "Dodge" }))[id].includes("Dodge"));
+});
+
 /** Someone dies right now. A Character has a wound to the head, and a Creature wounds all over. */
 const kill = async (actor: number) => order({ op: "poison", actor, name: "Venom", amount: actor < 0 ? 200 : 60, every: "combat-rounds", times: 1, first: "immediate", checked: true, reason: "A bad bite",
   location: actor < 0 ? undefined : (await health(actor)).anatomy.hitLocations.find(({ name }) => name === "Head")!.result });

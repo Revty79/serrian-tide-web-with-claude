@@ -381,11 +381,9 @@ test("deferred costs stack, settle into debt, and auto-settle when an action res
   assert.equal(participant(engine).deferredInitiativeCost, 0);
 });
 
-test("reaction gap detection respects start and completion boundaries", () => {
-  const pending = {
-    startTimelineInitiative: 35,
-    expectedCompletionInitiative: 27,
-  };
+test("an action crosses everyone down to the Initiative at which it is done", () => {
+  const pending = { expectedCompletionInitiative: 27 };
+  assert.equal(canParticipantReactToAction(pending, 40), true, "raised past its start meanwhile");
   assert.equal(canParticipantReactToAction(pending, 30), true);
   assert.equal(canParticipantReactToAction(pending, 35), true);
   assert.equal(canParticipantReactToAction(pending, 27), true);

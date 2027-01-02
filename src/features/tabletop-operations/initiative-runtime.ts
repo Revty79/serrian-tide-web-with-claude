@@ -349,13 +349,14 @@ export function getNextInitiativeTimelineEvent(state: InitiativeEngineState, sto
   return { kind: "pending-round-boundary", initiative: 0, actionIds: [...boundaryActionIds].sort((a, b) => a - b) };
 }
 
+/** An action crosses everyone who still has at least the Initiative at which it is done. Someone whose Initiative
+ * was raised meanwhile can have more than it began with, and is at its start like everyone else who is free. */
 export function canParticipantReactToAction(
-  action: Pick<PendingInitiativeActionState, "startTimelineInitiative" | "expectedCompletionInitiative">,
+  action: Pick<PendingInitiativeActionState, "expectedCompletionInitiative">,
   participantCurrentInitiative: number,
 ): boolean {
   finite(participantCurrentInitiative, "Participant Current Initiative");
-  return participantCurrentInitiative <= action.startTimelineInitiative
-    && participantCurrentInitiative >= action.expectedCompletionInitiative;
+  return participantCurrentInitiative >= action.expectedCompletionInitiative;
 }
 
 export function canHoldingParticipantIntervene(
