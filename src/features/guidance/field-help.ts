@@ -237,6 +237,7 @@ const campaign: Record<string, string> = {
   "Fate Method": "Given: every Character starts with the same number, set in Assigned Fate Points. Rolled: each Player rolls 1d10 once for their Character, and the site works out the result.",
   "Fate Roll": "Whether the whole 1d10 roll becomes Fate Points, or half of it.",
   "Fate Rounding": "Which way half of an odd roll goes. A 7 gives 4 rounded up, or 3 rounded down.",
+  "Weapons and Armor": "Whether weapons, armor and ammunition lose Durability in fights. At 0 a weapon is broken and armor stops nothing, until the G.O.D. repairs it. You can change this at any time. What is already lost stays recorded.",
   "Assigned Fate Points": "Enter the starting Fate amount when the selected Fate Method uses a fixed assignment.",
   "Currency System": "Choose the campaign's currency representation. Review denomination values when using a custom system; display names alone do not set exchange values.",
 };
