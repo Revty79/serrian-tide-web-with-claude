@@ -650,7 +650,7 @@ async function writeBite(damage: string, damageType: string, onHitEffects: objec
 }
 
 test("36, 37: one piece for each armor layer, and layers that go together protect together", async () => {
-  const id = await character("Knight", "ann"), { setStackEquipmentStateInTransaction } = await import("@/features/items/equipment-state-service");
+  const id = await character("Knight", "ann"), { setInstanceEquipmentStateInTransaction, setStackEquipmentStateInTransaction } = await import("@/features/items/equipment-state-service");
   // Three pieces for the torso, with the numbers of the owner's example.
   const [plate, shirt, spare] = await rows<{ id: number; name: string }>("select i.id, i.name from items i join armor_profiles a on a.item_id=i.id where a.coverage='Torso' order by i.id limit 3");
   await rows("delete from item_armor_damage_modifiers where item_id=any($1)", [[plate.id, shirt.id, spare.id]]);
@@ -673,8 +673,14 @@ test("36, 37: one piece for each armor layer, and layers that go together protec
     return await lost(id) - before;
   };
   const both = await hurt();
-  await wear(shirt, 0); const alone = await hurt();
-  await wear(plate, 0); const none = await hurt();
+  // What was hit is a piece of its own now, with its own Durability. It still fills its layer.
+  await assert.rejects(wear(shirt), /already covers the same part on the Padding layer/);
+  const takeOff = async (what: { id: number }) => {
+    const [{ id: instanceId }] = await rows<{ id: number }>("select id from campaign_character_item_instance where character_id=$1 and item_id=$2 and equipment_state='worn'", [id, what.id]);
+    await db.transaction(tx => setInstanceEquipmentStateInTransaction(tx, { characterId: id, instanceId, state: "inactive" }));
+  };
+  await takeOff(shirt); const alone = await hurt();
+  await takeOff(plate); const none = await hurt();
   assert.deepEqual([none - alone, none - both], [6, 8]);
 });
 

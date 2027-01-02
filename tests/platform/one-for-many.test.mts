@@ -131,8 +131,10 @@ test("A launcher's blast hits whoever the G.O.D. says, each with their own defen
   await choose(ann, use);
   const chest = (await health(near)).anatomy.hitLocations.find(({ name }) => name === "Chest")!.result; dice.push(90 + chest);
   assert.deepEqual(hit(await lands(ann, { [quick]: "Dodge" })), [near, quick, clad].sort()); dice.length = 0;
-  // The round does 4. The vest takes 1 of it.
-  assert.deepEqual([await hurt(near), await hurt(quick), await hurt(clad), await hurt(ann), await hurt(far)], [[["Torso", 4]], [], [["Torso", 3]], [["Torso", 4]], []], (await log()).join("\n"));
+  // The round does 4, and every extra success adds 1, for each of them. The vest takes 1 of it.
+  const [{ rolled, target }] = await rows<{ rolled: number; target: number }>("select result_total::int rolled, (mechanical_snapshot->'resolution'->>'finalTarget')::int target from campaign_session_roll where roller_character_id=$1 and purpose_kind='attack' order by id desc limit 1", [ann]);
+  const full = 4 + Math.floor((rolled - target) / 10); assert.ok(full > 4, `${rolled} against ${target}`);
+  assert.deepEqual([await hurt(near), await hurt(quick), await hurt(clad), await hurt(ann), await hurt(far)], [[["Torso", full]], [], [["Torso", full - 1]], [["Torso", full]], []], (await log()).join("\n"));
 });
 
 /** Time passes until this is done. Nobody answers it. */
