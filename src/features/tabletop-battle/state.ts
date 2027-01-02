@@ -9,6 +9,7 @@ import type {EachRound} from "@/features/spell-construction/each-round";
 import type {CastingTerms} from "@/features/spell-construction/casting-terms";
 import type {Spot} from "./area";
 import {reached,type Delay} from "./delay";
+import {Refusal} from "@/features/tabletop-session/refusal";
 import type {Entrant,Order,PickAction} from "./model";
 
 export type Actor={
@@ -129,8 +130,9 @@ export type Battle={
   allocated:number[];grants:Grant[];paused:boolean;ended:boolean;reconciled:boolean;
 };
 
+/** What the rules of a fight refuse. Whoever asked may read why. */
 export function requireRule(value:unknown,reason:string):asserts value {
-  if(!value)throw new Error(reason);
+  if(!value)throw new Refusal(reason);
 }
 export function recognized(a:Actor,observer?:Actor){
   return !a.hidden||!!observer?.player&&!!a.knownBy?.some(m=>m.id===observer.id&&m.owner===observer.player);
@@ -172,7 +174,7 @@ export function add(b:Battle,a:Actor,nextRound:boolean){
   }
 }
 export function boundary(b:Battle){
-  requireRule(!b.actors.some(a=>a.disposition!==undefined),"Resolve suspended actions first.");
+  requireRule(!b.actors.some(a=>a.disposition!==undefined),"Decide first whether each interrupted action goes on.");
   requireRule(nextEvent(b).kind!=="release","A delayed Spell goes off first.");
   b.engine=beginRound(b.engine,true);
   const waiting=b.actors.filter(a=>a.waiting);
@@ -268,7 +270,7 @@ export function settleFreeParticipants(b:Battle){
   }
 }
 export function finish(b:Battle){
-  requireRule(!b.sealed.length,"Complete the sealed decisions before ending combat.");
+  requireRule(!b.sealed.length,"Wait for the rest of the simultaneous choices before ending the fight.");
   b.ended=true;
   for(const a of b.actors){
     const span=b.engine.pendingActions.find(p=>p.actorCharacterId===a.id&&["active","interrupted"].includes(p.status));
@@ -285,12 +287,12 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"yield"|"return"|"
   let summary="";
   switch(cmd.op){
     case "balance":
-      requireRule(ready(a)&&Number.isFinite(cmd.value),"Only a capable participant can change Initiative.");
+      requireRule(ready(a)&&Number.isFinite(cmd.value),a.name+" can't act right now, so their Initiative stays as it is. "+(a.mayWake?"Wake them up first.":"End what stops them first."));
       b.engine=clock.setCurrentInitiative(b.engine,id,cmd.value);
       summary="Initiative corrected";
       break;
     case "freeze":{
-      requireRule(ready(a),"That participant cannot be suspended again.");
+      requireRule(ready(a),a.name+" already can't act.");
       const result=suspend(b.engine,id);
       b.engine=result.engine;
       const work=b.work.find(w=>w.id===result.action);
@@ -347,7 +349,7 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"yield"|"return"|"
       summary="Withdrew";
       break;
     case "return":
-      requireRule((a.absent||a.yielded)&&!a.unable,"Only a capable departed participant may return.");
+      requireRule((a.absent||a.yielded)&&!a.unable,a.name+(a.unable?" can't act yet, so they can't come back.":" is already in the fight."));
       delete a.absent;delete a.yielded;
       for(const w of b.work)if(w.away)w.away=w.away.filter(t=>t.id!==id);
       if(!a.frozen)b.engine=clock.setInitiativeParticipationStatus(b.engine,id,"active");
@@ -355,7 +357,7 @@ export function adjust(b:Battle,cmd:Extract<Order,{op:"leave"|"yield"|"return"|"
       break;
     case "reveal":
       requireRule(!a.player,"Player appearance follows the map.");
-      requireRule(a.hidden===cmd.visible,"That visibility change is already in effect.");
+      requireRule(a.hidden===cmd.visible,a.name+(a.hidden?" is already hidden.":" can already be seen."));
       a.hidden=!cmd.visible;delete a.knownBy;
       summary=a.hidden?"Concealed":"Revealed";
       break;

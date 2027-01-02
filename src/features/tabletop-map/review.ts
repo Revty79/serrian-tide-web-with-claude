@@ -3,7 +3,8 @@ import {z} from "zod";
 import {sql} from "drizzle-orm";
 import {db} from "@/db";
 import {requireSession} from "@/lib/server-access";
-import {authorize,ensure,one,Refusal} from "@/features/tabletop-session/authority";
+import {authorize,ensure,one} from "@/features/tabletop-session/authority";
+import {told} from "@/features/tabletop-session/refusal";
 import { loadPin } from "./records";
 import {approvedSource,entrances} from "./source";
 import {suggestEntry} from "./entry";
@@ -28,7 +29,6 @@ export async function reviewWorldMap(input:unknown){
         width:source.document.width,height:source.document.height};
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }catch(e){
-    return {ok:false as const,message:e instanceof Refusal?e.message:
-      "Couldn’t load this saved map. Check the map and its artwork permissions in Worlds, then try again."};
+    return {ok:false as const,message:told(e,"Couldn’t load this saved map. Check the map and its artwork permissions in Worlds, then try again.")};
   }
 }

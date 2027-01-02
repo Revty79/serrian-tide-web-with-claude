@@ -20,6 +20,7 @@ import { keepRoll, reroll } from "@/features/tabletop-multiplayer/reroll";
 import { guardPlay, held, onHold } from "@/features/tabletop-multiplayer/holds";
 import { bookmark } from "./chronicle";
 import { handOut, rest } from "./respite";
+import { inWords } from "./refusal";
 
 async function perform(tx:Tx,c:Context,a:Operation,art?:string):Promise<Result>{
   switch(a.kind){
@@ -83,7 +84,8 @@ export async function executeCommand(user:string,raw:unknown,file?:File){
     if(context.session&&context.status==="active"&&action.kind==="transfer")await requireExploration(tx,context.session);
     if(context.session&&context.scene&&["atlas","hazard","environment","interact"].includes(action.kind))await requireScene(tx,context.session,context.scene);
     if(context.player&&context.session&&!talk.has(action.kind))ensure(!await held(tx,context.session,context.player),onHold);
-    const result=await perform(tx,context,action,art);
+    const work=()=>perform(tx,context,action,art);
+    const result=await (mode==="owner"?inWords(work):work());
     await tx.execute(sql`insert into tabletop_receipt(campaign_id,actor,request,fingerprint,result)
       values(${scope.campaign},${user},${request},${fingerprint},${JSON.stringify(result)}::jsonb)`);
     return result;

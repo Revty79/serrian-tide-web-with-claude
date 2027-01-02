@@ -6,7 +6,8 @@ import {entries} from "./timeline";
 import {mayAct,recognized,type Battle} from "./state";
 import {requireSession} from "@/lib/server-access";
 import {envelope} from "@/features/tabletop-session/commands";
-import {authorize,ensure,one,rows,Refusal} from "@/features/tabletop-session/authority";
+import {authorize,ensure,one,rows} from "@/features/tabletop-session/authority";
+import {inWords,told} from "@/features/tabletop-session/refusal";
 import {endReview} from "./rewards";
 import {inspectRecords} from "./corrections";
 import {readWounds} from "./wounds";
@@ -30,7 +31,7 @@ export async function reviewAction(input:unknown){
   const {user}=await requireSession();
   try{
     const {token,records,wounds,rulings,spellKey,gear,deeds:other,actor:id,choice,opportunity,...scope}=query.parse(input);
-    return await db.transaction(async tx=>{
+    const look=()=>db.transaction(async tx=>{
       const c=await authorize(tx,{user:user.id,...scope},scope.player?"player":"owner",true);
       const b=(await current(tx,c,true))?.data;
       ensure(b&&b.token===token&&c.scene===b.scene&&c.status==="active"&&c.sceneStatus==="active"&&!b.reconciled);
@@ -96,8 +97,9 @@ export async function reviewAction(input:unknown){
       return {kind:"options" as const,options:options.map(({key,kind,ref,position,name,instanceId,rangeMode,modes,distanceUnit,handedness,unavailable,preparation,uses,blast})=>
         ({key,kind,position,grouped:kind==="spell"||ref.startsWith("item-power:"),name,instanceId,rangeMode,handedness,unavailable,uses,modes,distanceUnit,wide:blast||rangeMode==="aoe",preparation:preparation?{stock:preparation.stock,max:preparation.single}:undefined}))};
     });
+    return await (scope.player?look():inWords(look));
   }catch(error){
-    return {kind:"error" as const,message:error instanceof Refusal?error.message:"Unable to prepare this action. Review the active equipment, timing and check with the G.O.D."};
+    return {kind:"error" as const,message:told(error,"Unable to prepare this action. Review the active equipment, timing and check with the G.O.D.")};
   }
 }
 
@@ -106,7 +108,7 @@ export async function reviewNext(input:unknown){
   const {user}=await requireSession();
   try{
     const {revision,...scope}=preview.parse(input);
-    return await db.transaction(async tx=>{
+    return await inWords(()=>db.transaction(async tx=>{
       const c=await authorize(tx,{user:user.id,...scope},"owner",true);
       ensure(c.session);
       await guardPlay(tx,c.session,{session:c.session,revision:c.playRevision??0});
@@ -118,9 +120,9 @@ export async function reviewNext(input:unknown){
       if(p.kind==="wait")return p;
       const {kind,level,summary,fingerprint}=p;
       return {kind,level,summary,fingerprint,token:b.token};
-    });
+    }));
   }catch(error){
-    return {kind:"wait" as const,reason:error instanceof Refusal?error.message:"Review the current action, conditions and source manually."};
+    return {kind:"wait" as const,reason:told(error,"Review the current action, conditions and source manually.")};
   }
 }
 
@@ -128,14 +130,14 @@ export async function reviewEnd(input:unknown){
   const {user}=await requireSession();
   try{
     const {token,...scope}=envelope.pick({campaign:true,session:true,scene:true}).extend({token:z.uuid()}).strict().parse(input);
-    return await db.transaction(async tx=>{
+    return await inWords(()=>db.transaction(async tx=>{
       const c=await authorize(tx,{user:user.id,...scope},"owner",true);
       const b=(await current(tx,c,true))?.data;
       ensure(b&&b.token===token&&!b.reconciled&&c.scene===b.scene&&b.ended&&c.sceneStatus==="active"&&c.status==="active");
       return {kind:"review" as const,...await endReview(tx,c,b)};
-    });
+    }));
   }catch(error){
-    return {kind:"error" as const,message:error instanceof Refusal?error.message:"Check the encounter before reviewing rewards."};
+    return {kind:"error" as const,message:told(error,"Check the encounter before reviewing rewards.")};
   }
 }
 

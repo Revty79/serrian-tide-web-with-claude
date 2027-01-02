@@ -69,7 +69,7 @@ export function begin(b:Battle,orders:{request:Locked;choice:ReturnType<typeof v
       const action=ids?ids.shift():b.work.length+1;
       requireRule(action,"Missing action identity.");
       const option=b.offers.find(o=>o.id===choice.source);
-      requireRule(option||route||contest||mode,"An adjudicated action requires a current ruling.");
+      requireRule(option||route||contest||mode,"Ask your G.O.D. about this action again.");
       b.engine=clock.startInitiativeAction(b.engine,{actorCharacterId:id,id:action,label:choice.label,
         actionKind:route?"tactical-move":contest?"contest":mode?"movement-mode":"ruled",initiativeCost:choice.cost,allowsMultiRound:false,
         heldIntervention:initiative(b,id).participationStatus==="holding",alongside:started});

@@ -14,6 +14,7 @@ const { calculateSpell } = await import("@/features/spell-construction/engine/ca
 const { calculatePractitioner } = await import("@/features/spell-construction/engine/calculatePractitioner");
 const { getSpellMastery } = await import("@/features/spell-construction/engine/mastery");
 const { parseSpellDocument } = await import("@/features/spell-construction/spellDocumentCodec");
+const { Refusal } = await import("@/features/tabletop-session/refusal");
 const windowsOf = () => seen((tx, c, b) => windows(tx, b, c));
 after(() => pool.end());
 
@@ -434,6 +435,8 @@ test("9, 10: someone healed comes round by a recovery roll or the G.O.D., with h
   await mend(slow, "Head");
   assert.deepEqual([(await actorOf(slow)).unable, (await actorOf(slow)).mayWake], ["incapacitated", true]);
   await assert.rejects(order({ op: "wake", actor: slow }, { id: slow, user: "ann" }));
+  // Only a Refusal is read on the screen. Any other error just says that it didn't work.
+  await assert.rejects(order({ op: "balance", actor: slow, value: 9, reason: "Up again" }), error => error instanceof Refusal && /^Slow can't act right now.* Wake them up first\.$/.test(error.message));
   dice.push(2); await order({ op: "wake", actor: slow, target: 50 });
   assert.equal((await actorOf(slow)).unable, "incapacitated");
   const left = await balance(slow);

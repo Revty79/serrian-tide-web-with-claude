@@ -48,7 +48,7 @@ export async function comeBack(tx:Tx,c:Context,b:Battle,o:Extract<Order,{op:"ret
   ensure(!c.player);
   // Whoever gave up first and left afterwards still has that record.
   if(!(await participation(tx,b,a.id)).departed)return [adjust(b,o)];
-  ensure(!a.unable,"Only a capable departed participant may return.");
+  ensure(!a.unable,a.name+" can't act yet, so they can't come back.");
   await surrender(tx,c,b,a.id,"arrive",o.reason);
   b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
   const entry=adjust(b,o);
