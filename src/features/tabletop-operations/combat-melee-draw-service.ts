@@ -58,7 +58,8 @@ export async function readMeleeDrawOptions(tx: Tx, characterId: number, encounte
 async function applyDraw(tx: Tx, encounterId: number, command: MeleeDrawCommand, before: unknown, formApproval?: { userId: string; reason: string } | null) {
   await lockEquipmentStateCharacterInTransaction(tx, command.characterId);
   const selected = (await readMeleeDrawOptions(tx, command.characterId, encounterId)).find((entry) => entry.itemId === command.itemId && entry.instanceId === command.instanceId);
-  if (!selected || !isDeepStrictEqual(selected.before, before)) throw new Error("This weapon's equipment changed during drawing. Interrupt the action and review its equipment state.");
+  // How many of them are in hand may have changed since: one that wore out is a copy of its own.
+  if (!selected || selected.before.state !== object(before).state) throw new Error("This weapon's equipment changed during drawing. Interrupt the action and review its equipment state.");
   if (command.instanceId !== null) await setInstanceEquipmentStateInTransaction(tx, { characterId: command.characterId, instanceId: command.instanceId, state: "wielded" }, formApproval);
   else {
     const state = selected.before as { state: string; wielded: number; equipped: number; worn: number };

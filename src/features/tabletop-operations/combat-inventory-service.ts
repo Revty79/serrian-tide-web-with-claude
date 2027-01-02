@@ -4,7 +4,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import { decimalAdd } from "@/lib/decimal";
-import { campaignCharacterItemInstance as copy } from "@/db/realm-schema";
+import { campaignCharacterItemInstance as copy, campaignCharacterProfile } from "@/db/realm-schema";
 import { campaignCharacterFirearmState as firearm, campaignSessionEncounterActionDeclaration as declaration,
   campaignSessionEncounterActionDeclarationEvent as event, campaignSessionEncounterParticipant as member,
   campaignSessionEncounterPendingAction as pending, campaignSessionEncounterResponderOpportunity as opportunity,
@@ -67,9 +67,10 @@ async function inspect(tx: Tx, userId: string, command: CombatInventoryCommand, 
   const costs = profiles.map(row => row.profile[`${command.operation === "drop" ? "retrieve" : command.operation}InitiativeCost`]);
   const cost = command.operation === "drop" || costs.some(value => value === null) ? null : costs.reduce<number>((sum, value) => decimalAdd(sum, value!), 0);
   if (cost !== null && !Number.isFinite(cost)) throw new Error("The combined container Initiative cost exceeds the supported finite range.");
-  const copies = await tx.select().from(copy).where(eq(copy.characterId, command.characterId)).orderBy(copy.id);
-  const firearms = await tx.select().from(firearm).where(eq(firearm.characterId, command.characterId)).orderBy(firearm.itemInstanceId);
-  return { cost, chain, frozen: json({ access: view.accessGraph, profiles, copies, firearms, version: view.commerceVersion }) };
+  // What has to stay as it was until the action is done: this Item, and the way to it. What else they carry may wear out meanwhile.
+  const [moved] = command.instanceId === null ? [] : await tx.select({ state: copy.equipmentState, charges: copy.currentCharges, loaded: copy.loadedRounds }).from(copy).where(eq(copy.id, command.instanceId));
+  const [loaded] = command.instanceId === null ? [] : await tx.select({ version: firearm.version }).from(firearm).where(eq(firearm.itemInstanceId, command.instanceId));
+  return { cost, chain, frozen: json({ available, profiles, moved: moved ?? null, loaded: loaded ?? null }) };
 }
 
 async function apply(tx: Tx, userId: string, command: CombatInventoryCommand, sceneId: number, formApproval?: FormEquipmentApproval) {
@@ -204,7 +205,9 @@ export async function completeCombatInventory(tx: Tx, declarationId: number, act
   const [open] = await tx.select({ id: opportunity.id }).from(opportunity).where(and(eq(opportunity.declarationId, row.id), eq(opportunity.status, "pending"))).limit(1);
   if (open) return;
   await assertCombatWritableInTransaction(tx, row.encounterId);
-  const command = draft.sourcePayload!.inventoryHandling as CombatInventoryCommand;
+  const begun = draft.sourcePayload!.inventoryHandling as CombatInventoryCommand;
+  const [now] = await tx.select({ version: campaignCharacterProfile.commerceVersion }).from(campaignCharacterProfile).where(eq(campaignCharacterProfile.characterId, begun.characterId));
+  const command = { ...begun, expectedCommerceVersion: now?.version ?? begun.expectedCommerceVersion };
   let failure: string | null = null;
   try { await tx.transaction(async nested => {
     const frozenRuling = object(object(draft.sourcePayload!.formEquipment).ruling);

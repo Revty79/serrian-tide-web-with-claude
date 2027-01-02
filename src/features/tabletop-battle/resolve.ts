@@ -282,11 +282,14 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       if(w.plan||w.defense?.length||w.aim||w.again||w.stage)continue;
       if(w.gear||w.equipment){
         await reconcileFirearmPreparationAfterResponderInTransaction(tx,w.declaration!,c.user);
-        const [row]=await rows<{status:string}>(tx,sql`select status from campaign_session_encounter_action_declaration
-          where id=${w.declaration} and pending_action_id=${w.id} and encounter_id=${b.encounter}`);
-        ensure(row?.status==="resolved","Review the inventory to complete this action.");
+        const [row]=await rows<{status:string;failure:string|null}>(tx,sql`select d.status,(select e.metadata->>'failure' from campaign_session_encounter_action_declaration_event e
+          where e.declaration_id=d.id and e.event_kind='inventory-handling-invalidated' order by e.id desc limit 1) as failure from campaign_session_encounter_action_declaration d
+          where d.id=${w.declaration} and d.pending_action_id=${w.id} and d.encounter_id=${b.encounter}`);
+        // The Item is gone or can't be reached any more. The time is spent, and the fight goes on.
+        const lost=row?.status==="cancelled"&&row.failure;
+        ensure(lost||row?.status==="resolved","Review the inventory to complete this action.");
         w.settled=true;
-        logs.push({summary:actor(b,w.actor).name+" · "+w.label+" completed",actors:[w.actor],evidence:{preparation:w.equipment}});
+        logs.push({summary:actor(b,w.actor).name+" · "+w.label+(lost?" · It can't be done any more.":" completed"),actors:[w.actor],evidence:lost?{failure:lost}:{preparation:w.equipment}});
         continue;
       }
       const span=w.portion&&b.engine.pendingActions.find(p=>p.id===w.id);
