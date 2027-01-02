@@ -349,7 +349,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
           w.plan=await generateActionEffectPlanInTransaction(tx,ctx,god,w.declaration!,undefined,inside,
             {stance:stance(b,w.actor,w.review),measured:w.review?.measured??{},surroundings:w.around},
             w.stage==="storing"?{portion:0,part:"stored"}:w.again?{portion:(w.stage?1:0)+w.again.done,part:"again"}:w.stage?{portion:1,part:"released"}:undefined);
-          if(zones.length)logs.push({summary:w.label+" reaches "+([...new Set(Object.values(inside).flat())].map(id=>actor(b,id).name).join(", ")||"nobody")+".",
+          if(zones.length)logs.push({summary:w.label+" · In its area: "+([...new Set(Object.values(inside).flat())].map(id=>actor(b,id).name).join(", ")||"nobody")+".",
             actors:[w.actor],private:true,evidence:{areas:zones,inside}});
         }
       }

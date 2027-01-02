@@ -164,7 +164,7 @@ test("40: an area on the map reaches everyone in it, hurts enemies and heals all
   // Nobody ticks a name. The G.O.D. only confirms that the Spell lands.
   assert.deepEqual(b.work.find(w => w.actor === mage)!.review!.areas![0].spot, { at: { x: 11, y: 5 } });
   await order({ op: "resolve" });
-  assert.ok((await log()).includes("Cinder Burst reaches Friend, Rival, Bystander."));
+  assert.ok((await log()).includes("Cinder Burst · In its area: Friend, Rival, Bystander."));
   // A roll of 95 succeeds ten times: 2 damage and 9 for the extra successes. Healing is 2 of the 5 that Friend had lost.
   assert.deepEqual([await lost(rival), await lost(friend), await lost(bystander), await lost(distant), await lost(mage)], [11, 3, 0, 0, 0]);
   assert.equal((await battle()).work.find(w => w.actor === mage)!.settled, true);
