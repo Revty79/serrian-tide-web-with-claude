@@ -214,6 +214,19 @@ test("several arrive at once: the G.O.D. places the first, and the rest stand ar
   assert.ok(b.actors.slice(2).every(a => initiative(b, a.id).currentInitiative > 0), "They are in the fight at once");
 });
 
+test("a player who reaches the Scene after the fight began is put on the map, and plays on from there", async () => {
+  await open(ann); await table.map({ [ann]: { x: 5, y: 5 } }); await start(ann);
+  const place = { campaign_id: campaign, session_id: table.session, character_id: bob }; await insert("campaign_session_roster", place); await insert("campaign_session_scene_member", { ...place, scene_id: table.scene });
+  const comes = (at?: { x: number; y: number }) => order({ op: "join", people: [{ character: bob, side: "ally", hidden: false, width: 1, height: 1, at }], nextRound: false, reason: "Through the back door" });
+  const stands = async () => { const [{ spot }] = await rows<{ spot: { x: number; y: number } }>("select details->'locations'->$1 spot from tabletop_map_state where session_id=$2 and subject=$3", [String(bob), table.session, "scene:" + table.scene]); return spot && [spot.x, spot.y]; };
+  await assert.rejects(comes(), /Choose the open square where/); await assert.rejects(comes({ x: 5, y: 5 })); assert.equal(await stands(), null);
+  await comes({ x: 8, y: 5 });
+  const late = who(await battle(), "Bob"); assert.deepEqual([late.player, late.at, await stands()], ["bob", { x: 8, y: 5 }, [8, 5]]);
+  for (const one of [ann, bob]) await order({ op: "balance", actor: one, value: one === bob ? 20 : 10, reason: "Bob first" });
+  await order({ op: "choose", actor: bob, pick: { source: "move", path: [{ x: 9, y: 5 }] } }, { id: bob, user: "bob" }); await order({ op: "step" });
+  assert.deepEqual([who(await battle(), "Bob").at, await stands()], [{ x: 9, y: 5 }, [9, 5]]);
+});
+
 /** What the G.O.D. sees when calling a Check: the number to roll, before any changes. */
 async function needs(character: number, source: import("@/features/tabletop-operations/called-check-service").CalledCheckIssueInput["source"]) {
   const batch = await db.transaction(tx => issueCalledCheckInTransaction(tx, "god", { sessionId: table.session, sceneId: table.scene, source, purpose: "Test", recipientScope: "one",

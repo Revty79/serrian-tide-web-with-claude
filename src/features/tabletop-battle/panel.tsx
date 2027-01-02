@@ -43,7 +43,9 @@ function Action({ctx,order,label,disabled}:{ctx:Controls;order:Order;label:strin
     after={()=>{if(order.op==="step")lock(ctx.token);ctx.refresh();}}/>;
 }
 function Explanation(){return <Prompt label="Reason for the record" name="reason" limit={600} required/>;}
-type Row={id:number;kind:"player"|"npc"|"creature";name:string};
+type Row={id:number;kind:"player"|"npc"|"creature";name:string;
+  /** Where a player already stands on this map, they stay. */
+  standing?:boolean};
 function key(row:Row){return row.kind+row.id;}
 function admission(row:Row,data:FormData,index:number):Entrant{
   const id=key(row),cell=index?id+"-"+index+"-":id;
@@ -60,7 +62,7 @@ function Choice({row,mapped,count,groups,matched}:{matched:boolean;row:Row;mappe
   const several=row.kind==="creature",copies=several&&chosen?Math.min(100,Math.max(1,Math.floor(Number(amount)||1))):1;
   const place=(i:number)=><div className="tb-line" key={i}>{["x","y"].map(k=>
     <label className="st-field" key={k}>{copies>1?"#"+(i+1)+" ":""}{k.toUpperCase()}
-      <input className="st-control" type="number" name={(i?id+"-"+i+"-":id)+k} required={several&&!i} min={0}/>
+      <input className="st-control" type="number" name={(i?id+"-"+i+"-":id)+k} required={(several||row.kind==="player")&&!i} min={0}/>
     </label>)}</div>;
   return <div className="tb-person" hidden={!chosen&&!matched} style={!chosen&&!matched?{display:"none"}:undefined}>
     <label><input type="checkbox" value={id} name="members" checked={chosen} onChange={e=>choose(e.target.checked)}/> {row.name}</label>
@@ -76,7 +78,7 @@ function Choice({row,mapped,count,groups,matched}:{matched:boolean;row:Row;mappe
           <option value="ally">Ally</option><option value="enemy">Enemy</option><option value="neutral">Neutral</option></select>
         {row.kind!=="player"&&<label><input type="checkbox" name={id+"hidden"}/> Hidden</label>}
       </div>
-      {mapped&&row.kind!=="player"&&<>{place(0)}
+      {mapped&&!row.standing&&<>{row.kind==="player"&&<p>Not on this map yet. Choose the square where they arrive.</p>}{place(0)}
         {copies>1&&<><p>The others stand on the nearest open ground around #1.</p>
           <details><summary>Place the others yourself</summary>{Array.from({length:copies-1},(_,i)=>place(i+1))}</details></>}</>}
       <details><summary>Size, movement or missing statistics</summary>
@@ -95,7 +97,7 @@ function Roster({data,setup,ctx,b}:{data:Table;setup:Setup;ctx:Controls;b?:Activ
   const [search,filter]=useState("");
   const prepared=setup.prepared.find(e=>e.id===draft);
   const mapped=data.kind==="map";
-  const rows:Row[]=[...setup.people.map(p=>({...p,kind:"player" as const})),
+  const rows:Row[]=[...setup.people.map(p=>({...p,kind:"player" as const,standing:mapped&&data.tokens.some(t=>t.id===p.id)})),
     ...(data.activity?.manager?.people.records??[]).map(p=>({...p,kind:"npc" as const})),
     ...setup.creatures.map(p=>({...p,kind:"creature" as const}))].filter(p=>p.kind==="creature"||!b?.participants.some(a=>a.id===p.id));
   return <div>
@@ -110,7 +112,7 @@ function Roster({data,setup,ctx,b}:{data:Table;setup:Setup;ctx:Controls;b?:Activ
     }}>
       {!b&&<Prompt label="Encounter name" initial={prepared?.title??"Unexpected encounter"} required limit={120}/>}
       <p>{b?"Choose everyone who arrives now.":"Choose who’s involved. Everyone else keeps their place while exploration waits."}</p>
-      {mapped&&<p>Players keep their positions. Give each new opponent a clear starting square.</p>}
+      {mapped&&<p>Players on the map keep their places. Give everyone new a clear starting square.</p>}
       <p>Choose a Creature to set its quantity. A prepared group fills in the number. {b?"Up to 100 can arrive at once.":"Review up to 100 participants in total."}</p>
       <label className="st-field">Find a participant<input type="search" className="st-control" value={search} onChange={e=>filter(e.target.value)}/></label>
       <div className="tb-roster">{rows.map(row=><div key={key(row)}>

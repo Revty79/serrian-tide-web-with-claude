@@ -5,8 +5,10 @@ import {one,rows,ensure,roster,type Tx,type Context} from "@/features/tabletop-s
 import {recordTransition} from "@/features/tabletop-session/chronicle";
 import {assertCampaignCreature} from "@/features/campaigns/campaign-creature-service";
 import {admit} from "@/features/tabletop-session/launch";
-import {aligned,combatLocked,selected} from "@/features/tabletop-map/binding";
-import {room} from "@/features/tabletop-map/records";
+import {add as stand,aligned,combatLocked,selected} from "@/features/tabletop-map/binding";
+import {room,store} from "@/features/tabletop-map/records";
+import {allowed} from "@/features/tabletop-environment/hazard-policy";
+import {observe} from "@/features/tabletop-environment/memory";
 import {isFighting} from "@/features/convergence/noncombat-service";
 import {interactions} from "@/features/tabletop-interaction/records";
 import {prepareTabletopLifecycleMutationInTransaction} from "@/features/lifecycle/tabletop-lifecycle-service";
@@ -122,9 +124,14 @@ async function enroll(tx:Tx,c:Context,encounter:number,entry:Entrant,order:numbe
       ensure(present?.owner===record.owner,"Add the Character to this Scene before combat.");
       player=record.owner;
       if(s){
-        const actual=s.table.locations[id];
-        ensure(actual?.map===s.field.map&&actual.owner===player,"Bring "+name+" to this map before joining.");
-        at={x:actual.x,y:actual.y};
+        const here=s.table.locations[id];
+        // Whoever reaches the Scene after the fight began isn't on the map yet.
+        if(here?.map!==s.field.map||here.owner!==player){
+          ensure(at&&allowed(s.scene,s.field.map,present,at),"Choose the open square where "+name+" arrives.");
+          stand(s.area,s.table,s.pin,present,at);
+        }
+        const {x,y}=s.table.locations[id];
+        at={x,y};
       }
       ensure(!entry.hidden,"Player token visibility follows their map.");
     }
@@ -140,12 +147,15 @@ async function enroll(tx:Tx,c:Context,encounter:number,entry:Entrant,order:numbe
 }
 /** Of several Creatures of one kind only the first needs a square. The others stand around it. */
 async function enrollAll(tx:Tx,c:Context,encounter:number,entries:Entrant[],s:Site,people:Actor[],arrive:(a:Actor)=>void){
-  const first=new Map<number,Actor>();
+  const first=new Map<number,Actor>(),before=JSON.stringify(s?.table);
   for(const e of entries){
     const a=await enroll(tx,c,encounter,e,people.length,s,people,e.creature?first.get(e.creature):undefined);
     if(e.creature&&!first.has(e.creature))first.set(e.creature,a);
     arrive(a);
   }
+  if(!s||JSON.stringify(s.table)===before)return;
+  await observe(tx,c,s.table,s.scene,s,(await roster(tx,c,c.scene)).filter(m=>!m.npc));
+  await store(tx,c,"scene",s.revision,s.table);
 }
 
 export async function initiate(tx:Tx,c:Context,op:Opening){

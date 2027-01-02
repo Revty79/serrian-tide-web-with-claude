@@ -39,7 +39,7 @@ export function unoccupied(data:Room,map:string,p:Point,except?:number){
   return !Object.entries(data.locations).some(([key,s])=>Number(key)!==except&&s.map===map&&same(p,s));
 }
 
-function add(area:Terrain,data:Room,pin:Pin,m:Member,at?:Point){
+export function add(area:Terrain,data:Room,pin:Pin,m:Pick<Member,"id"|"owner">,at?:Point){
   // A second arrival uses the nearest reachable free square, never a
   // collision, shortcut across a wall or implicit teleport of an old token.
   const start=at??pin.data.entry;
