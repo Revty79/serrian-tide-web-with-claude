@@ -1157,7 +1157,7 @@ export async function reconcileUnavailableResponderOpportunitiesInTransaction(
   if (await readOpenDeclarationCheckpoint(tx, context.encounterId)) return;
   const engine = await loadInitiativeEngineInTransaction(tx, context.encounterId, true);
   const actions = pendingActions ?? engine.pendingActions;
-  const exclusions = new Map<number, { event: string; reason: string; unlessTargeted?: boolean }>();
+  const exclusions = new Map<number, { event: string; reason: string; unlessTargeted?: boolean; onlyLanding?: boolean }>();
   for (const participant of engine.participants) {
     if (hasUnfinishedInitiativeAction(actions, participant.characterId)) exclusions.set(participant.characterId, {
       event: "busy-responder-excluded", reason: "This combatant is committed to an unfinished action and cannot respond or intervene.",
@@ -1166,6 +1166,9 @@ export async function reconcileUnavailableResponderOpportunitiesInTransaction(
       event: "unavailable-responder-excluded", reason: participant.participationStatus === "passed"
         ? "This combatant chose Pass for the round; its unanswered response opportunity is closed."
         : "This combatant has no remaining eligible Initiative opportunity; its unanswered response opportunity is closed." });
+    // Two attacks land at the same moment, and answering the first one cost the Initiative for the second. Nobody can answer that one anymore.
+    else if (participant.currentInitiative < engine.runtime.timelineInitiative) exclusions.set(participant.characterId, {
+      event: "spent-responder-excluded", reason: "This combatant spent this moment on another response.", onlyLanding: true });
   }
   if (!exclusions.size) return;
   const opportunities = await tx.select().from(campaignSessionEncounterResponderOpportunity).where(and(
@@ -1175,7 +1178,8 @@ export async function reconcileUnavailableResponderOpportunitiesInTransaction(
     inArray(campaignSessionEncounterResponderOpportunity.responderCharacterId, [...exclusions.keys()]),
   )).for("update");
   for (const opportunity of opportunities) {
-    const { event, reason, unlessTargeted } = exclusions.get(opportunity.responderCharacterId)!;
+    const { event, reason, unlessTargeted, onlyLanding } = exclusions.get(opportunity.responderCharacterId)!;
+    if (onlyLanding && (opportunity.source !== "initiative" || engine.pendingActions.find(({ id }) => id === opportunity.pendingActionId)?.status !== "completed")) continue;
     const row = await lockDeclaration(tx, context, opportunity.declarationId);
     if (unlessTargeted && row.lockedSnapshotJson !== null
       && parseLockedActionDeclarationSnapshot(row.lockedSnapshotJson).targetCharacterIds.includes(opportunity.responderCharacterId)) continue;

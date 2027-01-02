@@ -400,6 +400,27 @@ test("M3: someone who reaches the moment an attack began at may answer it, or no
   }
 });
 
+test("M3: two attacks land at once, and whoever pays to answer the first one isn't waited for with the second", async () => {
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  const { windows } = await import("@/features/tabletop-battle/response"), all = () => seen((tx, c, b) => windows(tx, b, c)), set = (actor: number, value: number) => order({ op: "balance", actor, value, reason: "Placed" });
+  for (const choice of ["decline", "dodge"]) {
+    const id = await character("Target", "ann", { CON: 60 }), pending = async () => (await all()).filter(w => w.responder === id); await open(id); await start({ character: id, side: "enemy" }, { creature: horse, side: "ally" }, { creature: horse, side: "ally" });
+    const beasts = (await battle()).actors.filter(({ id }) => id < 0).map(({ id }) => id);
+    await set(id, 2); for (const beast of beasts) await set(beast, 20); await order({ op: "step" });
+    for (const beast of beasts) await order(await table.strike(beast, id));
+    // Their turn comes at the moment both of them land.
+    const moment = Math.min(...(await battle()).engine.pendingActions.map(a => a.expectedCompletionInitiative)); assert.ok(moment < 20); await set(id, moment);
+    while ((await battle()).engine.runtime.timelineInitiative > moment) await order({ op: "step" });
+    const both = await pending(); assert.deepEqual(both.map(w => [w.responder, w.requiresReview]), [[id, false], [id, false]]);
+    await order({ op: "respond", actor: id, opportunity: both[0].id, choice }, { id, user: "ann" });
+    // Not answering costs nothing, and leaves them the other one. A Dodge took the Initiative of this moment.
+    assert.deepEqual((await pending()).map(w => w.id), choice === "decline" ? [both[1].id] : []);
+    if (choice === "decline") await order({ op: "respond", actor: id, opportunity: both[1].id, choice }, { id, user: "ann" });
+    for (const other of await all()) await order({ op: "awareness", opportunity: other.id, allow: false, reason: "Too far away" });
+    await order({ op: "resolve" });
+  }
+});
+
 /** Someone dies right now. A Character has a wound to the head, and a Creature wounds all over. */
 const kill = async (actor: number) => order({ op: "poison", actor, name: "Venom", amount: actor < 0 ? 200 : 60, every: "combat-rounds", times: 1, first: "immediate", checked: true, reason: "A bad bite",
   location: actor < 0 ? undefined : (await health(actor)).anatomy.hitLocations.find(({ name }) => name === "Head")!.result });
