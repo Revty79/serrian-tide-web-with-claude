@@ -579,7 +579,7 @@ test("15: a weapon needs a hand that isn't holding anyone", async () => {
   const ready = async (weapon: string, target: number, yes = true) => assert.rejects(seen(async (tx, c, b) => {
     const source = (await list(tx, c, b, holder)).options.find(o => o.kind === "weapon" && o.name.includes(weapon))!;
     return inspectSource(tx, c, b, holder, { key: source.key, target, mode: source.rangeMode === "hybrid" ? "melee" : undefined, distance: 1 });
-  }), yes ? /governing check/ : /need a free hand/);
+  }), yes ? /Nothing says what is rolled/ : /need a free hand/);
   await ready("Bo Staff", other); await ready("Dagger", other);
   await grabbed(holder, captive, other);
   await ready("Dagger", other); await ready("Bo Staff", other, false);
