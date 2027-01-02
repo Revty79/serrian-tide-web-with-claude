@@ -9,7 +9,7 @@ import { launch, markOfficial, origin, shot, visitor } from "./browser.mjs";
 
 const browser = await launch(), pool = await testPool(), people = {}, problems = [];
 const one = async (text, values = []) => (await pool.query(text, values)).rows[0];
-const expected = [], missing = [];
+const expected = [], missing = [], over = [];
 let now = 0;
 const file = path.join(root, `.local/play-state-${process.env.SERRIAN_TEST_DATABASE ?? "journey"}.json`), start = Number(process.env.FROM ?? 1);
 const state = start > 1 && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { sessions: {}, accounts: {} };
@@ -17,7 +17,7 @@ async function person(key) {
   if (people[key]) return people[key];
   const found = await visitor(browser, state.sessions[key] ? { storageState: state.sessions[key] } : {});
   problems.push([key, found.problems]);
-  found.page.on("response", response => { if (response.status() === 404) missing.push(`step ${now}: ${new URL(response.url()).pathname}`); });
+  found.page.on("response", response => { if (response.status() === 404) { const { pathname, searchParams } = new URL(response.url()); missing.push({ step: now, path: pathname, scene: Number(searchParams.get("scene")) }); } });
   found.page.on("dialog", dialog => dialog.accept());
   return people[key] = found.page;
 }
@@ -963,7 +963,7 @@ step("the G.O.D. sets the fight aside, plays another Scene and comes back to it"
   await button(fight, "Come back to this fight").click(); await button(fight, "Pause fight").waitFor();
   await panel(wren).getByText("This fight is set aside.", { exact: false }).waitFor({ state: "detached" });
   await ends(god);
-  await visit(god, runs("scenes").replace("scene=" + road, "scene=" + chapel)); await button(god, "Complete Scene").first().click(); const end = god.getByRole("dialog"); await button(end, "Complete Scene").click(); await end.waitFor({ state: "hidden" });
+  await visit(god, runs("scenes").replace("scene=" + road, "scene=" + chapel)); await button(god, "Complete Scene").first().click(); const end = god.getByRole("dialog"); await button(end, "Complete Scene").click(); await end.waitFor({ state: "hidden" }); over.push(chapel);
 });
 step("more arrive at once, someone falls, a player throws real dice and drops something, and bare hands meet a bite", async () => {
   const god = await person("god"), wren = await person("wren"), tam = await person("tam"), who = await names(), id = state.characters.tam, fight = panel(god), mine = panel(tam);
@@ -1115,7 +1115,7 @@ try {
   }
   const seen = problems.flatMap(([who, list]) => list.map(text => `${who}: ${text}`));
   // A planned or finished Scene has no live map, and neither does a finalized Session. A table that is open on one is told so.
-  assert.deepEqual(missing.filter(text => { const at = Number(/\d+/.exec(text)[0]); return !(text.endsWith(": /api/tabletop/atlas") && (at === elsewhere || at >= finalized)); }), []);
+  assert.deepEqual(missing.filter(({ step, path, scene }) => path !== "/api/tabletop/atlas" || !(step === elsewhere || step >= finalized || over.includes(scene))), []);
   assert.deepEqual(seen.filter(text => !expected.includes(text) && !/status of 404/.test(text)), []);
   console.log("Play journey passed.");
 } catch (error) {
