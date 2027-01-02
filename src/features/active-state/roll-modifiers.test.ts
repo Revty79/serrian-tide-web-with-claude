@@ -20,6 +20,12 @@ test("a bonus counts for the rolls it names, and they add up (ruling 46)", () =>
     { kind: "bonus", label: "all", magnitude: 10 }, { kind: "penalty", label: "all", magnitude: 5 }]);
 });
 
+test("a bonus for Dodge rolls counts for a Dodge, and for no Block or Parry", () => {
+  const steady = [roll("dodge", 5), roll("defense", 10)], names = (dodge: boolean) => rollModifiersFor(steady, { kind: "defense", dodge }).map(({ label }) => label);
+  assert.deepEqual([names(true), names(false), counts(steady, "attack")], [["dodge", "defense"], ["defense"], []]);
+  assert.equal(modifierChange(steady[0]! as never), "+5% · dodge rolls");
+});
+
 test("a bonus in successes counts for its rolls and says so", () => {
   const more = [roll("successes:attack", 2, "Battle Hymn"), roll("successes:all", -1, "Dread"), roll("attack", 10)];
   assert.deepEqual(rollModifiersFor(more, { kind: "attack" }), [{ kind: "bonus", label: "Battle Hymn", magnitude: 2, successes: true }, { kind: "penalty", label: "Dread", magnitude: 1, successes: true },

@@ -2,8 +2,8 @@ import { inSuccesses } from "@/features/mechanical-effects/models";
 import type { PercentileTargetModifier } from "@/features/tabletop-operations/percentile-resolution";
 
 /** What is being rolled. A modifier for every roll counts for each of them. Casting a Spell is an attack roll: −10% accuracy
- * makes Spells harder to land (the owner, January 1, 2027). */
-export type RollUse = Readonly<{ kind: "attack" | "defense" | "other"; skillIds?: readonly number[] }>;
+ * makes Spells harder to land (the owner, January 1, 2027). A Dodge is a defense roll, and the only one a modifier for Dodge rolls counts for. */
+export type RollUse = Readonly<{ kind: "attack" | "defense" | "other"; dodge?: boolean; skillIds?: readonly number[] }>;
 export type RollModifierSource = Readonly<{ channel: string; targetKey: string; amount: number; label: string; from?: string }>;
 
 const next = "next:";
@@ -15,7 +15,7 @@ export function rollModifiersFor(modifiers: readonly RollModifierSource[], use: 
   return modifiers.flatMap(modifier => {
     const { channel, targetKey, amount } = modifier;
     const counts = channel === "roll"
-      ? ["all", use.kind].includes(targetKey.split(":").at(-1)!)
+      ? ["all", use.kind, ...use.dodge ? ["dodge"] : []].includes(targetKey.split(":").at(-1)!)
       : channel === "skill" && !!use.skillIds?.some(id => targetKey === `skill:${id}`);
     return counts && amount ? [{ kind: amount > 0 ? "bonus" as const : "penalty" as const, label: modifierName(modifier), magnitude: Math.abs(amount), ...inSuccesses(modifier) ? { successes: true as const } : {} }] : [];
   });

@@ -875,7 +875,7 @@ export async function declareDefenseInterventionInTransaction(
     rollRequired: prepared.rollRequired,
     initiativeCost: prepared.initiativeCost,
     explicitModifiers: [...input.explicitModifiers ?? [], ...prepared.rollRequired ? await readRollModifiersInTransaction(tx, loaded.opportunity.responderCharacterId, {
-      kind: ["dodge", "block", "parry"].includes(input.reactionType) ? "defense" : "other", skillIds: governingSkillIds(prepared.source.governingSnapshot) }) : []],
+      kind: ["dodge", "block", "parry"].includes(input.reactionType) ? "defense" : "other", dodge: input.reactionType === "dodge", skillIds: governingSkillIds(prepared.source.governingSnapshot) }) : []],
     intendedMechanicalPurpose,
     godApprovalReason: prepared.godReason,
     declaredByUserId: actor.userId,

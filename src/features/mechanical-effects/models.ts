@@ -38,6 +38,7 @@ export const MODIFIER_ROLL_TARGETS = {
   all: "Every roll",
   attack: "Attack rolls",
   defense: "Defense rolls",
+  dodge: "Dodge rolls",
   "next:all": "The next roll",
   "next:attack": "The next attack roll",
   "next:defense": "The next defense roll",

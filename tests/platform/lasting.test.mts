@@ -58,6 +58,7 @@ async function yard() {
 
 test("a bonus and a penalty from the G.O.D. count for the rolls they name, until they are taken off", async () => {
   const { id, beast } = await yard(), plain = await kicked(beast, id);
+  await affect(id, "dodge", 5); assert.equal((await kicked(beast, id)).defense, plain.defense - 5); await order({ op: "unaffect", actor: id, effect: (await seen((tx, _, b) => readLasting(tx, b.encounter)))[0].key, reason: "It fades" });
   await affect(id, "defense", 10); await affect(id, "all", -5, "scene", undefined, "Dust in the eyes"); await affect(id, "attack", 30);
   await affect(beast, "attack", -15, "scene", undefined, "Lame"); await affect(beast, "defense", 40);
   assert.deepEqual(await on(id), ["+10% · defense rolls, until the Scene ends", "+30% · attack rolls, until the Scene ends", "−5% · every roll, until the Scene ends"]);

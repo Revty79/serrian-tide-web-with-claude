@@ -146,7 +146,7 @@ The owner: "do we have it built so that we can apply a negative effect that woul
 It was only half built. A Spell named its bonus and the G.O.D. wrote it down. Nothing counted it. Now the site does:
 
 - **181 Spells say what each bonus and penalty does**: the 160 above and 21 that grow. When such a Spell lands, everyone it reaches gets it, allies and enemies each their own. `data/spells/bonuses.json` and `growth.json` have them, and the same two buttons set them.
-- **What it can change:** attack rolls, defense rolls, every roll, the next roll only, damage, Soak, Initiative, movement and the six Attributes. Each shows by itself in the roll, and they add up (ruling 46).
+- **What it can change:** attack rolls, defense rolls, Dodge rolls alone, every roll, the next roll only, damage, Soak, Initiative, movement and the six Attributes. Each shows by itself in the roll, and they add up (ruling 46).
 - **What the site can't count** is shown on the person as a condition, in the Spell's own words, and the G.O.D. applies it: morale, resistance, hiding, magic power and the like.
 - **How long:** what the Spell's own text says. Where it names no time, the duration in the Spell creator counts: one Round or step, then the Lingering steps. Genesis Dominion and Genesis Metamorphosis say Lingering (6) and (4), which are Rounds.
 - **The G.O.D. can give anyone a bonus, penalty or condition** in a fight, and take it off: **Manage participant**. So whatever was forgotten or invented at the table counts as well.
