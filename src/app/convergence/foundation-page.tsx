@@ -39,15 +39,15 @@ export async function FoundationPage({ mode, workspace, query }: { mode: "player
         {data.selectedCharacter ? <p>Selected Character: <strong>{data.selectedCharacter.name}</strong>. <Link href={`/realms/characters/${data.selectedCharacter.id}`}>Open existing Character sheet</Link></p> : null}
       </CardPanel> : null}
       {mode === "god" ? <div id="god-paths" className={styles.choices}>
-        <NavigationCard href={convergenceGodHref("prepare", data.selectedCampaign?.id ?? null)} title="Prepare" subtitle="Campaign Preparation" description="Prepare existing Campaign Sessions, Scenes, Encounters and participants." />
+        <NavigationCard href={convergenceGodHref("prepare", data.selectedCampaign?.id ?? null)} title="Prepare" scene="prepare" subtitle="Campaign Preparation" description="Plan Sessions, Scenes, Encounters and who takes part." />
         {data.selectedCampaign && <>
-          <NavigationCard href={convergenceGodHref("prepare",data.selectedCampaign.id)+"&quick=1"} title="Quick Start" subtitle="Improvise" description="Review a new mapless Session with a few friends or start alone."/>
-          <NavigationCard href={convergenceGodHref("prepare",data.selectedCampaign.id)+"&workspace=chronicle"} title="Campaign Chronicle" subtitle="History" description="Review Sessions, annotate events and check awards."/>
+          <NavigationCard href={convergenceGodHref("prepare",data.selectedCampaign.id)+"&quick=1"} title="Quick Start" scene="quick-start" subtitle="Improvise" description="Review a new mapless Session with a few friends or start alone."/>
+          <NavigationCard href={convergenceGodHref("prepare",data.selectedCampaign.id)+"&workspace=chronicle"} title="Campaign Chronicle" scene="chronicle" subtitle="History" description="Review Sessions, annotate events and check awards."/>
         </>}
-        <NavigationCard href={convergenceGodHref("run-active", data.selectedCampaign?.id ?? null)} title="Run Active" subtitle="Live Noncombat Play" description="Run existing noncombat Sessions, Scenes, checks, shops and closeouts." />
+        <NavigationCard href={convergenceGodHref("run-active", data.selectedCampaign?.id ?? null)} title="Run Active" scene="run-active" subtitle="Live Play" description="Run your Session at the live table: Scenes, checks, fights, shops and the closeout." />
       </div> : null}
       {data.selectedCampaign ? <CardPanel className={styles.section}><h2>Campaign Communication</h2><p>Use the existing Campaign channels without starting gameplay.</p><Link href={`/convergence/communication?campaign=${data.selectedCampaign.id}`}>Open Campaign Communication</Link></CardPanel> : null}
-      <CardPanel className={styles.section}><h2>{mode === "player" ? "Choose your Player context" : "Choose your Campaign context"}</h2><p className={styles.notice}>{mode === "player" ? "Choose an authorized Campaign and your assigned Character to enter existing noncombat gameplay. Persistent Character tools remain available while no Session is active." : "Choose an authorized Campaign, then open Prepare or Run Active. Campaign creation and general management remain in Heavens."}</p></CardPanel>
+      <CardPanel className={styles.section}><h2>{mode === "player" ? "Choose your Player context" : "Choose your Campaign context"}</h2><p className={styles.notice}>{mode === "player" ? "Choose an authorized Campaign and your assigned Character to join your table. Your Character sheet stays open to you between Sessions." : "Choose an authorized Campaign, then open Prepare or Run Active. Campaign creation and general management remain in Heavens."}</p></CardPanel>
     </>}
     <Inbox invitations={inbox}/>
     <nav className={styles.links} aria-label="Convergence return navigation"><Link href="/convergence">Back to Convergence</Link><Link href="/access">Return to Pathways</Link></nav>

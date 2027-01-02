@@ -8,14 +8,17 @@ import type {
 } from "@/features/authorization/admin-content-overview";
 import { getAdminContentOverview } from "@/features/authorization/admin-content-overview-service";
 import { getDetailedNpcHref, getSimpleNpcHref } from "@/features/npcs/npc-workflow";
+import { CardScene } from "@/platform/ui/card-scene";
 import { requireAdmin } from "@/lib/server-access";
 
 const overviewCards = [
-  { key: "campaigns", label: "Campaigns" },
-  { key: "playerCharacters", label: "Player Characters" },
-  { key: "raceNpcs", label: "Race NPCs" },
-  { key: "creatureNpcs", label: "Creature NPCs" },
+  { key: "campaigns", label: "Campaigns", scene: "office-campaigns" },
+  { key: "playerCharacters", label: "Player Characters", scene: "sheet" },
+  { key: "raceNpcs", label: "Race NPCs", scene: "npc" },
+  { key: "creatureNpcs", label: "Creature NPCs", scene: "convergence" },
 ] as const;
+
+const libraryScene: Record<string, string> = { races: "office-races", creatures: "office-creatures", skills: "office-skills", items: "office-equipment", "derived-abilities": "office-derived-abilities" };
 
 export default async function AdminContentPage() {
   await requireAdmin().catch(() => redirect("/access"));
@@ -57,7 +60,8 @@ export default async function AdminContentPage() {
             {overviewCards.map((card) => {
               const counts = overview.counts[card.key];
               return (
-                <article key={card.key} className="rounded-2xl border border-white/10 bg-black/35 p-5 shadow-xl backdrop-blur-md">
+                <article key={card.key} className="overflow-hidden rounded-2xl border border-white/10 bg-black/35 p-5 shadow-xl backdrop-blur-md">
+                  <CardScene scene={card.scene} className="-mx-5 -mt-5 mb-4" />
                   <p className="text-xs uppercase tracking-[0.12em] text-slate-400">{card.label}</p>
                   <p className="mt-3 text-3xl text-amber-200">{counts.total}</p>
                   <p className="mt-2 text-sm text-slate-400">
@@ -86,8 +90,9 @@ export default async function AdminContentPage() {
               <Link
                 key={catalog.key}
                 href={catalog.href}
-                className="group rounded-2xl border border-white/10 bg-slate-950/45 p-4 transition hover:border-amber-300/40 hover:bg-black/45"
+                className="group overflow-hidden rounded-2xl border border-white/10 bg-slate-950/45 p-4 transition hover:border-amber-300/40 hover:bg-black/45"
               >
+                <CardScene scene={libraryScene[catalog.key]} className="-mx-4 -mt-4 mb-3" />
                 <p className="text-sm text-slate-100 transition group-hover:text-amber-200">{catalog.label}</p>
                 <p className="mt-3 text-2xl text-amber-200">{catalog.total}</p>
                 <p className="mt-1 text-xs text-slate-400">{catalog.active} active · {catalog.archived} archived</p>

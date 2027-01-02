@@ -255,7 +255,8 @@
   gap: 8px;
 }
 
-.npcs-card > header > span:first-child {
+.npcs-card > header > span:nth-child(2) {
+  flex: 1;
   color: var(--st-primary-soft-text);
   font-size: 0.72rem;
   letter-spacing: 0.08em;

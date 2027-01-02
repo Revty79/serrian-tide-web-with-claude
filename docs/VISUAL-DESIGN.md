@@ -17,8 +17,8 @@ New visitors see **Classic**, the violet galaxy of the visual reference. The ori
 - **Colour comes from the theme.** Use the `--st-…` variables. A test refuses colour names, hex and rgba values in any stylesheet except `src/app/globals.css`, because a theme change must reach every page.
 - **Work screens stay compact.** Lists, tables, tabs and side-by-side editors. No large cards, and no long single-column forms.
 - **One slim header per page.** The navigation already shows the logo, the path and the account.
-- **Scenes belong on entrances.** The dashboard and the first page of an area may have a large picture. Tools don't.
-- **Motion can be stopped.** The dashboard has a pause button, and every animation respects the system's reduced-motion setting.
+- **Every card has a moving picture** (the owner's wish). A card is something you open or choose, such as a path, a World or a plan: give it a `CardScene`. A card that holds a list or a record gets a small one in its heading. Rows in a library or a list aren't cards and stay compact.
+- **Motion can be stopped.** A pause button stops every picture on the page, and every animation respects the system's reduced-motion setting and the one in Account Settings.
 - **Write plainly.** Say what a control does and what happens next.
 
 ## Where styles live
@@ -29,9 +29,14 @@ New visitors see **Classic**, the violet galaxy of the visual reference. The ori
 | `src/platform/ui/site.css` | One look for every screen: width, headers, spacing, surfaces |
 | `src/platform/ui/platform.module.css` | Admin, account and community pages |
 | `src/platform/ui/shop.module.css` | The Shop |
+| `src/platform/ui/card-scene.tsx` | The moving picture of a card |
 | `src/platform/ui/parts.tsx` | `Page`, `Panel`, `Table`, `Facts`, `Notice`, `Badge` and `Empty`, shared by the added pages |
 
 `site.css` gives every screen the same frame. Its selectors begin with `html body` to win over a screen's own file without `!important`.
+
+## The moving pictures
+
+Each is one file in `public/dashboard`: a backdrop, eight steps that loop and twenty-four that play when somebody points at the card. They show a small story on a round platform, with the same few figures and the same lamps and sparkles. `node tools/scenes/build.mjs` draws the newer ones from `tools/scenes/scenes.mjs`. To add one, write its function there and run it with the new name. The first 24 (the dashboard and everything called `office-…`) were drawn in the visual reference, in `art/dashboard`. A World's cover style decides its picture (`world-scene.ts`).
 
 ## Artwork that comes with the site
 

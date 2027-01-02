@@ -13,6 +13,7 @@ import {
   setProjectedSkillNumber,
   type CharacterAdvancementTreeEntry,
 } from "@/features/characters/character-advancement-rules";
+import { CardScene } from "@/platform/ui/card-scene";
 import {
   getCharacterHp,
   getCharacterHpMultiplier,
@@ -320,13 +321,13 @@ export function AdvanceWorkspace({ initialAggregate, fighting }: { initialAggreg
           </header>
           <div className="advancement-choice__cards">
             <button type="button" onClick={() => setMode("experience")}>
-              <span className="advancement-choice__mark" aria-hidden="true">XP</span>
+              <CardScene scene="office-skills" className="advancement-choice__scene" />
               <strong>Spend Experience</strong>
               <span>Improve owned Skills, reveal unlocked branches, and plan several advances before confirming.</span>
               <small>{displayNumber(aggregate.profile.experience)} Experience Available</small>
             </button>
             <button type="button" onClick={() => setMode("quintessence")}>
-              <span className="advancement-choice__mark" aria-hidden="true">Q</span>
+              <CardScene scene="quintessence" className="advancement-choice__scene" />
               <strong>Spend Quintessence</strong>
               <span>Increase Attributes, HP, Base Movement, or Base Magic; gain Fate Points; or convert Quintessence into available Experience.</span>
               <small>{displayNumber(aggregate.profile.quintessence)} Quintessence Available</small>

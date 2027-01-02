@@ -89,13 +89,14 @@
 
 .advancement-choice__cards > button {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 5px 15px;
+  grid-template-columns: minmax(11rem, 17rem) 1fr;
+  gap: 5px 20px;
+  overflow: hidden;
   min-height: 188px;
   border: 1px solid color-mix(in srgb, var(--st-secondary) 18%, transparent);
   border-radius: 17px;
   background: linear-gradient(145deg, color-mix(in srgb, var(--st-primary) 17%, transparent), color-mix(in srgb, var(--st-page) 62%, transparent));
-  padding: 20px;
+  padding: 0 20px 0 0;
   color: var(--st-text);
   text-align: left;
   cursor: pointer;
@@ -109,27 +110,20 @@
   transform: translateY(-2px);
 }
 
-.advancement-choice__mark {
-  display: grid;
+.advancement-choice__scene {
   grid-row: 1 / span 3;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border: 1px solid color-mix(in srgb, var(--st-secondary) 30%, transparent);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--st-secondary) 8%, transparent);
-  color: var(--st-secondary-soft-text);
-  font: 600 0.85rem Arial, Helvetica, sans-serif;
-  letter-spacing: 0.06em;
+  height: 100%;
+  border: 0;
 }
 
 .advancement-choice__cards strong {
   align-self: end;
+  padding-top: 16px;
   color: var(--st-secondary-soft-text);
   font: 400 1.2rem Arial, Helvetica, sans-serif;
 }
 
-.advancement-choice__cards span:not(.advancement-choice__mark) {
+.advancement-choice__cards span:not(.advancement-choice__scene) {
   color: var(--st-muted);
   font-size: 0.78rem;
   line-height: 1.55;
@@ -137,6 +131,7 @@
 
 .advancement-choice__cards small {
   align-self: end;
+  padding-bottom: 16px;
   color: var(--st-secondary-soft-text);
   font-size: 0.75rem;
 }
@@ -697,8 +692,16 @@
   }
 
   .advancement-choice__cards > button {
-    min-height: 165px;
-    padding: 16px;
+    grid-template-columns: 1fr;
+    padding: 0;
+  }
+
+  .advancement-choice__cards > button > :not(.advancement-choice__scene) {
+    padding-inline: 16px;
+  }
+
+  .advancement-choice__scene {
+    grid-row: auto;
   }
 
   .advancement-skill-row {

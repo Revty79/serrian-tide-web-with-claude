@@ -1,0 +1,102 @@
+[
+  {
+    "name": "warden",
+    "original": "Caravan warden",
+    "file": "public/sprites/movement-v1/0aaab95d-4f17-4c9e-aa12-9b2eceeda355-v1-render.png",
+    "sha256": "676305ffc03073c0aab94604f5f2d93288ab4d6e65c9841dac527b7157a91d70",
+    "license": {
+      "creator": "Serrian Tide",
+      "copyright": "Serrian Tide project artwork",
+      "name": "Serrian Tide project artwork permission",
+      "url": "https://github.com/Revty79/serrian-tide-website",
+      "source": "Original ImageGen master and processing in data/sprites/movement-v1/source/warden.png.",
+      "cost": "no-cost",
+      "credits": "Serrian Tide project artwork. Original ImageGen master with retained frame registration and processing.",
+      "terms": "Approved for display, editing, player use and portable export within Serrian Tide projects, including the standalone RPG Creator. Preserve this source and credit when sharing.",
+      "display": true,
+      "modify": true,
+      "recipients": true,
+      "export": true
+    }
+  },
+  {
+    "name": "guard",
+    "original": "Station guard",
+    "file": "public/sprites/movement-v1/69df25fd-bb67-497b-a535-01ecdac24e79-v1-render.png",
+    "sha256": "699a254b59ebc281ef60d9322bf26ee35ebc3dd108862c5bcbbee5a44718cf33",
+    "license": {
+      "creator": "Serrian Tide",
+      "copyright": "Serrian Tide project artwork",
+      "name": "Serrian Tide project artwork permission",
+      "url": "https://github.com/Revty79/serrian-tide-website",
+      "source": "Original ImageGen master and processing in data/sprites/movement-v1/source/male-guard.png.",
+      "cost": "no-cost",
+      "credits": "Serrian Tide project artwork. Original ImageGen master with retained frame registration and processing.",
+      "terms": "Approved for display, editing, player use and portable export within Serrian Tide projects, including the standalone RPG Creator. Preserve this source and credit when sharing.",
+      "display": true,
+      "modify": true,
+      "recipients": true,
+      "export": true
+    }
+  },
+  {
+    "name": "bat",
+    "original": "Smolderbat",
+    "file": "public/sprites/movement-v1/9cafd5de-b9e9-4d75-a34b-44d401d59010-v1-render.png",
+    "sha256": "f16a53835f87e8e25952d3572035cdfad9a9a6530654ca87598dd2f76fcdcbb9",
+    "license": {
+      "creator": "Serrian Tide",
+      "copyright": "Serrian Tide project artwork",
+      "name": "Serrian Tide project artwork permission",
+      "url": "https://github.com/Revty79/serrian-tide-website",
+      "source": "Original ImageGen master and processing in data/sprites/movement-v1/source/smolderbat.png.",
+      "cost": "no-cost",
+      "credits": "Serrian Tide project artwork. Original ImageGen master with retained frame registration and processing.",
+      "terms": "Approved for display, editing, player use and portable export within Serrian Tide projects, including the standalone RPG Creator. Preserve this source and credit when sharing.",
+      "display": true,
+      "modify": true,
+      "recipients": true,
+      "export": true
+    }
+  },
+  {
+    "name": "wisp",
+    "original": "Cinderlight wisp",
+    "file": "public/sprites/movement-v1/6eb3289f-ec00-4215-aa5c-299138ba1eb1-v1-render.png",
+    "sha256": "394cdf5770caf667d72a58a59e7fd4bdca13b8c343ad9d17abe2353b78703ead",
+    "license": {
+      "creator": "Serrian Tide",
+      "copyright": "Serrian Tide project artwork",
+      "name": "Serrian Tide project artwork permission",
+      "url": "https://github.com/Revty79/serrian-tide-website",
+      "source": "Original ImageGen master and processing in data/sprites/movement-v1/source/floating-spirit.png.",
+      "cost": "no-cost",
+      "credits": "Serrian Tide project artwork. Original ImageGen master with retained frame registration and processing.",
+      "terms": "Approved for display, editing, player use and portable export within Serrian Tide projects, including the standalone RPG Creator. Preserve this source and credit when sharing.",
+      "display": true,
+      "modify": true,
+      "recipients": true,
+      "export": true
+    }
+  },
+  {
+    "name": "fox",
+    "original": "Fox form",
+    "file": "public/sprites/movement-v1/ea7d4f63-9b11-4e80-a01e-ae4e216ebf84-v1-render.png",
+    "sha256": "be2478300fa6af50be9a231a837f54ae90f96db8b845b33e97d32ae051f1f633",
+    "license": {
+      "creator": "Serrian Tide",
+      "copyright": "Serrian Tide project artwork",
+      "name": "Serrian Tide project artwork permission",
+      "url": "https://github.com/Revty79/serrian-tide-website",
+      "source": "Original ImageGen master and processing in data/sprites/movement-v1/source/fox-form.png.",
+      "cost": "no-cost",
+      "credits": "Serrian Tide project artwork. Original ImageGen master with retained frame registration and processing.",
+      "terms": "Approved for display, editing, player use and portable export within Serrian Tide projects, including the standalone RPG Creator. Preserve this source and credit when sharing.",
+      "display": true,
+      "modify": true,
+      "recipients": true,
+      "export": true
+    }
+  }
+]

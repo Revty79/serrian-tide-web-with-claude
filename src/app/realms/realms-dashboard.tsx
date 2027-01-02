@@ -1,5 +1,6 @@
 "use client";
 
+import { CardScene } from "@/platform/ui/card-scene";
 import { Entrance } from "@/features/navigation/directory/entrance";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
@@ -83,6 +84,7 @@ export function RealmsDashboard({
   const actions = [
     {
       title: "CHARACTER SHEET",
+      scene: "sheet",
       subtitle: "Identity & Record",
       description: selectedCharacter?.creationCompletedAt
         ? "Open your completed Character sheet."
@@ -92,6 +94,7 @@ export function RealmsDashboard({
     },
     {
       title: "ADVANCE CHARACTER",
+      scene: "advance",
       subtitle: "Experience & Quintessence",
       description: "Spend Experience and Quintessence after Character creation is complete.",
       href: selectedCharacter?.creationCompletedAt ? `/realms/characters/${selectedCharacter.id}/advance` : null,
@@ -99,6 +102,7 @@ export function RealmsDashboard({
     },
     {
       title: "SPELLBOOK",
+      scene: "spellbook",
       subtitle: "Known Magic",
       description: "Review and manage this Character's saved Spells.",
       href: selectedCharacter ? `/realms/characters/${selectedCharacter.id}/spellbook` : null,
@@ -106,6 +110,7 @@ export function RealmsDashboard({
     },
     {
       title: "MAGIC CALCULATOR",
+      scene: "calculator",
       subtitle: "Spell Construction",
       description: "Build, test, and save magic for the selected Character.",
       href: selectedCharacter ? `/realms/characters/${selectedCharacter.id}/magic` : null,
@@ -171,9 +176,9 @@ export function RealmsDashboard({
           <div className="realms-section-heading"><div><p>CHARACTER ACTIONS</p><h2 className="font-sans">Your Character</h2></div><span>{selectedCharacter ? selectedCharacter.name : "Choose a Character above."}</span></div>
           <div id="realm-tools" className="realms-action-grid">
             {actions.map((action) => action.enabled && action.href ? (
-              <Link key={action.title} href={action.href} className="realms-action-card"><span>{action.subtitle}</span><h3 className="font-sans">{action.title}</h3><p>{action.description}</p><strong>Enter →</strong></Link>
+              <Link key={action.title} href={action.href} className="realms-action-card"><CardScene scene={action.scene} className="realms-action-scene"/><span>{action.subtitle}</span><h3 className="font-sans">{action.title}</h3><p>{action.description}</p><strong>Enter →</strong></Link>
             ) : (
-              <article key={action.title} className="realms-action-card is-disabled"><span>{action.subtitle}</span><h3 className="font-sans">{action.title}</h3><p>{action.description}</p><strong>{action.title === "ADVANCE CHARACTER" && selectedCharacter ? "Complete creation first" : "Select a Character"}</strong></article>
+              <article key={action.title} className="realms-action-card is-disabled"><CardScene scene={action.scene} className="realms-action-scene"/><span>{action.subtitle}</span><h3 className="font-sans">{action.title}</h3><p>{action.description}</p><strong>{action.title === "ADVANCE CHARACTER" && selectedCharacter ? "Complete creation first" : "Select a Character"}</strong></article>
             ))}
           </div>
         </section>
@@ -189,10 +194,12 @@ export function RealmsDashboard({
             <span>Both paths overwrite this unfinished Character&apos;s creation draft and leave the permanent completion lock untouched so you can review the result.</span>
             <div className="realms-random-modal__choices">
               <button type="button" onClick={() => router.push(`/realms/characters/${selectedCharacter.id}/random/guided`)}>
+                <CardScene scene="guided" className="realms-action-scene"/>
                 <strong>Guided Random</strong>
                 <small>Choose Race, focus, magic preference, equipment style, and temperament. The engine handles the legal point spending.</small>
               </button>
               <button type="button" disabled={randomizing} onClick={() => void createCompletelyRandomCharacter()}>
+                <CardScene scene="random" className="realms-action-scene"/>
                 <strong>{randomizing ? "Generating…" : "Completely Random"}</strong>
                 <small>Let Serrian Tide choose every safe option and open the resulting draft for review.</small>
               </button>

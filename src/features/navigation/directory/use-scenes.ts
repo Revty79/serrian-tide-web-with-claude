@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { MOTION_CHANGED, scenesAreStill } from "@/platform/ui/motion";
 import { createPlayback } from "./playback";
 
@@ -12,10 +12,16 @@ function watchMotion(update: () => void) {
   return () => { query.removeEventListener("change", update); window.removeEventListener(MOTION_CHANGED, update); };
 }
 
-export function useScenes(scenes: unknown) {
-  const [paused, setPaused] = useState(false);
+// One pause button stops every picture on the page, whichever card it belongs to.
+let stopped = false;
+const watching = new Set<() => void>();
+function watchPause(update: () => void) { watching.add(update); return () => { watching.delete(update); }; }
+function setPaused(value: boolean) { stopped = value; watching.forEach(update => update()); }
+
+export function useScenes<Holder extends HTMLElement = HTMLDivElement>(scenes: unknown) {
+  const paused = useSyncExternalStore(watchPause, () => stopped, () => false);
   const reduced = useSyncExternalStore(watchMotion, () => window.matchMedia(motionQuery).matches || scenesAreStill(), () => true);
-  const grid = useRef<HTMLDivElement>(null);
+  const grid = useRef<Holder>(null);
   const playback = useRef<ReturnType<typeof createPlayback> | null>(null);
   useLayoutEffect(() => {
     const player = createPlayback(grid.current!);

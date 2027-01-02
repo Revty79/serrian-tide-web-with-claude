@@ -9,6 +9,7 @@ import { Field } from "./world-field";
 import { formatTime, type DatingSystem } from "./chronology";
 import { contextUnavailableReason, type AssociationBundle, type CampaignContext } from "./campaign-associations";
 import { SaveError, worldApi } from "./client-api";
+import { CardScene } from "@/platform/ui/card-scene";
 import styles from "./worlds.module.css";
 
 const yearText = (year: number | null, system: DatingSystem | null) => year === null ? "Year not authored" : formatTime({ version: 1, scale: "world-year", kind: "known", year }, system);
@@ -67,7 +68,7 @@ export function CampaignAssociationsWorkspace({ worldId, worldArchived, review, 
     <div className={styles.associationToolbar}><label className="st-field">Find associated Campaigns<input className="st-control" type="search" value={query} onChange={event => { setQuery(event.target.value);setLimit(30); }}/></label><label><input type="checkbox" checked={showRemoved} onChange={event => setShowRemoved(event.target.checked)}/>Show removed associations</label></div>
     {!bundle.contexts.length && <p>No Campaigns are associated. This World works independently; link an existing Campaign whenever you need an authoring context.</p>}
     <div className={styles.associationList}>{visible.slice(0, limit).map(item => { const home = bundle.homes.find(row => row.campaignId === item.campaignId)!;return <article id={"world-campaign-"+item.id} key={item.id} className={styles.associationCard} data-context-id={item.id}>
-      <h3>{item.campaignName}</h3><p>{item.timelineName}{item.home ? " · Home context" : home.contextId ? " · Home designated in another associated context" : " · No home designated"}</p>
+      <CardScene small scene="office-campaigns" className={styles.cardCorner}/><h3>{item.campaignName}</h3><p>{item.timelineName}{item.home ? " · Home context" : home.contextId ? " · Home designated in another associated context" : " · No home designated"}</p>
       <p>Historical starting year: {yearText(item.startingYear, displaySystem)}</p>{worldContext&&item.ownershipAvailable&&<p><a className="st-button is-secondary" target="_blank" rel="noopener" href={worldContextUrl({...worldContext,timelineId:item.timelineId,year:bundle.selection.contextId===item.id?bundle.selection.viewingYear??undefined:item.startingYear??undefined},{tab:"atlas"},location.pathname+location.search)}>Browse Atlas in this saved context</a> A Campaign context has no geographic position.</p>}
       {!item.available && <p className={styles.caption}>Unavailable · {contextUnavailableReason(item)}. The original relationship is retained; no replacement is selected automatically.</p>}
       {item.continuityWorldId&&<Link className="st-button is-secondary" href={`/worlds/${item.continuityWorldId}`}>Open independent Campaign World</Link>}

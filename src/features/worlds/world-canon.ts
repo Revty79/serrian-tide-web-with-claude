@@ -6,5 +6,5 @@ export const worldCanonCommandSchema = z.object({
 export const personalCanonWorldSchema = z.object({
   requestId: z.string().uuid(), revision: z.number().int().positive(), name: z.string().trim().min(1).max(160),
 }).strict();
-export type CanonWorldCard = { id: string; name: string; description: string; ownerName: string; revision: number };
+export type CanonWorldCard = { id: string; name: string; description: string; tone: string; ownerName: string; revision: number };
 export type CanonSource = { worldId: string; name: string; canonRevision: number; worldRevision: number };

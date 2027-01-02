@@ -10,10 +10,6 @@
 .muted,.caption { color:var(--st-muted); line-height:1.65; }
 .caption { font-size:.8rem; }
 .actions { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
-.registryHero { display:flex; justify-content:space-between; align-items:center; gap:2rem; padding:1.5rem 0 3rem; border-bottom:1px solid var(--st-border); margin-bottom:2rem; }
-.heroSeal { width:180px; text-align:center; color:var(--st-primary-soft-text); flex-shrink:0; }
-.heroSeal svg { width:140px; height:140px; }
-.heroSeal span { display:block; font-size:.55rem; letter-spacing:.24em; margin-top:.7rem; }
 .sectionHeading { display:flex; justify-content:space-between; align-items:center; gap:1rem; margin:1.5rem 0; }
 .sectionHeading p { margin-bottom:0; }
 .registryToolbar,.historyViewBar { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; justify-content:space-between; margin:1.5rem 0; }
@@ -27,15 +23,6 @@
 .gallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.5rem; }
 .worldCard { border:1px solid var(--st-border); background:var(--st-surface); border-radius:1rem; overflow:hidden; box-shadow:0 8px 25px var(--st-shadow); transition:border-color .2s,transform .2s; }
 .worldCard:hover { border-color:var(--st-primary-border); transform:translateY(-3px); }
-.cover { --world-accent:var(--st-primary); position:relative; height:190px; overflow:hidden; background:radial-gradient(ellipse at 70% 80%,color-mix(in srgb,var(--world-accent) 28%,transparent),transparent 60%),linear-gradient(145deg,var(--st-surface-raised),var(--st-page)); color:var(--world-accent); isolation:isolate; }
-.cover[data-tone="secondary"] { --world-accent:var(--st-secondary); }
-.cover[data-tone="info"] { --world-accent:var(--st-info); }
-.cover[data-tone="muted"] { --world-accent:var(--st-muted); }
-.orbit,.orbitSmall { position:absolute; width:340px; height:340px; border:1px solid color-mix(in srgb,var(--world-accent) 25%,transparent); border-radius:50%; right:-65px; top:-90px; transform:rotate(-30deg) scaleY(.55); }
-.orbitSmall { width:270px; height:270px; right:-30px; top:-55px; transform:rotate(40deg) scaleY(.5); }
-.coverGlobe { position:absolute; width:155px; height:155px; right:12%; top:10px; opacity:.3; }
-.coverInitial { position:absolute; font-family:Georgia,serif; font-size:7rem; opacity:.35; left:1.7rem; top:1rem; }
-.coverCaption { position:absolute; bottom:1rem; left:1.5rem; letter-spacing:.2em; font-size:.53rem; color:var(--st-text-secondary); }
 .cardBody { padding:1.4rem; }
 .cardBody h3 { font-size:1.8rem; overflow-wrap:anywhere; margin:.6rem 0; }
 .cardBody h3 a { color:inherit; text-decoration:none; }
@@ -45,7 +32,8 @@
 .chips { display:flex; gap:.45rem; flex-wrap:wrap; margin:.8rem 0; }
 .chips span { font-size:.7rem; padding:.3rem .65rem; border:1px solid var(--st-border); border-radius:999px; color:var(--st-text-soft); background:var(--st-surface-soft); }
 .chips span[data-planned="true"] { border-style:dashed; color:var(--st-secondary-soft-text); }
-.cardCounts { color:var(--st-muted); font-size:.75rem; padding:.7rem 0; border-top:1px solid var(--st-border); }
+.cardCounts { color:var(--st-muted); font-size:.75rem; padding:0 0 .7rem; }
+.chips + .cardCounts { padding-top:.7rem; border-top:1px solid var(--st-border); }
 .cardCounts span { padding:0 .35rem; }
 .cardActions { display:flex; flex-wrap:wrap; gap:.4rem; }
 .cardActions :global(.st-button) { font-size:.8rem; }
@@ -59,11 +47,6 @@
 .switcher { display:flex; align-items:center; gap:.8rem; font-size:.8rem; color:var(--st-muted); }
 .switcher select { width:240px; max-width:100%; }
 .worldHero { display:grid; grid-template-columns:1fr 1.6fr; border:1px solid var(--st-border); border-radius:1.2rem; overflow:hidden; background:var(--st-surface); }
-.coverLarge { height:100%; min-height:350px; }
-.coverLarge .coverGlobe { width:260px; height:260px; right:12%; top:15%; }
-.coverLarge .coverInitial { font-size:14rem; top:2rem; }
-.coverLarge .orbit { width:560px; height:560px; right:-80px; top:-90px; }
-.coverLarge .orbitSmall { width:450px; height:450px; right:-30px; top:-40px; }
 .worldIdentity { padding:2.5rem; }
 .worldIdentity h1 { font-size:clamp(2.7rem,4.5vw,4.6rem); }
 .worldIdentity .lead { font-size:1.05rem; color:var(--st-text-soft); overflow-wrap:anywhere; }
@@ -136,8 +119,9 @@
 .eraCollection summary { cursor:pointer; font-family:Georgia,serif; font-size:1.25rem; min-height:44px; }
 .eraCollection summary span { font-size:.8rem; color:var(--st-muted); }
 .eraGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
-.eraCard { --world-accent:var(--st-primary); text-align:left; padding:1rem; border:1px solid var(--st-border); border-top:3px solid var(--world-accent); border-radius:.5rem; background:var(--st-surface); color:var(--st-text); cursor:pointer; min-width:0; }
-.eraCard span { display:block; font-family:Georgia,serif; font-size:1.2rem; overflow-wrap:anywhere; }
+.eraCard > :first-child { margin:-1rem -1rem .8rem; }
+.eraCard { --world-accent:var(--st-primary); overflow:hidden; text-align:left; padding:1rem; border:1px solid var(--st-border); border-top:3px solid var(--world-accent); border-radius:.5rem; background:var(--st-surface); color:var(--st-text); cursor:pointer; min-width:0; }
+.eraCard strong { display:block; font-weight:400; font-family:Georgia,serif; font-size:1.2rem; overflow-wrap:anywhere; }
 .eraCard small { display:block; font-size:.68rem; color:var(--st-secondary-soft-text); margin:.6rem 0; }
 .eraCard p { color:var(--st-muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:.8rem; line-height:1.65; }
 .chronicle { margin:1.5rem 0; }
@@ -174,8 +158,8 @@
 .reader .prose { margin:1.5rem 0; }
 .authorNotes { border-top:1px solid var(--st-border); padding-top:1rem; }
 .authorNotes h3 { font-size:1.1rem; }
-@media(max-width:1000px) { .gallery { grid-template-columns:repeat(2,minmax(0,1fr)); } .historyFilters {grid-template-columns:1fr 1fr;} .worldIdentity {padding:1.8rem;} .heroSeal {width:140px;} .overviewGrid {grid-template-columns:1.4fr 1fr;} .eraGrid {grid-template-columns:repeat(2,minmax(0,1fr));} }
-@media(max-width:650px) { .page {padding:1.3rem 1rem 3rem;} .registryHero {padding:.5rem 0 1.5rem;gap:.8rem;} .heroSeal {display:none;} .page h1 {font-size:3.4rem;} .lead {font-size:1.2rem;} .sectionHeading {flex-wrap:wrap;align-items:start;} .gallery,.overviewGrid,.eraGrid,.undatedGrid {grid-template-columns:1fr;} .cover {height:180px;} .registryToolbar {align-items:stretch;gap:.8rem;} .search {max-width:none;} .workspaceBar {flex-wrap:wrap;} .switcher {width:100%;justify-content:space-between;} .switcher select {width:230px;} .worldHero {grid-template-columns:1fr;} .coverLarge {min-height:140px;height:140px;} .coverLarge .coverGlobe {width:170px;height:170px;right:8%;top:-14px;} .coverLarge .coverInitial {font-size:9rem;top:-1.5rem;} .coverLarge .coverCaption {bottom:.7rem;} .worldIdentity {padding:1.3rem;} .worldIdentity h1 {font-size:2.8rem;} .story,.recent {padding:1.2rem;} .prose {font-size:1rem;} .timeline {padding:1rem;} .timelineHeading {align-items:start;} .timelineHeading .privateBadge {display:none;} .timelineToolbar {gap:.8rem;} .timelineToolbar .actions {flex-wrap:wrap;} .timelineToolbar :global(.st-button) {padding:.55rem .7rem;} .yearJump {width:100%;justify-content:space-between;} .yearJump input {width:120px;} .eraBand small {display:none;} .timelineViewport {max-height:380px;padding:0 10px;} .eventMarker {width:110px;} .historyFilters {grid-template-columns:1fr 1fr;padding:.8rem;gap:.7rem;} .historyFilters label {font-size:.7rem;} .historyFilters label:first-child {grid-column:1/-1;} .historyViewBar {gap:.5rem;} .historyViewBar .muted {font-size:.75rem;} .chronicleEntry {grid-template-columns:1fr;gap:.6rem;padding:1rem;} .chronicleDate small {display:inline;margin-left:.5rem;} .editor {width:calc(100vw - 1rem);max-height:calc(100dvh - 1rem);border-radius:.7rem;} .editorHeader {padding:1rem;} .editorHeader h2 {font-size:1.5rem;} .editorFields,.reader {padding:1rem;} .editorFooter {padding:.8rem 1rem;} .editor .feedback {margin:.8rem 1rem;} .twoColumns {gap:.6rem;} .tagOptions {grid-template-columns:1fr;} }
+@media(max-width:1000px) { .gallery { grid-template-columns:repeat(2,minmax(0,1fr)); } .historyFilters {grid-template-columns:1fr 1fr;} .worldIdentity {padding:1.8rem;} .overviewGrid {grid-template-columns:1.4fr 1fr;} .eraGrid {grid-template-columns:repeat(2,minmax(0,1fr));} }
+@media(max-width:650px) { .page {padding:1.3rem 1rem 3rem;} .page h1 {font-size:3.4rem;} .lead {font-size:1.2rem;} .sectionHeading {flex-wrap:wrap;align-items:start;} .gallery,.overviewGrid,.eraGrid,.undatedGrid {grid-template-columns:1fr;} .registryToolbar {align-items:stretch;gap:.8rem;} .search {max-width:none;} .workspaceBar {flex-wrap:wrap;} .switcher {width:100%;justify-content:space-between;} .switcher select {width:230px;} .worldHero {grid-template-columns:1fr;} .worldIdentity {padding:1.3rem;} .worldIdentity h1 {font-size:2.8rem;} .story,.recent {padding:1.2rem;} .prose {font-size:1rem;} .timeline {padding:1rem;} .timelineHeading {align-items:start;} .timelineHeading .privateBadge {display:none;} .timelineToolbar {gap:.8rem;} .timelineToolbar .actions {flex-wrap:wrap;} .timelineToolbar :global(.st-button) {padding:.55rem .7rem;} .yearJump {width:100%;justify-content:space-between;} .yearJump input {width:120px;} .eraBand small {display:none;} .timelineViewport {max-height:380px;padding:0 10px;} .eventMarker {width:110px;} .historyFilters {grid-template-columns:1fr 1fr;padding:.8rem;gap:.7rem;} .historyFilters label {font-size:.7rem;} .historyFilters label:first-child {grid-column:1/-1;} .historyViewBar {gap:.5rem;} .historyViewBar .muted {font-size:.75rem;} .chronicleEntry {grid-template-columns:1fr;gap:.6rem;padding:1rem;} .chronicleDate small {display:inline;margin-left:.5rem;} .editor {width:calc(100vw - 1rem);max-height:calc(100dvh - 1rem);border-radius:.7rem;} .editorHeader {padding:1rem;} .editorHeader h2 {font-size:1.5rem;} .editorFields,.reader {padding:1rem;} .editorFooter {padding:.8rem 1rem;} .editor .feedback {margin:.8rem 1rem;} .twoColumns {gap:.6rem;} .tagOptions {grid-template-columns:1fr;} }
 @media(prefers-reduced-motion:reduce) { .worldCard {transition:none;} }
 
 .workspaceTabs { flex-wrap:wrap; }
@@ -230,6 +214,7 @@
 .associationToolbar>label:first-child { flex:1; min-width:min(18rem,100%); }
 .associationList { display:grid; gap:1rem; }
 .associationCard { padding:1rem; border:1px solid var(--st-border); border-radius:.75rem; background:var(--st-surface-soft); overflow-wrap:anywhere; }
+.cardCorner { float:right; margin:0 0 .5rem .8rem; }
 .associationCard .actions { margin-top:1rem; flex-wrap:wrap; }
 .campaignSettingsContexts a,.associationCard>a { color:var(--st-primary); text-decoration:underline; }
 
@@ -278,11 +263,8 @@
 .registry .scopeTabs :is(a,button):focus-visible { outline: 3px solid var(--st-focus); outline-offset: 2px; }
 
 /* Inside a World: a slim banner, so its tools are on the first screen. */
-.worldHero { grid-template-columns: 11rem 1fr; }
-.worldHero .cover { min-height: 8rem; }
-.worldHero :is(.coverCaption, .orbit) { display: none; }
-.worldHero .coverGlobe { inset: 50% auto auto 50%; width: 6rem; height: 6rem; translate: -50% -50%; }
-.worldHero .coverInitial { inset: 50% auto auto 50%; translate: -50% -50%; font-size: 5rem; line-height: 1; opacity: .7; }
+.worldHero { grid-template-columns: 14.7rem 1fr; }
+.worldHero .cover { min-height: 8rem; border: 0; }
 .worldIdentity { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: .3rem 1.5rem; padding: 1rem 1.5rem; }
 .worldIdentity > * { flex: 1 1 100%; margin: 0; }
 .worldIdentity > .eyebrow { display: none; }
@@ -294,7 +276,7 @@
 .workspaceTabs { padding: .5rem 0; margin-bottom: 1rem; }
 .workspaceTabs button { min-height: 40px; padding: .4rem .8rem; font-size: .9rem; }
 .page .reviewBanner { margin: .6rem 0; padding: .55rem .9rem; }
-@media (max-width: 40rem) { .worldHero { grid-template-columns: 1fr; } .worldHero .cover { min-height: 4rem; height: 4rem; } }
+@media (max-width: 40rem) { .worldHero { grid-template-columns: 1fr; } .worldHero .cover { min-height: 0; height: 8rem; } }
 /* The viewing year and the rights summary each read as one row, not loose fields. */
 .page form[aria-label="World viewing year"] { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; margin: -.35rem 0 1.1rem; padding: .6rem 1rem; border: 1px solid var(--st-border); border-radius: .75rem; background: var(--st-surface); font-size: .88rem; }
 .page form[aria-label="World viewing year"] label { display: flex; align-items: center; gap: .6rem; color: var(--st-muted); }

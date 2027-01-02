@@ -2,7 +2,7 @@
 // transparent 96×88 poses. Row zero loops. Rows one through three play once.
 function scene(canvas: HTMLCanvasElement, offset: number) {
   const ctx = canvas.getContext("2d");
-  const card = canvas.closest("article")!;
+  const card = canvas.closest<HTMLElement>("article") ?? canvas.closest<HTMLElement>("a, button, section") ?? canvas;
   const image = new Image();
   let ready = false;
   let reducedMotion = false;

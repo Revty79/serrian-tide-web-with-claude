@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { CampaignSessionSummary, SessionPrepWorkspaceData } from "@/app/heavens/tabletop/actions";
 import type { SceneWorkspaceData } from "@/app/heavens/tabletop/scene-actions";
 import type { Director } from "@/features/tabletop-session/read";
+import { CardScene } from "@/platform/ui/card-scene";
 import { CardPanel } from "@/components/cards";
 
 const sections = [
@@ -54,7 +55,7 @@ export function Preparation({ direction,active, select, session, other, scenes, 
       {current === "overview" && session ? <>
         <div className="ct-summary">
           <CardPanel className="ct-card">
-            <header><h3>{opening?"Opening Scene":scene ? "Scene in focus" : "Opening Scene"}</h3>{action("scenes",scene ? "Inspect" : "Plan a Scene")}</header>
+            <header><CardScene small scene="run-active"/><h3>{opening?"Opening Scene":scene ? "Scene in focus" : "Opening Scene"}</h3>{action("scenes",scene ? "Inspect" : "Plan a Scene")}</header>
             <div className="ct-story">
               <span className="ct-kicker">{(opening?opening.location:scene?.locationLabel) || "Narrative"}</span>
               <h2>{opening?.title || scene?.title || session.title}</h2>
@@ -62,14 +63,14 @@ export function Preparation({ direction,active, select, session, other, scenes, 
             </div>
             {scene && (!opening || opening.id===scene.id) && <footer>{scene.status} · {scene.members.length} present · {encounters} {encounters === 1 ? "Encounter" : "Encounters"}</footer>}
           </CardPanel>
-          <CardPanel className="ct-card"><header><h3>Players &amp; roster</h3>{action("prep","Manage")}</header><Party prep={prep} scenes={scenes}/><p>{direction.invites.filter(i=>i.status==="pending").length} pending invitations · {direction.available.filter(m=>!m.npc).length} eligible Characters</p></CardPanel>
-          <CardPanel className="ct-card"><header><h3>Prepared Scenes</h3>{action("encounters","Encounters")}</header>
+          <CardPanel className="ct-card"><header><CardScene small scene="commons"/><h3>Players &amp; roster</h3>{action("prep","Manage")}</header><Party prep={prep} scenes={scenes}/><p>{direction.invites.filter(i=>i.status==="pending").length} pending invitations · {direction.available.filter(m=>!m.npc).length} eligible Characters</p></CardPanel>
+          <CardPanel className="ct-card"><header><CardScene small scene="prepare"/><h3>Prepared Scenes</h3>{action("encounters","Encounters")}</header>
             <small>{direction.encounters.length} prepared Encounters across all Scenes · {direction.packs.filter(p=>p.kind==="handout").length} handouts</small>
             {scenes?.scenes.length ? scenes.scenes.map(item => <Link className="ct-row" key={item.id} href={sceneHref(item.id)}>
               <small>{String(item.sequenceNumber).padStart(2,"0")}</small>{item.title}<small>{item.status}</small><ChevronRight size={16}/>
             </Link>) : <p>There are no Scenes yet.</p>}
           </CardPanel>
-          <CardPanel className="ct-card"><header><h3><LockKeyhole size={15}/> Private notes</h3>{action("notes","G.O.D. only")}</header>
+          <CardPanel className="ct-card"><header><CardScene small scene="office-activity"/><h3><LockKeyhole size={15}/> Private notes</h3>{action("notes","G.O.D. only")}</header>
             <p className="ct-preview">{notes || "Add reminders for the next gathering."}</p>
           </CardPanel>
         </div>

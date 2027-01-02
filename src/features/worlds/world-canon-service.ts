@@ -58,7 +58,7 @@ export async function canonWorldPage(userId: string, input: unknown = {}) {
   // unqualifies Column chunks in a single-table SELECT, where bare id would
   // otherwise resolve to the inner audit row instead of the outer World.
   const predicate = worldCanonStateSql(sql`"world"."id"`);
-  const rows = await db.select({ id: world.id, name: world.name, description: world.description, ownerName: user.name, state: predicate }).from(world).innerJoin(user, eq(user.id, world.ownerId)).where(and(sql`(${predicate}->>'isCanon')::boolean`, sql`${world.archivedAt} is null`, query.search ? sql`${world.name} ilike ${query.search.replace(/[\\%_]/g,"\\$&")+"%"} escape chr(92)` : undefined)).orderBy(world.name, world.id).limit(51).offset(query.offset);
+  const rows = await db.select({ id: world.id, name: world.name, description: world.description, tone: world.tone, ownerName: user.name, state: predicate }).from(world).innerJoin(user, eq(user.id, world.ownerId)).where(and(sql`(${predicate}->>'isCanon')::boolean`, sql`${world.archivedAt} is null`, query.search ? sql`${world.name} ilike ${query.search.replace(/[\\%_]/g,"\\$&")+"%"} escape chr(92)` : undefined)).orderBy(world.name, world.id).limit(51).offset(query.offset);
   const worlds: CanonWorldCard[] = [];
   const currentStates=rows.length?await db.select({id:world.id,state:predicate}).from(world).where(and(inArray(world.id,rows.map(row=>row.id)),sql`${world.archivedAt} is null`)):[];
   for (const row of rows.slice(0,50)) {
@@ -66,7 +66,7 @@ export async function canonWorldPage(userId: string, input: unknown = {}) {
     const current = currentStates.find(value=>value.id===row.id)?.state as {isCanon:boolean;revision:number}|undefined;
     if (current?.isCanon && current.revision === state.revision){
       try{await assertWorldSourceUse(db,row.id,["display","customer-access"],true);}catch(error){if(error instanceof WorldError&&error.status===409)continue;throw error;}
-      worlds.push({ id: row.id, name: row.name, description: row.description, ownerName: row.ownerName, revision: state.revision });
+      worlds.push({ id: row.id, name: row.name, description: row.description, tone: row.tone, ownerName: row.ownerName, revision: state.revision });
     }
   }
   await worldActor(userId);

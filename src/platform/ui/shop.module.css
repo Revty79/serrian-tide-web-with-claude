@@ -21,7 +21,8 @@
 .thumb { width: 6.5rem; flex: none; border-radius: .5rem; }
 .item { display: flex; gap: .9rem; align-items: center; min-width: 0; }
 .plans { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
-.plan { display: flex; flex-direction: column; gap: .7rem; padding: 1.1rem; border-radius: .9rem; border: 1px solid var(--st-border-strong); background: color-mix(in srgb, var(--st-surface-deep) 55%, transparent); }
+.plan { overflow: hidden; display: flex; flex-direction: column; gap: .7rem; padding: 1.1rem; border-radius: .9rem; border: 1px solid var(--st-border-strong); background: color-mix(in srgb, var(--st-surface-deep) 55%, transparent); }
+.plan > :first-child:has(canvas) { margin: -1.1rem -1.1rem .2rem; }
 .plan[data-current=true] { border-color: var(--st-secondary); }
 .plan ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .25rem; font-size: .9rem; color: var(--st-text-soft); }
 .plan > :last-child { margin-top: auto; }

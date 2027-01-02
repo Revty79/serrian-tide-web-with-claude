@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { pageMember } from "@/platform/authority/access";
 import { readSettings } from "@/platform/authority/settings";
 import { amountOf, planIncludes } from "@/platform/membership/labels";
+import { planScene, resourceScene } from "@/platform/membership/scenes";
 import { listHosting, listPlans, memberDirectory, NOT_SOLD, RESOURCES, type Plan } from "@/platform/membership/service";
 import { money } from "@/platform/store/money";
 import { paymentProvider } from "@/platform/store/provider";
 import { testRenewal } from "@/app/admin/store/actions";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
+import { CardScene } from "@/platform/ui/card-scene";
 import { EndGrant, GiveHosting, GivePlan } from "@/platform/ui/membership-forms";
 import { Badge, day, Empty, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { shop } from "@/platform/ui/shop-parts";
@@ -36,12 +38,12 @@ export default async function MembershipsPage() {
   return <Page title="Memberships" eyebrow="Plans & Hosting" scene="office-memberships" intro="Everyone has the free Player plan. Memberships add room for Campaigns, Worlds and artwork."
     steps={[{ title: "Memberships", content: "Give complimentary access, see who pays, and set what each plan includes." }]}>
     {!settings["hosting.enforceLimits"] && <Notice>Campaign and World limits are shown but not enforced. The Website Owner can turn them on in Shop rules. Storage always follows the plan.</Notice>}
-    <Panel title="Plans"><div className={shop.plans}>{plans.map(plan => <section key={plan.id} className={shop.plan}><div><h3>{plan.name} {!plan.active && <Badge>Not in use</Badge>}</h3><p className={styles.quiet}>{plan.description}</p></div>
+    <Panel title="Plans"><div className={shop.plans}>{plans.map(plan => <section key={plan.id} className={shop.plan}><CardScene scene={planScene(plan.id)} /><div><h3>{plan.name} {!plan.active && <Badge>Not in use</Badge>}</h3><p className={styles.quiet}>{plan.description}</p></div>
       <ul>{planIncludes(plan).map(line => <li key={line}>{line}</li>)}</ul>
       <p className={shop.price}>{plan.id === "player" ? "Free" : [plan.monthlyCents !== null && `${money(plan.monthlyCents, currency)} monthly`, plan.annualCents !== null && `${money(plan.annualCents, currency)} yearly`].filter(Boolean).join(", ") || <span className={styles.quiet}>No price set</span>}</p>
       <p>{plan.id === "player" ? <Badge tone="good">Everyone</Badge> : plan.subscribable ? <Badge tone="good">On sale</Badge> : <Badge>Given by staff only</Badge>}</p></section>)}</div>
       {rules && <div className={styles.stack} style={{ marginTop: "1rem" }}>{plans.map(plan => <details key={plan.id} className={styles.details}><summary>Edit {plan.name}</summary><PlanFields plan={plan} /></details>)}</div>}</Panel>
-    <Panel title="Extra hosting">{rules ? <div className={shop.plans}>{hosting.map(entry => <section key={entry.resource} className={shop.plan}><h3>{RESOURCES[entry.resource]}</h3><ActionForm action={editHosting}><input type="hidden" name="resource" value={entry.resource} />
+    <Panel title="Extra hosting">{rules ? <div className={shop.plans}>{hosting.map(entry => <section key={entry.resource} className={shop.plan}><CardScene scene={resourceScene[entry.resource]} /><h3>{RESOURCES[entry.resource]}</h3><ActionForm action={editHosting}><input type="hidden" name="resource" value={entry.resource} />
       <label className={styles.field}>{entry.resource === "storage" ? "GB in each unit" : "How many in each unit"}<input name="units" inputMode="decimal" required defaultValue={entry.resource === "storage" ? entry.units / 1_000_000_000 : entry.units} /></label><label className={styles.field}>Monthly price<input name="monthly" inputMode="decimal" defaultValue={dollars(entry.monthlyCents)} /><small>Empty means it isn’t sold.</small></label>
       <label className={styles.check}><input type="checkbox" name="active" defaultChecked={entry.active} /><span>In use</span></label><Submit>Save</Submit></ActionForm></section>)}</div>
       : <ul className={styles.lines}>{hosting.map(entry => <li key={entry.resource}><span>{amountOf(entry.resource, entry.units)}</span><span>{entry.monthlyCents === null ? "Not sold" : `${money(entry.monthlyCents, currency)} monthly`}</span></li>)}</ul>}</Panel>

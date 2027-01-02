@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { LifecycleControls } from "@/app/heavens/lifecycle-controls";
+import { CardScene } from "@/platform/ui/card-scene";
 import { GuidedField } from "@/components/field-guidance";
 import { UnownedCompanionInspector } from "@/app/characters/unowned-companion-inspector";
 import { CompanionProfileEditor } from "@/app/characters/companion-profile-editor";
@@ -400,7 +401,7 @@ export function NpcWorkspace({
           : visibleNpcs.length ? <div className="npcs-grid" data-preserve-scroll="npc-archive-grid">{visibleNpcs.map((npc) => {
             const detailedHref = getDetailedNpcHref({ campaignId: npc.campaignId, characterId: npc.id, origin: npc.npcKind });
             return <article key={npc.id} className="npcs-card">
-              <header><span>NPC-{String(npc.id).padStart(4, "0")}</span><span className={`npcs-status is-${npc.status}`}>{npc.status}</span></header>
+              <header><CardScene small scene={npc.npcKind === "creature" ? "office-creatures" : "npc"}/><span>NPC-{String(npc.id).padStart(4, "0")}</span><span className={`npcs-status is-${npc.status}`}>{npc.status}</span></header>
               <strong>{npc.name}</strong>
               <p>{npc.roleLabel || "No role label"}</p>
               <dl><div><dt>Kind</dt><dd>{npc.npcKind === "creature" ? "Creature NPC" : "Race NPC"}</dd></div><div><dt>Build</dt><dd>{npc.buildMode === "simple" ? "Simple" : "Detailed"}</dd></div><div><dt>Source</dt><dd>{npc.sourceName}</dd></div></dl>

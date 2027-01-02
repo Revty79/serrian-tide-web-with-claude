@@ -5,10 +5,12 @@ import { AuthenticatedNavigation } from "@/app/authenticated-navigation";
 import { pageMember } from "@/platform/authority/access";
 import { readSettings } from "@/platform/authority/settings";
 import { amountOf, planIncludes } from "@/platform/membership/labels";
+import { planScene, resourceScene } from "@/platform/membership/scenes";
 import { listHosting, listPlans, membershipOf, membershipRecords, RESOURCES, usageOf } from "@/platform/membership/service";
 import { money } from "@/platform/store/money";
 import { paymentProvider } from "@/platform/store/provider";
 import { ActionForm, Submit } from "@/platform/ui/action-form";
+import { CardScene } from "@/platform/ui/card-scene";
 import { Badge, bytes, day, Meter, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { shop } from "@/platform/ui/shop-parts";
 import { changeRenewal, openMyTools, startHosting, startPlan, switchPlan } from "./actions";
@@ -47,7 +49,7 @@ export default async function MembershipPage() {
         </li>)}</ul></Panel>}
       </div>
       <Panel title="Memberships">
-        <div className={shop.plans}>{offered.map(plan => { const current = plan.id === membership.plan.id; return <section key={plan.id} className={shop.plan} data-current={current}>
+        <div className={shop.plans}>{offered.map(plan => { const current = plan.id === membership.plan.id; return <section key={plan.id} className={shop.plan} data-current={current}><CardScene scene={planScene(plan.id)} />
           <div><h3>{plan.name} {current && <Badge tone="gold">Current</Badge>}</h3><p className={styles.quiet}>{plan.description}</p></div>
           <ul>{planIncludes(plan).map(line => <li key={line}>{line}</li>)}</ul>
           {plan.id === "player" ? <p className={shop.price}>Free</p> : !plan.subscribable || !rates(plan).length ? <p className={styles.quiet}>Given by staff</p>
@@ -60,7 +62,7 @@ export default async function MembershipPage() {
         </section>; })}</div>
         {offered.length === 1 && <p className={styles.quiet} style={{ marginTop: "1rem" }}>Paid memberships aren’t on sale yet.</p>}
       </Panel>
-      {extras.length > 0 && <Panel title="Extra hosting" note="Added to any plan, billed monthly. Cancel whenever you like."><div className={shop.plans}>{extras.map(entry => <section key={entry.resource} className={shop.plan}>
+      {extras.length > 0 && <Panel title="Extra hosting" note="Added to any plan, billed monthly. Cancel whenever you like."><div className={shop.plans}>{extras.map(entry => <section key={entry.resource} className={shop.plan}><CardScene scene={resourceScene[entry.resource]} />
         <h3>{amountOf(entry.resource, entry.units)}</h3><p className={shop.price}>{money(entry.monthlyCents!, currency)} each month</p>
         {selling ? <ActionForm action={startHosting}><input type="hidden" name="request" value={randomUUID()} /><input type="hidden" name="resource" value={entry.resource} /><input type="hidden" name="cents" value={entry.monthlyCents!} />
           <label className={styles.field}>How many<input name="quantity" type="number" min={1} max={100} defaultValue={1} required /></label><Submit>Add hosting</Submit></ActionForm> : <p className={styles.quiet}>Not available to buy right now.</p>}

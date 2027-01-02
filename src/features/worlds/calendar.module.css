@@ -1,12 +1,12 @@
 .workspace { margin-top:1.5rem; }
 .refreshStatus {color:var(--st-muted);font-size:.875rem;}
 .gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1.2rem 0 2rem; }
-.calendarCard { display:grid; grid-template-columns:70px 1fr; gap:1rem; padding:1.4rem; border:1px solid var(--st-border); border-radius:.8rem; background:var(--st-surface); overflow-wrap:anywhere; }
+.calendarCard { display:grid; grid-template-columns:minmax(9rem,16rem) 1fr; gap:1rem; overflow:hidden; padding:0 1.4rem 1.4rem 0; border:1px solid var(--st-border); border-radius:.8rem; background:var(--st-surface); overflow-wrap:anywhere; }
 .calendarCard[data-selected="true"] { border-color:var(--st-primary); background:linear-gradient(130deg,var(--st-primary-soft),var(--st-surface) 70%); }
 .calendarCard[data-archived="true"] {border-style:dashed;}
+.calendarCard > :first-child { grid-row:1 / span 2; margin-bottom:-1.4rem; border:0; }
+.calendarCard > div { padding-top:1.4rem; }
 .calendarCard > button {grid-column:2;justify-self:start;}
-.cardIcon { display:flex; align-items:center; flex-direction:column; gap:.7rem; color:var(--st-primary); padding-top:.3rem; }
-.cardIcon span {font-size:.7rem;letter-spacing:.2em;}
 .calendarCard h3,.preview h3,.monthHeading h3 {font-family:Georgia,"Times New Roman",serif;font-size:1.8rem;color:var(--st-text-strong);line-height:1.2;}
 .calendarCard p { margin:.7rem 0;line-height:1.5; }
 .calendarCard small,.caption,.previewHeading p,.monthHeading p {color:var(--st-muted);font-size:.8rem;line-height:1.6;}
@@ -60,7 +60,7 @@
 .ruleCard {padding:1rem;border:1px solid var(--st-border);border-radius:.5rem;background:var(--st-surface-deep);display:grid;gap:1rem;}
 .ruleDetails summary {color:var(--st-secondary);cursor:pointer;font-size:.85rem;}
 .ruleDetails > div {margin-top:1rem;}
-@media(max-width:650px){.gallery,.columns {grid-template-columns:1fr;}.selected {padding:1rem;}.selectedHeading {flex-direction:column;}.selectedHeading > .versionPicker {width:100%;max-width:none;}.calendarCard {padding:1rem;grid-template-columns:44px 1fr;}.previewHeading {flex-wrap:wrap;}.monthGallery {grid-template-columns:repeat(2,minmax(0,1fr));}.day {padding:.45rem;min-height:70px;}.weekGrid {gap:.25rem;}.selected h2 {font-size:1.7rem;}.jump {align-items:end;}.jump > div {min-width:0;}.actions {gap:.6rem;}}
+@media(max-width:650px){.gallery,.columns {grid-template-columns:1fr;}.selected {padding:1rem;}.selectedHeading {flex-direction:column;}.selectedHeading > .versionPicker {width:100%;max-width:none;}.calendarCard {grid-template-columns:minmax(6rem,9rem) 1fr;}.previewHeading {flex-wrap:wrap;}.monthGallery {grid-template-columns:repeat(2,minmax(0,1fr));}.day {padding:.45rem;min-height:70px;}.weekGrid {gap:.25rem;}.selected h2 {font-size:1.7rem;}.jump {align-items:end;}.jump > div {min-width:0;}.actions {gap:.6rem;}}
 
 .editorFields :global(input[type="checkbox"]) { width:20px; height:20px; padding:0; justify-self:start; }
 .evolution { margin:1.4rem 0; padding:1rem; border:1px solid var(--st-border); border-radius:.6rem; }
