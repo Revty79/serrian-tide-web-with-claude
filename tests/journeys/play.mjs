@@ -717,19 +717,20 @@ const member = (page, name) => panel(page).locator(".tb-list").getByRole("button
 const opened = async details => { if (!await details.evaluate(element => element.open)) await details.locator("summary").first().click(); return details; };
 const folded = (within, text) => within.locator("details").filter({ has: within.page().locator("summary", { hasText: text }) }).last();
 /** One change under Manage participant, with its fields filled in. */
-async function manage(god, name, change, fields = {}, picture) {
+async function manage(god, name, change, fields = {}, picture, submit = "Record change") {
   await member(god, name).click();
   const form = await opened(panel(god).locator("details").filter({ has: god.locator("summary", { hasText: "Manage participant" }) }).first());
   await form.getByRole("combobox", { name: "Change", exact: true }).selectOption(change);
   for (const [field, value] of Object.entries({ ...fields, reason: "As the table agreed." })) {
     const input = form.locator(`[name=${field}]`);
-    if (await input.evaluate(element => element.tagName) === "SELECT") await input.selectOption(value); else await input.fill(value);
+    if (typeof value === "boolean") await input.setChecked(value);
+    else if (await input.evaluate(element => element.tagName) === "SELECT") await input.selectOption(value); else await input.fill(value);
   }
   if (picture) { await form.locator("[name=reason]").scrollIntoViewIfNeeded(); await shot(god, picture); }
   // Right after another change the screen may still show the moment before it. The site says so, and the same click works a moment later.
   const done = form.locator("[name=reason]"), early = form.getByText("The encounter changed. Review the table before acting.");
   for (let i = 0; i < 5; i++) {
-    await button(form, "Record change").click(); await done.or(early).first().waitFor({ state: "attached" });
+    await button(form, submit).click(); await done.or(early).first().waitFor({ state: "attached" });
     await Promise.race([done.waitFor({ state: "detached" }), early.waitFor()]);
     if (!await done.count()) return;
     await god.waitForTimeout(1500);
@@ -764,8 +765,11 @@ async function passes(god, shown, players) {
       // A player who is being waited for answers on their own screen, which may follow a moment later.
       await god.waitForTimeout(3000); if (await shown.count()) return;
       await asked.first().click(); await panel(god).getByRole("button", { name: /^No defense/ }).first().click(); await panel(god).getByRole("button", { name: /^Confirm No defense/ }).click(); }
-    // Whether somebody who isn't the target can step in is for the G.O.D. to say.
-    else if (await aware.count()) { await panel(god).getByLabel("Can they respond?").first().selectOption("no"); await panel(god).locator("form").filter({ has: god.getByRole("button", { name: "Record eligibility", exact: true }) }).first().locator("[name=reason]").fill("They are too far away."); await aware.first().click(); }
+    // Whether somebody who isn't the target can step in is for the G.O.D. to say. The question may be gone by the time it is filled in, and then it is looked at again.
+    else if (await aware.count()) {
+      const form = panel(god).locator("form").filter({ has: god.getByRole("button", { name: "Record eligibility", exact: true }) }).first(), soon = { timeout: 3000 };
+      await form.getByLabel("Can they respond?").selectOption("no", soon).then(() => form.locator("[name=reason]").fill("They are too far away.", soon)).then(() => aware.first().click(soon)).catch(() => {});
+    }
     else if (await advance.isEnabled()) await advance.click();
     else for (const turn of turns) {
       const player = players.find(({ name }) => name === turn);
@@ -800,6 +804,10 @@ async function makes(page, name, parts, sizes = []) {
   await button(tool, "Ready this Spell").click(); await ready.getByText("Ready: " + name).waitFor();
   await page.locator(".ct-tool").filter({ hasText: "Spell calculator" }).getByRole("button", { name: /^Close / }).dispatchEvent("click");
 }
+/** Chooses by what an option says, not by its value. */
+const picks = async (list, says) => list.selectOption(await list.locator("option").filter({ hasText: says }).first().getAttribute("value"));
+/** Two squares next to someone that nobody they name stands on. */
+const beside = ([x, y], ...taken) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [x + dx, y + dy]).filter(([cx, cy]) => cx >= 0 && cy >= 0 && !taken.some(other => String([cx, cy]) === String(other)));
 const spot = page => page.locator(".tt-map footer").innerText().then(text => text.split(" · ").find(part => /^\d+, \d+$/.test(part)).split(", ").map(Number));
 async function ends(god) {
   const onward = button(panel(god), "Advance continued actions");
@@ -839,13 +847,13 @@ step("a called shot, a Dodge with a step and a second roll, and an NPC gives up"
   await known("Vital Wellspring", await known("Life", (await one("select a.id from campaign_character_skill_allocation a join skill s on s.id=a.skill_id where a.character_id=$1 and s.name='Spellcraft'", [mage])).id));
 
   await onMap(wren, plays("wren")); await onMap(tam, plays("tam")); await onMap(god, runs());
-  const at = await spot(tam), taken = await spot(wren), [beside, apart] = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [at[0] + dx, at[1] + dy]).filter(([cx, cy]) => cx >= 0 && cy >= 0 && String([cx, cy]) !== String(taken));
+  const at = await spot(tam), taken = await spot(wren), [near, apart] = beside(at, taken);
   await button(god, "Start a fight").first().click();
   const fight = panel(god);
   for (const name of Object.values(who)) await fight.getByRole("checkbox", { name, exact: true }).check();
   await fight.getByRole("checkbox", { name: "Harbor Guard", exact: true }).check();
   await fight.getByLabel("Find a participant").fill("rattlesnake"); await fight.getByRole("checkbox", { name: "Rattlesnake", exact: true }).check();
-  for (const [name, [x, y]] of [["Harbor Guard", apart], ["Rattlesnake", beside]]) { const row = fight.locator(".tb-person").filter({ has: god.getByRole("checkbox", { name, exact: true }) }); await row.getByLabel("X", { exact: true }).fill(String(x)); await row.getByLabel("Y", { exact: true }).fill(String(y)); }
+  for (const [name, [x, y]] of [["Harbor Guard", apart], ["Rattlesnake", near]]) { const row = fight.locator(".tb-person").filter({ has: god.getByRole("checkbox", { name, exact: true }) }); await row.getByLabel("X", { exact: true }).fill(String(x)); await row.getByLabel("Y", { exact: true }).fill(String(y)); }
   await shot(god, "play-rules-start");
   await button(fight, "Start combat").click(); await fight.getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 });
   await onMap(wren, plays("wren")); await onMap(tam, plays("tam"));
@@ -956,6 +964,90 @@ step("the G.O.D. sets the fight aside, plays another Scene and comes back to it"
   await panel(wren).getByText("This fight is set aside.", { exact: false }).waitFor({ state: "detached" });
   await ends(god);
   await visit(god, runs("scenes").replace("scene=" + road, "scene=" + chapel)); await button(god, "Complete Scene").first().click(); const end = god.getByRole("dialog"); await button(end, "Complete Scene").click(); await end.waitFor({ state: "hidden" });
+});
+step("more arrive at once, someone falls, a player throws real dice and drops something, and bare hands meet a bite", async () => {
+  const god = await person("god"), wren = await person("wren"), tam = await person("tam"), who = await names(), id = state.characters.tam, fight = panel(god), mine = panel(tam);
+  const torch = (await one("select id from items where name='Torch' and created_by_user_id is null")).id;
+  await pool.query("insert into campaign_character_item (character_id, item_id, quantity, unit_cost_credits) values ($1,$2,3,1) on conflict (character_id, item_id) do update set quantity=campaign_character_item.quantity+3", [id, torch]);
+  await onMap(wren, plays("wren")); await onMap(tam, plays("tam")); await onMap(god, runs());
+  const [near] = beside(await spot(tam), await spot(wren)), players = [{ name: who.wren, page: wren }, { name: who.tam, page: tam }], landed = button(fight, "Resolve actions");
+  await button(god, "Start a fight").first().click();
+  for (const name of Object.values(who)) await fight.getByRole("checkbox", { name, exact: true }).check();
+  await fight.getByLabel("Find a participant").fill("rattlesnake"); await fight.getByRole("checkbox", { name: "Rattlesnake", exact: true }).check();
+  const row = fight.locator(".tb-person").filter({ has: god.getByRole("checkbox", { name: "Rattlesnake", exact: true }) }); await row.getByLabel("X", { exact: true }).fill(String(near[0])); await row.getByLabel("Y", { exact: true }).fill(String(near[1]));
+  await button(fight, "Start combat").click(); await fight.getByText(/^Round 1 · Initiative/).first().waitFor({ timeout: 60000 }); await onMap(tam, plays("tam"));
+
+  // Two wolves come running. Only the first needs a square.
+  const more = await opened(folded(fight, "Bring in more")); await more.getByLabel("Find a participant").fill("wolf"); await more.getByRole("checkbox", { name: "Wolf", exact: true }).check();
+  await more.getByLabel("Quantity of Wolf").fill("2"); await more.getByLabel("#1 X").fill("2"); await more.getByLabel("#1 Y").fill("2"); await more.locator("[name=reason]").last().fill("They heard the noise.");
+  await button(more, "Bring them in").scrollIntoViewIfNeeded(); await shot(god, "play-gaps-more"); await button(more, "Bring them in").click(); await member(god, "Wolf 2").waitFor();
+
+  const wounds = async () => (await one("select coalesce(sum(total_damage),0)::float n from campaign_character_active_health where character_id=$1", [id])).n;
+  await manage(god, who.tam, "injure", { name: "Falls off the quay", amount: "1", protected: false }, "play-gaps-fall", "Hurt them"); assert.ok(await wounds() > 0);
+  await manage(god, who.tam, "mend", {}, "play-gaps-heal", "Heal them"); assert.equal(await wounds(), 0);
+
+  // Tam asks to let a torch fall. It costs nothing, so it happens at once and it is still their turn.
+  await manage(god, who.tam, "balance", { value: "60" }); await member(tam, who.tam).filter({ hasText: /60$/ }).waitFor(); const other = button(mine, "Other actions"); await passes(god, other, [players[0]]); await other.click();
+  await picks(mine.getByRole("combobox", { name: "Other action" }), /^Drop something$/);
+  await picks(mine.getByRole("combobox", { name: "What", exact: true }), /^Torch/);
+  await shot(tam, "play-gaps-ask"); await button(mine, "Ask your G.O.D.").click();
+  await fight.getByText(new RegExp(plain(who.tam).source + " asks · Drop Torch")).waitFor(); await fight.getByLabel("Initiative cost").fill("0"); await shot(god, "play-gaps-asked"); await button(fight, "Allow").click();
+  const drop = mine.getByRole("button", { name: /^Drop Torch/ }); await passes(god, drop, [players[0]]); await drop.click(); await mine.getByRole("button", { name: /^Confirm Drop Torch/ }).click(); await drop.waitFor({ state: "detached" });
+
+  // It is still their turn. A punch with real dice, and the G.O.D. corrects the number while it doesn't count yet.
+  await passes(god, button(mine, "Weapons, items & powers"), [players[0]]);
+  await chooses(tam, who.tam, "Punch"); await mine.getByRole("combobox", { name: "Target" }).selectOption({ label: "Rattlesnake 1" }); await button(mine, "Review action").click();
+  await mine.getByLabel("I throw my own dice").check(); await mine.getByLabel("What did you roll?").fill("41"); await mine.getByLabel("What did you roll?").scrollIntoViewIfNeeded(); await shot(tam, "play-gaps-own-dice");
+  await button(mine, "Commit action").click(); await button(mine, "Commit action").waitFor({ state: "detached" });
+  const sure = button(fight, "Confirm the 41"), wrong = fight.locator("summary", { hasText: "Correct a roll that" }); await passes(god, sure.or(wrong), players);
+  if (await sure.count()) { await shot(god, "play-gaps-confirm"); await sure.click(); await wrong.waitFor(); }
+  const rolls = await opened(folded(fight, "Correct a roll that")), punch = await opened(rolls.locator("details").filter({ hasText: "rolled 41" }).first());
+  await punch.locator("[name=total]").fill("91"); await punch.locator("[name=reason]").fill("It was a nine and a one."); await shot(god, "play-gaps-correct"); await button(punch, "Correct this roll").click(); await fight.getByText(/rolled 91/).first().waitFor({ state: "attached" });
+  await passes(god, landed, players); await resolves(god);
+
+  // That hurt the snake, or knocked it out if Tam is strong. With its Health back it bites, and Tam has nothing but their hands.
+  await member(god, "Rattlesnake").click(); await fight.getByText(/^Rattlesnake 1 · /).first().waitFor(); const out = await fight.getByText(/^Rattlesnake 1 · incapacitated/).count(), up = button(fight, "Wake them up now");
+  await manage(god, "Rattlesnake", "mend", {}, "play-gaps-creature", "Heal them");
+  if (out) { await member(god, "Rattlesnake").click(); await up.click(); await up.waitFor({ state: "detached" }); }
+  await manage(god, who.tam, "balance", { value: "59" }); await manage(god, "Rattlesnake", "balance", { value: "60" });
+  // Whoever holds may step in at any moment, and doesn't get a turn of their own for it.
+  await member(god, "Rattlesnake").click(); await passes(god, member(god, "▶ Rattlesnake").or(fight.getByText(/^Rattlesnake 1 · holding/)), players);
+  await chooses(god, "Rattlesnake", "Venomous Bite"); await fight.getByRole("combobox", { name: "Target" }).selectOption({ label: who.tam });
+  await opened(folded(fight, "Hit several people with it")); await fight.getByText("One roll counts for all of them", { exact: false }).first().scrollIntoViewIfNeeded(); await shot(god, "play-gaps-several");
+  if (await fight.locator("[name=position]").count()) await fight.locator("[name=position]").fill("Right beside them");
+  await button(fight, "Review action").click(); await button(fight, "Commit action").click(); const asked = button(mine, "Review responses"); await passes(god, asked, players); await asked.click();
+  const block = mine.getByRole("button", { name: /^Block · bare hand/ }); await block.waitFor(); await block.scrollIntoViewIfNeeded(); await shot(tam, "play-gaps-bare-hand"); await block.click();
+  // The site remembers that Tam throws real dice.
+  await mine.getByLabel("What did you roll?").fill("88"); await mine.getByRole("button", { name: /^Confirm Block · bare hand/ }).click();
+  await passes(god, landed, players); await resolves(god); await ends(god);
+  assert.equal((await one("select coalesce(sum(quantity),0)::int n from inventory_stack_custody where character_id=$1 and item_id=$2 and status='dropped'", [id, torch])).n, 1, "the torch lies on the ground");
+});
+step("the G.O.D. lets everyone rest and hands out the loot, and a player gives some of it to a friend", async () => {
+  const god = await person("god"), wren = await person("wren"), who = await names(), [mage, other] = [state.characters.wren, state.characters.tam];
+  const missing = async () => (await one("select (select coalesce(sum(greatest(mana_spent,0)),0)::float from campaign_character_active_mana where character_id=any($1)) + (select coalesce(sum(total_damage),0)::float from campaign_character_active_health where character_id=any($1)) n", [[mage, other]])).n;
+  const purse = async id => (await one("select credits_remaining::float n from campaign_character_profile where character_id=$1", [id])).n;
+  assert.ok(await missing() > 0, "the fights took something");
+  await pool.query("update items set is_system_canon=true where name='Torch' and created_by_user_id is null");
+  await visit(god, runs("respite"));
+  const tool = god.locator(".ct-tool").filter({ hasText: "Rest & rewards" }), rest = folded(tool, /^Rest$/), loot = folded(tool, /^Hand out/); await button(rest, "Let them rest").waitFor({ timeout: 60000 });
+  await rest.locator("[name=health-all]").check(); await rest.locator("[name=mana-all]").check(); await rest.getByLabel("How they rested").fill("A night at the Lantern"); await shot(god, "play-gaps-rest");
+  await button(rest, "Let them rest").click(); await tool.getByText(/ back\./).first().waitFor(); assert.equal(await missing(), 0);
+
+  const before = [await purse(mage), await purse(other)], coin = loot.locator("[name^=coin-]").last(); await coin.fill("7");
+  await loot.getByLabel("Who gets Torch").selectOption({ label: who.wren });
+  await button(loot, "Add an Item").click(); await loot.getByRole("combobox", { name: "Item", exact: true }).selectOption({ index: 1 }); await loot.getByLabel("How many").last().fill("2"); await loot.getByLabel("Who gets it").selectOption({ label: who.tam });
+  await loot.locator("[name=reason]").fill("The smugglers' crate"); await button(loot, "Hand it out").scrollIntoViewIfNeeded(); await shot(god, "play-gaps-loot");
+  await button(loot, "Hand it out").click(); const told = tool.getByText(/Torch × 1 · Dropped items/).first(); await told.waitFor(); await told.scrollIntoViewIfNeeded(); await loot.getByLabel("Who gets Torch").waitFor({ state: "detached" }); await shot(god, "play-gaps-handed-out");
+  const after = [await purse(mage), await purse(other)]; assert.ok(after[0] > before[0] && after[1] > before[1], "both have their share");
+
+  // The two stand side by side, and Wren gives the torch and one coin to Tam.
+  await pool.query(`update tabletop_map_state set details=jsonb_set(details, array['locations',$2::text], (details->'locations'->$2::text) || jsonb_build_object('x', (details->'locations'->$3::text->>'x')::int + 1, 'y', (details->'locations'->$3::text->>'y')::int,
+    'map', details->'locations'->$3::text->'map')) where session_id=$1 and subject=$4`, [state.session, String(mage), String(other), "scene:" + state.scene]);
+  await onMap(wren, plays("wren")); await button(wren, /^Nearby · /).click(); const box = wren.getByRole("complementary", { name: "Scene interactions" }), gift = await opened(folded(box, "Give something to someone beside you"));
+  await gift.getByLabel("Who gets it").selectOption({ label: who.tam }); await gift.getByLabel("What you give").selectOption("money"); await gift.locator("[name^=coin-]").last().fill("1"); await shot(wren, "play-gaps-give");
+  await button(gift, "Give it").click(); await gift.getByText(new RegExp("^" + plain(who.tam).source + " has it now:")).waitFor(); assert.ok(await purse(mage) < after[0] && await purse(other) > after[1]);
+  await picks(gift.getByRole("combobox", { name: "What you give" }), /^Torch/); await button(gift, "Give it").click();
+  await gift.getByText(/has it now: Torch × 1\./).waitFor(); await visit(god, runs("chronicle")); await god.getByLabel("Search history").fill("torch"); await god.getByText(/Received · Torch × 1 · from /).filter({ visible: true }).first().waitFor();
 });
 step("the Session is finalized and its history stays", async () => {
   const god = await person("god"), wren = await person("wren");
