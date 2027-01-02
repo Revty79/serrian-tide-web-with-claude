@@ -1173,7 +1173,7 @@ export async function resolveDeclaredDefensesInTransaction(
     }
   }
   const ordinary = reactions.filter(({ opposesReactionId, reactionType }) => opposesReactionId === null && ["dodge", "parry", "block", "no-reaction"].includes(reactionType));
-  const result = resolveDefenseGroup({
+  const group = resolveDefenseGroup({
     attack: attackRoll.mechanicalSnapshot.resolution,
     defenses: ordinary.map((reaction) => ({
       reactionId: reaction.id,
@@ -1183,6 +1183,8 @@ export async function resolveDeclaredDefensesInTransaction(
       roll: rollByReaction.get(reaction.id)?.mechanicalSnapshot?.resolution ?? null,
     })),
   });
+  // A critical roll that nobody could answer leaves no defense to rule on. The G.O.D. rules on it with its effects.
+  const result: DefenseGroupOutcome = group.status === "awaiting-god-ruling" && group.outcomes.every(({ status }) => status === "cancelled") ? { ...group, status: "resolved" } : group;
   const tackleOutcomes: Record<number, unknown> = {};
   let awaitsGod = result.status === "awaiting-god-ruling";
   let targetRemovedFromPath = false;

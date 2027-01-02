@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import { horse, human, initiative, openTable, slime, who } from "../fixtures/table.mjs";
+import { dice, horse, human, initiative, openTable, slime, who } from "../fixtures/table.mjs";
 
-const table = await openTable("fights"), { battle, campaign, character, db, headOf, hazard, health, insert, log, open, order, pool, rows, seen, start, strike } = table;
+const table = await openTable("fights"), { battle, campaign, cast, caster, character, db, headOf, hazard, health, insert, lands, log, open, order, pool, rows, seen, start, strike } = table;
 const { applyLocalizedDamageInTransaction } = await import("@/features/active-state/active-health-service");
 const { resolveCreatureTotalMaximumHp, resolveEffectiveCreatureStatistics } = await import("@/features/creatures/creature-size-rules");
 const { createCreatureNpcInTransaction, readCreatureNpcTemplateInTransaction } = await import("@/features/creatures/creature-npc-constructor-service");
 const { issueCalledCheckInTransaction } = await import("@/features/tabletop-operations/called-check-service");
-const { windows } = await import("@/features/tabletop-battle/response"), { decisions } = await import("@/features/tabletop-battle/resolve");
+const { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response"), { decisions } = await import("@/features/tabletop-battle/resolve");
 type CreatureDraft = import("@/features/creatures/models").CreatureDraft;
 type Battle = import("@/features/tabletop-battle/state").Battle;
 
@@ -243,4 +243,20 @@ test("a Skill a Race gives counts at once, before the sheet is saved again", asy
   assert.equal(await needs(changed, source), 100 - 25 - given.value);
   await insert("campaign_character_skill_allocation", { character_id: changed, skill_id: given.skill, points: 0 });
   assert.equal(await needs(changed, source), 100 - 25 - given.value, "Saving the sheet should not change the number");
+});
+
+test("a critical roll against someone who can't answer goes to the G.O.D. and doesn't lock the fight", async () => {
+  const slow = await character("Slow", "bob", { CON: 60 }), mage = await caster("Mage"), hurt = async () => (await health(slow)).view.totalDamage;
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  const against = async (rolled: number, attacker: "horse" | "mage") => {
+    await open(slow, mage); await start({ character: slow, side: "ally" }, attacker === "horse" ? { creature: horse, side: "enemy" } : { character: mage, side: "enemy" });
+    const from = (await battle()).actors.find(({ id }) => id !== slow)!.id, before = await hurt();
+    for (const [actor, value] of [[from, 30], [slow, 1]]) await order({ op: "balance", actor, value, reason: "Placed" });
+    if (!ordinary(await battle()).includes(from)) await order({ op: "step" }); dice.length = 0; dice.push(rolled);
+    if (attacker === "horse") await order(await strike(from, slow)); else await cast(mage, "Scorching Ray", slow);
+    assert.deepEqual(await lands(from), {}); dice.length = 0; // Nobody was fast enough to answer. What is shown counts once it is approved.
+    const work = (await battle()).work.find(({ actor }) => actor === from)!; assert.ok(work.plan && work.settled);
+    return await hurt() - before;
+  };
+  for (const attacker of ["horse", "mage"] as const) { assert.equal(await against(1, attacker), 0); assert.ok(await against(100, attacker) > 0); }
 });

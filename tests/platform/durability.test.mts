@@ -256,6 +256,12 @@ test("After a critical failure the G.O.D. says what the shot cost the weapon, be
   await order({ op: "strain", id: open.id, amount: 12 }); assert.deepEqual(await lost(ann, gun), [12]); await assert.rejects(order({ op: "strain", id: open.id, amount: 12 }), /decided already/); await order({ op: "reconcile", reason: "Enough" });
 });
 
+test("The same when the one they aimed at was too slow to answer", async () => {
+  const { ann, gun, target, fire } = await shooter("Crossbow"); await open(ann, target); await start({ character: ann, side: "ally" }, { character: target, side: "enemy" });
+  await first(ann); await order({ op: "balance", actor: target, value: 1, reason: "Slow" });
+  assert.equal(await fire(1), 0); const [strain] = (await battle()).strains!; assert.deepEqual(await lost(ann, gun), [0]); await order({ op: "strain", id: strain.id, amount: 4 }); assert.deepEqual(await lost(ann, gun), [4]);
+});
+
 test("A sword that stops shots loses half of the damage of those it stopped", async () => {
   const { target, shoot } = await shooter("Handgun"); await armed(target, { copies: 1 }); const chest = await spot(target);
   // Three of its own and three for the extra successes: six were stopped.
