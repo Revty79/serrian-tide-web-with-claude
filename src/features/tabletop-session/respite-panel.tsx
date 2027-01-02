@@ -33,7 +33,7 @@ export function RestAndRewards({scope,data:table}:HostProps){
   const router=useRouter();
   const [data,show]=useState<Respite>();
   const [problem,warn]=useState("");
-  const [told,tell]=useState("");
+  const [told,tell]=useState<{by:"rest"|"loot";message:string}>();
   const [round,next]=useState(0);
   const [plan,choose]=useState<number>();
   const {campaign,session,scene}=scope;
@@ -46,14 +46,16 @@ export function RestAndRewards({scope,data:table}:HostProps){
     },()=>{if(current)warn("Reconnect to see who is here.");});
     return ()=>{current=false;};
   },[campaign,session,scene,table,round]);
-  const done=({message}:Result)=>{tell(message);next(n=>n+1);choose(undefined);router.refresh();};
+  const done=(by:"rest"|"loot")=>({message}:Result)=>{tell({by,message});next(n=>n+1);choose(undefined);router.refresh();};
+  // It stands under the button that was pressed. At the top nobody would see it.
+  const answer=(by:"rest"|"loot")=>told?.by===by&&<p role="status">{told.message}</p>;
   if(!data)return <div className="stt-flow"><p role={problem?"alert":"status"}>{problem||"Looking who is here…"}</p></div>;
   const pack=table.packs.find(p=>p.id===plan);
   return <div className="stt-flow">
-    {problem&&<p role="alert">{problem}</p>}{told&&<p role="status">{told}</p>}
+    {problem&&<p role="alert">{problem}</p>}
     {data.fighting&&<p>There is a fight here. Resting and handing out wait until it is over.</p>}
     <details open><summary>Rest</summary>
-      <Task key={"rest-"+round} scope={scope} disabled={data.fighting} submit="Let them rest" after={done} action={f=>{
+      <Task key={"rest-"+round} scope={scope} disabled={data.fighting} submit="Let them rest" after={done("rest")} action={f=>{
         const back=(name:string)=>f.has(name+"-all")?"all":Number(f.get(name))||undefined;
         return {kind:"rest",characters:f.getAll("characters"),health:back("health"),mana:back("mana"),given:Number(f.get("given"))||undefined,note:f.get("note")};
       }}>
@@ -63,10 +65,12 @@ export function RestAndRewards({scope,data:table}:HostProps){
         <small>No rule says how much a rest gives back, so you decide. All of the Health also heals recorded injuries.</small>
         <Prompt name="note" label="How they rested (optional)" limit={600}/>
       </Task>
+      {answer("rest")}
     </details>
     <details open><summary>Hand out loot and money</summary>
       <Prepared {...{scope,data:table}} chosen={plan} choose={choose}/>
-      <HandOut key={round+"-"+(pack?.id??"")} {...{scope,data:table}} here={data} pack={pack} done={done}/>
+      <HandOut key={round+"-"+(pack?.id??"")} {...{scope,data:table}} here={data} pack={pack} done={done("loot")}/>
+      {answer("loot")}
     </details>
   </div>;
 }

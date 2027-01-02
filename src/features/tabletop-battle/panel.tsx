@@ -158,7 +158,7 @@ function Inspect({ctx,p,b,plan}:{ctx:Controls;p:Person;b:Active;plan:Planner}){
   if(plan.actor===p.id&&!plan.dodging&&!b.paused)return <Movement ctx={ctx} p={p} plan={plan}/>;
   return <div className="tb-inspect">
     <h3>{p.name} · {p.state}{p.held?" · Grappled":""}</h3>
-    {p.detail&&<p>{p.detail.movement} · {Number(p.detail.speed.toFixed(3))} ft per point · +{p.detail.allocation} per Round{p.detail.newPool?", and the Initiative for "+p.detail.movement+" from the next Round on":""}</p>}
+    {p.detail&&<p>{p.detail.movement} · {Number(p.detail.speed.toFixed(3))} ft per point{p.detail.load?"":" unburdened"} · +{p.detail.allocation} per Round{p.detail.newPool?", and the Initiative for "+p.detail.movement+" from the next Round on":""}</p>}
     {p.detail?.load&&(p.detail.load.percent<100||p.detail.load.note)&&<p>{p.detail.load.unknown?"Cannot move yet. ":p.detail.load.percent<100?"Movement "+p.detail.load.percent+"% · ":""}{p.detail.load.note}{p.detail.load.unknown?" The G.O.D. sets it under Manage participant.":""}</p>}
     {p.detail?.poisons.map(poison=><p key={poison.id}>Poisoned · {poison.name}{poison.about&&" · "+poison.about}</p>)}
     {p.detail?.lasting.map(e=><p key={e.key}>{lastingLine(e)}</p>)}

@@ -38,7 +38,7 @@ function AlsoHits({people,table,grid,target,chosen=[]}:{people:Table["participan
     const {x,y}=stepVector(from,p.at,grid.width,grid.wrap);
     return " · "+shortly(Math.hypot(x,y)*grid.feet)+" ft from the target";
   };
-  return people.filter(p=>p.id!==target).map(p=><label key={p.id}><input type="checkbox" name="others" value={p.id} defaultChecked={chosen.includes(p.id)}/> {p.name} ({sides[p.side]}){away(p)} </label>);
+  return <div className="tb-roster">{people.filter(p=>p.id!==target).map(p=><label key={p.id}><input type="checkbox" name="others" value={p.id} defaultChecked={chosen.includes(p.id)}/> {p.name} ({sides[p.side]}){away(p)}</label>)}</div>;
 }
 const shortly=(n:number)=>Math.round(n*10)/10;
 const alsoFrom=(data:FormData)=>data.getAll("others").map(Number).filter(id=>id!==Number(data.get("target")));
