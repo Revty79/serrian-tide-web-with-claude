@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {filterPlane} from "./mask";
 import {imagePlane} from "@/features/map-rendering/map-images";
 import {clearStep,distance,facing,line,stepVector} from "./travel";
-import {mapOperation} from "./model";
+import {mapOperation,midst} from "./model";
 
 const start={x:0,y:2},end={x:7,y:1};
 test("Physical measurement retains the diagonal and non-square scale",()=>{
@@ -37,4 +37,10 @@ test("A transformed 4 by 2 import erases every hidden color channel before resam
   filterPlane(data,4,2,p,new Set([4*6+3]),6,6);
   assert.deepEqual([...data.slice(0,4)],[233,233,233,233]);assert.ok(data.slice(4).every(byte=>byte===0));
   filterPlane(data,4,2,p,new Set(),6,6);assert.ok(data.every(byte=>byte===0));
+});
+
+test("The middle of a fight is where somebody stands, however far one of them is away",()=>{
+  assert.equal(midst([]),undefined);
+  assert.deepEqual(midst([{x:3,y:3}]),{x:3,y:3});
+  assert.deepEqual(midst([{x:90,y:5},{x:94,y:5},{x:92,y:6},{x:92,y:8},{x:2,y:40}]),{x:92,y:6});
 });

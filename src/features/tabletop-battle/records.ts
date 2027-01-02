@@ -4,6 +4,7 @@ import {rows,ensure,type Tx,type Context} from "@/features/tabletop-session/auth
 import {readMaturedSustainedFireInTransaction} from "@/features/tabletop-operations/firearm-progress-service";
 import {syncConditions} from "./conditions";
 import {loadInitiativeEngineInTransaction} from "@/features/tabletop-operations/runtime-integration-service";
+import type {Point} from "@/features/tabletop-map/model";
 import type {Battle,Entry} from "./state";
 
 const head=(session:number)=>"scene:battle:"+session;
@@ -38,6 +39,14 @@ export async function current(tx:Tx,c:Context,lock=false,aside=false){
     }
   }
   return {revision:item.revision,data,aside:item.aside};
+}
+
+/** Where those stand who fight in the Scene of `c`, on this map. */
+export async function ground(tx:Tx,c:Context,map:string){
+  return rows<Point>(tx,sql`select (a->'at'->>'x')::int as x,(a->'at'->>'y')::int as y from tabletop_map_state m,jsonb_array_elements(m.details->'actors') a
+    where m.campaign_id=${c.campaign} and m.session_id=${c.session} and m.subject=${head(c.session!)} and m.details->>'scene'=${String(c.scene)}
+      and m.details->'field'->>'map'=${map} and not (m.details->>'reconciled')::boolean and a->'at' is not null
+      and not coalesce((a->>'absent')::boolean,false) and not coalesce((a->>'waiting')::boolean,false)`);
 }
 
 /** Every unfinished fight of this Session outside the Scene of `c`. Only for the G.O.D.: no Player learns of another Scene. */

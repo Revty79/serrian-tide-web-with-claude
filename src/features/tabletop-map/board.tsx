@@ -290,7 +290,7 @@ export function SceneMap({scope,maps,party,back,look,change}:{look:string;change
       {data?.kind==="map"&&<><strong>{data.title}</strong><small>v{data.atlasRevision} · {data.terrain.width} × {data.terrain.height}</small>
         {data.play.paused&&data.battle?.kind!=="battle"&&<strong>Play paused</strong>}</>}
       {party&&<select className="st-control" aria-label="Map focus" value={look} onChange={e=>change(e.target.value)}>
-        <option value="">G.O.D. · entrance</option>
+        <option value="">{data?.kind==="map"&&data.battle?.kind==="battle"?"G.O.D. · the fight":"G.O.D. · entrance"}</option>
         {party.filter(p=>!p.npc).map(p=><optgroup key={p.id} label={p.name}><option value={"g"+p.id}>Focus on {p.name}</option>
           <option value={"p"+p.id}>View as {p.name}</option></optgroup>)}
       </select>}

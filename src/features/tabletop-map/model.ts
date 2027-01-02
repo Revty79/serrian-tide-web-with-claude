@@ -5,6 +5,11 @@ const version=z.number().int().nonnegative().max(2147483647);
 const cell=z.number().int().min(0).max(32767);
 export const point=z.strictObject({x:cell,y:cell});
 export type Point=z.infer<typeof point>;
+/** The one of them with the shortest way to all the others: the middle of a fight, where somebody stands. */
+export function midst(points:readonly Point[]):Point|undefined{
+  const away=(p:Point)=>points.reduce((sum,o)=>sum+Math.max(Math.abs(o.x-p.x),Math.abs(o.y-p.y)),0);
+  return points.reduce<Point|undefined>((best,p)=>best&&away(best)<=away(p)?best:p,undefined);
+}
 export const selection=z.strictObject({map:z.uuid(),pin:id});
 export type Selection=z.infer<typeof selection>;
 export const settings=z.strictObject({

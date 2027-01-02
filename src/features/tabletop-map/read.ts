@@ -1,5 +1,6 @@
 import "server-only";
 import { viewBattle } from "@/features/tabletop-battle/read";
+import {ground} from "@/features/tabletop-battle/records";
 import {journey} from "./motion-path";
 import type {TableToken} from "./sprite-token";
 import {interactions,access} from "@/features/tabletop-interaction/records";
@@ -15,7 +16,7 @@ import {and,eq,gt} from "drizzle-orm";
 import {session as authSession} from "@/db/auth-schema";
 import {authorize,ensure,roster,type Tx} from "@/features/tabletop-session/authority";
 import {pauseState} from "@/features/tabletop-multiplayer/holds";
-import {index,requestScope,same} from "./model";
+import {index,midst,requestScope,same} from "./model";
 import { room, loadPin } from "./records";
 import {aligned,combatLocked} from "./binding";
 import {terrain} from "./terrain";
@@ -57,7 +58,8 @@ async function read(tx:Tx,user:string,login:string,input:Scope,image?:ImageReque
   const selection={map,pin:pin.revision};
   if(viewer&&!pos)return {kind:"waiting" as const,selection};
   const area=terrain(source,pin.data,runtimeDoors(runtime,map,source.document.width));
-  const center=pos?{x:pos.x,y:pos.y}:pin.data.entry;
+  // In a fight the G.O.D. looks where it happens. They only see the squares around that point.
+  const center=pos?{x:pos.x,y:pos.y}:(id?undefined:midst((await ground(tx,c,map)).filter(p=>area.cell(p).clear)))??pin.data.entry;
   ensure(area.cell(center).clear);
   const stateOfMap=conditions(runtime,map);
   const sight=who?perspective(area,state.data,who,party,stateOfMap):undefined;

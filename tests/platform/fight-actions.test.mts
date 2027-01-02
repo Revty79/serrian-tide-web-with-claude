@@ -189,6 +189,18 @@ test("A Creature opens a door, and has no hands for anything else", async () => 
   assert.equal((await targets())[0].open, true); assert.ok((await log()).includes("Horse 1 opened Gate."));
 });
 
+test("In a fight the G.O.D.'s map opens where it happens, and at the entrance before and after", async () => {
+  const { mapRequest } = await import("@/features/tabletop-map/read"), ann = await character("Ann", "ann"), bob = await character("Bob", "bob");
+  await rows(`insert into "session" (id, user_id, token, expires_at, updated_at) values ('god','god','god',now()+interval '1 day',now()) on conflict do nothing`);
+  const center = async (more = {}) => { const view = await mapRequest("god", "god", new URLSearchParams(Object.entries({ ...table.at(), ...more }).map(([k, v]) => [k, String(v)]))); assert.ok(view.kind === "map"); return view.center; };
+  await open(ann, bob); await table.map({ [ann]: { x: 30, y: 30 }, [bob]: { x: 34, y: 30 } });
+  assert.deepEqual(await center(), { x: 20, y: 20 });
+  await start({ character: ann, side: "ally" }, { character: bob, side: "ally" }, { creature: horse, side: "enemy", at: { x: 32, y: 31 } });
+  assert.deepEqual([await center(), await center({ focus: ann })], [{ x: 32, y: 31 }, { x: 30, y: 30 }]);
+  await order({ op: "finish", reason: "Over" }); await order({ op: "reconcile", reason: "Over" });
+  assert.deepEqual(await center(), { x: 20, y: 20 });
+});
+
 test("Without a map what someone dropped is there for everyone in the Scene, after the fight as well", async () => {
   const { mapRequest } = await import("@/features/tabletop-map/read"), torch = await item("Torch"), ann = await character("Ann", "ann"), bob = await character("Bob", "bob");
   await insert("campaign_character_item", { character_id: ann, item_id: torch, quantity: 3, unit_cost_credits: 1 });
