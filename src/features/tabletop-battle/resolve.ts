@@ -23,7 +23,7 @@ import {site} from "./admission";
 import {areas} from "./magic";
 import {sizeKey,stance} from "./landing";
 import {ruleCondition,syncConditions} from "./conditions";
-import {actor,landingAreas,mayHaveEnded,ready,release,unresolved,waits,type Battle,type Entry,type Work} from "./state";
+import {actor,recognized,landingAreas,mayHaveEnded,ready,release,unresolved,waits,type Battle,type Entry,type Work} from "./state";
 import {describeDelay,reached} from "./delay";
 import {throwing} from "@/features/tabletop-multiplayer/dice";
 import {hold} from "./dice";
@@ -182,8 +182,8 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
     const target=w&&openRulings(w).find(t=>t.id===order.target);
     ensure(w&&target,"Check which target still needs a ruling.");
     Object.assign(target,{lands:order.lands,reason:order.reason});
-    // Aiming at someone who has gone. The shot itself has not begun.
-    if(w.aim&&!order.lands)await endWork(tx,c,b,w,false,order.reason);
+    // Aiming at someone who has gone. The shot itself has not begun. Others who would be caught in it don't end it.
+    if(w.aim&&!order.lands&&order.target===w.review?.target)await endWork(tx,c,b,w,false,order.reason);
     logs.push({summary:actor(b,w.actor).name+" · "+w.label+" · G.O.D. ruled on a target who left.",actors:[w.actor],
       evidence:{order,target:actor(b,order.target).name}});
   }else if(order.op==="incoming"){
@@ -299,8 +299,14 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
         ensure(w.defense.length,"Resolve the missing response roll first.");
       }
       // Of several people it hits, each one that defends is out of it alone.
-      const saved=w.review?.others&&result?result.outcomes.filter(o=>o.status==="defense-stopped-attack").length:0;
-      if(result)logs.push({summary:w.label+" · "+(saved?saved+" of them kept it off":result.attackStopped?"stopped":result.status),actors:[w.actor],evidence:result});
+      const held=w.review?.others&&result?result.outcomes.filter(o=>o.status==="defense-stopped-attack").map(o=>o.reactionId):[];
+      const saved=held.length?await rows<{id:number}>(tx,sql`select distinct protected_target_character_id id from campaign_session_encounter_reaction
+        where encounter_id=${b.encounter} and id in ${held}`):[];
+      // A player isn't told about anyone they don't know is there.
+      const a=actor(b,w.actor),known=saved.filter(({id})=>!a.player||recognized(actor(b,id),a)).length;
+      const told=(n:number)=>w.label+" · "+(n?n+" of them kept it off":result!.attackStopped&&!saved.length?"stopped":result!.status);
+      if(result)logs.push({summary:told(known),actors:[w.actor],evidence:result});
+      if(known<saved.length)logs.push({summary:told(saved.length),actors:[w.actor],private:true});
     }
     b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
     if(!unresolved(b).some(w=>w.defense?.length)){

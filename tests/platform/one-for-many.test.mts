@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { dice, horse, openTable, who } from "../fixtures/table.mjs";
 
 const table = await openTable("one_for_many"), { battle, campaign, character, db, health, insert, lands, log, map, open, order, pool, rows, seen, start } = table;
-const { candidate, inspectSource, list } = await import("@/features/tabletop-battle/source");
+const { candidate, inspectSource, list } = await import("@/features/tabletop-battle/source"), { ordinary } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response");
 type Use = Parameters<typeof inspectSource>[4];
 after(() => pool.end());
 
@@ -23,7 +23,7 @@ const allow = async (others?: number[], accept = true) => order({ op: "distance"
 const hit = (could: Record<number, string[]>) => Object.keys(could).map(Number).sort();
 /** Ann with a sword, two guards beside her and one far away, on a map. */
 async function swordfight() {
-  const sword = await item("Gladius"), ann = await character("Ann", "ann", { STR: 40 }), left = await character("Left", "god", { CON: 60, DEX: 90 }, true), right = await character("Right", "god", { CON: 60 }, true), far = await character("Far", "god", { CON: 60 }, true);
+  const sword = await item("Gladius"), ann = await character("Ann", "ann", { STR: 40 }), left = await character("Left", "god", { CON: 60, DEX: 90 }, true), right = await character("Right", "god", { CON: 60 }, true), far = await character("Far", "god", { CON: 60, DEX: 90 }, true);
   const [profile] = await rows<{ id: number }>("update weapon_profiles set initiative_cost=4, damage='3', range_mode='melee', distance_unit='ft', reach_distance=5 where item_id=$1 returning id", [sword]);
   for (const character_id of [ann, left]) {
     await insert("campaign_character_weapon_override", { campaign_id: campaign, character_id, item_id: sword, weapon_profile_id: profile.id, attribute_key: "STR", reason: "Plain", updated_by_user_id: "god" });
@@ -64,6 +64,14 @@ test("The G.O.D. has the last word on who it hits, and whoever has left by then 
   await order({ op: "leave", actor: far, reason: "Runs away" }); assert.deepEqual((await look(ann, both)).others, [right]);
   // One target is still simply a swing with a sword, without asking.
   await choose(ann, use); assert.deepEqual(hit(await lands(ann)), [left]); assert.deepEqual([(await hurt(left)).length, await hurt(right)], [1, []]);
+});
+
+test("A player isn't told that someone they don't know about kept an attack off", async () => {
+  const { ann, left, right, far, use } = await swordfight(), both = { ...use, others: [right] }; await first(far); await order({ op: "reveal", actor: far, visible: false });
+  await ask(ann, both); await allow([right, far]); await choose(ann, both); await lands(ann, { [far]: "Dodge" });
+  assert.deepEqual([(await hurt(left)).length, (await hurt(right)).length, (await hurt(far)).length], [1, 1, 0]);
+  const [ofGod, ofAnn] = (await table.views()).map(view => view?.kind === "battle" ? view.events.map(({ summary }) => summary).filter(text => text.startsWith("Gladius · ")) : []);
+  assert.ok(ofGod.some(text => text.includes("1 of them kept it off"))); assert.ok(ofAnn.length && !ofAnn.some(text => /kept it off|stopped/.test(text)), ofAnn.join("\n"));
 });
 
 test("The G.O.D. picks freely for those they play, and a block saves only the one who blocks", async () => {
@@ -125,6 +133,34 @@ test("A launcher's blast hits whoever the G.O.D. says, each with their own defen
   assert.deepEqual(hit(await lands(ann, { [quick]: "Dodge" })), [near, quick, clad].sort()); dice.length = 0;
   // The round does 4. The vest takes 1 of it.
   assert.deepEqual([await hurt(near), await hurt(quick), await hurt(clad), await hurt(ann), await hurt(far)], [[["Torso", 4]], [], [["Torso", 3]], [["Torso", 4]], []], (await log()).join("\n"));
+});
+
+/** Time passes until this is done. Nobody answers it. */
+async function pass(work: number) {
+  for (let i = 0; i < 30 && (await battle()).engine.pendingActions.find(({ id }) => id === work)?.status !== "completed"; i++) {
+    const [window] = await seen((tx, c, b) => windows(tx, b, c)), idle = ordinary(await battle())[0];
+    if (window) await order({ op: "awareness", opportunity: window.id, allow: false, reason: "Too quick" }); else if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }, await player(idle)); else await order({ op: "step" });
+  }
+}
+
+test("Someone caught in a blast who leaves while the shooter still aims doesn't end the shot, and the one aimed at does", async () => {
+  for (const gone of [1, 0]) {
+    const { ann, mode } = await launcher(), two = await Promise.all(["Near", "Side"].map(name => character(name, "god", { CON: 60 }, true))), [near, side] = two;
+    await open(ann, near, side); await start({ character: ann, side: "ally" }, { character: near, side: "enemy" }, { character: side, side: "enemy" }); for (const id of [ann, near, side]) await first(id);
+    const use: Use = { key: (await source(ann, "Blunderbuss")).key, target: near, distance: 20, firingMode: mode, aim: 3 };
+    await ask(ann, use); await allow([side]); await choose(ann, use); for (const id of two) await order({ op: "choose", actor: id, pick: { source: "hold" } });
+    await order({ op: "leave", actor: two[gone], reason: "Runs away" });
+    const aim = (await battle()).work.find(w => w.actor === ann)!; assert.deepEqual([aim.aim, aim.away], [true, [{ id: two[gone] }]]);
+    await pass(aim.id);
+    const rule = { op: "ruleAway" as const, target: two[gone], lands: false, reason: "Already gone" }; await order({ ...rule, work: aim.id });
+    if (gone) {
+      await order({ op: "resolve" }); const shot = (await battle()).work.findLast(w => w.actor === ann)!; assert.notEqual(shot.id, aim.id); dice.push(90 + (await health(near)).anatomy.hitLocations.find(({ name }) => name === "Chest")!.result);
+      // The shot itself asks about them once more.
+      await pass(shot.id);
+      await order({ ...rule, work: shot.id }); await lands(ann); dice.length = 0;
+    } else assert.equal((await battle()).work.find(w => w.id === aim.id)!.settled, true);
+    assert.deepEqual([(await hurt(near)).length, await hurt(side)], [gone, []]); assert.equal((await battle()).work.filter(w => w.actor === ann).length, 1 + gone);
+  }
 });
 
 test("A launcher that misses hits nobody, and an ordinary gun never hits more than one", async () => {
