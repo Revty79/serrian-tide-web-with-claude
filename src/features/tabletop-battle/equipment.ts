@@ -11,13 +11,16 @@ import type {Option} from "./catalog";
 type Handling=Pick<StartFirearmPreparationCommand,"operation"|"combineFollowUp"|"targetFiringModeId"|"magazineInstanceId"|"partialLoadDisposition">;
 export type Preparation={input:Handling;single?:number;stock:string};
 
-export async function handling(tx:Tx,context:OwnedEncounterRuntimeContext,who:ActionDeclarationActor,id:number){
+/** What can be done with the weapons they shoot with. Their own attacks say when one can't shoot yet. */
+export async function handling(tx:Tx,context:OwnedEncounterRuntimeContext,who:ActionDeclarationActor,id:number,attacks:readonly Option[]){
   if(id<0)return [];
   const {firearms}=await readFirearmWorkspaceInTransaction(tx,context,id,null,who);
   const options:Option[]=[];
   for(const f of firearms){
     const state=f.state;
     if(!state)continue;
+    const attack=attacks.find(o=>o.instanceId===f.itemInstanceId&&o.rangeMode!=="hybrid");
+    if(attack&&!attack.unavailable)attack.unavailable=!state.loadedRounds?"Not loaded. Load it first.":state.requiresCycling||state.requiresRecoilRecovery?"Prepare the next shot first.":undefined;
     const stock=state.loadedRounds+" loaded · "+f.inventoryAmmunitionQuantity+" loose";
     function add(label:string,input:Handling,single?:number){
       const key=createHash("sha256").update(JSON.stringify([context.encounterId,id,f.itemInstanceId,state?.version,input])).digest("hex");

@@ -215,6 +215,16 @@ async function take(id: number, label: string) {
   await order({ op: "allow", request, allow: true, cost: 0 }); await order({ op: "choose", actor: id, pick: { source: (await battle()).offers.find(o => o.actor === id && o.deed)!.id } }, await player(id));
 }
 
+test("A weapon that can't shoot yet says what it needs, before anybody is asked how far away the target is", async () => {
+  const { ann, target, copy, load } = await shooter("Crossbow"), says = async () => (await sources(ann)).find(o => o.instanceId === copy)?.unavailable;
+  await load(null); await open(ann, target); await start({ character: ann, side: "ally" }, { character: target, side: "enemy" }); for (const id of [ann, target]) await first(id);
+  assert.equal(await says(), "Not loaded. Load it first."); await end();
+  await load({ rounds: 1 }); await rows("update campaign_character_firearm_state set requires_cycling=true where item_instance_id=$1", [copy]);
+  await open(ann, target); await start({ character: ann, side: "ally" }, { character: target, side: "enemy" }); for (const id of [ann, target]) await first(id);
+  assert.equal(await says(), "Prepare the next shot first."); await rows("update campaign_character_firearm_state set requires_cycling=false where item_instance_id=$1", [copy]);
+  assert.equal(await says(), undefined); await end();
+});
+
 test("An arrow wears like a sword, lies where it was shot, and can be shot again until it breaks", async () => {
   const { ann, target, shells, load, shoot } = await shooter("Bow"); await durable(shells, 12); await clad(target, vest, 5); const shot = 80 + await spot(target), name = (await rows<{ name: string }>("select name from items where id=$1", [shells]))[0].name;
   assert.equal(await stacked(ann, shells), 8);

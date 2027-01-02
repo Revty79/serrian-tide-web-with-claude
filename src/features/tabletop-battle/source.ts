@@ -43,7 +43,7 @@ export async function list(tx:Tx,c:Context,b:Battle,id:number){
   const who=controller(a,context.ownerUserId);
   await assertActionChoiceAuthority(tx,context,who,id);
   const options=await sources(tx,context,a.id,who.userId);
-  if(id>0&&a.capacity.sourceKind!=="creature-npc")options.push(...await handling(tx,context,who,id));
+  if(id>0&&a.capacity.sourceKind!=="creature-npc")options.push(...await handling(tx,context,who,id,options));
   return {context,who,options};
 }
 
