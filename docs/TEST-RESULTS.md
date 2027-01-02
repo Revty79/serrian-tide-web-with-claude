@@ -6,8 +6,8 @@ Run on January 1, 2027, on Windows 11 with Node.js 24, PostgreSQL 18, Next.js 16
 |---|---|---|
 | Types | `npm run typecheck` | No errors |
 | Code style | `npm run lint` | No warnings |
-| Game rules and screens | `npm run test:unit` | 2,421 of 2,421 |
-| Services on a real database | `npm run test:platform` | 241 of 241 |
+| Game rules and screens | `npm run test:unit` | 2,448 of 2,448 |
+| Services on a real database | `npm run test:platform` | 315 of 315 |
 | Browser journeys, on the built site | `npm run test:journeys` | 8 of 8 |
 | Production build | `npm run build` | Succeeds |
 | Replacing the old site on a server | GitHub, **Server** | Passes |
@@ -19,7 +19,7 @@ Run on January 1, 2027, on Windows 11 with Node.js 24, PostgreSQL 18, Next.js 16
 | account | Change a name, picture, motion and password. Other devices are signed out |
 | admin | Claim ownership, set all four levels, staff roles, suspend, history. A G.O.D. makes a Skill that can dodge, and an administrator looks one up, adds it and removes it. The administrator also sets armor layers, who Spells reach, which Spells grow, and their bonuses and penalties |
 | community | Four people: Global Chat, the board with its six topics, replies, friends, private messages, notices, privacy, search, mute, report, block, pause, new topic, archive. Six screen widths from 360 to 1920 |
-| play | Write a World, draw a map, start a Campaign, invite two players, build Characters, see one look like their Race from the start and dress them, a private percentile check, a fight, walk on the map, walk into a pressure plate that waits for the G.O.D., pause and resume one Character, favorite tools, a sheet in a second window, sheet sharing, a prepared group of Creatures, a penalty the G.O.D. gives in a fight and takes off again, a Spell changed and another made up with the Spell calculator that rolls its Sphere, hit points given for Mana that only time heals, a Spell that takes its caster's hit points because the Mana is gone and that only the G.O.D. can stop, someone left out of an area, close the Session, then learn Spheres with Experience up to what Intelligence allows, in two windows at once |
+| play | Write a World, draw a map, start a Campaign, invite two players, build Characters, stop where the points and the Race's maximum end, roll Fate Points once, see one look like their Race from the start and dress them, a private percentile check, a fight, walk on the map, walk into a pressure plate that waits for the G.O.D., pause and resume one Character, favorite tools, a sheet in a second window, sheet sharing, a prepared group of Creatures, a penalty the G.O.D. gives in a fight and takes off again, a called shot, a Dodge with a step, a second roll, an NPC who gives up, a Spell that waits for its moment, a life brought back, a failed Spell that strikes back, a fight set aside for another Scene, real dice, bare hands against a bite, a rest, loot handed out and passed on, a Spell changed and another made up with the Spell calculator that rolls its Sphere, hit points given for Mana that only time heals, a Spell that takes its caster's hit points because the Mana is gone and that only the G.O.D. can stop, someone left out of an area, close the Session, then learn Spheres with Experience up to what Intelligence allows, in two windows at once |
 | store | Bundle two Races and a file, delete a mistaken product, sell, buy with test payments, download, find the bought Races in the library, refund, subscribe, renew |
 | worlds | List what exists in a World with dates, then start Campaigns with and without a World |
 | tour | 58 pages on a computer and a phone: each opens, has a heading, shows no errors and never scrolls sideways |
