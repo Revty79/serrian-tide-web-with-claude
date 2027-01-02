@@ -24,10 +24,18 @@ test("none is the default and normalizes stale resource fields to null", () => {
     quantityPerUse: 3,
     maximumCharges: 10,
     chargesPerUse: 2,
+    initiativeCost: 4,
   }));
   assert.equal(result.valid, true);
   if (!result.valid) return;
   assert.deepEqual(result.profile, DEFAULT_ITEM_RUNTIME_PROFILE);
+});
+
+test("what using it costs in a fight is a positive number or left open", () => {
+  for (const [initiativeCost, kept] of [[3, 3], [0.5, 0.5], [null, null], [undefined, null]] as const)
+    assert.equal(validateItemRuntimeProfile({ ...profile({ useMode: "consume-item" }), initiativeCost }).profile?.initiativeCost, kept);
+  for (const initiativeCost of [0, -1, Number.NaN, "3"])
+    assert.deepEqual(validateItemRuntimeProfile({ ...profile({ useMode: "unlimited" }), initiativeCost }).issues.map(({ path }) => path), ["runtimeProfile.initiativeCost"]);
 });
 
 test("consume-item accepts positive whole quantities and defaults a new consumable to one", () => {

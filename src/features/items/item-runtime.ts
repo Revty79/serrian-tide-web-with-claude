@@ -13,6 +13,7 @@ export type ItemRuntimeProfile = {
   quantityPerUse: number | null;
   maximumCharges: number | null;
   chargesPerUse: number | null;
+  initiativeCost: number | null;
   rechargeNotes: string;
   activationLabel: string;
   useNotes: string;
@@ -54,6 +55,7 @@ export const DEFAULT_ITEM_RUNTIME_PROFILE: Readonly<ItemRuntimeProfile> = {
   quantityPerUse: null,
   maximumCharges: null,
   chargesPerUse: null,
+  initiativeCost: null,
   rechargeNotes: "",
   activationLabel: "Use",
   useNotes: "",
@@ -124,6 +126,10 @@ export function validateItemRuntimeProfile(input: unknown): ItemRuntimeProfileVa
   let quantityPerUse: number | null = null;
   let maximumCharges: number | null = null;
   let chargesPerUse: number | null = null;
+  const initiativeCost = useMode === "none" ? null : (input.initiativeCost ?? null) as number | null;
+  if (initiativeCost !== null && !(Number.isFinite(initiativeCost) && initiativeCost > 0)) {
+    issues.push({ path: "runtimeProfile.initiativeCost", message: "Initiative Cost must be greater than zero, or left blank." });
+  }
 
   if (useMode === "consume-item") {
     quantityPerUse = input.quantityPerUse === null || input.quantityPerUse === undefined
@@ -169,6 +175,7 @@ export function validateItemRuntimeProfile(input: unknown): ItemRuntimeProfileVa
       quantityPerUse,
       maximumCharges,
       chargesPerUse,
+      initiativeCost,
       rechargeNotes,
       activationLabel,
       useNotes,

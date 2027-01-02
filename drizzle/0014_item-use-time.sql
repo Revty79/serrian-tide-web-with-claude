@@ -1,0 +1,2 @@
+ALTER TABLE "item_runtime_profiles" ADD COLUMN "initiative_cost" double precision;--> statement-breakpoint
+ALTER TABLE "item_runtime_profiles" ADD CONSTRAINT "item_runtime_profiles_initiative_valid" CHECK ("item_runtime_profiles"."initiative_cost" IS NULL OR "item_runtime_profiles"."initiative_cost" > 0);

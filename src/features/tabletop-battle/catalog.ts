@@ -117,7 +117,7 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     if(status?.possessed&&a.activationType!=="passive")add({kind:"derived-ability",name:a.name,
       missing:cost||asks?{cost,check:asks?"choice":"automatic"}:undefined,ref:"derived-ability:"+a.id,unavailable:status.available?undefined:"Unavailable to this Character."});
   }
-  const fields={itemId:item.id,name:item.name,mode:itemRuntimeProfile.useMode,power:itemPower.id,powerName:itemPower.name,powerTime:itemPower.initiativeCost,method:itemPower.resolutionMode};
+  const fields={itemId:item.id,name:item.name,mode:itemRuntimeProfile.useMode,useTime:itemRuntimeProfile.initiativeCost,power:itemPower.id,powerName:itemPower.name,powerTime:itemPower.initiativeCost,method:itemPower.resolutionMode};
   const stacks=await tx.select({...fields,amount:campaignCharacterItem.quantity}).from(campaignCharacterItem)
     .innerJoin(item,eq(item.id,campaignCharacterItem.itemId)).leftJoin(itemRuntimeProfile,eq(itemRuntimeProfile.itemId,item.id))
     .leftJoin(itemPower,and(eq(itemPower.itemId,item.id),eq(itemPower.trigger,"activated"))).where(eq(campaignCharacterItem.characterId,id));
@@ -128,7 +128,7 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
   for(const s of [...stacks.filter(s=>s.amount>0).map(s=>({...s,instanceId:null})),...copies]){
     const {itemId,instanceId}=s;
     if(!instanceId&&s.mode&&s.mode!=="none"&&s.mode!=="charges"&&!list.some(o=>o.kind==="item"&&o.ref==="item:"+itemId&&o.instanceId===instanceId))
-      add({kind:"item",name:s.name,instanceId,ref:"item:"+itemId,missing:{cost:true,check:"automatic"}});
+      add({kind:"item",name:s.name,instanceId,ref:"item:"+itemId,missing:s.useTime===null?{cost:true,check:"automatic"}:undefined});
     if(s.power)add({kind:"item",name:s.name+" · "+s.powerName,itemId,instanceId,ref:"item-power:"+s.power,
       missing:s.method!=="fixed-roll"&&(s.powerTime===null||s.method==="manual")?{cost:s.powerTime===null,check:s.method==="manual"?"choice":"automatic"}:undefined});
   }

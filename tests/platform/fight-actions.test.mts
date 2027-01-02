@@ -233,3 +233,32 @@ test("A gun that was loaded can be dropped, and only its owner picks it up again
   await ask(ann, "Take Blunderbuss"); await allow(0); await choose(ann);
   assert.deepEqual(await rows("select character_id, loaded_rounds from campaign_character_firearm_state a where item_instance_id=$1 and not exists (select 1 from inventory_instance_custody where instance_id=a.item_instance_id)", [copy]), [{ character_id: ann, loaded_rounds: 3 }]);
 });
+
+test("A salve costs the Initiative its Item names, and without one the G.O.D. is asked for it first", async () => {
+  const { inspectSource, list } = await import("@/features/tabletop-battle/source"), { Refusal } = await import("@/features/tabletop-session/refusal");
+  const salve = await item("Torch"), id = await character("Ann", "ann"), guard = await character("Guard", "god", {}, true);
+  await rows(`insert into item_runtime_profiles (item_id, use_mode, quantity_per_use) values ($1,'consume-item',1)
+    on conflict (item_id) do update set use_mode='consume-item', quantity_per_use=1, maximum_charges=null, charges_per_use=null`, [salve]);
+  await insert("item_effects", { item_id: salve, schema_version: 1, effect_json: JSON.stringify({ kind: "health.heal", amount: 5, scope: "full-body" }), sort_order: 0 });
+  await insert("campaign_character_item", { character_id: id, item_id: salve, quantity: 3, unit_cost_credits: 1 });
+  const { applyLocalizedDamageInTransaction } = await import("@/features/active-state/active-health-service");
+  await table.db.transaction(tx => applyLocalizedDamageInTransaction(tx, { characterId: id, amount: 4, hitLocationNumber: 9, injuryName: "Bruise", injuryNotes: "" }, "race"));
+  await open(id, guard); await start(id, guard); await first(id);
+  const found = async () => (await seen((tx, c, b) => list(tx, c, b, id))).options.find(o => o.kind === "item" && o.name === "Torch")!;
+  const review = async () => { const use = { key: (await found()).key, target: id }; return { use, review: await seen(async (tx, c, b) => (await inspectSource(tx, c, b, id, use)).review) }; };
+  const hurt = async () => (await table.health(id)).state.totalDamage, left = async () => (await battle()).engine.participants.find(p => p.characterId === id)!.currentInitiative;
+
+  // The player reads why it doesn't work and who can help.
+  await assert.rejects(review(), (error: Error) => error instanceof Refusal && error.message === "Nothing says how much Initiative this takes. The G.O.D. sets it first, under Manage participant: Set missing costs or checks.");
+  await order({ op: "sourceRule", actor: id, key: (await found()).key, method: "automatic", usable: false, cost: 3, reason: "A small tin" });
+  assert.equal((await review()).review.cost, 3);
+
+  // What the Item names counts in every fight, and nobody has to be asked.
+  await open(id, guard); await rows("update item_runtime_profiles set initiative_cost=2 where item_id=$1", [salve]);
+  await start(id, guard); await first(id);
+  const { use, review: shown } = await review(), before = await left();
+  assert.deepEqual([(await found()).missing, shown.cost], [undefined, 2]);
+  await order({ op: "choose", actor: id, pick: { source: "authored", use: { ...use, review: shown.review } } }, { id, user: "ann" });
+  await table.land(id, guard);
+  assert.deepEqual([await hurt(), await carries(id, salve), before - await left()], [0, 2, 2]);
+});

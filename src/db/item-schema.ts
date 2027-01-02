@@ -127,6 +127,8 @@ export const itemRuntimeProfile = pgTable(
     quantityPerUse: integer("quantity_per_use"),
     maximumCharges: integer("maximum_charges"),
     chargesPerUse: integer("charges_per_use"),
+    /** What using it in a fight takes. Without it, the G.O.D. says so at the table. */
+    initiativeCost: doublePrecision("initiative_cost"),
     rechargeNotes: text("recharge_notes").default("").notNull(),
     activationLabel: text("activation_label").default("Use").notNull(),
     useNotes: text("use_notes").default("").notNull(),
@@ -135,6 +137,7 @@ export const itemRuntimeProfile = pgTable(
   },
   (table) => [
     check("item_runtime_profiles_mode_valid", sql`${table.useMode} IN ('none', 'consume-item', 'charges', 'unlimited')`),
+    check("item_runtime_profiles_initiative_valid", sql`${table.initiativeCost} IS NULL OR ${table.initiativeCost} > 0`),
     check("item_runtime_profiles_activation_label_nonblank", sql`length(trim(${table.activationLabel})) > 0`),
     check(
       "item_runtime_profiles_fields_valid",

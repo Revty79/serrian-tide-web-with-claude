@@ -84,6 +84,7 @@ import {
   assertDeclarationCheckpointRevealed,
   assertNoOpenDeclarationCheckpoint,
 } from "./declaration-checkpoint-service";
+import { Refusal } from "@/features/tabletop-session/refusal";
 import type { RollMethod, RollVisibility } from "./roll-runtime";
 import { governingSkillIds } from "./roll-mechanical-snapshot";
 import { readDamageModifiersInTransaction, readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
@@ -628,7 +629,7 @@ async function buildAuthoritativeSnapshot(
   }
   if (draft.sourcePayload?.combatScreen === true && ["item", "derived-ability", "creature-ability"].includes(draft.sourceKind)
     && resolvedSource.authoritativeInitiativeCost === null) {
-    throw new Error("This exact source needs a G.O.D. Initiative cost ruling before declaration.");
+    throw new Refusal("Nothing says how much Initiative this takes. The G.O.D. sets it first, under Manage participant: Set missing costs or checks.");
   }
   if (actor.authority === "player" && ["item", "derived-ability"].includes(draft.sourceKind)
     && resolvedSource.authoritativeInitiativeCost === null) {

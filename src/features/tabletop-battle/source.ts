@@ -192,7 +192,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   const draft={...choiceDraft(choice),...(source.position?{godNotes:selection.position!}:{})};
   const snap=await previewCombatDeclarationInTransaction(tx,context,who,draft);
   const frozen=snap.authoredSource;
-  ensure(frozen&&snap.governing?.status!=="needs-god-ruling","Ask the G.O.D. to resolve the governing check first.");
+  ensure(frozen&&snap.governing?.status!=="needs-god-ruling","Nothing says what is rolled for this. The G.O.D. sets it first, under Manage participant: Set missing costs or checks.");
   const modifiers=[...snap.explicitModifiers];
   const targetNumber=snap.governing?.rollOverTarget;
   const areas:Area[]=(Array.isArray(frozen.authoredData.targetGroups)?frozen.authoredData.targetGroups.flatMap(g=>

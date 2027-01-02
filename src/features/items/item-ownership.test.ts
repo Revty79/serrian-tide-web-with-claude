@@ -24,6 +24,7 @@ function profile(
     quantityPerUse: useMode === "consume-item" ? 1 : null,
     maximumCharges,
     chargesPerUse: useMode === "charges" ? 1 : null,
+    initiativeCost: null,
     rechargeNotes: "",
     activationLabel: "Use",
     useNotes: "",

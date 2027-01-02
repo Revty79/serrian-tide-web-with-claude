@@ -496,6 +496,7 @@ async function resolveItem(
     quantityPerUse: itemRuntimeProfile.quantityPerUse,
     maximumCharges: itemRuntimeProfile.maximumCharges,
     chargesPerUse: itemRuntimeProfile.chargesPerUse,
+    initiativeCost: itemRuntimeProfile.initiativeCost,
     activationLabel: itemRuntimeProfile.activationLabel,
     useNotes: itemRuntimeProfile.useNotes,
     rechargeNotes: itemRuntimeProfile.rechargeNotes,
@@ -542,7 +543,7 @@ async function resolveItem(
       ? [{ key: `item:${itemId}:charges`, kind: "item-charges", amount: row.chargesPerUse, resourceKey: row.canonicalId, instruction: "Spend the authored charges on the exact owned Item instance.", applicationSupported: true }]
       : [];
   return {
-    authoritativeInitiativeCost: null,
+    authoritativeInitiativeCost: row.initiativeCost,
     governing: null,
     snapshot: snapshot({
       kind: "item",

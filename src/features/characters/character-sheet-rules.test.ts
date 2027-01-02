@@ -56,6 +56,7 @@ function weapon(overrides: Partial<CharacterAuthorizedItem>): CharacterAuthorize
       quantityPerUse: null,
       maximumCharges: null,
       chargesPerUse: null,
+      initiativeCost: null,
       rechargeNotes: "",
       activationLabel: "Use",
       useNotes: "",

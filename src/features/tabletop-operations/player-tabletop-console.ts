@@ -167,6 +167,7 @@ export function assemblePlayerTabletopItems(input: {
       quantityPerUse: null,
       maximumCharges: null,
       chargesPerUse: null,
+      initiativeCost: null,
       rechargeNotes: "",
       activationLabel: "Use",
       useNotes: "",
