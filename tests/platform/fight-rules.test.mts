@@ -421,6 +421,32 @@ test("M3: two attacks land at once, and whoever pays to answer the first one isn
   }
 });
 
+test("M3: what the G.O.D. has to settle is settled while others at the same moment still have to choose", async () => {
+  await rows("update creature_attacks set damage='3', special_effect='' where creature_id=$1", [horse]);
+  const { ordinary, unresolved } = await import("@/features/tabletop-battle/state"), { windows } = await import("@/features/tabletop-battle/response"), set = (actor: number, value: number) => order({ op: "balance", actor, value, reason: "Placed" });
+  for (const first of ["Grapple", "strike"]) {
+    const id = await character("Target", "ann", { CON: 60 }), friend = await character("Friend", "bob", { CON: 60 }); await open(id, friend); await start({ character: id, side: "enemy" }, { character: friend, side: "enemy" }, { creature: horse, side: "ally" }, { creature: horse, side: "ally" });
+    const [early, late] = (await battle()).actors.filter(({ id }) => id < 0).map(({ id }) => id), choose = (actor: number, pick: { source: string; target?: number }) => order({ op: "choose", actor, pick });
+    const player = (actor: number) => ({ id: actor, user: actor === id ? "ann" : "bob" }), answered = async () => {
+      const window = (await seen((tx, c, b) => windows(tx, b, c)))[0]; if (!window) return false;
+      await order(window.requiresReview ? { op: "awareness", opportunity: window.id, allow: false, reason: "Too far away" } : { op: "respond", actor: window.responder, opportunity: window.id, choice: window.responder === id ? "dodge" : "decline" }, window.requiresReview ? undefined : player(window.responder)); return true;
+    };
+    for (const [actor, value] of [[id, 2], [friend, 2], [early, 20], [late, 19]]) await set(actor, value); await order({ op: "step" });
+    if (first === "Grapple") await choose(early, { source: first, target: friend }); else await order(await table.strike(early, friend));
+    const moment = (await battle()).engine.pendingActions[0].expectedCompletionInitiative; await set(late, moment + 1); while ((await battle()).engine.runtime.timelineInitiative > moment + 1) if (!await answered()) await order({ op: "step" });
+    while (await answered()); await order(await table.strike(late, id)); for (const actor of [id, friend]) await set(actor, moment);
+    // The first one is done at the moment both of them have their turn, while the second one is on its way.
+    for (let i = 0; i < 40; i++) {
+      const b = await battle(), idle = ordinary(b)[0]; if (!b.work.some(w => w.actor < 0 && !w.settled)) break;
+      if (await answered()) continue;
+      if (b.rulings?.length) await order({ op: "grip", work: b.rulings[0].work, success: true, reason: "Caught" });
+      else if (unresolved(b).length) { const [work] = unresolved(b); await order(work.plan ? { op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" } : { op: "resolve" }); }
+      else if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }, idle > 0 ? player(idle) : undefined); else await order({ op: "step" });
+    }
+    assert.deepEqual((await battle()).work.filter(w => w.actor < 0 && !w.settled).map(w => w.label), []);
+  }
+});
+
 /** Someone dies right now. A Character has a wound to the head, and a Creature wounds all over. */
 const kill = async (actor: number) => order({ op: "poison", actor, name: "Venom", amount: actor < 0 ? 200 : 60, every: "combat-rounds", times: 1, first: "immediate", checked: true, reason: "A bad bite",
   location: actor < 0 ? undefined : (await health(actor)).anatomy.hitLocations.find(({ name }) => name === "Head")!.result });

@@ -126,7 +126,8 @@ async function act(tx:Tx,c:Context,b:Battle,o:Exclude<Order,{op:"start"|"assist"
   if(o.op==="ask")return ask(tx,c,b,o);
   if(o.op==="allow")return allow(c,b,o);
   if(o.op==="range"||o.op==="distance")return distanceRequest(tx,c,b,o);
-  ensure(!b.responding||o.op==="choose"||o.op==="reset","Complete the other simultaneous decisions first.");
+  // Someone has answered already, and the others at this point still choose. What keeps them from choosing is settled first.
+  ensure(!b.responding||o.op==="choose"||o.op==="reset"||!!b.conflict||!!b.rulings?.length||!!unresolved(b).length,"Complete the other simultaneous decisions first.");
   if(o.op==="resolve"||o.op==="incoming"||o.op==="ruleHit"||o.op==="ruleEffect"||o.op==="revive"||o.op==="backlash"||o.op==="ruleDefense"||o.op==="ruleAway"){
     ensure(!b.conflict&&!b.rulings?.length,"Finish the outstanding ruling first.");
     return resolve(tx,c,b,o);
