@@ -15,9 +15,11 @@ const member = async (id: string): Promise<Member> => ({ id, name: id, username:
 const item = async (name: string) => (await rows<{ id: number }>("select id from items where name=$1", [name]))[0].id;
 /** Damage, attack, draw, reload and durability. */
 const numbers = async (name: string) => Object.values((await rows("select p.damage, p.initiative_cost a, p.draw_initiative_cost b, p.reload_initiative_cost c, i.durability d from items i join weapon_profiles p on p.item_id=i.id where i.name=$1", [name]))[0]);
+/** The starter library has other Items by some of these names. */
+const aside = (name: string) => rows("update items set name=name||' (starter)' where name=$1", [name]);
 /** One of the starter Items, as the owner's library has the weapon of this name. */
 const imported = async (from: string, { id, name, ...parts }: { id: string; name: string } & Record<string, unknown>) => {
-  const was = (part: string, otherwise: unknown = null) => (parts[part] as number[] | undefined)?.[0] ?? otherwise, own = await item(from);
+  const was = (part: string, otherwise: unknown = null) => (parts[part] as number[] | undefined)?.[0] ?? otherwise, own = await item(from); await aside(name);
   await rows("update items set canonical_id=$2, name=$3, durability=$4 where id=$1", [own, id, name, was("durability", 60)]);
   await rows("update weapon_profiles set damage=$2, initiative_cost=$3, draw_initiative_cost=$4, reload_initiative_cost=$5 where item_id=$1", [own, String(was("damage", "")), was("attack", 1), was("draw"), was("reload")]);
 };
@@ -45,8 +47,8 @@ test("the sheet corrects what is still as it was imported, by ID and name, once"
 
 test("Durability is five times the sheet's, armor's five times its own, and what had a decimal is rounded up, once", async () => {
   // Owner's words: "enter 5x the ammount on the sheet please", for armor "same", and "tell him to round them up".
-  const gun = await item("Blunderbuss"), [shirt, round, cell] = ["Bullwhip", "Handaxe", "Torch"];
-  const become = (from: string, { id, name }: { id: string; name: string }, durability: number) => rows("update items set canonical_id=$2, name=$3, durability=$4 where name=$1", [from, id, name, durability]);
+  const gun = await item("Blunderbuss"), [shirt, round, cell] = ["Spear", "Handaxe", "Torch"];
+  const become = async (from: string, { id, name }: { id: string; name: string }, durability: number) => { await aside(name); await rows("update items set canonical_id='OLD-'||canonical_id where canonical_id=$1", [id]); await rows("update items set canonical_id=$2, name=$3, durability=$4 where name=$1", [from, id, name, durability]); };
   const rifle = entry("LR-2 Burst Laser Rifle"), chain = entry("Chain Shirt"), cartridge = entry("6.5 PRC Standard Cartridge"), battery = entry("Laser Rifle Power Cell (30 charges)");
   const [{ id: profile }] = await rows<{ id: number }>("select id from weapon_profiles where item_id=$1", [gun]);
   await become("Blunderbuss", rifle, 60); await become(shirt, chain, 75); await become(round, cartridge, 10); await become(cell, battery, 35);
@@ -63,7 +65,7 @@ test("Durability is five times the sheet's, armor's five times its own, and what
   // Pressing it again can't multiply anything again.
   await assert.rejects(applyWeaponSheet(await member("bob"), async () => "site-20270101000002"), /already has the numbers/); assert.deepEqual([await durability(rifle.name), await durability(chain.name)], [300, 375]);
   // The list itself: five times what the sheet says, and nothing that changes has a decimal left.
-  const now = (sheet as unknown as Record<string, unknown>[]).flatMap(({ id, name, modes, ...parts }) => [...Object.values(parts), ...Object.values(modes ?? {})] as number[][]).map(([, next]) => next);
+  const now = (sheet as unknown as Record<string, unknown>[]).flatMap(({ modes, ...parts }) => [...Object.entries(parts).filter(([key]) => key !== "id" && key !== "name").map(([, pair]) => pair), ...Object.values(modes ?? {})] as number[][]).map(([, next]) => next);
   await rows("update items set name='Blunderbuss' where id=$1", [gun]); await rows("delete from weapon_firing_modes where weapon_profile_id=$1 and name<>'Single'", [profile]);
   assert.ok(now.length > 1000 && now.every(Number.isInteger)); assert.deepEqual([entry("Longsword").durability, entry("Arming Sword").durability].map(pair => (pair as number[])[1] % 5), [0, 0]);
 });
