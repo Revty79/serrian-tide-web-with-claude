@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Based on | serrian-tide-website `6009dede`, December 31, 2026, its work through 11B. [Handoff](HANDOFF-11B.md) |
-| Database | One history in `drizzle/`: 399 tables |
+| Database | One history in `drizzle/`: 398 tables |
 | Tests | [Results](TEST-RESULTS.md) |
 | Open | [Next steps](NEXT-STEPS.md), [known issues](KNOWN-ISSUES.md) |
 
@@ -30,6 +30,8 @@
 17. **Every card moves.** Cards in Convergence, The Realms, Worlds, Memberships and the other pages have their own pixel scenes now, like the dashboard. [How they are made](VISUAL-DESIGN.md#the-moving-pictures).
 18. **The owner's weapon sheet.** One button in Admin → System gives every weapon the sheet's numbers, without decimals, and weapons and armor five times the Durability. It makes a backup first and leaves what somebody changed since. Extra successes add damage to every single shot, and "Dodge rolls" can have a bonus of their own. [The sheet](rules/weapon-sheet-2027-01-01.md).
 19. **Weapons and armor wear out in fights,** and each Campaign can turn that off. What a blow, a parry or a shot costs is the owner's ruling; what worn armor absorbs hurts whoever bites or punches it. Something broken stays and waits for a repair, and the G.O.D. sets what a piece has left. Arrows and bolts can be picked up again. [The rule](rules/durability-2027-01-01.md).
+20. **Fights that got stuck go on.** That happened when nobody could answer a critical roll, when someone's turn came at the moment an attack began, and when the G.O.D. approved a critical hit as it was. A Character made after the move from the old site can roll every Skill in a fight.
+21. **Corrections and backups.** Every correction of records is a button in Admin → System. It shows what changes, makes a backup, and works on a site that has only some of the records. In the Migration Center the Website Owner can remove a backup that is no longer needed.
 
 ## Continuing the work
 
