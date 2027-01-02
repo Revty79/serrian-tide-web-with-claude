@@ -44,8 +44,8 @@ export async function reviewAction(input:unknown){
         return {kind:"wounds" as const,...await readWounds(tx,c,b,id)};
       }
       if(rulings){
-        const {options,opponents,choices}=await optionsForRuling(tx,c,b,id);
-        return {kind:"rulings" as const,opponents,options:options.map(({key,name,missing,target})=>({key,name,missing,target})),
+        const {options,choices}=await optionsForRuling(tx,c,b,id);
+        return {kind:"rulings" as const,options:options.map(({key,name,missing,target})=>({key,name,missing,target})),
           checks:choices.map(({key,name})=>({key,name}))};
       }
       const a=b.actors.find(a=>a.id===id);

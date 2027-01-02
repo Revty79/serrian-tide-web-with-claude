@@ -1,7 +1,7 @@
 // Life given for Mana, and Spells that cost more Mana than their caster has. See docs/rules/owner-rulings-2027-01-01.md.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { dice, horse, initiative, openTable, who } from "../fixtures/table.mjs";
+import { defenses, dice, horse, initiative, openTable, who } from "../fixtures/table.mjs";
 
 const table = await openTable("life_for_mana"), { battle, caster, character, db, health, land, open, order, pool, rows, seen, skill, start, strike } = table;
 const { giveLifeForManaInTransaction, readActiveManaInTransaction, restoreAllActiveManaInTransaction, spendActiveManaInTransaction } = await import("@/features/active-state/active-mana-service");
@@ -203,7 +203,7 @@ test("in a fight, a caster can't leave raw magic that takes their life to defend
   await assert.rejects(order({ op: "respond", actor: id, opportunity, choice: "stop-casting" }, ann), /no longer available/);
   await assert.rejects(order({ op: "giveUp", actor: id }, ann), /Your G\.O\.D\. says/);
   await order({ op: "giveUp", actor: id });
-  assert.deepEqual([await choices(), await burned(id)], [["No defense", "Dodge"], 0]);
+  assert.deepEqual([await choices(), await burned(id)], [defenses(), 0]);
   await order({ op: "respond", actor: id, opportunity, choice: "dodge" }, ann);
 });
 

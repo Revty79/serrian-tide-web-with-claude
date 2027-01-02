@@ -610,7 +610,7 @@ test("Second roll: Combat Casting can be thrown again while the attack still wai
   await second({ kind: "reroll", roll, revision: 0 }, ann);
   await assert.rejects(answer("decline"), new RegExp("Choose which roll to keep first")); assert.equal(label, "Combat Casting");
   await second({ kind: "keepRoll", roll, revision: 1, keep: "second" }, ann);
-  assert.deepEqual(await choices(), ["decline", "dodge"]);
+  const now = await choices(); assert.deepEqual(now.slice(0, 2), ["decline", "dodge"]); assert.ok(!now.includes("stop-casting"));
 });
 
 /** The rolls that don't count yet, as the G.O.D. or a player sees them. */

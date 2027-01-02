@@ -4,7 +4,7 @@ On January 1, 2027 seven things in a live fight still went by hand. The owner: "
 
 Under **Judgement** stands what the owner didn't say and the site decided by a rule it already had. The owner can change each of these.
 
-Each has a test in `tests/platform/fight-rules.test.mts`, `fight-actions.test.mts` or `one-for-many.test.mts`.
+Each has a test in `tests/platform/fight-rules.test.mts`, `fight-actions.test.mts`, `one-for-many.test.mts` or `bare-hands.test.mts`.
 
 ## Real dice, and a roll that has to be put right
 
@@ -75,3 +75,20 @@ Judgement:
 - A round without damage, like smoke or a signal, is still for the G.O.D. to describe.
 
 Code: `candidate` in `src/features/tabletop-battle/source.ts`, `range.ts`, and `otherTargetIds` in `src/features/tabletop-operations/firearm-attack-service.ts`.
+
+## Blocking and parrying without a weapon
+
+- Whoever is attacked from beside them can **Block or Parry with a bare hand or a leg**, or with what their Race attacks with, like claws or a tail. It costs what that attack costs: 2 for a hand, 3 for a leg. A success costs them 1, and the attacker pays for the rest, as with a weapon.
+- It is rolled like the [Dodge ruling](owner-rulings-2026-12-31.md): with the best Skill they have furthest down under **Hand to Hand Combat**, then with the Skills above it, and without any of them with Dexterity.
+- Punching and kicking use the same Skill, so the G.O.D. no longer has to settle a check or confirm who is within reach.
+- **A Creature blocks and parries with the attack it makes from close by**, with that attack's number and cost. Where its sheet has a number of its own for a Block or a Parry, that one counts. A Creature that is kept as an NPC also dodges by the number on its sheet.
+
+Judgement:
+
+- Nobody stops an arrow or a Spell that way, only an attack from close by.
+- A hand has to be free. Whoever holds a two-handed weapon still has their legs.
+- A punch or a kick reaches the next square. Without a map nobody asks.
+- Claws, fangs and the like block with the Skill and the cost of their own attack.
+- A hurt arm or leg still works until it has nothing left.
+
+Code: `unarmedGovernance` in `src/features/tabletop-operations/defense-intervention.ts`, `defense-intervention-service.ts`, and `src/features/tabletop-battle/hands.ts`.

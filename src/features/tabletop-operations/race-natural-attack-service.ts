@@ -2,9 +2,11 @@ import { readEffectiveFormInTransaction, formBoundSourceRef } from '@/features/f
 import "server-only";
 import {inFight} from "@/features/tabletop-battle/authority";
 import {unarmed} from "@/features/tabletop-battle/unarmed";
+import { unarmedGovernance } from "./defense-intervention";
+import { readUnarmedSkills } from "./dodge-skills";
 import { and, asc, eq } from "drizzle-orm";
 import { race, raceNaturalAttack } from "@/db/race-schema";
-import { campaignCharacter, campaignCharacterProfile, campaignCharacterActiveHealthPool, campaignCharacterInjury } from "@/db/realm-schema";
+import { campaignCharacter, campaignCharacterProfile, campaignCharacterInjury } from "@/db/realm-schema";
 import { skill } from "@/db/skill-schema";
 import { campaignSessionEncounterParticipant } from "@/db/tabletop-operations-schema";
 import { loadCharacterSkillLineageInputInTransaction } from "@/features/items/character-weapon-governance-service";
@@ -42,24 +44,23 @@ export async function readRaceAttackSourcesInTransaction(tx: Tx, context: OwnedE
   if (!definitions.length && !baseline.length) return [];
   const lineage = await loadCharacterSkillLineageInputInTransaction(tx, participantId);
   const disabled = combatLimbConditions(owner.local).filter(limb => !limb.recoveredAt).map(limb => limb.poolKey);
-  const pools = await tx.select({ poolKey: campaignCharacterActiveHealthPool.poolKey, damage: campaignCharacterActiveHealthPool.damage })
-    .from(campaignCharacterActiveHealthPool).where(eq(campaignCharacterActiveHealthPool.characterId, participantId)).orderBy(asc(campaignCharacterActiveHealthPool.poolKey));
   const injuries = await tx.select().from(campaignCharacterInjury).where(and(eq(campaignCharacterInjury.characterId, participantId), eq(campaignCharacterInjury.resolved, false))).orderBy(asc(campaignCharacterInjury.id));
   const body = owner.anatomy ?? createHumanoidRaceAnatomy();
   const archivedSkills = active ? await tx.select({ id: skill.id, archivedAt: skill.archivedAt }).from(skill) : [];
+  const plain = baseline.length ? unarmedGovernance(lineage, await readUnarmedSkills(tx)) : null;
   return [...definitions,...baseline].map(definition => {
+    const bare = baseline.includes(definition);
     const skillArchived = active ? archivedSkills.find(row => row.id === definition.skillId)?.archivedAt : rows.find(row => row.attack.key === definition.key)?.skillArchived;
-    const governance = resolveRaceAttackGovernance(lineage, skillArchived ? null : definition.skillId);
+    const governance = bare ? { selected: plain, alternatives: [], definition: null, explanation: plain ? "Fights with their best Skill under Hand to Hand Combat, or with Dexterity." : "This Character has no Skill for fighting without a weapon and no Dexterity to roll." }
+      : resolveRaceAttackGovernance(lineage, skillArchived ? null : definition.skillId);
     const requiredPools = new Set([...definition.anatomy.hpPoolIds, ...body.hitLocations.filter(location => definition.anatomy.hitLocationNumbers.includes(location.hitLocationNumber)).flatMap(location => location.hpPoolCanonicalId ? [location.hpPoolCanonicalId] : [])]);
-    // Damage and injury prose do not assert usability. Preserve evidence for an
-    // explicit ruling when a required part has injuries without a structured fact.
-    const injuryEvidence = { pools: pools.filter(pool => requiredPools.has(pool.poolKey) && pool.damage > 0),
-      injuries: injuries.filter(injury => requiredPools.has(injury.poolKey ?? "") || definition.anatomy.hitLocationNumbers.includes(injury.hitLocationNumber ?? -1)
+    // A part with Health left can be used, and one without is refused below. What is only written down about an injury needs a ruling.
+    const injuryEvidence = { injuries: injuries.filter(injury => requiredPools.has(injury.poolKey ?? "") || definition.anatomy.hitLocationNumbers.includes(injury.hitLocationNumber ?? -1)
         || body.hitLocations.some(location => location.hitLocationNumber === injury.hitLocationNumber && requiredPools.has(location.hpPoolCanonicalId ?? ""))
         || requiredPools.size > 0 && injury.poolKey === null && injury.hitLocationNumber === null)
         .map(injury => ({ id: injury.id, poolKey: injury.poolKey, hitLocationNumber: injury.hitLocationNumber, updatedAt: injury.updatedAt.toISOString() })) };
-    const anatomyRulingRequired = injuryEvidence.pools.length > 0 || injuryEvidence.injuries.length > 0;
-    return { unarmed:baseline.includes(definition), raceId: owner.raceId, raceName: owner.raceName, anatomy: owner.anatomy, revision: owner.revision, ref: formBoundSourceRef(raceNaturalAttackRef(owner.raceId, definition.key), active?.identity), currentForm: active?.identity ?? null, definition, governance, injuryEvidence, anatomyRulingRequired,
+    const anatomyRulingRequired = injuryEvidence.injuries.length > 0;
+    return { unarmed: bare, raceId: owner.raceId, raceName: owner.raceName, anatomy: owner.anatomy, revision: owner.revision, ref: formBoundSourceRef(raceNaturalAttackRef(owner.raceId, definition.key), active?.identity), currentForm: active?.identity ?? null, definition, governance, injuryEvidence, anatomyRulingRequired,
       unavailable: raceAttackAnatomyIssue(definition, owner.anatomy, disabled),
       skillDefinitions: lineage.skillCatalog.filter(skill => skill.id === definition.skillId || governance.alternatives.some(alternative => alternative.canonicalPath.rootToEndpoint.some(node => node.id === skill.id))) };
   });
@@ -109,13 +110,8 @@ export async function resolveRaceNaturalAttackInTransaction(tx: Tx, context: Own
   if (draft.targetCharacterIds.length !== 1 && !confirmed) throw new Error("Choose one exact target for a melee or ranged Natural Attack.");
   const attackMode = mode === "hybrid" ? payload.rangeAttackMode : mode;
   if (attackMode !== "melee" && attackMode !== "ranged") throw new Error("Choose melee or ranged for this Hybrid Natural Attack.");
-  if(source.unarmed){
-    const ruling=ruled.snapshot.authoredData.combatResolutionRuling as {targetParticipantIds?:number[]}|undefined;
-    if(ruling?.targetParticipantIds?.length!==1||ruling.targetParticipantIds[0]!==draft.targetCharacterIds[0])
-      throw new Error("Confirm the exact opponent is within reach before using this attack.");
-    return {...ruled,snapshot:{...ruled.snapshot,authoredData:{...ruled.snapshot.authoredData,
-      range:{attackMode:"melee",adjustment:0,label:"Melee reach confirmed by the G.O.D."}}}};
-  }
+  // The fight itself has checked that they stand beside each other.
+  if (source.unarmed) return { ...ruled, snapshot: { ...ruled.snapshot, authoredData: { ...ruled.snapshot.authoredData, range: { attackMode: "melee", adjustment: 0, label: "Beside them" } } } };
   const range = resolveWeaponRange({ profile: { mode, ...definition.authoring.range }, attackMode,
     distance: typeof payload.rangeDistance === "number" ? payload.rangeDistance : null, unit: typeof payload.rangeUnit === "string" ? payload.rangeUnit : null,
     beyondLongModifier: typeof payload.rangeBeyondLongModifier === "number" ? payload.rangeBeyondLongModifier : null, beyondLongReason: typeof payload.rangeBeyondLongReason === "string" ? payload.rangeBeyondLongReason : "" });

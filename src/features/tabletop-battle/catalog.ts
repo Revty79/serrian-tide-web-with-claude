@@ -13,6 +13,7 @@ import {weaponAttackMode} from "@/features/items/weapon-range";
 import {isExplosiveWeaponType} from "@/features/items/firearm-classification";
 import {authoritativeCreatureSnapshot,creatureAttackRuntime} from "@/features/tabletop-operations/creature-attack-runtime";
 import {abilityRoll} from "@/features/tabletop-operations/ability-roll";
+import {limbOf} from "./unarmed";
 import {readRaceAttackSourcesInTransaction} from "@/features/tabletop-operations/race-natural-attack-service";
 import {readCreatureAbilityUsesInTransaction} from "@/features/tabletop-operations/creature-ability-uses-service";
 import {normalizeCreatureAbilityAuthoring} from "@/features/creatures/creature-authoring";
@@ -21,38 +22,45 @@ import type {CombatSourceChoice} from "@/features/tabletop-operations/authored-c
 import type {OwnedEncounterRuntimeContext} from "@/features/tabletop-operations/runtime-integration-service";
 import {ensure,type Tx} from "@/features/tabletop-session/authority";
 
-export type Missing={cost:boolean;check:"choice"|"automatic"|"opposed"|"natural";anatomy?:boolean;unarmed?:boolean;existing?:string};
+export type Missing={cost:boolean;check:"choice"|"automatic"|"opposed"|"natural";anatomy?:boolean;existing?:string};
 export type Option=CombatSourceChoice&{key:string;position?:boolean;missing?:Missing;
   /** How often they can still use it, when it has a limit. */
   uses?:string;preparation?:import("./equipment").Preparation;reach?:number|null;
+  /** A punch or a kick of somebody who has nothing better. It reaches whoever is beside them. */
+  unarmed?:"arm"|"leg";
   /** It explodes, so it can hit everyone near its target. */
   blast?:boolean;modes?:{id:number;name:string;sustained:boolean}[]};
 const roundOf=async(tx:Tx,encounter:number)=>(await tx.select({round:campaignSessionEncounterInitiative.roundNumber}).from(campaignSessionEncounterInitiative)
   .where(eq(campaignSessionEncounterInitiative.encounterId,encounter)))[0].round;
-const records=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(r=>r&&typeof r==="object"):[];
+export const records=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(r=>r&&typeof r==="object"):[];
+/** A Creature as it is in this fight, in the Form it has now. Nobody else has such a body. */
+export async function creatureBody(tx:Tx,encounter:number,id:number){
+  const [m]=await tx.select({participantKind:participant.participantKind,isNpc:campaignCharacter.isNpc,npcKind:campaignCharacter.npcKind,
+    occurrence:participant.creatureSnapshotJson,persistent:campaignCreatureNpcProfile.currentSnapshotJson}).from(participant)
+    .leftJoin(campaignCharacter,eq(campaignCharacter.id,participant.characterId))
+    .leftJoin(campaignCreatureNpcProfile,eq(campaignCreatureNpcProfile.characterId,participant.characterId))
+    .where(and(eq(participant.encounterId,encounter),eq(participant.characterId,id)));
+  ensure(m);
+  const body=await effectiveCreatureSnapshotInTransaction(tx,id,authoritativeCreatureSnapshot({...m,participantId:id}));
+  return body&&typeof body==="object"?body as Record<string,unknown>:null;
+}
 export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:number,user:string){
   const list:Option[]=[];
   function add(s:Pick<Option,"name"|"kind"|"ref">&Partial<Omit<Option,"key">>){
     const key=createHash("sha256").update(JSON.stringify([context.encounterId,id,s.kind,s.ref,s.itemId,s.instanceId])).digest("hex");
     list.push({instanceId:null,itemId:null,description:"",...s,key});
   }
-  const [m]=await tx.select({participantKind:participant.participantKind,isNpc:campaignCharacter.isNpc,npcKind:campaignCharacter.npcKind,
-    occurrence:participant.creatureSnapshotJson,persistent:campaignCreatureNpcProfile.currentSnapshotJson}).from(participant)
-    .leftJoin(campaignCharacter,eq(campaignCharacter.id,participant.characterId))
-    .leftJoin(campaignCreatureNpcProfile,eq(campaignCreatureNpcProfile.characterId,participant.characterId))
-    .where(and(eq(participant.encounterId,context.encounterId),eq(participant.characterId,id)));
-  ensure(m);
   let round:number|undefined;
-  const creature=await effectiveCreatureSnapshotInTransaction(tx,id,authoritativeCreatureSnapshot({...m,participantId:id}));
-  if(creature&&typeof creature==="object"){
-    for(const attack of records("attacks" in creature&&creature.attacks)){
+  const creature=await creatureBody(tx,context.encounterId,id);
+  if(creature){
+    for(const attack of records(creature.attacks)){
       const result=creatureAttackRuntime(attack);
       add({name:String(attack.attackName),kind:"creature-attack",ref:String(attack.canonicalId),rangeMode:result.authoring?result.authoring.mode:"melee",position:!result.authoring,
         attackTarget:result.target,missing:result.target===null||result.initiative.cost===null?
           {cost:result.initiative.cost===null,check:"opposed"}:undefined,unavailable:result.authoring&&!result.authoring.mode?"Set the attack mode before using this source.":undefined,
         distanceUnit:result.authoring?.range.unit,reach:result.authoring?.range.reach,description:result.description});
     }
-    for(const ability of records("abilities" in creature&&creature.abilities)){
+    for(const ability of records(creature.abilities)){
       const rule=ability.authoring;
       const data=rule&&typeof rule==="object"?rule as Record<string,unknown>:{};
       if(data.activationType==="passive")continue;
@@ -75,8 +83,8 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     const selected=s.governance.selected?.source;
     const existing=selected?.kind==="attribute"?"att-"+selected.attributeKey:selected?.kind==="skill"?"skill-"+selected.allocationId:undefined;
     const missing:Missing|undefined=!selected||s.anatomyRulingRequired||rule.initiativeCost===null?
-      {cost:rule.initiativeCost===null,unarmed:s.unarmed,check:"natural",anatomy:s.anatomyRulingRequired,existing}:undefined;
-    add({missing,name:s.definition.attackName,kind:"race-natural-attack",ref:s.ref,rangeMode:rule.mode,distanceUnit:rule.range.unit,
+      {cost:rule.initiativeCost===null,check:"natural",anatomy:s.anatomyRulingRequired,existing}:undefined;
+    add({missing,unarmed:s.unarmed?limbOf(s.definition.key):undefined,name:s.definition.attackName,kind:"race-natural-attack",ref:s.ref,rangeMode:rule.mode,distanceUnit:rule.range.unit,
       reach:rule.range.reach,unavailable:s.unavailable??undefined});
   }
   const gear=await readCharacterEquipmentStateInTransaction(tx,id);
@@ -123,5 +131,5 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     if(s.power)add({kind:"item",name:s.name+" · "+s.powerName,itemId,instanceId,ref:"item-power:"+s.power,
       missing:s.method!=="fixed-roll"&&(s.powerTime===null||s.method==="manual")?{cost:s.powerTime===null,check:s.method==="manual"?"choice":"automatic"}:undefined});
   }
-  return list.sort((a,b)=>Number(!!a.missing?.unarmed)-Number(!!b.missing?.unarmed));
+  return list.sort((a,b)=>Number(!!a.unarmed)-Number(!!b.unarmed));
 }

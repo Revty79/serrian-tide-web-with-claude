@@ -96,7 +96,7 @@ export const order=z.discriminatedUnion("op",[
     // Who else it hits, when they asked for more than one, or when it fills an area.
     others:z.array(id).max(100).optional()}),
   z.strictObject({op:z.literal("sourceRule"),...change,key:selection.shape.key,cost:fact.optional(),
-    foe:id.optional(),method:z.string().min(1).max(64),target:z.number().min(-100000).max(100000).optional(),usable:z.boolean()}),
+    method:z.string().min(1).max(64),target:z.number().min(-100000).max(100000).optional(),usable:z.boolean()}),
   z.strictObject({op:z.literal("offer"),...change,label,cost:fact}),
   // Something other than a blow: a door, a thing on the ground, something handed over or traded, or another Form.
   // A player asks what it costs. The G.O.D. says so right away for those they play.

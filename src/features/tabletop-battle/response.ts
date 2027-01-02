@@ -11,6 +11,10 @@ import {ensure,rows,type Tx,type Context} from "@/features/tabletop-session/auth
 import {openRolls} from "@/features/tabletop-multiplayer/reroll";
 import {recognized,actor,initiative,rawMagic,ready,type Battle,type Entry} from "./state";
 import {runtime} from "./clock";
+import {creatureBody,records} from "./catalog";
+import {freeHand} from "./hands";
+import {limbOf} from "./unarmed";
+import {readRaceAttackSourcesInTransaction} from "@/features/tabletop-operations/race-natural-attack-service";
 import {index} from "@/features/tabletop-map/model";
 import {site} from "./admission";
 import {controller} from "./source";
@@ -70,17 +74,28 @@ async function alternatives(tx:Tx,c:Context,b:Battle,response:Window){
     if(!spell.canDefend)return actor(b,response.responder).player&&rawMagic(b,response.responder)?candidates:[...candidates,{key:"stop-casting",label:"Give up "+spell.work.label+" to defend"}];
   }
   candidates.push({key:"dodge",label:"Dodge",input:{...base,reactionType:"dodge"}});
-  if(response.responder>0){
+  const a=actor(b,response.responder),saved=a.capacity.sourceKind==="creature-npc"&&a.id>0;
+  // Nobody stops an arrow or a Spell with a hand, a leg or their teeth.
+  const close=!!b.work.find(w=>w.id===response.work)?.review?.melee;
+  if(a.id>0&&!saved){
     const gear=await readCharacterEquipmentStateInTransaction(tx,response.responder);
     for(const w of gear.wieldedWeapons)for(const reactionType of ["block","parry"] as const){
       candidates.push({key:reactionType+"-"+w.ownershipKey,label:(reactionType==="block"?"Block":"Parry")+" · "+w.itemName,
         input:{...base,reactionType,itemId:w.itemId,instanceId:w.instanceId}});
     }
+    // Without a weapon: one arm that is free, one leg, and whatever their body has of its own.
+    const offered=new Set<string>(),hand=close&&await freeHand(tx,b,a);
+    for(const s of close?await readRaceAttackSourcesInTransaction(tx,await runtime(tx,c,b.encounter),a.id):[]){
+      const limb=limbOf(s.definition.key),name=limb?limb==="arm"?"bare hand":"leg":s.definition.attackName;
+      if(s.unavailable||offered.has(name)||limb==="arm"&&!hand)continue;
+      offered.add(name);
+      for(const reactionType of ["block","parry"] as const)candidates.push({key:reactionType+"-"+s.definition.key,label:(reactionType==="block"?"Block":"Parry")+" · "+name,
+        input:{...base,reactionType,sourceRef:s.ref}});
+    }
   }else{
-    const [creature]=await rows<{attacks:{canonicalId:string;attackName:string}[]}>(tx,sql`select creature_snapshot_json->'attacks' as attacks
-      from campaign_session_encounter_participant where encounter_id=${b.encounter} and character_id=${response.responder}`);
-    for(const attack of creature?.attacks??[])for(const reactionType of ["block","parry"] as const)
-      candidates.push({key:reactionType+"-"+attack.canonicalId,label:(reactionType==="block"?"Block":"Parry")+" · "+attack.attackName,
+    const body=await creatureBody(tx,b.encounter,a.id),written=records(body?.defenses).map(d=>String(d.defenseType).toLowerCase());
+    for(const attack of records(body?.attacks))for(const reactionType of ["block","parry"] as const)
+      if(close||written.includes(reactionType))candidates.push({key:reactionType+"-"+attack.canonicalId,label:(reactionType==="block"?"Block":"Parry")+" · "+attack.attackName,
         input:{...base,reactionType,sourceRef:String(attack.canonicalId)}});
   }
   if(spell)for(const item of candidates)if(item.key!=="decline"&&item.key!=="approved"&&item.input){

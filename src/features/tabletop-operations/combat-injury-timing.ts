@@ -9,7 +9,7 @@ function timing(baseCost: number, multiplier = 1, explanation: string | null = n
 
 const armsOf = (limbs: readonly TimingLimb[]) => limbs.filter(({ name }) => /\b(?:arms?|hands?)\b/i.test(name));
 const plain = (handedness: string) => handedness.trim().toLowerCase().replace(/[\s-]+/g, "");
-function handsNeeded(handedness: string, chosenHands?: unknown) {
+export function handsNeeded(handedness: string, chosenHands?: unknown) {
   const authored = plain(handedness);
   return authored === "twohanded" || authored === "2h" ? 2
     : authored === "onehanded" || authored === "1h" ? 1

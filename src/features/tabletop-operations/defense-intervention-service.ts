@@ -79,6 +79,7 @@ import {
 import { addDeferredInitiativeCost, applyDirectInitiativeDelta, canParticipantReactToAction, canHoldingParticipantIntervene, isCasting, refundInitiative, tooBusyToRespond } from "./initiative-runtime";
 import { targetModifier, type PercentileTargetModifier } from "./percentile-resolution";
 import { readRollModifiersInTransaction } from "@/features/active-state/roll-modifiers-service";
+import { readRaceAttackSourcesInTransaction } from "./race-natural-attack-service";
 import { governingSkillIds, parseRollGoverningSourceSnapshot } from "./roll-mechanical-snapshot";
 import type { RollGoverningSourceRequest } from "./roll-mechanical-snapshot";
 import type { RollMethod, RollVisibility } from "./roll-runtime";
@@ -388,7 +389,9 @@ async function buildSourceAndCost(
   const persistentBody = persistentCreature ? await effectiveCreatureSnapshotInTransaction(tx, loaded.opportunity.responderCharacterId, JSON.parse(persistentCreature.currentSnapshotJson)) : null;
   const usesFormDefense = !!persistentBody?.currentForm;
   if (input.reactionType === "dodge") {
-    if (loaded.opportunity.responderCharacterId < 0 || usesFormDefense) {
+    // A Creature that is kept for later dodges by its own number too. Without one it rolls Dexterity.
+    const ownDodge = (persistentBody as { defenses?: { defenseType?: unknown }[] } | null)?.defenses?.some(({ defenseType }) => String(defenseType).trim().toLowerCase() === "dodge");
+    if (loaded.opportunity.responderCharacterId < 0 || usesFormDefense || ownDodge) {
       const [storedOccurrence] = await tx.select({
         displayLabel: campaignSessionEncounterParticipant.displayLabel,
         snapshot: campaignSessionEncounterParticipant.creatureSnapshotJson,
@@ -475,7 +478,7 @@ async function buildSourceAndCost(
     };
   }
   if (input.reactionType === "parry" || input.reactionType === "block") {
-    if (loaded.opportunity.responderCharacterId < 0 || usesFormDefense) {
+    if (loaded.opportunity.responderCharacterId < 0 || persistentCreature) {
       const [occurrence] = await tx.select({ snapshot: campaignSessionEncounterParticipant.creatureSnapshotJson })
         .from(campaignSessionEncounterParticipant).where(and(
           eq(campaignSessionEncounterParticipant.encounterId, context.encounterId),
@@ -485,10 +488,13 @@ async function buildSourceAndCost(
       const frozen = (persistentCreature ? persistentBody : occurrence?.snapshot) as { defenses?: Array<Record<string, unknown>>; attacks?: Array<Record<string, unknown>> } | null;
       const available = (frozen?.defenses ?? []).filter((entry) => String(entry.defenseType).toLowerCase() === input.reactionType);
       const choices = available.length > 1 ? available.filter((entry) => entry.seedIdentity === input.sourceRef) : available;
-      const selected = choices.length === 1 ? choices[0] : null;
-      const target = selected && selected.value !== null && selected.value !== "" ? Number(selected.value) : NaN;
       const defendingAttack = frozen?.attacks?.find((entry) => entry.canonicalId === input.sourceRef);
-      const authoredCost = defendingAttack ? creatureAttackRuntime(defendingAttack).initiative.cost : null;
+      const mechanics = defendingAttack ? creatureAttackRuntime(defendingAttack) : null;
+      // Like a weapon, what it attacks with defends by the same number, unless its sheet has one for this.
+      const byAttack = !available.length && mechanics?.target != null && !["ranged", "aoe"].includes(mechanics.authoring?.mode ?? "");
+      const selected = byAttack ? { value: mechanics.target, seedIdentity: input.sourceRef, against: String(defendingAttack!.attackName) } : choices.length === 1 ? choices[0] : null;
+      const target = selected && selected.value !== null && selected.value !== "" ? Number(selected.value) : NaN;
+      const authoredCost = mechanics?.initiative.cost ?? null;
       const cost = authoredCost ?? (isGod && godReason ? input.initiativeCost ?? NaN : NaN);
       if (!selected || !Number.isFinite(target) || !Number.isFinite(cost) || cost <= 0) {
         throw new Error("CREATURE_DEFENSE_SOURCE_REQUIRED: select one exact authored Block/Parry defense with its numeric target and defending weapon Initiative cost; an explicit G.O.D. ruling is required for missing data.");
@@ -500,6 +506,18 @@ async function buildSourceAndCost(
         attributeKey: null, derivedAbilityId: null, sourceRef: String(selected.seedIdentity ?? input.reactionType),
         governingSource: governing, governingSnapshot: governing, authoredContext: { defense: selected, defendingAttack: defendingAttack ?? null, currentForm: persistentBody?.currentForm ?? null } },
       initiativeCost: cost, rollRequired: true, godReason: authoredCost === null ? godReason : "" };
+    }
+    if (input.itemId == null && input.sourceRef) {
+      // Bare hands, or what their body has: it defends with the Skill and for the Initiative it attacks with.
+      const natural = (await readRaceAttackSourcesInTransaction(tx, context, loaded.opportunity.responderCharacterId)).find(({ ref }) => ref === input.sourceRef);
+      const selected = natural?.governance.selected, cost = natural?.definition.authoring.initiativeCost;
+      if (!natural || natural.unavailable || !selected || !cost || !["melee", "hybrid"].includes(natural.definition.authoring.mode ?? "")) throw new Error("They can't defend with that now.");
+      return {
+        source: { kind: selected.source.kind === "skill" ? "skill" : "attribute", label: natural.definition.attackName, itemId: null, instanceId: null,
+          skillAllocationId: selected.source.kind === "skill" ? selected.source.allocationId : null, attributeKey: selected.source.kind === "attribute" ? selected.source.attributeKey : null,
+          derivedAbilityId: null, sourceRef: natural.ref, governingSource: selected.rollGoverningSource, governingSnapshot: selected.rollGoverningSourceSnapshot },
+        initiativeCost: getDefenseInitiativeCommitment(input.reactionType, cost), rollRequired: true, godReason: "",
+      };
     }
     const equipment = await readCharacterEquipmentStateInTransaction(tx, loaded.opportunity.responderCharacterId);
     const itemId = optionalPositiveId(input.itemId, "Defending Item");

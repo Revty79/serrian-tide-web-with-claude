@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { dice, horse, openTable, who } from "../fixtures/table.mjs";
 
-const table = await openTable("one_for_many"), { battle, campaign, character, db, health, insert, log, map, open, order, pool, rows, seen, start } = table;
-const { candidate, inspectSource, list } = await import("@/features/tabletop-battle/source"), { ordinary } = await import("@/features/tabletop-battle/state"), { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
+const table = await openTable("one_for_many"), { battle, campaign, character, db, health, insert, lands, log, map, open, order, pool, rows, seen, start } = table;
+const { candidate, inspectSource, list } = await import("@/features/tabletop-battle/source");
 type Use = Parameters<typeof inspectSource>[4];
 after(() => pool.end());
 
@@ -19,28 +19,8 @@ const choose = async (id: number, use: Use) => order({ op: "choose", actor: id, 
 const ask = async (id: number, use: Use) => order({ op: "range", actor: id, selection: use }, await player(id));
 const asked = async () => (await table.views()).map(view => view?.kind === "battle" ? view.distances?.map(({ others, hits, wide, about, accepted }) => ({ others, hits, wide, about, accepted })) ?? [] : []);
 const allow = async (others?: number[], accept = true) => order({ op: "distance", request: (await battle()).distances!.at(-1)!.id, accept, others, reason: accept ? "They stand close together" : "Too far apart" });
-/** Time passes until what someone began has landed. Those who are named defend themselves like that, and everyone else does nothing. It gives back who could answer. */
-async function lands(actor: number, answers: Record<number, string> = {}) {
-  const could: number[] = [];
-  for (let i = 0; i < 60; i++) {
-    const b = await battle(), work = b.work.findLast(w => w.actor === actor)!, idle = ordinary(b)[0];
-    const window = (await seen((tx, c, b) => windows(tx, b, c)))[0];
-    // Whoever only stands by could step in, and here nobody does.
-    if (window?.requiresReview) await order({ op: "awareness", opportunity: window.id, allow: false, reason: "Too far away" });
-    else if (window) {
-      const id = window.responder, { choices } = await seen((tx, c, b) => prepareResponses(tx, c, b, window)), key = choices.find(c => c.key.startsWith(answers[id] ?? "decline"))!.key;
-      could.push(id); await order({ op: "respond", actor: id, opportunity: window.id, choice: key }, await player(id));
-    } else if (b.engine.pendingActions.find(a => a.id === work.id)?.status === "completed") {
-      await order({ op: "resolve" });
-      const now = (await battle()).work.find(w => w.id === work.id);
-      // A good block costs the attacker more Initiative before what they did to the others counts.
-      if (now && !now.plan && !now.settled) continue;
-      if (now?.plan && !now.settled) await order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" });
-      return could;
-    } else if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }, await player(idle)); else await order({ op: "step" });
-  }
-  assert.fail("It never lands.");
-}
+/** Everyone who could defend themselves. */
+const hit = (could: Record<number, string[]>) => Object.keys(could).map(Number).sort();
 /** Ann with a sword, two guards beside her and one far away, on a map. */
 async function swordfight() {
   const sword = await item("Gladius"), ann = await character("Ann", "ann", { STR: 40 }), left = await character("Left", "god", { CON: 60, DEX: 90 }, true), right = await character("Right", "god", { CON: 60 }, true), far = await character("Far", "god", { CON: 60 }, true);
@@ -67,7 +47,7 @@ test("A player asks to hit two with one swing, the G.O.D. agrees, and each of th
   await allow(); assert.deepEqual((await look(ann, both)).others, [right]);
   await choose(ann, both);
   // Left throws the same number with a better chance. Right just stands there.
-  assert.deepEqual((await lands(ann, { [left]: "dodge" })).sort(), [left, right].sort());
+  assert.deepEqual(hit(await lands(ann, { [left]: "Dodge" })), [left, right].sort());
   assert.deepEqual(await hurt(left), []); const [[part, damage]] = await hurt(right); assert.ok(damage > 0, part as string);
   assert.ok((await log()).some(line => line.includes("1 of them kept it off")), (await log()).join("\n"));
   assert.deepEqual(await hurt(far), []);
@@ -83,14 +63,14 @@ test("The G.O.D. has the last word on who it hits, and whoever has left by then 
   assert.ok((await asked())[1].every(r => r.hits === undefined));
   await order({ op: "leave", actor: far, reason: "Runs away" }); assert.deepEqual((await look(ann, both)).others, [right]);
   // One target is still simply a swing with a sword, without asking.
-  await choose(ann, use); assert.deepEqual(await lands(ann), [left]); assert.deepEqual([(await hurt(left)).length, await hurt(right)], [1, []]);
+  await choose(ann, use); assert.deepEqual(hit(await lands(ann)), [left]); assert.deepEqual([(await hurt(left)).length, await hurt(right)], [1, []]);
 });
 
 test("The G.O.D. picks freely for those they play, and a block saves only the one who blocks", async () => {
   const { ann, left, right, use: { mode } } = await swordfight(), { key } = await source(left, "Gladius");
   await choose(left, { key, mode, target: ann, others: [right] });
-  dice.push(95, 99); const could = await lands(left, { [ann]: "block" }); dice.length = 0;
-  assert.deepEqual(could.sort(), [ann, right].sort());
+  dice.push(95, 99); const could = await lands(left, { [ann]: "Block · Gladius" }); dice.length = 0;
+  assert.deepEqual(hit(could), [ann, right].sort());
   assert.deepEqual(await hurt(ann), []); assert.equal((await hurt(right)).length, 1);
 });
 
@@ -103,7 +83,7 @@ test("An attack that fills an area hits everyone the G.O.D. names, and its sourc
   await assert.rejects(look(beast, { key, target: ann, called: 0 }), /can't be aimed at one part/, name);
   const { aimable } = await seen((tx, c, b) => candidate(tx, c, b, beast, { key, target: ann })); assert.deepEqual(aimable, []);
   await choose(beast, { key, target: ann, others: [bob, beast] });
-  assert.deepEqual((await lands(beast)).sort(), [ann, bob].sort());
+  assert.deepEqual(hit(await lands(beast)), [ann, bob].sort());
   for (const id of [ann, bob]) assert.equal((await hurt(id)).length, 1, String(id));
   const [{ total }] = await rows<{ total: number }>("select (local_state_json->'health'->>'totalDamage')::float total from campaign_session_encounter_participant where encounter_id=$1 and character_id=$2", [(await battle()).encounter, beast]);
   assert.ok(total > 0, "what it does reaches itself too");
@@ -142,7 +122,7 @@ test("A launcher's blast hits whoever the G.O.D. says, each with their own defen
   await allow([quick, clad, ann]); const review = await look(ann, use); assert.deepEqual(review.others, [quick, clad, ann]);
   await choose(ann, use);
   const chest = (await health(near)).anatomy.hitLocations.find(({ name }) => name === "Chest")!.result; dice.push(90 + chest);
-  assert.deepEqual((await lands(ann, { [quick]: "dodge" })).sort(), [near, quick, clad].sort()); dice.length = 0;
+  assert.deepEqual(hit(await lands(ann, { [quick]: "Dodge" })), [near, quick, clad].sort()); dice.length = 0;
   // The round does 4. The vest takes 1 of it.
   assert.deepEqual([await hurt(near), await hurt(quick), await hurt(clad), await hurt(ann), await hurt(far)], [[["Torso", 4]], [], [["Torso", 3]], [["Torso", 4]], []], (await log()).join("\n"));
 });

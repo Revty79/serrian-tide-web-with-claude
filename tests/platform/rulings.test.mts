@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { dice, horse, initiative, openTable, who } from "../fixtures/table.mjs";
+import { defenses, dice, horse, initiative, openTable, who } from "../fixtures/table.mjs";
 
 const table = await openTable("rulings"), { battle, caster, character, db, insert, log, map, open, order, pool, rows, seen, skill, start, strike } = table;
 const { decisions } = await import("@/features/tabletop-battle/resolve");
@@ -66,7 +66,7 @@ test("23, 25: before Master, a caster without Combat Casting gives up the Spell 
   const b = await battle();
   // Giving up costs what the Spell already used: nothing yet, at the moment it began.
   assert.equal(cast(b, id).status, "abandoned"); assert.equal(initiative(b, id).currentInitiative, before);
-  assert.deepEqual(await labels(id), ["No defense", "Dodge"]);
+  assert.deepEqual(await labels(id), defenses());
   await answer(id, "dodge");
   assert.equal(initiative(await battle(), id).currentInitiative, before - 1);
   assert.ok((await log()).includes("Novice gave up Scorching Ray to defend."));
@@ -79,7 +79,7 @@ test("24: before Master, a Combat Casting success allows a normal defense while 
   assert.match(roll, /^Combat Casting · Roll \d+ or higher$/); assert.equal(stop, "Give up Scorching Ray to defend");
   const before = initiative(await battle(), id).currentInitiative, cost = cast(await battle(), id).originalInitiativeCost;
   await answer(id, "combat-casting");
-  assert.deepEqual(await labels(id), ["No defense · keep casting", "Dodge · keep casting"]);
+  assert.deepEqual(await labels(id), defenses(" · keep casting"));
   await answer(id, "dodge");
   let b = await battle();
   assert.equal(cast(b, id).status, "active");
@@ -103,7 +103,7 @@ test("25: before Master, a failure leaves giving up the Spell or no defense", as
 test("23, 26, 27: from Master on, a caster always defends, and a success adds the whole percentage", async () => {
   const plain = await caster("Master");
   await attacked(plain);
-  assert.deepEqual(await labels(plain), ["No defense · keep casting", "Dodge · keep casting"]);
+  assert.deepEqual(await labels(plain), defenses(" · keep casting"));
   for (const roll of [95, 2]) {
     const id = await caster("Expert", { combatCasting: 30 });
     await attacked(id);

@@ -3,7 +3,7 @@ import {createHumanoidRaceAnatomy,type RaceAnatomy} from "@/features/races/race-
 import {getUniversalNaturalActionInitiativeCost} from "@/features/tabletop-operations/runtime-integration";
 
 // Initiative contract `35. These are runtime options, never writes to Race.
-// No skill, reach or automatic permission to use an injured limb is supplied.
+// They reach whoever is beside them. Which Skill counts stands in dodge-skills.ts.
 export function unarmed(anatomy:RaceAnatomy|null,authored:readonly RaceNaturalAttack[]){
   const body=anatomy??createHumanoidRaceAnatomy();
   if(!createHumanoidRaceAnatomy().hitLocations.every(h=>body.hitLocations.some(l=>
@@ -28,3 +28,5 @@ export function unarmed(anatomy:RaceAnatomy|null,authored:readonly RaceNaturalAt
   }
   return defaults;
 }
+/** An arm or a leg. What a Race has of its own, like claws, is neither. */
+export const limbOf=(key:string)=>/^unarmed-.*Arm$/.test(key)?"arm" as const:/^unarmed-.*Leg$/.test(key)?"leg" as const:undefined;

@@ -157,11 +157,37 @@ export async function openTable(database: string) {
       }
       assert.fail("It never lands.");
     },
+    /** Time passes until what someone began has landed. Those who are named answer with what begins like this, and everyone else does nothing. It gives back who could answer, and with what. */
+    async lands(actor: number, answers: Record<number, string> = {}) {
+      const { ordinary } = await import("@/features/tabletop-battle/state"), { prepareResponses, windows } = await import("@/features/tabletop-battle/response"), could: Record<number, string[]> = {};
+      const by = async (id: number) => { const user = (await table.battle()).actors.find(a => a.id === id)!.player; return user ? { id, user } : undefined; };
+      for (let i = 0; i < 60; i++) {
+        const b = await table.battle(), work = b.work.findLast(w => w.actor === actor)!, idle = ordinary(b)[0];
+        const window = (await table.seen((tx, c, b) => windows(tx, b, c)))[0];
+        // Whoever only stands by could step in, and here nobody does.
+        if (window?.requiresReview) await table.order({ op: "awareness", opportunity: window.id, allow: false, reason: "Too far away" });
+        else if (window) {
+          const id = window.responder, { choices } = await table.seen((tx, c, b) => prepareResponses(tx, c, b, window)), choice = choices.find(c => c.label.startsWith(answers[id] ?? "No defense"));
+          could[id] = choices.map(c => c.label); assert.ok(choice, answers[id] + " is not among " + could[id].join(", "));
+          await table.order({ op: "respond", actor: id, opportunity: window.id, choice: choice.key }, await by(id));
+        } else if (b.engine.pendingActions.find(a => a.id === work.id)?.status === "completed") {
+          await table.order({ op: "resolve" });
+          const now = (await table.battle()).work.find(w => w.id === work.id);
+          // A good Block costs the attacker more Initiative first.
+          if (now && !now.plan && !now.settled) continue;
+          if (now?.plan && !now.settled) await table.order({ op: "ruleEffect", work: work.id, decision: "approve", reason: "It lands" });
+          return could;
+        } else if (idle) await table.order({ op: "choose", actor: idle, pick: { source: "hold" } }, await by(idle)); else await table.order({ op: "step" });
+      }
+      assert.fail("It never lands.");
+    },
     health: (id: number) => db.transaction(tx => readActiveHealthInTransaction(tx, id, "race")),
     log: async () => (await rows<{ summary: string }>("select e->>'summary' summary from tabletop_map_state m, jsonb_array_elements(m.details->'events') e where m.session_id=$1 and m.subject like 'scene:combat-log:%' order by m.id", [table.session])).map(row => row.summary),
     headOf: async (id: number) => (await table.health(id)).anatomy.pools.find(p => p.name === "Head")!,
   };
   return table;
 }
+/** What someone without a weapon may answer an attack from beside them with. */
+export const defenses = (suffix = "") => ["No defense", "Dodge", "Block · bare hand", "Parry · bare hand", "Block · leg", "Parry · leg"].map(label => label + suffix);
 export const who = (b: Battle, name: string) => b.actors.find(a => a.name.startsWith(name))!;
 export const initiative = (b: Battle, id: number) => b.engine.participants.find(p => p.characterId === id)!;

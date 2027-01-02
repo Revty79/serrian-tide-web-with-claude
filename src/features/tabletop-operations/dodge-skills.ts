@@ -12,20 +12,34 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const ALWAYS = "Evasion";
 const isDodge = (skillId: number) => and(eq(defenseSkillPathMapping.defenseType, "dodge"), eq(defenseSkillPathMapping.endpointSkillId, skillId));
 
+type Source = Pick<typeof db, "select">;
+
+/** The site's own Skill with this name. */
+async function ownSkill(source: Source, name: string) {
+  const named = (await source.select({ id: skill.id, official: skill.isSystemCanon, maker: skill.createdByUserId, archivedAt: skill.archivedAt })
+    .from(skill).where(eq(skill.name, name)).orderBy(asc(skill.id))).filter(({ archivedAt }) => !archivedAt);
+  return named.find(({ official }) => official) ?? named.find(({ maker }) => !maker);
+}
+
+const readRelationships = (source: Source) => source.select({
+  skillId: skillRelationship.skillId,
+  relatedSkillId: skillRelationship.relatedSkillId,
+  relationshipType: skillRelationship.relationshipType,
+  sortOrder: skillRelationship.sortOrder,
+}).from(skillRelationship).orderBy(asc(skillRelationship.sortOrder), asc(skillRelationship.id));
+
+/** What counts for a punch, a kick, and a Block or Parry without a weapon: Hand to Hand Combat and any Skill under it. */
+export async function readUnarmedSkills(source: Source) {
+  const own = await ownSkill(source, "Hand to Hand Combat");
+  return own ? [own.id, ...skillsOnBranch(own.id, "below", await readRelationships(source))] : [];
+}
+
 /** Every Skill chosen for Dodge, with those below and above it. The site's own Evasion has the number 0 here. */
-export async function readDodgeSkills(source: Pick<typeof db, "select">) {
+export async function readDodgeSkills(source: Source) {
   const chosen = await source.select().from(defenseSkillPathMapping)
     .where(eq(defenseSkillPathMapping.defenseType, "dodge"))
     .orderBy(asc(defenseSkillPathMapping.id));
-  const named = await source.select({ id: skill.id, official: skill.isSystemCanon, maker: skill.createdByUserId, archivedAt: skill.archivedAt })
-    .from(skill).where(eq(skill.name, ALWAYS)).orderBy(asc(skill.id));
-  const relationships = await source.select({
-    skillId: skillRelationship.skillId,
-    relatedSkillId: skillRelationship.relatedSkillId,
-    relationshipType: skillRelationship.relationshipType,
-    sortOrder: skillRelationship.sortOrder,
-  }).from(skillRelationship).orderBy(asc(skillRelationship.sortOrder), asc(skillRelationship.id));
-  const ours = named.filter(({ archivedAt }) => !archivedAt), evasion = ours.find(({ official }) => official) ?? ours.find(({ maker }) => !maker);
+  const evasion = await ownSkill(source, ALWAYS), relationships = await readRelationships(source);
   const choices = [
     ...evasion ? [{ id: 0, endpointSkillId: evasion.id, reviewState: "approved", conditional: false, circumstanceLabel: "" }] : [],
     ...chosen.filter(({ endpointSkillId }) => endpointSkillId !== evasion?.id),

@@ -114,7 +114,6 @@ export type Battle={
   distances?:Distance[];
   aware?:number[];
   oppose?:Record<number,number>;
-  reach?:Record<string,{actor:number;foe:number;from?:Point;to?:Point}>;
   interventions?:Record<number,{actor:number;input:import("@/features/tabletop-operations/defense-intervention-service").DefenseDeclarationInput}>;
   /** Sizes the G.O.D. gave this fight for areas the rules leave open, by form and step. */
   sizes?:Record<string,number>;

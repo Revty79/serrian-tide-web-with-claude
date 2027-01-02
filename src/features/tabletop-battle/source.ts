@@ -14,6 +14,7 @@ import {sql} from "drizzle-orm";
 import {index} from "@/features/tabletop-map/model";
 import {stepVector} from "@/features/tabletop-map/travel";
 import {runtime} from "./clock";
+import {freeHand,holding} from "./hands";
 import {site} from "./admission";
 import {checkHandling} from "./inventory";
 import {handling,prepare} from "./equipment";
@@ -52,21 +53,16 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   ensure(source&&!source.unavailable,"That source is unavailable. Review your equipment and current abilities.");
   const a=actor(b,id),target=b.actors.find(p=>p.id===selection.target&&!p.waiting&&!p.absent&&(!a.player||recognized(p,a)));
   ensure(target,"Choose an available target.");
-  if(source.missing?.unarmed){
-    const ruling=b.reach?.[source.key];
-    ensure(ruling?.actor===id&&ruling.foe===target.id&&ruling.from?.x===a.at?.x&&ruling.from?.y===a.at?.y
-      &&ruling.to?.x===target.at?.x&&ruling.to?.y===target.at?.y,
-      "Ask the G.O.D. to confirm reach and the check under Manage participant.");
-  }
+  if(source.unarmed==="arm")ensure(await freeHand(tx,b,a),"They have no free hand for that.");
   if(source.position)ensure(!a.player&&selection.position,"Confirm melee reach for this older attack.");
   else ensure(!selection.position);
   const attack=!source.preparation&&["weapon","creature-attack","race-natural-attack"].includes(source.kind);
   ensure(!attack||target.id!==a.id,"Choose another target.");
   // Holding someone takes at least one hand, or two when the G.O.D. says so. Striking the captive is part of the hold.
-  const captives=b.actors.filter(p=>p.heldBy===a.id&&!p.absent).length;
+  const captives=holding(b,a);
   if(captives&&source.kind==="weapon"&&target.heldBy!==a.id)
     ensure(handsLeft(source.handedness??"",await readTimingLimbsInTransaction(tx,b.encounter,a.id,true),
-      captives*(a.hands==="two-handed"?2:1),selection.hands),"You need a free hand for this weapon. Let go first, or use something else.");
+      captives,selection.hands),"You need a free hand for this weapon. Let go first, or use something else.");
   const s=b.field&&await site(tx,c,b.field);
   const feetTo=(from:Actor,to:Actor)=>{const {x,y}=stepVector(from.at!,to.at!,s!.area.width,s!.wrap);return Math.hypot(x,y)*s!.field.feet;};
   // Several people for one attack. A player asks the G.O.D. for that, and who a blast or an area reaches is the G.O.D.'s word alone.
@@ -123,6 +119,11 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
     choice.calledShot={locationNumber:part.location,label:part.name,objective:part.name,penalty:part.penalty,reason:"Called shot · "+part.name};
   }
   if(attack){
+    // A punch or a kick has no reach on record. It gets to the next square.
+    if(source.unarmed&&s)for(const p of b.actors)if(choice.targetIds.includes(p.id)){
+      const {x,y}=p.at?stepVector(a.at!,p.at,s.area.width,s.wrap):{x:Infinity,y:0};
+      ensure(Math.max(Math.abs(x),Math.abs(y))<=1,p.name+" is out of reach.");
+    }
     const mode=source.rangeMode==="hybrid"?selection.mode:source.rangeMode;
     ensure(mode==="melee"||mode==="ranged"||mode==="aoe","Choose melee or ranged.");
     const unit=source.distanceUnit??"ft";
@@ -208,7 +209,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
     approval:ruling,range,key:source.key,name:source.name,target:target.id,...more,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="life"?"Hit points, if it works":r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),
-    effects:attack?[source.missing?.unarmed?"Base damage "+String(frozen.authoredData.damage)+" blunt":"Check for a hit, location, armor and damage"]:parts.map(({effect,instruction})=>{
+    effects:attack?[source.unarmed?"Base damage "+String(frozen.authoredData.damage)+" blunt":"Check for a hit, location, armor and damage"]:parts.map(({effect,instruction})=>{
       const side=instruction.affects==="allies"?" for allies":instruction.affects==="enemies"?" for enemies":"";
       switch(effect?.kind){
         case "condition.apply":return "Apply "+effect.name+side;
