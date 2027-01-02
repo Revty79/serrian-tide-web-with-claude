@@ -31,6 +31,8 @@ export const selection=z.strictObject({key:z.string().regex(/^[a-f0-9]{64}$/),ta
   gear:z.strictObject({quantity:positive,destination:positive.optional(),ruling:z.strictObject({cost:z.number().nonnegative(),reason}).optional()}).optional(),
   distance:z.number().nonnegative().optional(),rounds:positive.optional(),firingMode:positive.optional(),duration:positive.optional(),aim:z.int().nonnegative().optional(),
   hands:z.union([z.literal(1),z.literal(2)]).optional(),
+  // Who else this one attack hits, besides its target.
+  others:z.array(id).max(100).optional(),
   // The Hit Location they aim at.
   called:z.int().min(0).max(9).optional(),
   // The part that healing starts with, by its name. What that part doesn't need moves on.
@@ -90,7 +92,9 @@ export const order=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("askCost"),actor:id,selection}),
   z.strictObject({op:z.literal("ruleCost"),request:positive,cost:z.number().nonnegative().nullable(),reason}),
   z.strictObject({op:z.literal("range"),actor:id,selection}),
-  z.strictObject({op:z.literal("distance"),request:positive,accept:z.boolean(),reason,modifier:z.number().nonnegative().optional()}),
+  z.strictObject({op:z.literal("distance"),request:id,accept:z.boolean(),reason,modifier:z.number().nonnegative().optional(),
+    // Who else it hits, when they asked for more than one, or when it fills an area.
+    others:z.array(id).max(100).optional()}),
   z.strictObject({op:z.literal("sourceRule"),...change,key:selection.shape.key,cost:fact.optional(),
     foe:id.optional(),method:z.string().min(1).max(64),target:z.number().min(-100000).max(100000).optional(),usable:z.boolean()}),
   z.strictObject({op:z.literal("offer"),...change,label,cost:fact}),

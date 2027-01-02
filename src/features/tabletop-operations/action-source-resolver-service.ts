@@ -1,4 +1,5 @@
 import { effectiveCreatureSnapshotInTransaction } from '@/features/forms/effective-form-service';
+import { inFight } from "@/features/tabletop-battle/authority";
 import { authoritativeCreatureSnapshot, creatureAttackRuntime } from "./creature-attack-runtime";
 import { assertExactInventoryAvailable, assertLooseStackAvailable } from "@/features/items/inventory-access-service";
 import "server-only";
@@ -217,18 +218,24 @@ export async function readCreatureAttackDefinitionInTransaction(tx: ActionSource
 
 function finishCreatureAttackSource(draft: ActionDeclarationDraft, resolved: ResolvedLockedActionSource): ResolvedLockedActionSource {
   if (draft.sourceInstanceId !== null || draft.weaponItemId !== null || draft.firingModeId !== null) throw new Error("A Creature Attack cannot use an Item instance, Weapon or firing mode identity.");
-  if (draft.targetCharacterIds.includes(draft.actorCharacterId)) throw new Error("Choose another exact combatant for the Creature Attack.");
+  // In a fight the G.O.D. has already said who it hits. What fills an area can hit its source as well.
+  const confirmed = inFight();
+  if (confirmed ? draft.targetCharacterIds[0] === draft.actorCharacterId : draft.targetCharacterIds.includes(draft.actorCharacterId)) throw new Error("Choose another exact combatant for the Creature Attack.");
   if (resolved.authoritativeInitiativeCost === null) throw new Error("Creature Attack needs a positive Initiative Cost or an explicit G.O.D. timing ruling.");
   const authoring = creatureAttackRuntime(resolved.snapshot.authoredData).authoring;
   const mode = authoring?.mode;
   if (authoring && !mode) throw new Error("Creature Attack needs an authored Attack Mode.");
+  if (mode === "aoe" && confirmed) {
+    if (draft.calledShot.declared) throw new Error("An attack that hits an area can't be aimed at one part of the body.");
+    return resolved;
+  }
   if (mode === "aoe") {
     const ruling = resolved.snapshot.authoredData.combatResolutionRuling as { targetParticipantIds?: number[] } | undefined;
     if (!ruling?.targetParticipantIds || JSON.stringify([...ruling.targetParticipantIds].sort((a,b) => a-b)) !== JSON.stringify([...draft.targetCharacterIds].sort((a,b) => a-b))) throw new Error("AoE Creature Attack needs a G.O.D.-confirmed exact target set. Notes do not establish area membership.");
     if (draft.calledShot.declared) throw new Error("AoE Creature Attack Called Shots require a separate outcome ruling.");
     return { ...resolved, snapshot: { ...resolved.snapshot, authoredData: { ...resolved.snapshot.authoredData, confirmedAoeTargets: [...draft.targetCharacterIds] }, warnings: [...resolved.snapshot.warnings, "AoE damage and defenses require an explicit outcome ruling for each confirmed target."] } };
   }
-  if (draft.targetCharacterIds.length !== 1) throw new Error("Choose one exact target for a melee or ranged Creature Attack.");
+  if (draft.targetCharacterIds.length !== 1 && !(confirmed && draft.targetCharacterIds.length)) throw new Error("Choose one exact target for a melee or ranged Creature Attack.");
   if (!authoring || !mode) return resolved;
   const payload = draft.sourcePayload ?? {};
   const attackMode = mode === "hybrid" ? payload.rangeAttackMode : mode;

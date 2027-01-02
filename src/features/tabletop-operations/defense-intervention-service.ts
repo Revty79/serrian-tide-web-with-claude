@@ -371,7 +371,7 @@ async function buildSourceAndCost(
   input: DefenseDeclarationInput,
 ): Promise<{ source: DefenseSourceSnapshot; initiativeCost: number; rollRequired: boolean; godReason: string }> {
   const originalSource = loaded.lockedAction.authoredSource;
-  if (originalSource && ["race-natural-attack", "creature-attack"].includes(originalSource.kind) && (originalSource.authoredData.authoring as { mode?: string } | undefined)?.mode === "aoe"
+  if (originalSource && !originalSource.authoredData.confirmedTargets && ["race-natural-attack", "creature-attack"].includes(originalSource.kind) && (originalSource.authoredData.authoring as { mode?: string } | undefined)?.mode === "aoe"
     && ["dodge", "block", "parry"].includes(input.reactionType)) throw new Error("AoE attack defenses require a G.O.D. outcome ruling for each confirmed target. A single defense cannot resolve the whole area.");
   const isGod = actor.authority === "god-owner" && actor.userId === context.ownerUserId;
   const godReason = boundedText(input.godApprovalReason ?? input.godOverrideReason, "G.O.D. approval reason", 2000);
@@ -1284,13 +1284,15 @@ export async function resolveDeclaredDefensesInTransaction(
   if (newlyAddedCost > 0) {
     await extendActionDeclarationCostInTransaction(tx, context, declaration.id, newlyAddedCost, actor.userId, "Successful Parry/Block full Item cost added to the attacker action.");
   }
+  // An attack that hits several people is stopped only for those who defend themselves against it.
+  const eachDefends = Array.isArray(actionSnapshot.authoredSource?.authoredData.confirmedTargets);
   const aggregate = {
     schemaVersion: 1,
     attackRollId: attackRoll.id,
     responseRollIds: [...rollByReaction.values()].map(({ id }) => id),
     objective: result,
     targetOutcomes: actionSnapshot.targetCharacterIds.length > 1
-      && ["spell", "derived-ability", "creature-ability", "item"].includes(actionSnapshot.source.kind)
+      && (eachDefends || ["spell", "derived-ability", "creature-ability", "item"].includes(actionSnapshot.source.kind))
       ? actionSnapshot.targetCharacterIds.map((targetParticipantId) => {
         const targetReactions = ordinary.filter(({ protectedTargetCharacterId }) => protectedTargetCharacterId === targetParticipantId);
         const targetResult = resolveDefenseGroup({ attack: attackRoll.mechanicalSnapshot!.resolution,
@@ -1298,8 +1300,10 @@ export async function resolveDeclaredDefensesInTransaction(
             committedInitiativeCost: reaction.committedInitiativeCost, cancelled: reaction.status === "cancelled", roll: rollByReaction.get(reaction.id)?.mechanicalSnapshot?.resolution ?? null })) });
         // A Dodge protects its declared target. Whether blocking a multi-target
         // source or an intervention stops other targets remains an explicit ruling.
-        const scopeNeedsRuling = reactions.some(({ reactionType, status }) => status !== "cancelled" && !["dodge", "no-reaction"].includes(reactionType));
-        return { targetParticipantId, attackStopped: !scopeNeedsRuling && targetResult.attackStopped,
+        const own = reactions.filter(({ protectedTargetCharacterId }) => protectedTargetCharacterId === targetParticipantId);
+        const scopeNeedsRuling = (eachDefends ? own : reactions).some(({ reactionType, status }) => status !== "cancelled"
+          && !(eachDefends ? ["dodge", "block", "parry", "no-reaction"] : ["dodge", "no-reaction"]).includes(reactionType));
+        return { targetParticipantId, ...(eachDefends ? { reactionIds: own.map(({ id }) => id) } : {}), attackStopped: !scopeNeedsRuling && targetResult.attackStopped,
           requiresGodRuling: scopeNeedsRuling || targetResult.status !== "resolved", objective: targetResult };
       }) : null,
     tackleOutcomes,

@@ -36,7 +36,8 @@ export async function windows(tx:Tx,b:Battle,c:Context){
     if(p.currentInitiative<b.engine.runtime.timelineInitiative&&span.status!=="completed")return [];
     const a=actor(b,o.responder),w=b.work.find(w=>w.id===o.work);
     if(!w?.review)return [];
-    const target=w.contact??w.review.target;
+    // Everyone that one attack hits defends themselves.
+    const target=w.review.others?.includes(o.responder)?o.responder:w.contact??w.review.target;
     const blocked=tooBusyToRespond(b.engine.pendingActions,a.id,target===a.id)||!ready(a)||
       !["active","holding"].includes(p.participationStatus)||p.currentInitiative<=0;
     const attacker=actor(b,w.actor);
@@ -174,7 +175,7 @@ export async function permit(tx:Tx,c:Context,b:Battle,pending:Window[],o:Extract
     "Confirm that this participant can intervene first.");
   const entry=actor(b,window.responder);
   const w=b.work.find(w=>w.id===window.work);
-  ensure(w&&!w.aim&&w.review&&!w.review.areas?.length&&w.review.targets?.length!==0);
+  ensure(w&&!w.aim&&w.review&&!w.review.others&&!w.review.areas?.length&&w.review.targets?.length!==0);
   const target=actor(b,window.target);
   ensure(!target.absent&&!target.waiting);
   const tackle=o.mode==="tackle";

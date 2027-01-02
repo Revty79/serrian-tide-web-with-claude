@@ -340,7 +340,7 @@ export function BattlePanel({scope,data,refresh,preview,plan,follow}:{follow:(id
         {!preview&&!b.paused&&b.responses.map(r=><Response key={b.token+r.id} table={b} request={r} plan={plan} scope={scope} refresh={refresh}/>)}
         {b.setup&&!b.paused&&<CostDecisions scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<DeedRequests scope={scope} table={b} refresh={refresh}/>}
-        {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh}/>}
+        {b.setup&&!b.paused&&<Distances scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
         {!preview&&!b.paused&&<Going scope={scope} table={b} refresh={refresh}/>}
         {b.setup&&!b.paused&&<Outcomes scope={scope} table={b} refresh={refresh} grid={plan.grid}/>}
         {p&&<fieldset disabled={preview||b.paused&&!b.setup} key={p.id}><Inspect plan={plan} ctx={ctx} p={p} b={b}/></fieldset>}

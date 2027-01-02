@@ -10,6 +10,7 @@ import {loadCharacterDerivedAbilitiesInTransaction} from "@/features/derived-abi
 import {readCharacterEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {readTableSpellRollInTransaction} from "@/features/characters/character-spell-runtime-service";
 import {weaponAttackMode} from "@/features/items/weapon-range";
+import {isExplosiveWeaponType} from "@/features/items/firearm-classification";
 import {authoritativeCreatureSnapshot,creatureAttackRuntime} from "@/features/tabletop-operations/creature-attack-runtime";
 import {abilityRoll} from "@/features/tabletop-operations/ability-roll";
 import {readRaceAttackSourcesInTransaction} from "@/features/tabletop-operations/race-natural-attack-service";
@@ -23,7 +24,9 @@ import {ensure,type Tx} from "@/features/tabletop-session/authority";
 export type Missing={cost:boolean;check:"choice"|"automatic"|"opposed"|"natural";anatomy?:boolean;unarmed?:boolean;existing?:string};
 export type Option=CombatSourceChoice&{key:string;position?:boolean;missing?:Missing;
   /** How often they can still use it, when it has a limit. */
-  uses?:string;preparation?:import("./equipment").Preparation;reach?:number|null;modes?:{id:number;name:string;sustained:boolean}[]};
+  uses?:string;preparation?:import("./equipment").Preparation;reach?:number|null;
+  /** It explodes, so it can hit everyone near its target. */
+  blast?:boolean;modes?:{id:number;name:string;sustained:boolean}[]};
 const roundOf=async(tx:Tx,encounter:number)=>(await tx.select({round:campaignSessionEncounterInitiative.roundNumber}).from(campaignSessionEncounterInitiative)
   .where(eq(campaignSessionEncounterInitiative.encounterId,encounter)))[0].round;
 const records=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(r=>r&&typeof r==="object"):[];
@@ -84,7 +87,7 @@ export async function sources(tx:Tx,context:OwnedEncounterRuntimeContext,id:numb
     catch{ /* Preserve the source, explicitly require a ruling. */ }
     add({name:w.itemName,kind:"weapon",ref:w.ownershipKey,itemId:w.itemId,instanceId:w.instanceId,handedness:w.handedness,rangeMode,
       modes:w.firingModes.flatMap(m=>m.id?[{id:m.id,name:m.name,sustained:m.deliveryCadence==="sustained-per-initiative"}]:[]),
-      distanceUnit:w.distanceUnit,reach:profile?.reach,unavailable:w.firingModes.length&&!w.firingModes.some(m=>m.id)?"Review the firing mode for this weapon.":!rangeMode?"Review this weapon’s attack mode.":w.initiativeCost==null&&!w.firingModes.length?"Review the missing weapon timing.":undefined});
+      distanceUnit:w.distanceUnit,reach:profile?.reach,blast:isExplosiveWeaponType(w.weaponType),unavailable:w.firingModes.length&&!w.firingModes.some(m=>m.id)?"Review the firing mode for this weapon.":!rangeMode?"Review this weapon’s attack mode.":w.initiativeCost==null&&!w.firingModes.length?"Review the missing weapon timing.":undefined});
   }
   const learned=await tx.select({name:skill.name,id:allocation.id,points:allocation.points}).from(allocation)
     .innerJoin(skill,eq(skill.id,allocation.skillId)).innerJoin(skillExtension,and(eq(skillExtension.skillId,skill.id),

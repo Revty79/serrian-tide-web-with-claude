@@ -9,7 +9,8 @@ import {calculateFinalPercentileTarget,signedModifier,targetModifier} from "@/fe
 import {initiativeAffordabilityIssue} from "@/features/tabletop-operations/initiative-affordability";
 import {handsLeft} from "@/features/tabletop-operations/combat-injury-timing";
 import {readTimingLimbsInTransaction} from "@/features/tabletop-operations/combat-injury-timing-service";
-import {ensure,type Context,type Tx} from "@/features/tabletop-session/authority";
+import {ensure,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
+import {sql} from "drizzle-orm";
 import {index} from "@/features/tabletop-map/model";
 import {stepVector} from "@/features/tabletop-map/travel";
 import {runtime} from "./clock";
@@ -66,8 +67,19 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   if(captives&&source.kind==="weapon"&&target.heldBy!==a.id)
     ensure(handsLeft(source.handedness??"",await readTimingLimbsInTransaction(tx,b.encounter,a.id,true),
       captives*(a.hands==="two-handed"?2:1),selection.hands),"You need a free hand for this weapon. Let go first, or use something else.");
-  const choice:CombatChoice={participantId:id,targetIds:[target.id],source,weaponHands:selection.hands};
   const s=b.field&&await site(tx,c,b.field);
+  const feetTo=(from:Actor,to:Actor)=>{const {x,y}=stepVector(from.at!,to.at!,s!.area.width,s!.wrap);return Math.hypot(x,y)*s!.field.feet;};
+  // Several people for one attack. A player asks the G.O.D. for that, and who a blast or an area reaches is the G.O.D.'s word alone.
+  const wide=attack&&(source.rangeMode==="aoe"||!!source.blast),others=[...selection.others??[]].sort((x,y)=>x-y);
+  ensure(!others.length||attack&&(wide?!a.player:!source.modes?.length),"This hits one target.");
+  ensure(new Set(others).size===others.length&&!others.includes(target.id),"Choose everyone once.");
+  const around=s&&a.player&&a.at?s.vision(a.at,{id:a.id,owner:a.player}):undefined;
+  for(const other of others){
+    const p=b.actors.find(v=>v.id===other&&!v.waiting&&!v.absent);
+    ensure(p&&(p.id!==a.id||wide)&&(!a.player||recognized(p,a)&&(!around||p.at&&around.has(index(p.at,s!.area.width)))),"Choose people who are here.");
+  }
+  ensure(selection.called===undefined||!others.length&&!wide,"What hits several people can't be aimed at one part of the body.");
+  const choice:CombatChoice={participantId:id,targetIds:[target.id,...others],source,weaponHands:selection.hands};
   const targeted=source.kind==="spell"||source.kind==="item"&&source.ref.startsWith("item-power:");
   ensure(targeted||!selection.spell&&!selection.areas&&!selection.leaveOut&&!selection.add);
   ensure(!selection.risk||source.kind==="spell");
@@ -100,12 +112,11 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   let distance:number|undefined;
   if(s){
     ensure(a.at&&target.at&&(!a.player||s.vision(a.at,{id:a.id,owner:a.player}).has(index(target.at,s.area.width))),"Choose a visible target.");
-    const offset=stepVector(a.at,target.at,s.area.width,s.wrap);
-    distance=Math.hypot(offset.x,offset.y)*s.field.feet;
+    distance=feetTo(a,target);
   }
   let measure:Measure|undefined;
   ensure(attack||selection.called===undefined);
-  const aimable=attack?await readAimPointsInTransaction(tx,b.encounter,target.id):[];
+  const aimable=attack&&!wide&&!others.length?await readAimPointsInTransaction(tx,b.encounter,target.id):[];
   if(selection.called!==undefined){
     const part=aimable.find(p=>p.location===selection.called);
     ensure(part,"They have no such part to aim at.");
@@ -113,11 +124,17 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
   }
   if(attack){
     const mode=source.rangeMode==="hybrid"?selection.mode:source.rangeMode;
-    ensure(mode==="melee"||mode==="ranged","Choose melee or ranged.");
+    ensure(mode==="melee"||mode==="ranged"||mode==="aoe","Choose melee or ranged.");
     const unit=source.distanceUnit??"ft";
     const measured=distance===undefined?selection.distance??null:convert(distance,unit);
     if(mode==="melee"&&source.reach!=null&&measured!=null)ensure(measured<=source.reach,"Out of reach.");
-    choice.range={attackMode:mode,unit,distance:measured};
+    if(mode==="melee"&&source.reach!=null&&s)for(const p of b.actors)
+      ensure(!others.includes(p.id)||p.at&&convert(feetTo(a,p),unit)<=source.reach,p.name+" is out of reach.");
+    if(mode!=="aoe")choice.range={attackMode:mode,unit,distance:measured};
+    // What its own text says about the area, for whoever has to decide who is in it.
+    const about=!wide?undefined:source.description||(source.instanceId?(await rows<{text:string|null}>(tx,sql`select p.rules_text as text from campaign_character_firearm_state f
+      join weapon_profiles p on p.id=f.loaded_ammunition_profile_id where f.item_instance_id=${source.instanceId}`))[0]?.text??undefined:undefined);
+    if(wide||others.length)measure={key:source.key,actor:id,target:target.id,name:source.name,unit,...(wide?{wide,about}:{others})};
     if(mode==="ranged"){
       ensure(measured!==null,"Enter the distance to this target.");
       if(source.modes?.length){
@@ -126,14 +143,14 @@ export async function candidate(tx:Tx,c:Context,b:Battle,id:number,selection:Sel
         ensure(firing.sustained||!selection.duration||selection.duration===1);
         choice.firearm={firingModeId:firing.id,aimInitiative:selection.aim??0,firingDurationInitiative:selection.duration??1};
       }else ensure(!selection.firingMode&&!selection.duration&&!selection.aim);
-      measure={key:source.key,actor:id,target:target.id,name:source.name,distance:measured,unit,firingMode:choice.firearm?.firingModeId};
+      measure={...measure,key:source.key,actor:id,target:target.id,name:source.name,distance:measured,unit,firingMode:choice.firearm?.firingModeId};
     }
   }
   return {context,who,choice,measure,distance,a,target,source,attack,placed,picked,aimable};
 }
 
 export function matching(b:Battle,m:Measure){
-  return b.distances?.findLast(r=>r.actor===m.actor&&r.target===m.target&&r.key===m.key&&r.unit===m.unit&&r.distance===m.distance&&r.firingMode===m.firingMode);
+  return b.distances?.findLast(r=>r.actor===m.actor&&r.target===m.target&&r.key===m.key&&r.unit===m.unit&&r.distance===m.distance&&r.firingMode===m.firingMode&&(r.others??[]).join()===(m.others??[]).join());
 }
 
 export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection:Selection){
@@ -152,16 +169,18 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   ensure(!selection.rounds);
   const approval=measure&&a.player?matching(b,measure):undefined;
   if(measure&&a.player){
-    ensure(approval?.accepted&&choice.range,"Request distance confirmation from the G.O.D.");
-    choice.range.distanceRulingRequestId=approval.id;
-    choice.range.beyondLongModifier=approval.modifier;
-    choice.range.beyondLongReason=approval.reason;
+    ensure(approval?.accepted,"Ask the G.O.D. to confirm this first.");
+    // Whoever has left since then isn't hit.
+    choice.targetIds=[target.id,...(approval.hits??[]).filter(id=>b.actors.some(p=>p.id===id&&!p.waiting&&!p.absent))];
+    if(measure.distance!==undefined)Object.assign(choice.range!,{distanceRulingRequestId:approval.id,beyondLongModifier:approval.modifier,beyondLongReason:approval.reason});
   }
-  const range=measure?measure.distance+" "+measure.unit:undefined;
+  const ruling=measure?.distance===undefined?undefined:approval?.id;
+  const range=measure?.distance===undefined?undefined:Math.round(measure.distance*10)/10+" "+measure.unit;
+  const more=attack&&choice.targetIds.length>1?{others:choice.targetIds.slice(1)}:{};
   if(choice.firearm){
     const shot=firearmCommand(choice);
     const v=await previewFirearmAttackInTransaction(tx,context,who,shot);
-    const data={key:source.key,name:source.name+" · "+v.firearm.firingModeName,target:target.id,distance,range,approval:approval?.id,...(called?{called}:{}),
+    const data={key:source.key,name:source.name+" · "+v.firearm.firingModeName,target:target.id,...more,distance,range,approval:ruling,...(called?{called}:{}),
       cost:v.timing.firingInitiativeCost+v.timing.aimInitiativeCost,
       modifiers:v.modifiers.map(signedModifier),
       resources:[{name:v.firearm.ammunitionName+" ("+v.firearm.roundsLoaded+" loaded)",amount:v.delivery.declaredRounds}],
@@ -187,7 +206,7 @@ export async function inspectSource(tx:Tx,c:Context,b:Battle,id:number,selection
   const backlash=Array.isArray(frozen.authoredData.backlash)?{backlash:(frozen.authoredData.backlash as typeof frozen.effects).flatMap(({effect})=>effect?.kind==="health.damage"?effect.amount:[])}:{};
   const data={...picked,...backlash,...(selection.delay?{delay:selection.delay}:{}),...(terms&&Object.values(terms).some(Boolean)?{terms:{...terms,...(terms.components?{used:componentsUsed}:{})}}:{}),...(called?{called}:{}),...(selection.heal?{heals:selection.heal}:{}),...(life?{life:{...life,risked:!!selection.risk,...(castingCircumstance==="have-spell"?{}:{raw:true as const})}}:{}),
     ...(source.position?{position:selection.position}:{}),...(areas.length?{areas}:{}),...(placed&&Object.keys(placed.measured).length?{measured:placed.measured}:{}),...(choice.spellSelections?{targets:choice.targetIds}:{}),
-    approval:approval?.id,range,key:source.key,name:source.name,target:target.id,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
+    approval:ruling,range,key:source.key,name:source.name,target:target.id,...more,melee:choice.range?.attackMode==="melee",distance,cost:snap.initiativeCost,modifiers,
     resources:frozen.resourceCosts.map(r=>({name:r.kind==="life"?"Hit points, if it works":r.kind==="mana"?(r.resourceKey?r.resourceKey+" mana":"Mana"):r.resourceKey??r.kind,amount:r.amount})),
     effects:attack?[source.missing?.unarmed?"Base damage "+String(frozen.authoredData.damage)+" blunt":"Check for a hit, location, armor and damage"]:parts.map(({effect,instruction})=>{
       const side=instruction.affects==="allies"?" for allies":instruction.affects==="enemies"?" for enemies":"";

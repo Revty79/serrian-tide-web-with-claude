@@ -133,7 +133,7 @@ async function startGroup(tx:Tx,c:Context,b:Battle,group:Locked[],queue:Planned[
     const action=await commitActionDeclarationInTransaction(tx,context,who,key,await throwing(tx,c,actor(b,id),dice(id)));
     await hold(tx,c,b,actor(b,id),dice(id),{action});
     if(review.approval&&draft.sourceKind==="weapon")await linkPlayerCombatRulingOutcomeInTransaction(tx,context,context.ownerUserId,review.approval,{declarationId:key});
-    b.work.push({id:action,actor:id,label:review.name,source:"authored",review,declaration:key,cell:review.melee?actor(b,review.target).at:undefined});
+    b.work.push({id:action,actor:id,label:review.name,source:"authored",review,declaration:key,cell:review.melee&&!review.others?actor(b,review.target).at:undefined});
     result.push({summary:actor(b,id).name+" began "+review.name,actors:[id],evidence:{review,action,key}});
   }
   if(b.costs)b.costs=b.costs.filter(r=>!group.some(p=>p.actor===r.actor));

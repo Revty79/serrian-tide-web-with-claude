@@ -4,7 +4,7 @@ On January 1, 2027 seven things in a live fight still went by hand. The owner: "
 
 Under **Judgement** stands what the owner didn't say and the site decided by a rule it already had. The owner can change each of these.
 
-Each has a test in `tests/platform/fight-rules.test.mts` or `fight-actions.test.mts`.
+Each has a test in `tests/platform/fight-rules.test.mts`, `fight-actions.test.mts` or `one-for-many.test.mts`.
 
 ## Real dice, and a roll that has to be put right
 
@@ -54,3 +54,24 @@ Judgement:
 - Animals and services aren't sold during a fight.
 
 Code: `src/features/tabletop-battle/deeds.ts` and `deeds-form.tsx`, with the same rules for objects as outside a fight (`src/features/tabletop-interaction/commands.ts`).
+
+## One attack that hits several people
+
+- **Hit several people with it** stands under the target of a swing, a thrown weapon, or a Creature's or Race's own attack. A player ticks who else they want to hit and asks. The G.O.D. agrees, changes who it is, or says no. For everyone the G.O.D. plays, they simply tick them.
+- **What fills an area** is an attack written as an area, or a launcher's round. There only the G.O.D. says who else it hits, and is shown what the round or the attack says about its area. On a map each name shows how far that person stands from the target. It can hit the attacker too.
+- One roll counts for all of them. Each of them defends only themselves, with a Dodge, a Block or a Parry. Each has their own place that is hit, their own armor and their own damage.
+- Launchers can now be used in a live fight. They load, aim and fire like a gun.
+
+Judgement:
+
+- A launcher's own text says "manual target selection" and that its blast needs the G.O.D. So the site never works out by itself who is in it.
+- The roll gives the same place for everyone, each in their own body. Nobody can aim at one part of the body with an attack that hits several.
+- On a map everyone hit by a melee attack must be within its reach.
+- A gun, a bow or a crossbow hits one target. Only a launcher's single shots make a blast.
+- A roll that misses hits nobody. Whoever has left by then isn't hit.
+- Nobody steps in or Tackles against such an attack.
+- A player isn't told whom the G.O.D. added if their Character doesn't know that person is there.
+- What a power on a launcher does when it hits is for its target only.
+- A round without damage, like smoke or a signal, is still for the G.O.D. to describe.
+
+Code: `candidate` in `src/features/tabletop-battle/source.ts`, `range.ts`, and `otherTargetIds` in `src/features/tabletop-operations/firearm-attack-service.ts`.

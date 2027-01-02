@@ -7,7 +7,7 @@ import {index} from "@/features/tabletop-map/model";
 import {entries} from "./timeline";
 import {current,elsewhere,history} from "./records";
 import {grappleCost} from "@/features/tabletop-operations/round-continuity";
-import {recognized,actor,mayAct,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle} from "./state";
+import {recognized,actor,mayAct,nextEvent,ordinary,rawMagic,unresolved,type Actor,type Battle,type Distance} from "./state";
 import {fightRolls} from "./dice";
 import {decisions,going,held} from "./resolve";
 import {windows} from "./response";
@@ -113,7 +113,7 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
     if(viewer&&(viewer!==w.responder||w.requiresReview))return [];
     const attacker=active.participants.find(p=>p.id===w.attacker);
     const work=b.work.find(item=>item.id===w.work);
-    const mayHelp=!viewer&&w.responder!==w.target&&!work?.aim&&!work?.review?.areas?.length&&work?.review?.targets?.length!==0;
+    const mayHelp=!viewer&&w.responder!==w.target&&!work?.aim&&!work?.review?.others&&!work?.review?.areas?.length&&work?.review?.targets?.length!==0;
     return [{mayHelp,tackle:!!w.opposes,canTackle:!viewer&&!!w.partner,id:w.id,actor:w.responder,name:actor(b,w.responder).name,review:w.requiresReview,blocked:w.blocked,
       controls:viewer?viewer===w.responder:!actor(b,w.responder).player,attacker:attacker?.name}];
   });
@@ -157,7 +157,9 @@ export async function viewBattle(tx:Tx,c:Context,viewer?:number,sight?:Sight,fig
   const costs=b.costs?.filter(r=>mayAct(b,r.actor)&&(viewer?r.actor===viewer:r.approved===undefined));
   const asks=b.asks?.filter(r=>mayAct(b,r.actor)&&(viewer?r.actor===viewer:!r.declined)).map(({id,actor:who,label,deed,cost,confirm,declined})=>({id,actor:who,label,declined,
     ...viewer?{}:{cost,confirm,usual:b.usual?.[usually(deed)]}}));
-  const distances=b.distances?.filter(r=>mayAct(b,r.actor)&&(viewer?viewer===r.actor&&active.participants.some(a=>a.id===r.target):r.accepted===undefined));
+  const distances=b.distances?.filter(r=>mayAct(b,r.actor)&&(viewer?viewer===r.actor&&active.participants.some(a=>a.id===r.target):r.accepted===undefined))
+    // Whom the G.O.D. added may be someone this player doesn't know about.
+    .map((r):Distance=>viewer?{...r,hits:undefined,about:undefined}:r);
   const control=b.control??blank();
   const mine=viewer?control.standing[viewer]:undefined;
   const standing=mine?.owner===c.user?{ordinary:mine.ordinary,reaction:mine.reaction}:undefined;

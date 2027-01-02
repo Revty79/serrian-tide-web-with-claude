@@ -3,7 +3,7 @@ import {z} from "zod";
 import {db} from "@/db";
 import {sql} from "drizzle-orm";
 import {entries} from "./timeline";
-import {mayAct,type Battle} from "./state";
+import {mayAct,recognized,type Battle} from "./state";
 import {requireSession} from "@/lib/server-access";
 import {envelope} from "@/features/tabletop-session/commands";
 import {authorize,ensure,one,rows,Refusal} from "@/features/tabletop-session/authority";
@@ -85,14 +85,16 @@ export async function reviewAction(input:unknown){
         if(a.player&&!choice.spell){
           const {measure}=await candidate(tx,c,b,id,choice);
           const record=measure&&matching(b,measure);
-          if(measure&&!record?.accepted)return {kind:"measure" as const,measure,waiting:!!record&&record.accepted===undefined,rejection:record?.reason};
+          if(measure&&!record?.accepted)return {kind:"measure" as const,measure:{...measure,about:undefined},waiting:!!record&&record.accepted===undefined,rejection:record?.reason};
         }
         const {review,aimable,healable}=await withBattleRules(tx,c,b,()=>inspectSource(tx,c,b,id,choice));
-        return {kind:"review" as const,review,aimable,healable};
+        // The G.O.D. may have said that it also hits someone this player doesn't know about.
+        const others=a.player?review.others?.filter(id=>recognized(b.actors.find(p=>p.id===id)!,a)):review.others;
+        return {kind:"review" as const,review:{...review,others:others?.length?others:undefined},aimable,healable};
       }
       const {options}=await list(tx,c,b,id);
-      return {kind:"options" as const,options:options.map(({key,kind,ref,position,name,instanceId,rangeMode,modes,distanceUnit,handedness,unavailable,preparation,uses})=>
-        ({key,kind,position,grouped:kind==="spell"||ref.startsWith("item-power:"),name,instanceId,rangeMode,handedness,unavailable,uses,modes,distanceUnit,preparation:preparation?{stock:preparation.stock,max:preparation.single}:undefined}))};
+      return {kind:"options" as const,options:options.map(({key,kind,ref,position,name,instanceId,rangeMode,modes,distanceUnit,handedness,unavailable,preparation,uses,blast})=>
+        ({key,kind,position,grouped:kind==="spell"||ref.startsWith("item-power:"),name,instanceId,rangeMode,handedness,unavailable,uses,modes,distanceUnit,wide:blast||rangeMode==="aoe",preparation:preparation?{stock:preparation.stock,max:preparation.single}:undefined}))};
     });
   }catch(error){
     return {kind:"error" as const,message:error instanceof Refusal?error.message:"Unable to prepare this action. Review the active equipment, timing and check with the G.O.D."};

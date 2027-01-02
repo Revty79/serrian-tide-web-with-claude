@@ -12,6 +12,7 @@ import {reviewAction} from "./actions";
 import type {CastingTerms} from "@/features/spell-construction/casting-terms";
 import type {AimPoint} from "@/features/tabletop-operations/called-shot";
 import {LastingFields,lastingFrom} from "./lasting-form";
+import {stepVector} from "@/features/tabletop-map/travel";
 import {DiceField,useDice} from "@/features/tabletop-multiplayer/dice-field";
 
 type Table=Extract<BattleView,{kind:"battle"}>;
@@ -29,6 +30,18 @@ function inside(table:Table,caster:number,g:Area,grid?:Grid,size?:number,spot:Pa
   const people=reached(present(table),a,g.shape,{at:g.centered?a.at:spot.at,toward:spot.toward},grid,size);
   return people&&adjusted(people,present(table),picked);
 }
+/** Several people for one attack, with how far each of them is from its target when there is a map. */
+function AlsoHits({people,table,grid,target,chosen=[]}:{people:Table["participants"];table:Table;grid?:Grid;target?:number;chosen?:number[]}){
+  const from=table.participants.find(p=>p.id===target)?.at;
+  const away=(p:Table["participants"][number])=>{
+    if(!grid||!from||!p.at)return "";
+    const {x,y}=stepVector(from,p.at,grid.width,grid.wrap);
+    return " · "+shortly(Math.hypot(x,y)*grid.feet)+" ft from the target";
+  };
+  return people.filter(p=>p.id!==target).map(p=><label key={p.id}><input type="checkbox" name="others" value={p.id} defaultChecked={chosen.includes(p.id)}/> {p.name} ({sides[p.side]}){away(p)} </label>);
+}
+const shortly=(n:number)=>Math.round(n*10)/10;
+const alsoFrom=(data:FormData)=>data.getAll("others").map(Number).filter(id=>id!==Number(data.get("target")));
 const named=(people:Table["participants"])=>people.map(p=>p.name+" ("+sides[p.side]+")").join(", ");
 const open=(g:Area)=>g.shape?.missing==="degrees"?"The G.O.D. says how wide it is when it lands.":g.shape?.missing?"The G.O.D. says how large it is when it lands.":"";
 
@@ -131,15 +144,19 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
   const ranged=chosen?.rangeMode==="ranged"||chosen?.rangeMode==="hybrid"&&mode==="ranged";
   const firingMode=chosen?.modes?.find(m=>m.id===firing);
   const m=measurement?.response.measure;
-  const verdict=m&&table.distances?.findLast(r=>r.actor===actor.id&&r.key===m.key&&r.target===m.target&&r.distance===m.distance&&r.firingMode===m.firingMode);
+  const verdict=m&&table.distances?.findLast(r=>r.actor===actor.id&&r.key===m.key&&r.target===m.target&&r.distance===m.distance&&r.firingMode===m.firingMode&&(r.others??[]).join()===(m.others??[]).join());
+  const names=(ids:number[])=>ids.map(id=>table.participants.find(t=>t.id===id)?.name).filter(Boolean).join(", ");
+  const attack=!!chosen&&!chosen.preparation&&["weapon","creature-attack","race-natural-attack"].includes(chosen.kind);
   return <div className="tb-inspect">
     {measurement&&m?<div>
       <strong>{m.name} → {targets.find(t=>t.id===m.target)?.name}</strong>
-      <p>Distance · {m.distance} {m.unit}</p>
+      {m.distance!==undefined&&<p>Distance · {shortly(m.distance)} {m.unit}</p>}
+      {m.others&&<p>Also hits · {names(m.others)}</p>}
+      {m.wide&&<p>The G.O.D. says who else it hits.</p>}
       {verdict?.reason&&<p>{verdict.accepted?"Approved":"Rejected"} · {verdict.reason}</p>}
-      {verdict?.accepted?<button className="st-button" disabled={pending} onClick={()=>void inspect(measurement.choice)}>Review approved shot</button>:
-        verdict||measurement.response.waiting?<p role="status">{verdict?.accepted===false?"Choose a different distance or action.":"Waiting for the G.O.D. to confirm distance."}</p>:
-        <Task scope={scope} submit="Ask G.O.D. to confirm distance" after={refresh}
+      {verdict?.accepted?<button className="st-button" disabled={pending} onClick={()=>void inspect(measurement.choice)}>{m.distance===undefined?"Review the attack":"Review approved shot"}</button>:
+        verdict||measurement.response.waiting?<p role="status">{m.distance===undefined?verdict?.accepted===false?"Choose one target, or do something else.":"Waiting for the G.O.D. to confirm who it hits.":verdict?.accepted===false?"Choose a different distance or action.":"Waiting for the G.O.D. to confirm distance."}</p>:
+        <Task scope={scope} submit={m.distance===undefined?"Ask the G.O.D. who it hits":"Ask G.O.D. to confirm distance"} after={refresh}
           action={{kind:"battle",token:table.token,order:{op:"range",actor:actor.id,selection:measurement.choice}}}/>}
       <button className="st-button" onClick={()=>measure(undefined)}>Back to choices</button>
     </div>:!list?<button className="st-button" disabled={pending} onClick={()=>void inspect()}>Weapons, items & powers</button>:
@@ -149,6 +166,7 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
         const data=new FormData(e.currentTarget);
         const groups=chosen.grouped?spell?.filter(g=>!g.area).map((g,i)=>g.self?[actor.id]:data.getAll("group"+i).map(Number)):undefined;
         void inspect({key:chosen.key,spell:groups,areas:zones.length?placed as Spot[]:undefined,...chosen.grouped?pickedFrom(data):{},components:chosen.grouped&&magic?componentsFrom(data,magic.terms):undefined,delay:momentFrom(data,table.round),position:data.has("position")?String(data.get("position")):undefined,target:groups?(groups.flat()[0]??actor.id):chosen.preparation?actor.id:Number(data.get("target")),
+          others:alsoFrom(data).length?alsoFrom(data):undefined,
           rounds:data.has("rounds")?Number(data.get("rounds")):undefined,hands:data.has("hands")?Number(data.get("hands")) as 1|2:undefined,
           distance:data.has("distance")?Number(data.get("distance")):undefined,
           firingMode:data.has("firingMode")?Number(data.get("firingMode")):undefined,
@@ -190,11 +208,15 @@ export function ActionPicker({table,actor,scope,refresh,plan}:{plan:Planner;tabl
             {chosen.preparation.max&&<label className="st-field">Rounds to load<input name="rounds" className="st-control" type="number" min={1} max={chosen.preparation.max} required defaultValue={1}/></label>}
           </>:<label className="st-field">Target<select name="target" key={chosen.key} className="st-control" disabled={pending} required defaultValue="">
             <option value="">Choose a target</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
+          {attack&&(chosen.wide?actor.player?<small>It can hit everyone near the target. The G.O.D. says who that is.</small>:
+            <fieldset><legend>Who else does it hit?</legend><small>One roll counts for all of them, and each of them can defend.</small><AlsoHits key={chosen.key} people={present(table)} table={table}/></fieldset>:
+            !chosen.modes?.length&&targets.length>1&&<details><summary>Hit several people with it</summary>
+              <small>One roll counts for all of them, and each of them can defend. {actor.player?"The G.O.D. says whether that works.":""}</small><AlsoHits key={chosen.key} people={targets} table={table}/></details>)}
           <button disabled={pending||chosen.grouped&&!spell||placed.some(s=>!s)} type="submit" className="st-button">Review action</button>
         </>}
       </form>:facts&&<>
-        <strong>{facts.name} → {facts.targets?.length===0?facts.areas?.length?"Area":"Self":(facts.targets??[facts.target]).map(id=>targets.find(t=>t.id===id)?.name).join(", ")}</strong>
-        <p>{facts.cost} Initiative · {(actor.initiative??0)-facts.cost} left{facts.range?" · "+facts.range:facts.distance!==undefined?" · "+Number(facts.distance.toFixed(6))+" ft":""}</p>
+        <strong>{facts.name} → {facts.targets?.length===0?facts.areas?.length?"Area":"Self":(facts.targets??[facts.target,...facts.others??[]]).map(id=>table.participants.find(t=>t.id===id)?.name).join(", ")}</strong>
+        <p>{facts.cost} Initiative · {(actor.initiative??0)-facts.cost} left{facts.range?" · "+facts.range:facts.distance!==undefined?" · "+shortly(facts.distance)+" ft":""}</p>
         {review.aimable.length>1&&<label className="st-field">Where to aim<select className="st-control" disabled={pending} value={review.choice.called??""}
           onChange={e=>void inspect({...review.choice,called:e.target.value===""?undefined:Number(e.target.value)})}>
           <option value="">Anywhere · the roll decides</option>
@@ -327,15 +349,21 @@ function HitRuling({scope,refresh,table,work,effect}:{work:number;effect:Hit}&Co
     </Task>
   </details>;
 }
-export function Distances({scope,refresh,table}:Controls){
-  return table.distances?.map(r=><Task scope={scope} key={r.id} after={refresh} submit="Record distance decision" action={f=>({
-    kind:"battle",token:table.token,order:{op:"distance",request:r.id,accept:f.get("decision")==="yes",
+export function Distances({scope,refresh,table,grid}:Controls&{grid?:Grid}){
+  return table.distances?.map(r=><Task scope={scope} key={r.id} after={refresh} submit={r.distance===undefined?"Record decision":"Record distance decision"} action={f=>({
+    kind:"battle",token:table.token,order:{op:"distance",request:r.id,accept:f.get("decision")==="yes",others:r.wide||r.others?alsoFrom(f):undefined,
       modifier:f.get("modifier")?Number(f.get("modifier")):undefined,reason:f.get("reason")}})}>
     <strong>{table.participants.find(p=>p.id===r.actor)?.name} · {r.name} → {table.participants.find(p=>p.id===r.target)?.name}</strong>
-    <label className="st-field">Confirm {r.distance} {r.unit}?<select name="decision" className="st-control" defaultValue="" required>
+    {(r.wide||r.others)&&<fieldset><legend>{r.wide?"Who else does it hit?":"They want to hit several people with one attack."}</legend>
+      {r.about&&<p>{r.about}</p>}
+      <small>One roll counts for all of them, and each of them can defend.</small>
+      <AlsoHits people={present(table).filter(p=>r.wide||p.id!==r.actor)} table={table} grid={grid} target={r.target} chosen={r.others}/></fieldset>}
+    {r.distance===undefined?<label className="st-field">Does it hit those you ticked?<select name="decision" className="st-control" defaultValue="" required>
+      <option value="">Choose</option><option value="yes">{r.wide?"Yes, and its target":"Yes"}</option><option value="no">{r.wide?"It can’t be used now":"No, one target only"}</option></select></label>:<>
+    <label className="st-field">Confirm {shortly(r.distance)} {r.unit}?<select name="decision" className="st-control" defaultValue="" required>
       <option value="">Choose</option><option value="yes">Confirm distance</option><option value="no">Reject</option>
     </select></label>
-    <details><summary>Beyond long range</summary><label className="st-field">Modifier<input type="number" min={0} step="any" className="st-control" name="modifier"/></label></details>
+    <details><summary>Beyond long range</summary><label className="st-field">Modifier<input type="number" min={0} step="any" className="st-control" name="modifier"/></label></details></>}
     <Reason/>
   </Task>);
 }

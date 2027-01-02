@@ -77,17 +77,18 @@ export function resolveWeaponRange(input: {
   if (!unit) throw new Error("Enter the target distance unit before declaring this attack.");
   if (!profile.unit || unit !== profile.unit) throw new Error(`Target distance must use the authored unit: ${profile.unit ?? "an authored unit"}.`);
   const classified = classifyWeaponRange({ profile, attackMode: input.attackMode, distance: input.distance, unit });
+  const shown = `${Math.round(input.distance * 10) / 10} ${unit}`;
   if (input.attackMode === "melee") {
-    return { ...classified, adjustment: 0, label: `Reach (${input.distance} ${unit})` };
+    return { ...classified, adjustment: 0, label: `Reach (${shown})` };
   }
-  if (classified.band === "short") return { ...classified, adjustment: 10, label: `Short (${input.distance} ${unit})` };
-  if (classified.band === "medium") return { ...classified, adjustment: 0, label: `Medium (${input.distance} ${unit})` };
-  if (classified.band === "long") return { ...classified, adjustment: -10, label: `Long (${input.distance} ${unit})` };
+  if (classified.band === "short") return { ...classified, adjustment: 10, label: `Short (${shown})` };
+  if (classified.band === "medium") return { ...classified, adjustment: 0, label: `Medium (${shown})` };
+  if (classified.band === "long") return { ...classified, adjustment: -10, label: `Long (${shown})` };
   const modifier = input.beyondLongModifier;
   if (modifier === null || modifier === undefined || !Number.isFinite(modifier)) throw new Error("Beyond Long range requires an explicit G.O.D. modifier; enter zero when the ruling is neutral.");
   const reason = input.beyondLongReason?.trim() ?? "";
   if (!reason) throw new Error("Beyond Long range requires an explicit G.O.D. ruling reason.");
-  return { ...classified, adjustment: modifier === 0 ? 0 : -modifier, label: `Beyond Long (${input.distance} ${unit})` };
+  return { ...classified, adjustment: modifier === 0 ? 0 : -modifier, label: `Beyond Long (${shown})` };
 }
 
 export function classifyWeaponRange(input: {

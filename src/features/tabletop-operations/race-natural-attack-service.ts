@@ -1,5 +1,6 @@
 import { readEffectiveFormInTransaction, formBoundSourceRef } from '@/features/forms/effective-form-service';
 import "server-only";
+import {inFight} from "@/features/tabletop-battle/authority";
 import {unarmed} from "@/features/tabletop-battle/unarmed";
 import { and, asc, eq } from "drizzle-orm";
 import { race, raceNaturalAttack } from "@/db/race-schema";
@@ -69,7 +70,9 @@ export async function resolveRaceNaturalAttackInTransaction(tx: Tx, context: Own
   const source = (await readRaceAttackSourcesInTransaction(tx, context, draft.actorCharacterId)).find(entry => entry.ref === draft.sourceRef);
   if (!source) throw new Error("This exact Natural Attack does not belong to the participant's current effective body.");
   if (source.unavailable) throw new Error(source.unavailable);
-  if (!draft.targetCharacterIds.length || draft.targetCharacterIds.includes(draft.actorCharacterId)) throw new Error("Choose another exact combatant for the Natural Attack.");
+  // In a fight the G.O.D. has already said who it hits. What fills an area can hit its source as well.
+  const confirmed = inFight();
+  if (!draft.targetCharacterIds.length || (confirmed ? draft.targetCharacterIds[0] === draft.actorCharacterId : draft.targetCharacterIds.includes(draft.actorCharacterId))) throw new Error("Choose another exact combatant for the Natural Attack.");
   const { definition, governance } = source;
   const selected = governance.selected;
   const resolved: ResolvedLockedActionSource = {
@@ -93,13 +96,17 @@ export async function resolveRaceNaturalAttackInTransaction(tx: Tx, context: Own
   const mode = definition.authoring.mode;
   if (!mode) throw new Error("Natural Attack needs an authored Attack Mode.");
   const payload = draft.sourcePayload ?? {};
+  if (mode === "aoe" && confirmed) {
+    if (draft.calledShot.declared) throw new Error("An attack that hits an area can't be aimed at one part of the body.");
+    return ruled;
+  }
   if (mode === "aoe") {
     const ruling = ruled.snapshot.authoredData.combatResolutionRuling as { targetParticipantIds?: number[] } | undefined;
     if (!ruling?.targetParticipantIds || JSON.stringify([...ruling.targetParticipantIds].sort((a, b) => a - b)) !== JSON.stringify([...draft.targetCharacterIds].sort((a, b) => a - b))) throw new Error("AoE Natural Attack needs a G.O.D.-confirmed exact target set. Notes do not establish area membership.");
     if (draft.calledShot.declared) throw new Error("AoE Natural Attack Called Shots require a separate outcome ruling.");
     return { ...ruled, snapshot: { ...ruled.snapshot, authoredData: { ...ruled.snapshot.authoredData, confirmedAoeTargets: [...draft.targetCharacterIds] }, warnings: [...ruled.snapshot.warnings, "AoE damage and defenses require an explicit outcome ruling for each confirmed target."] } };
   }
-  if (draft.targetCharacterIds.length !== 1) throw new Error("Choose one exact target for a melee or ranged Natural Attack.");
+  if (draft.targetCharacterIds.length !== 1 && !confirmed) throw new Error("Choose one exact target for a melee or ranged Natural Attack.");
   const attackMode = mode === "hybrid" ? payload.rangeAttackMode : mode;
   if (attackMode !== "melee" && attackMode !== "ranged") throw new Error("Choose melee or ranged for this Hybrid Natural Attack.");
   if(source.unarmed){

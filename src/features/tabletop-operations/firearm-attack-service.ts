@@ -96,7 +96,8 @@ import { readEffectiveRollSnapshotInTransaction, type AuthorizedRollActor } from
 import { governingSkillIds, type RollGoverningSourceRequest, type RollGoverningSourceSnapshot, type RollMechanicalSnapshot } from "./roll-mechanical-snapshot";
 import { loadInitiativeEngineInTransaction, type OwnedEncounterRuntimeContext } from "./runtime-integration-service";
 import { initiativeAffordabilityIssue } from "./initiative-affordability";
-import { isSupportedAmmunitionWeaponType, isFirearmWeaponType, projectileWeaponFamily } from "@/features/items/firearm-classification";
+import { inFight } from "@/features/tabletop-battle/authority";
+import { isSupportedAmmunitionWeaponType, isExplosiveWeaponType, isFirearmWeaponType, projectileWeaponFamily } from "@/features/items/firearm-classification";
 import { projectileIncomingFacts, type FrozenIncomingSourceFacts } from "@/features/incoming-effects/source-facts";
 import { resolveIncomingEffectPlanInTransaction } from "@/features/incoming-effects/effect-proposal-service";
 import { proposalFromEffectRow, incomingProposalFields, storedIncomingResolution } from "@/features/incoming-effects/effect-proposal";
@@ -119,6 +120,8 @@ export type FirearmAttackCommand = Readonly<{
   formEquipmentReason?: string;
   actorParticipantId: number;
   targetParticipantId: number;
+  /** Who else the blast of an explosive round hits. Only the G.O.D. says so, in the fight itself. */
+  otherTargetIds?: readonly number[];
   itemInstanceId: number;
   firingModeId: number;
   aimInitiative: number;
@@ -146,6 +149,8 @@ export type DeclareFirearmAttackCommand = FirearmAttackCommand & Readonly<{ idem
 export type FirearmAttackPreview = Readonly<{
   actor: { participantId: number; name: string };
   target: { participantId: number; name: string; participantKind: string; anatomy: ActiveHealthAnatomy | null; sourceSnapshot: unknown };
+  /** Everyone else in the blast. Each of them has a defense, armor and damage of their own. */
+  blast?: readonly Readonly<{ participantId: number; name: string; participantKind: string; anatomy: ActiveHealthAnatomy | null }>[];
   firearm: {
     itemInstanceId: number;
     itemId: number;
@@ -421,6 +426,8 @@ async function loadFoundation(
       ?? (command.formEquipmentReason ? { userId: actorUserId, reason: command.formEquipmentReason } : null));
   const targetParticipantId = participantKey(command.targetParticipantId, "Target participant");
   if (actorParticipantId === targetParticipantId) throw new Error("A firearm attack requires a distinct target participant.");
+  const others = [...new Set((command.otherTargetIds ?? []).map((id) => participantKey(id, "Participant in the blast")))];
+  if (others.length && !inFight() || others.includes(targetParticipantId)) throw new Error("The G.O.D. says who else this hits, in the fight itself.");
   const participants = await tx.select({
     id: campaignSessionEncounterParticipant.characterId,
     participantKind: campaignSessionEncounterParticipant.participantKind,
@@ -438,7 +445,7 @@ async function loadFoundation(
       eq(campaignSessionEncounterParticipant.sceneId, context.sceneId),
       eq(campaignSessionEncounterParticipant.sessionId, context.sessionId),
       eq(campaignSessionEncounterParticipant.campaignId, context.campaignId),
-      inArray(campaignSessionEncounterParticipant.characterId, [actorParticipantId, targetParticipantId]),
+      inArray(campaignSessionEncounterParticipant.characterId, [actorParticipantId, targetParticipantId, ...others]),
     ));
   const actorParticipant = participants.find(({ id }) => id === actorParticipantId);
   const targetParticipant = participants.find(({ id }) => id === targetParticipantId);
@@ -478,6 +485,7 @@ async function loadFoundation(
   )).limit(1);
   if (!profile) throw new Error("The exact Weapon Profile no longer belongs to this firearm Item.");
   if (!isSupportedAmmunitionWeaponType(profile.weaponType)) throw new Error("This Weapon Type has no supported ammunition combat workflow.");
+  if (others.length && !isExplosiveWeaponType(profile.weaponType)) throw new Error("Only an explosive hits more than one person with a shot.");
   const [mode] = await tx.select().from(weaponFiringMode).where(and(
     eq(weaponFiringMode.id, state.selectedFiringModeId),
     eq(weaponFiringMode.weaponProfileId, state.weaponProfileId),
@@ -513,6 +521,7 @@ async function loadFoundation(
     loadedRounds: state.loadedRounds,
     targetCount: 1,
   });
+  if (others.length && delivery.kind !== "single") throw new Error("Only single shots can hit everyone in a blast.");
   const [openPreparation] = await tx.select({ operation: campaignCharacterFirearmPreparation.operation, status: campaignCharacterFirearmPreparation.status })
     .from(campaignCharacterFirearmPreparation).where(and(
       eq(campaignCharacterFirearmPreparation.itemInstanceId, state.itemInstanceId),
@@ -683,6 +692,12 @@ async function loadFoundation(
   )).limit(1);
   const dexterityValue = dexterity ? (await readTemporaryAttributesInTransaction(tx, actorParticipantId,
     { DEX: await effectiveAttributeInTransaction(tx, actorParticipantId, "DEX", dexterity.value) ?? undefined })).DEX ?? null : null;
+  const blast: NonNullable<FirearmAttackPreview["blast"]>[number][] = [];
+  for (const id of others) {
+    const entry = participants.find((participant) => participant.id === id);
+    if (!entry) throw new Error("Someone in the blast does not belong to this Encounter.");
+    blast.push({ participantId: id, name: entry.participantKind === "creature" ? entry.displayLabel : entry.name ?? entry.displayLabel, participantKind: entry.participantKind, anatomy: await targetAnatomy(tx, entry) });
+  }
   const originalTarget = governance.originalTarget;
   const finalTarget = resolvePercentileCheck({ resultTotal: 50, originalTarget, modifiers }).finalTarget;
   return {
@@ -699,6 +714,7 @@ async function loadFoundation(
         anatomy: targetHealthAnatomy,
         sourceSnapshot: targetParticipant.participantKind === "creature" ? structuredClone(targetParticipant.creatureSnapshot) : null,
       },
+      ...(blast.length ? { blast } : {}),
       firearm: {
         itemInstanceId: state.itemInstanceId,
         itemId: state.itemId,
@@ -850,9 +866,10 @@ async function declareFirearmAttackInternal(
   const sequence = await tx.execute(sql<{ id: number }>`select nextval(pg_get_serial_sequence('campaign_session_encounter_firearm_attack', 'id'))::integer as id`);
   const attackId = positiveId(Number(sequence.rows[0]?.id), "Firearm Attack");
   const governancePayload = preview.governing.oneActionOverride === null ? {} : { weaponGovernanceOverride: preview.governing.oneActionOverride };
+  const targetCharacterIds = [preview.target.participantId, ...(preview.blast ?? []).map(({ participantId }) => participantId)];
   const triggerDraft: ActionDeclarationDraft = {
     actorCharacterId: preview.actor.participantId,
-    targetCharacterIds: [preview.target.participantId],
+    targetCharacterIds,
     label: `${preview.firearm.itemName} — ${preview.firearm.firingModeName} at ${preview.target.name}`,
     actionKind: `firearm-attack:${attackId}`,
     sourceKind: "weapon",
@@ -888,7 +905,7 @@ async function declareFirearmAttackInternal(
   if (preview.aim.initiative > 0) {
     const aimDraft: ActionDeclarationDraft = {
       actorCharacterId: preview.actor.participantId,
-      targetCharacterIds: [preview.target.participantId],
+      targetCharacterIds,
       label: `Aim ${preview.firearm.itemName} at ${preview.target.name}`,
       actionKind: `firearm-aim:${attackId}`,
       sourceKind: "no-roll",
@@ -1324,7 +1341,8 @@ async function createFirearmEffectPlan(
     sourceId: String(attack.weaponProfileId),
     sourceInstanceId: attack.itemInstanceId,
     status: planStatus,
-    targetSnapshotJson: [{ participantId: attack.targetParticipantId, kind: preview.target.participantKind, name: preview.target.name }],
+    targetSnapshotJson: [{ participantId: attack.targetParticipantId, kind: preview.target.participantKind, name: preview.target.name },
+      ...(preview.blast ?? []).map((entry) => ({ participantId: entry.participantId, kind: entry.participantKind, name: entry.name }))],
     sourceSnapshotJson: sourceSnapshot,
     governingRollSnapshotJson: attack.attackRollSnapshotJson,
     defenseResolutionJson: attack.defenseResolutionJson,
@@ -1481,6 +1499,22 @@ async function createFirearmEffectPlan(
     }
   }
   const allocation = attack.bulletAllocationJson as FirearmBulletAllocation;
+  for (const { participantId, hits, grossDamage, location, defended, rulingReasons } of (attack.damageResolutionJson as { blast?: readonly BlastHit[] } | null)?.blast ?? []) {
+    if (!hits) continue;
+    const reasons = defended ? [] : rulingReasons, amount = defended ? 0 : grossDamage;
+    const application = location ? { hitLocationNumber: location.result, ...(location.poolKey ? { poolKey: location.poolKey } : {}) } : {};
+    effects.push({
+      planId: created.id, encounterId: context.encounterId, sceneId: context.sceneId, sessionId: context.sessionId, campaignId: context.campaignId,
+      targetParticipantId: participantId, effectKey: `firearm-blast:${participantId}`, sourceKind: "weapon", sourceIdentity, resource: location?.poolKey ?? "",
+      effectType: reasons.length || amount === null ? "manual" : "health.damage", unit: reasons.length || amount === null ? "instruction" : "Health",
+      authoredValueJson: { firearmAttackId: attack.id, blast: true, grossDamage, hitLocationNumber: location?.result ?? null, hitLocationName: location?.name ?? "" }, calculatedValueJson: amount,
+      finalValueJson: reasons.length || amount === null ? { effect: { kind: "manual", title: "Blast", description: reasons.join(" ") || "The damage of this round needs a ruling." }, application }
+        : amount > 0 ? { effect: { kind: "health.damage", amount, application: "localized" }, application } : null,
+      applicationSupported: !reasons.length && amount !== null && amount > 0, godReviewRequired: reasons.length > 0 || amount === null,
+      status: reasons.length || amount === null ? "requires-god-ruling" : amount > 0 ? "calculated" : "declined",
+      amendmentReason: defended ? "Their defense kept the blast off them." : amount === 0 ? "This round does no damage." : "",
+    });
+  }
   if (allocation.overflowDamage > 0 && (!sustained || portion === attack.firingDurationInitiative)) {
     const firstLocation = allBulletRows.find(({ status, hitLocationNumber }) => status !== "cancelled-by-defense" && hitLocationNumber !== null);
     const supported = firstLocation?.hitLocationNumber !== null && Boolean(firstLocation?.hpPoolKey);
@@ -1661,16 +1695,21 @@ export type FirearmAttackFireResult = Readonly<{
   waitingForDefenseRolls: boolean;
 }>;
 
+/** What a blast does to someone besides its target. `hits` is false when the roll missed everyone. */
+type BlastHit = Readonly<{ participantId: number; hits: boolean; defended: boolean; grossDamage: number | null; rulingReasons: readonly string[];
+  location: { result: number; name: string; poolKey: string | null } | null }>;
+
 async function firearmDefenseAllocationInputs(
   tx: FirearmAttackTransaction,
   context: OwnedEncounterRuntimeContext,
   defense: DefenseGroupOutcome,
-): Promise<readonly FirearmDefenseAllocationInput[]> {
+): Promise<readonly (FirearmDefenseAllocationInput & { protects: number | null })[]> {
   const reactionIds = defense.outcomes.map(({ reactionId }) => reactionId);
   if (!reactionIds.length) return [];
   const reactions = await tx.select({
     id: campaignSessionEncounterReaction.id,
     defenderParticipantId: campaignSessionEncounterReaction.reactorCharacterId,
+    protects: campaignSessionEncounterReaction.protectedTargetCharacterId,
   }).from(campaignSessionEncounterReaction).where(and(
     eq(campaignSessionEncounterReaction.encounterId, context.encounterId),
     eq(campaignSessionEncounterReaction.sceneId, context.sceneId),
@@ -1689,6 +1728,7 @@ async function firearmDefenseAllocationInputs(
     inArray(campaignSessionRoll.reactionId, reactionIds),
   )).orderBy(asc(campaignSessionRoll.id));
   const defenderByReaction = new Map(reactions.map((reaction) => [reaction.id, reaction.defenderParticipantId]));
+  const protectedByReaction = new Map(reactions.map((reaction) => [reaction.id, reaction.protects]));
   const rollByReaction = new Map(rolls.flatMap((roll) => roll.reactionId === null
     ? []
     : [[roll.reactionId, roll.id] as const]));
@@ -1710,8 +1750,17 @@ async function firearmDefenseAllocationInputs(
       defenseTotalSuccesses: outcome.comparison?.defenseTotalSuccesses ?? null,
       applicable: outcome.defenseSucceeded,
       rulingReasons,
+      protects: protectedByReaction.get(outcome.reactionId) ?? null,
     };
   });
+}
+
+/** What the G.O.D. has ruled on defenses that the rolls left open. */
+async function ruledDefenses(tx: FirearmAttackTransaction, declarationId: number): Promise<readonly { reaction: number; success: boolean }[]> {
+  const [row] = await tx.select({ defense: campaignSessionEncounterActionDeclaration.defenseResolutionJson }).from(campaignSessionEncounterActionDeclaration)
+    .where(eq(campaignSessionEncounterActionDeclaration.id, declarationId)).limit(1);
+  const rulings = isRecord(row?.defense) && Array.isArray(row.defense.tableRulings) ? row.defense.tableRulings : [];
+  return rulings.flatMap((entry) => isRecord(entry) && typeof entry.reaction === "number" ? [{ reaction: entry.reaction, success: entry.success === true }] : []);
 }
 
 function unresolvedDefenseReasons(defense: DefenseGroupOutcome): string[] {
@@ -1811,8 +1860,10 @@ async function fireFirearmAttackInternal(
     };
   }
   if (defense.status === "unresolved") throw new Error("The complete independent defense group could not be resolved.");
-  const defenseInputs = await firearmDefenseAllocationInputs(tx, context, defense);
+  const everyDefense = await firearmDefenseAllocationInputs(tx, context, defense);
   const preview = attack.frozenSnapshotJson as FirearmAttackPreview;
+  // In a blast everyone defends only themselves.
+  const defenseInputs = preview.blast ? everyDefense.filter(({ protects }) => protects === attack.targetParticipantId) : everyDefense;
   const allocation = allocateFirearmBullets({
     delivery: preview.delivery,
     resolution: roll.mechanicalSnapshot.resolution,
@@ -1903,6 +1954,19 @@ async function fireFirearmAttackInternal(
   }
   if (bullets.length) await tx.insert(campaignSessionEncounterFirearmBullet).values(bullets);
 
+  const ruled = preview.blast ? await ruledDefenses(tx, attack.triggerDeclarationId) : [];
+  const blast = preview.blast?.map(({ participantId, anatomy }): BlastHit => {
+    const own = everyDefense.filter(({ protects }) => protects === participantId), number = getHitLocationFromPercentile(roll.mechanicalSnapshot!.resolution.resultTotal);
+    const location = anatomy?.hitLocations.find(({ result }) => result === number) ?? null;
+    // The G.O.D. has already ruled on a defense that the rolls left open.
+    const saved = own.some(({ reactionId }) => ruled.some(({ reaction, success }) => reaction === reactionId && success));
+    const taken = allocateFirearmBullets({ delivery: preview.delivery, resolution: roll.mechanicalSnapshot!.resolution, calledShot: false, defenses: own.filter(({ applicable }) => applicable !== null) });
+    const damage = calculateFirearmBulletDamage({ authoredBulletDamage: preview.authoredDamage.numeric, calledShot: false, deliveryKind: preview.delivery.kind, dexDamageModifier: 0,
+      additionalSuccesses: 0, activeDamageModifier: preview.damageModifiers?.activeModifier ?? 0, armor: 0, soak: 0, protectionSupported: true });
+    return { participantId, hits: taken.initialBulletHits > 0, location: location && { result: location.result, name: location.name, poolKey: location.poolKey },
+      defended: saved || taken.survivingBulletHits === 0, grossDamage: damage.grossDamage,
+      rulingReasons: location?.poolKey ? [] : ["Their body has no exact part for this Hit Location."] };
+  });
   const roundsForPortion = sustained ? Math.min(attack.roundsPerCadence, attack.roundsDeclared) : attack.roundsDeclared;
   const roundsLoadedAfter = state.loadedRounds - roundsForPortion;
   const now = new Date();
@@ -1951,6 +2015,7 @@ async function fireFirearmAttackInternal(
     protection: protection.snapshot,
     bullets: damageRows,
     overflowDamage: allocation.overflowDamage,
+    ...(blast ? { blast } : {}),
   };
   await tx.update(campaignSessionEncounterFirearmAttack).set({
     attackRollId: roll.id,

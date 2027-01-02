@@ -51,8 +51,14 @@ export type Deed={kind:"object";target:string;action:"Open"|"Close"|"Lock"|"Unlo
   {kind:"form";operation:"enter"|"return";sourceId?:number;formId?:number;formKey?:string};
 /** The G.O.D. says what a deed costs, where no rule does, and confirms what the site keeps no count of. */
 export type Ask={id:string;actor:number;label:string;deed:Deed;cost?:number;confirm?:string[];declined?:string};
-export type Measure={key:string;name:string;actor:number;target:number;distance:number;unit:string;firingMode?:number};
-export type Distance=Measure&{id:number;accepted?:boolean;reason?:string;modifier?:number};
+/** What the G.O.D. confirms before a player attacks: how far it is, and whether it hits more than one. */
+export type Measure={key:string;name:string;actor:number;target:number;distance?:number;unit:string;firingMode?:number;
+  /** Who else they want to hit with this one attack. */
+  others?:number[];
+  /** It fills an area, so the G.O.D. says who is in it. What its own text says about that. */
+  wide?:true;about?:string};
+/** Only a distance is kept with the library's own requests. Anything else has a negative id. */
+export type Distance=Measure&{id:number;accepted?:boolean;reason?:string;modifier?:number;hits?:number[]};
 export type TargetGroup={id:string;label:string;range:string|null;area:boolean;self:boolean;capacity:number|null;
   /** The range in feet when the rules give one, and the area's form. "centered" starts at the caster. */
   rule?:string;limit?:number|null;shape?:AreaShape;centered?:boolean};
@@ -67,7 +73,10 @@ export type Review=Picked&{position?:string;areas?:Area[];
   /** When it goes off, if the caster lets it wait. */
   delay?:Delay;
   /** Distances the map measured when it began, in feet, for ranges that are met. */
-  measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;melee?:boolean;distance?:number;cost:number;modifiers:SignedRollModifier[];
+  measured?:Record<string,number>;targets?:number[];approval?:number;range?:string;key:string;name:string;target:number;
+  /** Everyone else this one attack hits. Each of them has a defense of their own. */
+  others?:number[];
+  melee?:boolean;distance?:number;cost:number;modifiers:SignedRollModifier[];
   /** The Mana this takes is more than the caster has. Without `risked` it can't begin.
    * `raw` is magic they made up themselves. Once it has begun, only the G.O.D. can stop it. */
   life?:{missingMana:number;hitPoints:number;hitPointsLeft:number|null;risked:boolean;raw?:true};
@@ -129,7 +138,7 @@ export function recognized(a:Actor,observer?:Actor){
 }
 /** Everyone a choice or an action is aimed at, apart from the areas chosen when it lands. */
 export function aimedAt({actor,review,contest,contact}:Pick<Work,"actor"|"review"|"contest"|"contact">){
-  const ids=contest?[contest.target]:review?.targets??(contact===null||!review?[]:[contact??review.target]);
+  const ids=contest?[contest.target]:review?.targets??(contact===null||!review?[]:[contact??review.target,...review.others??[]]);
   return ids.filter(id=>id!==actor);
 }
 export function actor(b:Battle,id:number){

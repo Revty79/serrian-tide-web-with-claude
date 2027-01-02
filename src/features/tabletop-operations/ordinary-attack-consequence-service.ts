@@ -65,13 +65,22 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
     throw new Error("An attack ruling requires its exact target, location 0–9, nonnegative damage/defeat value, and reason.");
   }
   const objective = object(defense?.objective);
-  const prevented = !roll.resolution.succeeded || objective.attackStopped === true || ["stopped", "cancel"].includes(String(defense?.originalActionDisposition));
+  const stopped = objective.attackStopped === true || ["stopped", "cancel"].includes(String(defense?.originalActionDisposition));
+  const confirmed = Array.isArray(source.authoredData.confirmedTargets), outcomes = confirmed ? records(defense?.targetOutcomes) : [];
+  // Of several people it hits, a defense saves only whoever defends. What the G.O.D. ruled on a defense counts for that one too.
+  const preventedFor = (targetId: number) => {
+    const own = outcomes.find(({ targetParticipantId }) => targetParticipantId === targetId);
+    if (!roll.resolution.succeeded || !own || defense?.originalActionDisposition === "cancel") return !roll.resolution.succeeded || stopped;
+    const reactionIds = Array.isArray(own.reactionIds) ? own.reactionIds : [];
+    return own.attackStopped === true || records(defense?.tableRulings).some(({ reaction, success }) => success === true && reactionIds.includes(reaction));
+  };
   const proposals: ActionEffectProposal[] = [];
   for (const [powerId, reason] of skipped) proposals.push({ effectKey: `cost:item-power:${powerId}:charges`, effectType: "resource.item-charges",
     targetParticipantId: locked.actorCharacterId, authoredValue: frozenSource.resourceCosts.find(({ key }) => key === `item-power:${powerId}:charges`),
     calculatedValue: null, finalValue: null, unit: "Charges", resource: "", applicationSupported: false, godReviewRequired: false, status: "declined", amendmentReason: reason });
   let hitEstablishedForResource = false;
   for (const targetParticipantId of locked.targetCharacterIds) {
+    const prevented = preventedFor(targetParticipantId);
     const adjudicated = ruling?.targetParticipantId === targetParticipantId ? ruling : undefined;
     const hitLocationNumber = adjudicated?.hitLocationNumber ?? locked.calledShot.locationNumber ?? roll.resolution.resultTotal % 10;
     const [target] = await tx.select({ kind: campaignSessionEncounterParticipant.participantKind, snapshot: campaignSessionEncounterParticipant.creatureSnapshotJson,
@@ -80,7 +89,7 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
       .where(and(eq(campaignSessionEncounterParticipant.encounterId, context.encounterId), eq(campaignSessionEncounterParticipant.characterId, targetParticipantId))).limit(1);
     if (!target) throw new Error("Attack target no longer belongs to this exact Encounter.");
     const issues: string[] = [];
-    if (["race-natural-attack", "creature-attack"].includes(source.kind) && object(source.authoredData.authoring).mode === "aoe") issues.push("AoE attack damage and defenses need a G.O.D. outcome ruling for this confirmed target.");
+    if (["race-natural-attack", "creature-attack"].includes(source.kind) && object(source.authoredData.authoring).mode === "aoe" && !confirmed) issues.push("AoE attack damage and defenses need a G.O.D. outcome ruling for this confirmed target.");
     let poolKey: string | null = null;
     let locationName = "";
     let poolMaximumHp: number | null = null;
@@ -124,7 +133,7 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
     if (locked.calledShot.declared && locked.calledShot.locationNumber === undefined && !adjudicated) issues.push("This called shot needs an explicit location ruling.");
     if (roll.resolution.requiresGodRuling && !adjudicated) issues.push("The critical outcome requires an explicit ruling.");
     if (source.authoredData.specialEffect) issues.push("The attack's authored special effect requires a separate ruling.");
-    if (locked.targetCharacterIds.length !== 1 && !adjudicated) issues.push("This ordinary attack needs a ruling for its multiple targets.");
+    if (locked.targetCharacterIds.length !== 1 && !confirmed && !adjudicated) issues.push("This ordinary attack needs a ruling for its multiple targets.");
     const weaponHitEffects = source.kind === "weapon" ? source.effects.filter((effect) => (
       (effect.instruction.weaponHit === true || effect.instruction.passiveWeapon === true) && effect.effect
     )) : source.effects.filter((effect) => (effect.instruction.creatureHit === true || effect.instruction.naturalAttackHit === true || effect.instruction.attachedMagicHit === true) && effect.effect);
@@ -200,7 +209,7 @@ export async function buildOrdinaryAttackConsequenceProposalInTransaction(
     const supportedCost = cost.applicationSupported
       && (cost.kind === "mana" || cost.kind === "item-quantity" || cost.kind === "item-charges")
       && cost.amount !== null;
-    const costDeclined = prevented;
+    const costDeclined = locked.targetCharacterIds.every(preventedFor);
     const costNeedsRuling = !costDeclined && !hitEstablishedForResource;
     proposals.push({
       effectKey: `cost:${cost.key}`,

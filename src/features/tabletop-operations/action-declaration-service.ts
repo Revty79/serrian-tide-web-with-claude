@@ -1,6 +1,7 @@
 import { readEffectiveFormInTransaction, readActiveFormDefinitionInTransaction } from '@/features/forms/effective-form-service';
 import { assertFormEquipmentUseInTransaction, readFormEquipmentApprovalInTransaction } from '@/features/forms/form-capability-service';
 import { assertFormOrdinaryActionAllowedInTransaction } from '@/features/forms/form-lifecycle-service';
+import { inFight } from "@/features/tabletop-battle/authority";
 import { assertCombatWritableInTransaction, readCombatPauseStateInTransaction, type CombatPauseState } from "./combat-freeze-service";
 import "server-only";
 import { isDeepStrictEqual } from "node:util";
@@ -540,6 +541,11 @@ async function buildAuthoritativeSnapshot(
     weapon,
     governing,
   });
+  // One attack that hits several people. Only the fight itself confirms who they are, and each of them defends and is hurt on their own.
+  if (inFight() && ["weapon", ...BODY_ATTACKS].includes(draft.sourceKind) && !firearmPreparation
+    && (draft.targetCharacterIds.length > 1 || (resolvedSource.snapshot.authoredData.authoring as { mode?: string } | undefined)?.mode === "aoe")) {
+    resolvedSource = { ...resolvedSource, snapshot: { ...resolvedSource.snapshot, authoredData: { ...resolvedSource.snapshot.authoredData, confirmedTargets: [...draft.targetCharacterIds] } } };
+  }
   const activeForm = await readEffectiveFormInTransaction(tx, draft.actorCharacterId);
   const usesEquipment = ['weapon', 'item'].includes(draft.sourceKind) || weapon !== null || firearmPreparation;
   const formEquipment = usesEquipment ? await assertFormEquipmentUseInTransaction(tx, draft.actorCharacterId,
@@ -574,7 +580,7 @@ async function buildAuthoritativeSnapshot(
     if (typeof requestId !== "number" || !Number.isSafeInteger(requestId) || requestId <= 0) {
       throw new Error("Request Campaign-owning G.O.D. distance confirmation before committing this ranged attack.");
     }
-    if (draft.targetCharacterIds.length !== 1) throw new Error("A ranged Weapon attack requires one exact target for distance approval.");
+    if (draft.targetCharacterIds.length !== 1 && !inFight()) throw new Error("A ranged Weapon attack requires one exact target for distance approval.");
     const range = frozenRange as { distance?: unknown; unit?: unknown };
     if (typeof range.distance !== "number" || typeof range.unit !== "string") throw new Error("The ranged Weapon distance is incomplete.");
     const approval = await assertApprovedWeaponDistanceRequestInTransaction(tx, context, actor, requestId, {

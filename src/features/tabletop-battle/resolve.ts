@@ -298,7 +298,9 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
         w.defense=review.map(row=>row.id);
         ensure(w.defense.length,"Resolve the missing response roll first.");
       }
-      if(result)logs.push({summary:w.label+" · "+(result.attackStopped?"stopped":result.status),actors:[w.actor],evidence:result});
+      // Of several people it hits, each one that defends is out of it alone.
+      const saved=w.review?.others&&result?result.outcomes.filter(o=>o.status==="defense-stopped-attack").length:0;
+      if(result)logs.push({summary:w.label+" · "+(saved?saved+" of them kept it off":result.attackStopped?"stopped":result.status),actors:[w.actor],evidence:result});
     }
     b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
     if(!unresolved(b).some(w=>w.defense?.length)){

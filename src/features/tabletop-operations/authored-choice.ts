@@ -35,8 +35,8 @@ export function choiceDraft(choice: CombatChoice): ActionDeclarationDraft {
     explicitModifiers: choice.calledShot?.penalty ? [{ label: `Called shot · ${choice.calledShot.label}`, value: -choice.calledShot.penalty }] : [], preparesForDeclarationId: null, godNotes: choice.godTiming?.reason ?? "" };
 }
 export function firearmCommand(choice: CombatChoice): FirearmAttackCommand {
-  if (!choice.firearm || !choice.source.instanceId || choice.targetIds.length !== 1) throw new Error("Choose one exact firearm and target.");
-  return { actorParticipantId: choice.participantId, targetParticipantId: choice.targetIds[0], itemInstanceId: choice.source.instanceId,
+  if (!choice.firearm || !choice.source.instanceId || !choice.targetIds.length) throw new Error("Choose one exact firearm and target.");
+  return { actorParticipantId: choice.participantId, targetParticipantId: choice.targetIds[0], ...(choice.targetIds.length > 1 ? { otherTargetIds: choice.targetIds.slice(1) } : {}), itemInstanceId: choice.source.instanceId,
     ...choice.firearm, weaponHands: choice.weaponHands, rangeDistance: choice.range?.distance ?? null, rangeUnit: choice.range?.unit ?? "", rangeBeyondLongModifier: choice.range?.beyondLongModifier ?? null, rangeBeyondLongReason: choice.range?.beyondLongReason ?? "", distanceRulingRequestId: choice.range?.distanceRulingRequestId ?? null, calledShot: { declared: !!choice.calledShot, objective: choice.calledShot?.objective ?? "",
       locationNumber: choice.calledShot?.locationNumber ?? null, penalty: choice.calledShot?.penalty ?? null, reason: choice.calledShot?.reason ?? "" }, playerRulingRequestId: choice.calledShot?.requestId ?? null };
 }
