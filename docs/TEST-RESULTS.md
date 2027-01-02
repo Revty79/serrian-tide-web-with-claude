@@ -6,8 +6,8 @@ Run on January 2, 2027, on Windows 11 with Node.js 24, PostgreSQL 18, Next.js 16
 |---|---|---|
 | Types | `npm run typecheck` | No errors |
 | Code style | `npm run lint` | No warnings |
-| Game rules and screens | `npm run test:unit` | 2,458 of 2,458 |
-| Services on a real database | `npm run test:platform` | 350 of 350 |
+| Game rules and screens | `npm run test:unit` | 2,459 of 2,459 |
+| Services on a real database | `npm run test:platform` | 354 of 354 |
 | Browser journeys, on the built site | `npm run test:journeys` | 8 of 8 |
 | Production build | `npm run build` | Succeeds |
 | Replacing the old site on a server | GitHub, **Server** | Passes |
