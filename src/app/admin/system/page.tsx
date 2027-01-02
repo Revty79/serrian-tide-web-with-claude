@@ -8,7 +8,7 @@ import { libraryReport } from "@/platform/system/libraries";
 import { systemReport } from "@/platform/system/service";
 import { spellAmounts, spellBonuses, spellGrowthReport, spellSidesReport } from "@/platform/system/spell-amounts";
 import { waitingVenoms } from "@/platform/system/venoms";
-import { weaponSheet } from "@/platform/system/weapon-sheet";
+import { weaponSheet, weaponSheetSize } from "@/platform/system/weapon-sheet";
 import { ActionForm, KeepSaid, Submit } from "@/platform/ui/action-form";
 import { Badge, bytes, Empty, Facts, moment, Notice, Page, Panel, styles, Table } from "@/platform/ui/parts";
 import { startBackup } from "./actions";
@@ -43,7 +43,7 @@ export default async function SystemPage() {
     <KeepSaid><SpellGrowth spells={growth} ready={![...spells, ...sides].some(({ state }) => state === "waiting")} /></KeepSaid>
     <KeepSaid><SpellBonuses spells={bonuses} ready={![...spells, ...sides, ...growth].some(({ state }) => state === "waiting")} /></KeepSaid>
     <KeepSaid><Venoms waiting={venoms} /></KeepSaid>
-    <KeepSaid><WeaponSheet weapons={weapons} /></KeepSaid>
+    <KeepSaid><WeaponSheet weapons={weapons} listed={weaponSheetSize} /></KeepSaid>
     <ArmorLayers armor={armor} />
     <DodgeSkills skills={dodge} />
     <Panel title="Stored files"><Table label="Stored files" head={["Folder", { label: "Files", right: true }, { label: "Size", right: true }]}>{report.storage.map(entry => <tr key={entry.label}><td>{entry.label}</td><td data-align="right">{entry.files.toLocaleString("en-US")}</td><td data-align="right">{bytes(entry.bytes)}</td></tr>)}</Table></Panel>

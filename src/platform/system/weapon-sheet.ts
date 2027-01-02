@@ -1,8 +1,9 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { item, weaponFiringMode, weaponProfile } from "@/db/item-schema";
 import { magazineProfile } from "@/db/magazine-schema";
+import { transferRecord } from "@/db/transfer-schema";
 import { lockMechanicsReferenceGraph } from "@/features/special-abilities/reference-service";
 import list from "../../../data/weapons/sheet.json";
 import { type Member, Refused } from "../authority/core";
@@ -23,22 +24,29 @@ const columns = { damage: weaponProfile.damage, attack: weaponProfile.initiative
 const entries = new Map((list as Entry[]).map(entry => [entry.id, entry]));
 type Change = { part: Part | "mode"; mode?: { id: number; name: string }; has: string | number | null; now: number; waiting: boolean };
 
-/** Every weapon and armor on the list that the site has by that ID and name, and what the list still changes about it. */
+export const weaponSheetSize = entries.size;
+
+/**
+ * Every weapon and armor on the list that this site has, and what the list still changes about it. An Item from the original
+ * site is known by its ID, whatever it is called now. The starter library has other Items under the same IDs, so there the name counts too.
+ */
 export async function weaponSheet(from: Pick<typeof db, "select"> = db) {
-  const rows = await from.select({ id: item.id, key: item.canonicalId, name: item.name, profile: weaponProfile.id, ...columns }).from(item).leftJoin(weaponProfile, eq(weaponProfile.itemId, item.id)).leftJoin(magazineProfile, eq(magazineProfile.itemId, item.id))
+  const arrived = from.select({ key: transferRecord.recordKey }).from(transferRecord).where(and(eq(transferRecord.tableName, "items"), eq(transferRecord.recordKey, sql`jsonb_build_array(${item.id}::text)::text`), ne(transferRecord.checksum, "not-chosen")));
+  const rows = await from.select({ id: item.id, arrived: sql<boolean>`exists (${arrived})`, key: item.canonicalId, name: item.name, profile: weaponProfile.id, ...columns }).from(item).leftJoin(weaponProfile, eq(weaponProfile.itemId, item.id)).leftJoin(magazineProfile, eq(magazineProfile.itemId, item.id))
     .where(and(siteItems, inArray(item.canonicalId, [...entries.keys()]))).orderBy(asc(item.name), asc(item.id));
   const withModes = rows.filter(row => row.profile && entries.get(row.key)!.modes).map(row => row.profile!);
   const modes = withModes.length ? await from.select({ id: weaponFiringMode.id, profile: weaponFiringMode.weaponProfileId, name: weaponFiringMode.name, has: weaponFiringMode.baseRecoilResetInitiativeCost }).from(weaponFiringMode).where(inArray(weaponFiringMode.weaponProfileId, withModes)).orderBy(asc(weaponFiringMode.sortOrder)) : [];
   return rows.flatMap(row => {
     const entry = entries.get(row.key)!;
-    if (entry.name !== row.name) return [];
+    const listed = entry.name === row.name ? null : entry.name;
+    if (listed && !row.arrived) return [];
     const differ = (part: Change["part"], pair: number[] | undefined, has: Change["has"], mode?: Change["mode"]): Change[] => {
       const [was, now] = pair ?? [];
       return now === undefined || has !== null && has !== "" && Number(has) === now ? [] : [{ part, mode, has, now, waiting: Number(has) === was }];
     };
     const all = [...PARTS.flatMap(part => differ(part, entry[part], row[part])), ...modes.filter(mode => mode.profile === row.profile).flatMap(({ id, name, has }) => differ("mode", entry.modes?.[name], has, { id, name }))];
     // Only what is still as it was imported. A number that someone entered since is theirs.
-    return [{ id: row.id, name: row.name, changes: all.filter(({ waiting }) => waiting), own: all.filter(({ waiting }) => !waiting) }];
+    return [{ id: row.id, name: row.name, listed, changes: all.filter(({ waiting }) => waiting), own: all.filter(({ waiting }) => !waiting) }];
   });
 }
 

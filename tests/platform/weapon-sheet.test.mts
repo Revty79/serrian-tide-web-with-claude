@@ -7,7 +7,7 @@ import { openTable } from "../fixtures/table.mjs";
 
 const table = await openTable("weapon_sheet"), { campaign, character, db, insert, lands, open, order, pool, rows, seen, start } = table;
 const { inspectSource, list } = await import("@/features/tabletop-battle/source"), { prepareCharacterFirearm } = await import("@/features/items/firearm-setup-service");
-const { applyWeaponSheet, weaponSheet } = await import("@/platform/system/weapon-sheet"), { authorityOf } = await import("@/platform/authority/core");
+const { applyWeaponSheet, weaponSheet, weaponSheetSize } = await import("@/platform/system/weapon-sheet"), { authorityOf } = await import("@/platform/authority/core");
 type Use = Parameters<typeof inspectSource>[4];
 after(() => pool.end());
 
@@ -43,6 +43,20 @@ test("the sheet corrects what is still as it was imported, by ID and name, once"
   assert.equal((await numbers("Rapier"))[0], "5");
   assert.ok((await weaponSheet()).every(({ changes }) => !changes.length)); await assert.rejects(applyWeaponSheet(await member("bob"), backUp), /already has the numbers/);
   const [{ n }] = await rows<{ n: number }>("select count(*)::int n from admin_event where action='system.weapon-sheet-used'"); assert.equal(n, 1);
+});
+
+test("on a site with only some of the records, an Item from the original site is known by its ID alone", async () => {
+  // Owner's words: "Match weapons by their Item ID, and check that it still works on a server where I only brought over some of the records."
+  const [axe, other] = [entry("Arming Sword"), entry("Longsword")], own = await item("Scimitar"), starter = await item("Quarterstaff"), from = (id: number, checksum: string) => rows("insert into transfer_record (table_name, record_key, checksum) values ('items',$1,$2)", [JSON.stringify([String(id)]), checksum]);
+  const listed = async () => (await weaponSheet()).filter(({ id }) => [own, starter].includes(id)), { id: _, name: __, ...parts } = axe; void _; void __;
+  await rows("update items set canonical_id='OLD-'||canonical_id where canonical_id=any($1)", [[axe.id, other.id]]);
+  await imported("Scimitar", axe); await rows("update items set name='Sword of the Ford' where id=$1", [own]); await rows("update items set canonical_id=$2 where id=$1", [starter, other.id]);
+  assert.deepEqual(await listed(), []); // Two Items made here. Their IDs are a coincidence.
+  await from(starter, "not-chosen"); await from(own, "0123"); // One came over and was renamed. The other was left out of the transfer.
+  assert.deepEqual((await listed()).map(({ name, listed, changes }) => [name, listed, changes.length]), [["Sword of the Ford", "Arming Sword", Object.keys(parts).length]]);
+  assert.ok((await weaponSheet()).length < weaponSheetSize);
+  assert.equal(await applyWeaponSheet(await member("bob"), async () => "site-20270101000003"), 1);
+  assert.deepEqual([(await numbers("Sword of the Ford"))[0], (await listed())[0].changes], [String((axe.damage as number[])[1]), []]);
 });
 
 test("Durability is five times the sheet's, armor's five times its own, and what had a decimal is rounded up, once", async () => {

@@ -4,7 +4,8 @@ The owner went through every weapon and gave the site a sheet with the right num
 
 The sheet has 389 weapons. Everything that changes is in `data/weapons/sheet.json`: 1,093 numbers of 454 weapons, rounds, power cells and armors, each as what was imported and what it should be. **Admin → System → Weapon sheet** puts them in after making a backup. A library brought over from the main site later has the old numbers, and gets the same button.
 
-- **Only what is still as it was imported changes.** A number that somebody entered since stays, and the page lists it. A weapon is found by its ID and its name together.
+- **Only what is still as it was imported changes.** A number that somebody entered since stays, and the page lists it with the sheet's number.
+- **A weapon is found by its Item ID**: "Match weapons by their Item ID, and check that it still works on a server where I only brought over some of the records." One that was renamed is still corrected, and the page shows both names. The starter library has other Items under the same IDs, so an Item that didn't come from the original site also needs the same name. A site with only some of the records corrects those, and shows the button again when more are brought over.
 - **Durability is five times the number on the sheet.** Armor isn't on the sheet and gets five times what it came with. Every number in the file is already multiplied, so pressing the button twice can't multiply twice. Arrows, bolts and other rounds keep theirs.
 - **No number of a weapon has a decimal any more.** The time between shots of 20 firing modes, what 26 rounds add to it, and what one charge costs to fill in two power cells are rounded up.
 - **Skills, linked rounds and damage types** already agreed with the sheet.
