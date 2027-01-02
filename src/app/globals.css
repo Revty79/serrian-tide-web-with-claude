@@ -251,6 +251,9 @@ body::before {
   outline-color: var(--st-focus);
 }
 
+/* Tailwind takes the margin of everything away. A window needs it to open in the middle. */
+@layer base { dialog { margin: auto; } }
+
 button,
 input,
 select,
