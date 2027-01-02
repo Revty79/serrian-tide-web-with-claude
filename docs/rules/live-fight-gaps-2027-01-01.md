@@ -4,7 +4,7 @@ On January 1, 2027 seven things in a live fight still went by hand. The owner: "
 
 Under **Judgement** stands what the owner didn't say and the site decided by a rule it already had. The owner can change each of these.
 
-Each has a test in `tests/platform/fight-rules.test.mts`, `fight-actions.test.mts`, `one-for-many.test.mts`, `bare-hands.test.mts` or `fights.test.mts`.
+Each has a test in `tests/platform/fight-rules.test.mts`, `fight-actions.test.mts`, `one-for-many.test.mts`, `bare-hands.test.mts`, `fights.test.mts` or `respite.test.mts`.
 
 ## Real dice, and a roll that has to be put right
 
@@ -101,3 +101,25 @@ Code: `unarmedGovernance` in `src/features/tabletop-operations/defense-intervent
 - If one of them can't come, nobody does, and the G.O.D. is told why.
 
 Code: `enrollAll` in `src/features/tabletop-battle/admission.ts`.
+
+## Rest, loot and money
+
+These wait until the fight is over. Nobody rests or is handed something in the middle of one.
+
+- The G.O.D. has one tool for it: **Rest & rewards**. It shows who is in the Scene, what each of them has lost, and which Skills they have that bring back Mana.
+- **Let them rest** gives everyone who is ticked some Health for each injured part, some Mana in each pool, and some of the hit points they gave for Mana, or all of it. Nobody gets back more than was missing. Getting back all of the Health also heals recorded injuries.
+- **Hand it out** gives out everything at once: money, what lies in the Scene, what an NPC has on them, and new Items from the Campaign. If one thing can't be handed out, nothing is, and the G.O.D. is told why.
+- Money is shared by everyone who is ticked, or each of them gets that much. It is new, or it comes out of an NPC's purse.
+- A reward that was planned before play fills in the form. Its XP, Fame and Quintessence are still given when the Scene or the Session closes.
+- **A player can give something to someone beside them** outside a fight too: a thing from their pack or money, to another Character or to an NPC they can see.
+- Every change stands in the Session's Chronicle, and money also in the history of both purses.
+
+Judgement:
+
+- **No rule says how much a rest gives back.** The G.O.D. enters it until there is one.
+- Shared money is counted in whole coins down to the smallest one, or in whole Credits. What can't be shared evenly goes to the first ones in the list.
+- Things an NPC wears or holds can be handed out, because a body doesn't hold on to them. A player decides about their own things.
+- Nobody has to approve a gift between people who stand together, as at a real table. What someone wears or holds has to be put away first.
+- A container, or a gun that has been loaded, stays with its owner, as during a fight.
+
+Code: `src/features/tabletop-session/respite.ts`, and `give` in `src/features/tabletop-interaction/commands.ts`.

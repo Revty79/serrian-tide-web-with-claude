@@ -49,6 +49,8 @@ export const interaction=z.discriminatedUnion("op",[
   z.strictObject({op:z.literal("rule"),request:uid,result:z.enum(["allow","deny","manual"]),note:text}),
   z.strictObject({op:z.literal("check"),request:uid,source,purpose:text.min(1).max(500)}),
   z.strictObject({op:z.literal("drop"),step:version,pin:version,...stack}),
+  z.strictObject({op:z.literal("give"),step:version,pin:version,to:id,
+    cargo:z.strictObject(stack).optional(),credits:z.number().positive().max(1e9).optional()}),
 ]);
 export type Command=z.infer<typeof interaction>;
 export type Intent=z.infer<typeof intent>;

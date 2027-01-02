@@ -377,7 +377,7 @@ async function writeCharacterMoneyEvent(
   if (input.kind !== "character-balance-correction" && amount < 0) {
     throw new Error("Money event amount must be zero or greater.");
   }
-  const signed = input.kind === "purchase-character-debit" ? -amount : amount;
+  const signed = input.kind === "purchase-character-debit" || input.kind === "gift-character-debit" ? -amount : amount;
   const rawAfter = profile.creditsRemaining + signed;
   if (rawAfter < -MONEY_EPSILON) throw new Error("The Character does not have enough money for this transaction.");
   const normalizedAfter = moneyAmount(Math.max(0, rawAfter), "Character balance");
@@ -2242,6 +2242,7 @@ async function lockOwnedCharacterForMoney(
   tx: ShopCommerceTransaction,
   campaignId: number,
   characterId: number,
+  npcToo = false,
 ) {
   const currency = await loadCurrencySnapshot(tx, campaignId);
   const [characterRow] = await tx.select({
@@ -2256,7 +2257,7 @@ async function lockOwnedCharacterForMoney(
   )).limit(1).for("update");
   if (!characterRow) throw new Error("Character not found in this Campaign.");
   if (currency.archivedAt || characterRow.archivedAt) throw new Error("Archived Campaigns or Characters cannot receive money changes.");
-  if (characterRow.isNpc) throw new Error("Money actions require a Player Character.");
+  if (characterRow.isNpc && !npcToo) throw new Error("Money actions require a Player Character.");
   return { currency, character: characterRow };
 }
 
@@ -2293,6 +2294,31 @@ export async function giveCharacterMoneyInTransaction(
     actorUserId: actor.userId,
     currency: context.currency,
   });
+}
+
+/** One person hands money to another, who can be an NPC. The caller has checked that they may, and that they are together. */
+export async function handOverMoneyInTransaction(
+  tx: ShopCommerceTransaction,
+  input: { campaignId: number; fromCharacterId: number; toCharacterId: number; amountCredits: number; reason: string; submissionKey: string },
+  actorUserId: string,
+): Promise<void> {
+  const amountCredits = moneyAmount(input.amountCredits, "Amount", false);
+  const reason = note(input.reason, "Reason", true);
+  if (input.fromCharacterId === input.toCharacterId) throw new Error("Choose someone else to give money to.");
+  // Both purses are locked in the same order whoever gives, so two who pay each other at once don't wait for each other.
+  const ids = [input.fromCharacterId, input.toCharacterId].sort((left, right) => left - right);
+  const [{ currency }] = [await lockOwnedCharacterForMoney(tx, input.campaignId, ids[0]!, true), await lockOwnedCharacterForMoney(tx, input.campaignId, ids[1]!, true)];
+  const operation = await claimOperation(tx, {
+    campaignId: currency.id,
+    actorUserId,
+    submissionKey: input.submissionKey,
+    kind: "hand-over-money",
+    intent: { campaignId: currency.id, from: input.fromCharacterId, to: input.toCharacterId, amountCredits, reason },
+  });
+  if (operation.reused) return;
+  const shared = { operationId: operation.id, campaignId: currency.id, amountCredits, reason, actorUserId, currency };
+  await writeCharacterMoneyEvent(tx, { ...shared, characterId: input.fromCharacterId, kind: "gift-character-debit" });
+  await writeCharacterMoneyEvent(tx, { ...shared, characterId: input.toCharacterId, kind: "gift-character-credit" });
 }
 
 export async function correctCharacterBalanceInTransaction(
@@ -2518,6 +2544,8 @@ export async function readShopCommerceInTransaction(
           "purchase-character-debit",
           "sale-character-credit",
           "grant-character-credit",
+          "gift-character-debit",
+          "gift-character-credit",
           "character-balance-correction",
         ]),
       )).orderBy(desc(shopMoneyEvent.createdAt), desc(shopMoneyEvent.id)).limit(40);

@@ -10,6 +10,7 @@ import {
   getCampaignMoneyBreakdown,
   getStoredCampaignMoneyBreakdown,
   roundCredits,
+  splitMoney,
 } from "./currency-rules";
 import type { CharacterCampaignRules } from "./models";
 
@@ -40,6 +41,16 @@ test("canonical balances distribute into whole configured denominations", () => 
       { name: "Penny", quantity: 1 },
     ],
   );
+});
+
+test("money is shared out in whole coins and nothing is lost", () => {
+  assert.deepEqual(splitMoney(10, 3, [0.25, 1, 5]), [3.5, 3.25, 3.25]);
+  assert.deepEqual(splitMoney(0.17, 2, [0.05, 1]), [0.12, 0.05], "what is smaller than a coin stays with the first");
+  assert.deepEqual(splitMoney(100, 3, []), [34, 33, 33], "without coins whole Credits are shared");
+  assert.deepEqual(splitMoney(2, 3, []), [1, 1, 0]);
+  for (const [credits, people] of [[999999999.99, 7], [0.01, 4], [1234.56, 5]] as const) {
+    assert.equal(roundCredits(splitMoney(credits, people, [0.01, 1]).reduce((sum, part) => sum + part, 0)), credits);
+  }
 });
 
 test("Credits are used only when they are the Campaign currency", () => {

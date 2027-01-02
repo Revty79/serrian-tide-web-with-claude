@@ -15,6 +15,8 @@ const handle = z.string().trim().min(1).max(100);
 const text = z.string().trim().max(12000).default("");
 const confirmed = z.literal("yes");
 const amount = integer(0).default(0);
+const regained = z.union([z.literal("all"),id]).optional();
+const reason = z.string().trim().min(1).max(600);
 export const categories = ["Important story development","Experience award pending","Outstanding consequence","Player achievement","Future adventure hook","Campaign canon","Custom","Private note"] as const;
 export const command = z.discriminatedUnion("kind",[
   battle,environment,hazard,
@@ -49,6 +51,14 @@ export const command = z.discriminatedUnion("kind",[
   z.object({kind:z.literal("say"), speaker:z.enum(["player","god","narration","npc"]), npc:id.optional(), body:z.string().min(1).max(1000)}),
   z.object({kind:z.literal("moment"), caption:label, category:z.enum(categories), body:z.string().trim().max(4000),
     anchor:z.string().regex(/^[a-z-]+:[0-9]+$/).optional(), character:id.optional()}),
+  z.object({kind:z.literal("rest"), characters:ids, health:regained, mana:regained, given:id.optional(), note:z.string().trim().max(600).default("")}),
+  z.object({kind:z.literal("handOut"), characters:ids, reason,
+    money:z.object({credits:z.number().positive().max(1e9),split:z.boolean(),from:id.optional()}).optional(),
+    things:z.array(z.discriminatedUnion("from",[
+      z.object({from:z.literal("library"),item:id,amount:integer(1,1000),to:id.optional()}),
+      z.object({from:z.literal("person"),npc:id,item:id,instance:id.nullable(),amount:integer(1,1000),to:id}),
+      z.object({from:z.literal("scene"),target:z.string().uuid(),lot:z.string().uuid(),amount:integer(1,1000),to:id}),
+    ])).max(100).default([])}),
   z.object({kind:z.literal("award"), character:id, reason:z.string().trim().min(1).max(1000),
     experience:amount, fame:amount, quintessence:amount, confirmed}),
 ]);

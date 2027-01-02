@@ -6,16 +6,18 @@ import {discover,detect} from "@/features/tabletop-environment/detection";
 import {observe} from "@/features/tabletop-environment/memory";
 import {randomUUID} from "node:crypto";
 import {sql} from "drizzle-orm";
-import {ensure,authorize,roster,one,type Context,type Tx} from "@/features/tabletop-session/authority";
+import {ensure,authorize,notify,roster,one,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {issueCalledCheckInTransaction} from "@/features/tabletop-operations/called-check-service";
-import { room, loadPin } from "@/features/tabletop-map/records";
+import {handOverMoneyInTransaction} from "@/features/tabletop-operations/shop-commerce-service";
+import {inWords} from "@/features/tabletop-session/refusal";
+import { ownerOf, room, loadPin } from "@/features/tabletop-map/records";
 import {changeBoard,playable,selected} from "@/features/tabletop-map/binding";
 import {same,type Spot} from "@/features/tabletop-map/model";
 import {guardRuling,held,onHold} from "@/features/tabletop-multiplayer/holds";
 import {access,configureAccess,interactions,logEvent,save} from "./records";
-import {defaultEntrance,reaches,verbs} from "./access";
+import {beside,defaultEntrance,reaches,verbs} from "./access";
 import {asksFirst,cells,covers,handling,includes,type Scene,type Target,type Audience,type Intent,type Command} from "./model";
-import {manage,trade,noVisitors} from "./market";
+import {coinage,inCoins,manage,trade,noVisitors} from "./market";
 import {keep,reply,talk,validatePerson} from "./people";
 import {catalog,deposit,pack,take} from "./inventory";
 
@@ -164,6 +166,34 @@ async function perform(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
 export const pile=(where?:Target["where"]):Target=>({type:"ground",id:randomUUID(),version:1,name:"Dropped items",where,
   description:"",contents:"",notes:"",visibility:"public",control:"default",open:true,locked:false,take:true,deposit:false,
   width:1,height:1,automatic:false,readers:[],inspected:[],learned:[],lots:[]});
+/** From one pair of hands into another. Each context names who acts for that person. */
+export async function handOver(tx:Tx,from:Context,to:Context,cargo:NonNullable<Intent["cargo"]>){
+  ensure(to.player);
+  const hands=pile();
+  await deposit(tx,from,hands,cargo);
+  return take(tx,to,hands,{lot:hands.lots[0].id,amount:cargo.amount,inventory:(await pack(tx,to.player)).version});
+}
+/** People who stand together hand each other things and money without asking anyone. */
+async function give(tx:Tx,c:Context,data:Scene,a:Extract<Command,{op:"give"}>){
+  const {actor,board,pos,field}=await current(tx,c,a.step,a.pin,data);
+  const cast=await roster(tx,c,c.scene),me=cast.find(m=>m.id===actor.id),to=cast.find(m=>m.id===a.to&&m.id!==actor.id);
+  ensure(me&&to,"They are no longer here. Choose again.");
+  const portrayed=data.targets.find(t=>t.person?.npc===to.id&&reaches(t,actor,pos,field?.area,pos&&field?.vision(pos,actor)));
+  ensure(to.npc?portrayed:!board||pos&&field&&beside(pos,board.data.locations[to.id],field.area),"Move next to them first.");
+  ensure(!!a.cargo!==!!a.credits,"Choose one thing or an amount of money.");
+  // An NPC is called what the players see them as.
+  const name=portrayed?.name??to.name;
+  const what=await inWords(async()=>{
+    if(a.cargo)return handOver(tx,c,{...c,player:to.id,user:to.npc?await ownerOf(tx,c.campaign):to.owner},a.cargo);
+    await handOverMoneyInTransaction(tx,{campaignId:c.campaign,fromCharacterId:actor.id,toCharacterId:to.id,amountCredits:a.credits!,
+      reason:me.name+" gave it to "+name,submissionKey:randomUUID()},c.user);
+    return inCoins(await coinage(tx,c.campaign),a.credits!);
+  });
+  await logEvent(tx,c,"Gave",what+" · to "+name);
+  await logEvent(tx,c,"Received",what+" · from "+me.name,to.id);
+  await notify(tx,c,[actor.id,to.id]);
+  return name+" has it now: "+what+".";
+}
 async function drop(tx:Tx,c:Context,data:Scene,a:Intent,approve:boolean){
   ensure(a.cargo&&c.player);
   if(!approve){
@@ -270,6 +300,7 @@ export async function interact(tx:Tx,c:Context,a:Command){
   if(c.player){
     data.replies=data.replies?.filter(r=>r.actor.id!==c.player);
     if(a.op==="act")message=await perform(tx,c,data,a,false);
+    else if(a.op==="give")return {message:await give(tx,c,data,a)};
     else{
       ensure(a.op==="drop");
       message=await drop(tx,c,data,{op:"act",action:"Place",id:randomUUID(),version:1,step:a.step,pin:a.pin,

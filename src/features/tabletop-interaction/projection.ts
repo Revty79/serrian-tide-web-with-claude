@@ -3,7 +3,7 @@ import {contact,known,canHandle} from "@/features/tabletop-environment/hazard-po
 import {verbs as options} from "@/features/tabletop-environment/hazard-model";
 import {readGodCalledCheckWorkspaceInTransaction} from "@/features/tabletop-operations/called-check-service";
 import {sql} from "drizzle-orm";
-import {markets} from "./market";
+import {coinage,markets,purse} from "./market";
 import {rows,type Context,type Tx} from "@/features/tabletop-session/authority";
 import {index,type Pin,type Spot} from "@/features/tabletop-map/model";
 import type {Terrain} from "@/features/tabletop-map/terrain";
@@ -16,7 +16,8 @@ import {reaches,playerTarget} from "./access";
 import {asksFirst,canSee,cells,includes,type Audience,type Scene} from "./model";
 
 type Field={source:Source;pin:Pin;area:Terrain;current:Set<number>;pos?:Spot};
-export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:Field){
+/** `company` are the players' Characters who stand beside them. */
+export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:Field,company:{id:number;name:string}[]=[]){
   const control=await access(tx,c);
   const map=field?.pin.data.map;
   const targets=data.targets.filter(t=>t.where?.map===map);
@@ -67,6 +68,13 @@ export async function activity(tx:Tx,c:Context,data:Scene,who?:Audience,field?:F
   const resume=who&&data.resume?.find(r=>includes([r.actor],who)&&r.map===map&&r.step===field?.pos?.step)?.to;
   // Someone held by what they set off learns that they wait, never for what.
   const waiting=!!who&&!!data.events?.some(e=>includes([e.actor],who));
-  return {risks,marks,resume,waiting,hazards:who?undefined:here,clues:clues??[],secrets,markers,manager,bag,pending,reply,asksToDrop:control.mode!=="automatic"};
+  // They hand things to whoever is beside them, and to an NPC they can see and reach.
+  const near=who?[...company.map(({id,name})=>({id,name})),...markers.flatMap(m=>{
+    const npc=m.near?targets.find(t=>t.id===m.id)?.person?.npc:undefined;
+    return npc?[{id:npc,name:m.name}]:[];
+  })]:[];
+  const money=who&&near.length?await coinage(tx,c.campaign):undefined;
+  const giving=who&&money?{to:near,money,purse:await purse(tx,money,who.id)}:undefined;
+  return {risks,marks,resume,waiting,giving,hazards:who?undefined:here,clues:clues??[],secrets,markers,manager,bag,pending,reply,asksToDrop:control.mode!=="automatic"};
 }
 export type Activity=Awaited<ReturnType<typeof activity>>;

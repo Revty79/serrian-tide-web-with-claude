@@ -105,7 +105,7 @@ export function Rewards(props:Props){
     <details open={lootMode==="automatic"}><summary>Loot in this Scene{lootMode==="manual"?"":" · "+report.loot.length}</summary>
       {report.loot.map(l=><div key={l.id}><strong>{l.name} · {l.visibility}</strong>
         <p>{l.contents.join(", ")} · {l.locked?"Locked":l.take?"Taking allowed":"Ask first"}</p></div>)}
-      <small>Use the existing containers and Shops &amp; Loot after returning to exploration. Visibility, access and ownership still apply.</small>
+      <small>After returning to exploration, hand it out with Rest &amp; rewards, or let them pick it up.</small>
     </details>
     {report.rewards.map(r=><p key={r.id}>{r.characterName} received {r.amount} XP.</p>)}
     {report.blockers.length?report.blockers.map((w,i)=><p key={i}>{w}</p>):<>

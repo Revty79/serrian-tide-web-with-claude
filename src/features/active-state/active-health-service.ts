@@ -750,26 +750,31 @@ export async function healCharacterBurnedHp(characterId: number, hitPoints: numb
   });
 }
 
+/** All Health back, and every recorded injury healed. */
+export async function restoreHealthInTransaction(tx: ActiveHealthTransaction, characterId: number): Promise<void> {
+  await assertCharacterCombatWritableInTransaction(tx, characterId);
+  const now = new Date();
+  await ensureHealthRow(tx, characterId);
+  await tx
+    .update(campaignCharacterActiveHealth)
+    .set({ totalDamage: 0, updatedAt: now })
+    .where(eq(campaignCharacterActiveHealth.characterId, characterId));
+  await tx
+    .update(campaignCharacterActiveHealthPool)
+    .set({ damage: 0, updatedAt: now })
+    .where(eq(campaignCharacterActiveHealthPool.characterId, characterId));
+  await tx
+    .update(campaignCharacterInjury)
+    .set({ resolved: true, resolvedAt: now, updatedAt: now })
+    .where(and(
+      eq(campaignCharacterInjury.characterId, characterId),
+      eq(campaignCharacterInjury.resolved, false),
+    ));
+}
+
 export async function restoreCharacterHealth(characterId: number): Promise<ActiveHealthView> {
   return withAuthorizedHealthMutationTransaction(characterId, async (context) => {
-    await assertCharacterCombatWritableInTransaction(context.tx, context.characterId);
-    const now = new Date();
-    await ensureHealthRow(context.tx, context.characterId);
-    await context.tx
-      .update(campaignCharacterActiveHealth)
-      .set({ totalDamage: 0, updatedAt: now })
-      .where(eq(campaignCharacterActiveHealth.characterId, context.characterId));
-    await context.tx
-      .update(campaignCharacterActiveHealthPool)
-      .set({ damage: 0, updatedAt: now })
-      .where(eq(campaignCharacterActiveHealthPool.characterId, context.characterId));
-    await context.tx
-      .update(campaignCharacterInjury)
-      .set({ resolved: true, resolvedAt: now, updatedAt: now })
-      .where(and(
-        eq(campaignCharacterInjury.characterId, context.characterId),
-        eq(campaignCharacterInjury.resolved, false),
-      ));
+    await restoreHealthInTransaction(context.tx, context.characterId);
     return readView(context);
   });
 }

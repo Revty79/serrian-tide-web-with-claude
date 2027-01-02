@@ -54,21 +54,25 @@ export async function getOwnerGrantItems(characterId: number) {
 /** A locked monotonic inventory version makes repeats fail closed without a new receipt schema. */
 export async function adjustOwnerInventory(command: OwnerInventoryCommand) {
   const session = await requireSession();
+  return db.transaction(tx => adjustOwnerInventoryInTransaction(tx, session.user.id, command));
+}
+
+export async function adjustOwnerInventoryInTransaction(tx: Transaction, userId: string, command: OwnerInventoryCommand) {
   if (![command.characterId, command.itemId, command.quantity].every(value => Number.isSafeInteger(value) && value > 0)
     || !Number.isSafeInteger(command.expectedCommerceVersion) || command.expectedCommerceVersion < 0) {
     throw new Error("Choose a saved item and a positive whole quantity from the current inventory.");
   }
   if (command.operation === "grant" && command.quantity > 1000) throw new Error("Add up to 1,000 copies per adjustment.");
   if (command.operation !== "grant" && command.operation !== "remove") throw new Error("Choose Add or Remove.");
-  return db.transaction(tx => asRuling(tx, [command.characterId], async () => {
-    await requireOwner(tx, command.characterId, session.user.id);
+  return asRuling(tx, [command.characterId], async () => {
+    await requireOwner(tx, command.characterId, userId);
     await assertCharacterCombatWritableInTransaction(tx, command.characterId);
     await assertOutsideCombatEquipmentHandling(tx, command.characterId);
     // Creature ownership/commerce also lock the Campaign before its Characters.
     // Wait here before holding a Character that those operations may need.
-    await requireOwner(tx, command.characterId, session.user.id, true);
+    await requireOwner(tx, command.characterId, userId, true);
     await lockEquipmentStateCharacterInTransaction(tx, command.characterId);
-    const target = await requireOwner(tx, command.characterId, session.user.id, true);
+    const target = await requireOwner(tx, command.characterId, userId, true);
     const [profile] = await tx.select({ version: campaignCharacterProfile.commerceVersion }).from(campaignCharacterProfile)
       .where(eq(campaignCharacterProfile.characterId, command.characterId)).for("update");
     if (!profile || profile.version !== command.expectedCommerceVersion) throw new Error("Inventory changed or this adjustment already completed. Reload before making another adjustment.");
@@ -144,5 +148,5 @@ export async function adjustOwnerInventory(command: OwnerInventoryCommand) {
     }
     await tx.update(campaignCharacterProfile).set({ commerceVersion: profile.version + 1, updatedAt: new Date() }).where(eq(campaignCharacterProfile.characterId, command.characterId));
     await publishCharacterStateInvalidationInTransaction(tx, command.characterId);
-  }));
+  });
 }

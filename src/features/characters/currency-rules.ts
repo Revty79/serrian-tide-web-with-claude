@@ -33,6 +33,17 @@ export function roundCredits(credits: number): number {
   return Math.round(credits * 1_000_000) / 1_000_000;
 }
 
+/** Money shared out between people, in whole coins down to the smallest one, or in whole Credits.
+ * What can't be shared evenly goes to the first ones, so nothing is lost. */
+export function splitMoney(credits: number, people: number, coins: readonly number[]): number[] {
+  const scale = 1_000_000;
+  const total = Math.round(credits * scale);
+  const smallest = Math.round((coins.length ? Math.min(...coins) : 1) * scale);
+  const count = Math.floor(total / smallest);
+  return Array.from({ length: people }, (_, index) =>
+    ((Math.floor(count / people) + (index < count % people ? 1 : 0)) * smallest + (index ? 0 : total - count * smallest)) / scale);
+}
+
 function decimalPlaces(value: number): number {
   const text = value.toString().toLowerCase();
   if (text.includes("e-")) {

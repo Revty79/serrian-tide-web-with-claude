@@ -82,7 +82,7 @@ export function Staging({data,scope,rewards=false}:HostProps & {rewards?:boolean
   const editable=data.status!=="completed";
   return <section className="stt-flow ct-glass">
     <h3>{rewards?"Staged rewards":"Prepared groups"}</h3>
-    <p>{rewards?"Proposals only. Use reviewed closeout awards or authorized transfers for distribution.":"Save references for this Session. Adding a group never spawns Creatures or moves an active party."}</p>
+    <p>{rewards?"Plans only. Rest & rewards hands out the money and Items during play. XP, Fame and Quintessence are given when the Scene or Session closes.":"Save references for this Session. Adding a group never spawns Creatures or moves an active party."}</p>
     {packs.map(p=><details key={p.id}><summary>{p.title} · {p.kind}</summary>
       <p>{p.body}</p><p>{p.instructions}</p>
       <p>{data.available.filter(m=>p.details.characters.includes(m.id)).map(m=>m.name).join(", ")}</p>

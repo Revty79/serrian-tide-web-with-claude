@@ -1,13 +1,11 @@
 import "server-only";
 import {createHash,randomUUID} from "node:crypto";
 import {sql} from "drizzle-orm";
-import {formatCampaignMoney,type CampaignMoneyFormatCurrency} from "@/features/characters/currency-rules";
 import {changeFormInFight,readFormChoicesInFight} from "@/features/forms/form-runtime-service";
-import {readCharacterEquipmentStateInTransaction,setInstanceEquipmentStateInTransaction,setStackEquipmentStateInTransaction} from "@/features/items/equipment-state-service";
 import {reaches,verbs} from "@/features/tabletop-interaction/access";
-import {carryOut,pile,versions,witness} from "@/features/tabletop-interaction/commands";
-import {deposit,kept,leave,letFall,pack,take} from "@/features/tabletop-interaction/inventory";
-import {trade} from "@/features/tabletop-interaction/market";
+import {carryOut,handOver,pile,versions,witness} from "@/features/tabletop-interaction/commands";
+import {carries,deposit,free,leave,letFall,pack,type Carried} from "@/features/tabletop-interaction/inventory";
+import {coinage,inCoins,trade} from "@/features/tabletop-interaction/market";
 import {covers,type Target} from "@/features/tabletop-interaction/model";
 import {interactions,save} from "@/features/tabletop-interaction/records";
 import {ownerOf,room} from "@/features/tabletop-map/records";
@@ -15,11 +13,12 @@ import {clearStep,same} from "@/features/tabletop-map/travel";
 import {resolveInitiativeCapacityInTransaction,resolveInitiativeCapacityOptionsInTransaction} from "@/features/tabletop-operations/initiative-capacity-service";
 import {completeGodOverridePurchaseInTransaction,reviewShopRequestInTransaction,submitPlayerSaleInTransaction} from "@/features/tabletop-operations/shop-commerce-service";
 import {leaveOwnShopVisitInTransaction} from "@/features/tabletop-operations/shop-visit-service";
-import {ensure,one,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
+import {ensure,rows,type Context,type Tx} from "@/features/tabletop-session/authority";
+import {refused} from "@/features/tabletop-session/refusal";
 import {site} from "./admission";
 import {movesAs} from "./flow";
 import {roll} from "./rolls";
-import {actor,initiative,mayAct,recognized,type Actor,type Ask,type Battle,type Cargo,type Deed,type Entry} from "./state";
+import {actor,initiative,mayAct,recognized,type Actor,type Ask,type Battle,type Deed,type Entry} from "./state";
 import type {Order} from "./model";
 
 type Option={key:string;group:"Around you"|"Hand over"|"Trade"|"Form";label:string;deed:Deed;
@@ -29,9 +28,6 @@ type Option={key:string;group:"Around you"|"Hand over"|"Trade"|"Form";label:stri
   carried?:"any"|"free";
   /** What the rules say it costs. Without it the G.O.D. sets a cost. */
   cost?:number;confirm?:string[];blocked?:string};
-type Carried={item:number;instance:number|null;label:string;quantity:number;
-  /** Loaded, or with things in it: it can be dropped, and only they can pick it up. */
-  own?:boolean};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const footprint=(a:Actor)=>a.at?Array.from({length:a.width*a.height},(_,i)=>({x:a.at!.x+i%a.width,y:a.at!.y+Math.floor(i/a.width)})):[];
 const done={Open:"opened",Close:"closed",Lock:"locked",Unlock:"unlocked",Activate:"switched on",Deactivate:"switched off",Use:"used",Search:"searched",Read:"read"};
@@ -58,46 +54,6 @@ async function around(tx:Tx,c:Context,b:Battle,a:Actor){
     return t;
   };
   return {data,revision,who,near,beside,find,where:place&&a.at?{...a.at,map:place.field.map,pin:place.field.pin}:undefined};
-}
-
-/** What someone can let go of: what lies loose in their pack, and what they have in hand. */
-async function carries(tx:Tx,id:number):Promise<Carried[]>{
-  const {choices}=await pack(tx,id),{instances,stacks}=await readCharacterEquipmentStateInTransaction(tx,id);
-  // An attached magazine goes with its gun.
-  const copies=await rows<{id:number;own:boolean}>(tx,sql`select id,${kept} as own from campaign_character_item_instance a where character_id=${id} and retired_at is null and equipment_state<>'worn'
-    and not exists(select 1 from inventory_instance_custody where instance_id=a.id) and not exists(select 1 from inventory_instance_location where instance_id=a.id)
-    and not exists(select 1 from firearm_magazine_attachment where magazine_instance_id=a.id)`);
-  const result:Carried[]=[...choices];
-  for(const {id:instance,own} of copies){
-    const i=instances.find(i=>i.instanceId===instance);
-    if(i&&!result.some(r=>r.instance===instance))result.push({item:i.itemId,instance,label:i.itemName+(i.state==="inactive"?"":" · in hand"),quantity:1,...own?{own}:{}});
-  }
-  for(const s of stacks){
-    const ready=s.equippedQuantity+s.wieldedQuantity,loose=result.find(r=>r.item===s.itemId&&r.instance===null);
-    if(!ready)continue;
-    if(loose)loose.quantity+=ready;
-    else result.push({item:s.itemId,instance:null,label:s.itemName+" · in hand",quantity:ready});
-  }
-  return result;
-}
-/** What is in hand is let go of first. Returns it with the version of the inventory it then belongs to. */
-async function free(tx:Tx,id:number,{item,instance,amount}:Cargo){
-  const loose=(await pack(tx,id)).choices.find(i=>i.item===item&&i.instance===instance)?.quantity??0;
-  if(loose<amount){
-    const {stacks,instances}=await readCharacterEquipmentStateInTransaction(tx,id);
-    ensure((await carries(tx,id)).some(i=>i.item===item&&i.instance===instance&&i.quantity>=amount),"They no longer have that at hand.");
-    if(instance){
-      if(instances.find(i=>i.instanceId===instance)!.state!=="inactive")await setInstanceEquipmentStateInTransaction(tx,{characterId:id,instanceId:instance,state:"inactive"});
-    }else{
-      const stack=stacks.find(s=>s.itemId===item)!;
-      let missing=amount-loose;
-      for(const [state,quantity] of [["wielded",stack.wieldedQuantity],["equipped",stack.equippedQuantity]] as const){
-        const n=Math.min(missing,quantity);missing-=n;
-        if(n)await setStackEquipmentStateInTransaction(tx,{characterId:id,itemId:item,state,quantity:quantity-n});
-      }
-    }
-  }
-  return {item,instance,amount,inventory:(await pack(tx,id)).version};
 }
 
 /** What a merchant sells from a shelf. Animals and services are for when nobody is fighting. */
@@ -127,11 +83,9 @@ export async function deeds(tx:Tx,c:Context,b:Battle,id:number){
     }
     if(!t.merchant||t.locked||!a.player)continue;
     const stock=await wares(tx,c,t.merchant.id);
-    const {system,coins}=await one<{system:"Credits"|"Derived Currency";coins:CampaignMoneyFormatCurrency[]}>(tx,sql`select currency_system as system,
-      coalesce((select json_agg(json_build_object('id',d.id,'name',d.name,'creditsPerUnit',d.credits_per_unit,'sortOrder',d.sort_order)) from campaign_derived_currency d where d.campaign_id=a.id),'[]') as coins
-      from campaign a where id=${c.campaign}`);
+    const money=await coinage(tx,c.campaign);
     for(const w of stock){
-      const price=formatCampaignMoney(w.price,system,coins);
+      const price=inCoins(money,w.price);
       if(w.left!==0)add({group:"Trade",label:"Buy "+w.name+" from "+t.name+" · "+price,deed:{kind:"buy",target:t.id,offering:w.id,amount:1},
         max:w.left??1000,several:n=>"Buy "+w.name+" × "+n+" from "+t.name+" · "+price+" each"});
     }
@@ -180,11 +134,9 @@ async function happens(tx:Tx,c:Context,b:Battle,a:Actor,deed:Deed,reason:string,
   const here=await around(tx,c,b,a),{data}=here,prior=versions(data);
   let text:string;
   if(deed.kind==="give"){
-    const to=actor(b,deed.to),hands=pile();
+    const to=actor(b,deed.to);
     ensure(!to.absent&&here.beside(to),to.name+" is no longer within reach.");
-    const what=await deposit(tx,me,hands,await free(tx,a.id,deed.cargo));
-    await take(tx,{...c,player:to.id,user:to.player??owner},hands,{lot:hands.lots[0].id,amount:deed.cargo.amount,inventory:(await pack(tx,to.id)).version});
-    return "gave "+what+" to "+to.name;
+    return "gave "+await handOver(tx,me,{...c,player:to.id,user:to.player??owner},await free(tx,a.id,deed.cargo))+" to "+to.name;
   }
   if(deed.kind==="drop"){
     const t=pile(here.where),{item,instance}=deed.cargo,own=(await carries(tx,a.id)).some(i=>i.own&&i.item===item&&i.instance===instance);
@@ -224,11 +176,6 @@ async function happens(tx:Tx,c:Context,b:Battle,a:Actor,deed:Deed,reason:string,
   await witness(tx,c,data,prior);
   await save(tx,c,here.revision,data);
   return text;
-}
-/** What the rules or other services refuse is told in words. Anything else is a fault of the site. */
-function refused(error:unknown){
-  if(!(error instanceof Error)||"query" in error||"code" in error||error instanceof TypeError||error instanceof RangeError)throw error;
-  return error.message;
 }
 
 /** Someone wants to do it. It has to be possible now, and nothing of this try stays. */

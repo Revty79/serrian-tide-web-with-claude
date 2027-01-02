@@ -9,11 +9,25 @@ import {startOrAddShopVisitInTransaction,endShopVisitInTransaction} from "@/feat
 import type {Audience,Command,Scene,Target} from "./model";
 import {logEvent} from "./records";
 import {catalog} from "./inventory";
+import {formatCampaignMoney,formatCampaignPurse,type CampaignMoneyFormatCurrency} from "@/features/characters/currency-rules";
 
 type Stock={id:number;item:number;name:string;version:number;count:number|null;sell:number|null;buy:number|null;enabled:boolean;price:number|null};
 type Store={id:number;name:string;version:number;review:boolean;open:boolean;stock:Stock[];balance:number};
 type Management=Extract<Command,{op:"merchant"|"storefront"|"stock"}>;
 
+/** What people of this Campaign pay with. */
+export async function coinage(tx:Tx,campaign:number){
+  const {system,coins}=await one<{system:"Credits"|"Derived Currency";coins:CampaignMoneyFormatCurrency[]}>(tx,sql`select currency_system as system,
+    coalesce((select json_agg(json_build_object('id',d.id,'name',d.name,'creditsPerUnit',d.credits_per_unit,'sortOrder',d.sort_order)) from campaign_derived_currency d where d.campaign_id=a.id),'[]') as coins
+    from campaign a where id=${campaign}`);
+  return {system,coins:system==="Credits"?[]:coins};
+}
+export type Coinage=Awaited<ReturnType<typeof coinage>>;
+export const inCoins=({system,coins}:Coinage,credits:number)=>formatCampaignMoney(credits,system,coins);
+export async function purse(tx:Tx,{system,coins}:Coinage,character:number){
+  const {credits}=await one<{credits:number}>(tx,sql`select credits_remaining as credits from campaign_character_profile where character_id=${character}`);
+  return {credits,text:formatCampaignPurse(credits,system,coins)};
+}
 export async function markets(tx:Tx,c:Context,data:Scene){
   const active=data.targets.flatMap(t=>t.merchant?[t.merchant.id]:[]);
   const shops=await rows<Omit<Store,"stock">>(tx,sql`select id,name,commerce_version as version,balance_credits balance,

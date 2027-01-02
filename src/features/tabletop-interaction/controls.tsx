@@ -9,6 +9,7 @@ import type {Point,Selection} from "@/features/tabletop-map/model";
 import type {Activity} from "./projection";
 import {modes,objectTypes,type Action as Verb,type Target} from "./model";
 import {Decisions,Settings,modeLabel} from "./decisions";
+import {Coins,entered} from "./money";
 import {SearchFor} from "./search";
 import "./interaction.css";
 
@@ -170,6 +171,24 @@ function Requests({p,m}:{p:Props;m:Manager}){
 function Amount({max}:{max:number}){
   return <label className="st-field">Quantity<input name="quantity" className="st-control" type="number" min="1" max={Math.min(max,1000)} defaultValue="1" required/></label>;
 }
+/** Things and money for someone who stands beside them. */
+function Giving({ctx,giving,bag,position}:{ctx:Context;giving:NonNullable<Activity["giving"]>;bag:Activity["bag"];position:{pin:number;step:number}}){
+  const [thing,choose]=useState("");
+  const row=bag?.choices.find(i=>i.item+"/"+i.instance===thing);
+  const money=thing==="money";
+  return <details><summary>Give something to someone beside you</summary>
+    <Action ctx={{...ctx,disabled:ctx.disabled||!row&&!money}} submit="Give it" reset after={()=>choose("")} command={f=>({op:"give",...position,to:Number(f.get("to")),
+      ...money?{credits:entered(f,giving.money)}:{cargo:{item:row?.item,instance:row?.instance,amount:Number(f.get("quantity")),inventory:bag?.version}}})}>
+      <label className="st-field">Who gets it<select className="st-control" name="to">{giving.to.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+      <label className="st-field">What you give<select className="st-control" value={thing} onChange={e=>choose(e.target.value)}>
+        <option value="">Choose something</option><option value="money">Money · you have {giving.purse.text}</option>
+        {bag?.choices.map(i=><option key={i.item+"/"+i.instance} value={i.item+"/"+i.instance}>{i.label} {i.instance?"#"+i.instance:"× "+i.quantity}</option>)}
+      </select></label>
+      {money&&<Coins money={giving.money}/>}{row&&<Amount key={thing} max={row.quantity}/>}
+      <small>What you wear or hold has to be put away first.</small>
+    </Action>
+  </details>;
+}
 function Player({p}:{p:Props}){
   const router=useRouter();
   const {bag,markers,pending}=p.activity;
@@ -221,6 +240,7 @@ function Player({p}:{p:Props}){
         {bag.choices.map(i=><option key={find(i)} value={find(i)}>{i.label} {i.instance?"#"+i.instance:"× "+i.quantity}</option>)}
       </select></label>{row&&<Amount key={choice} max={row.quantity}/>}
     </Action>}
+    {!t&&p.activity.giving&&<Giving ctx={{...p,disabled:p.disabled}} giving={p.activity.giving} bag={bag} position={position}/>}
   </>;
 }
 export function InteractionPanel(p:Props){

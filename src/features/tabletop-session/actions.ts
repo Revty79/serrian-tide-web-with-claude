@@ -4,7 +4,21 @@ import { requireSession } from "@/lib/server-access";
 import { ChatError } from "@/features/chat/chat";
 import { Refusal } from "./authority";
 import { executeCommand } from "./service";
-import type { Result } from "./commands";
+import { envelope, type Result } from "./commands";
+import { respite, type Respite } from "./respite";
+import { db } from "@/db";
+
+/** Who is here, what they lost, and what can be handed out. For the G.O.D. */
+export async function gatherRespite(input:unknown):Promise<Respite|{error:string}>{
+  const {user}=await requireSession();
+  const scope=envelope.pick({campaign:true,session:true,scene:true}).safeParse(input);
+  if(!scope.success)return {error:"Choose an active Scene first."};
+  try { return await db.transaction(tx=>respite(tx,{user:user.id,...scope.data}),{isolationLevel:"repeatable read",accessMode:"read only"}); }
+  catch(error) {
+    if(error instanceof Refusal)return {error:error.message};
+    throw error;
+  }
+}
 
 export async function actAtTable(input:unknown,file?:File):Promise<Result & {error?:boolean}>{
   const {user}=await requireSession();

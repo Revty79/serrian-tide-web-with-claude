@@ -21,6 +21,10 @@ export function reaches(t:Target,actor:Audience,pos?:Spot,area?:Terrain,sight?:S
     return same(pos,p)||clearStep(pos,p,area.width,area.wrap(-1)!==-1,q=>same(p,q)||area.cell(q).clear);
   });
 }
+/** Whether someone else stands within one clear step. */
+export function beside(pos:Spot,other:Spot|undefined,area:Terrain){
+  return other?.map===pos.map&&(same(pos,other)||clearStep(pos,other,area.width,area.wrap(-1)!==-1,q=>same(pos,q)||area.cell(q).clear));
+}
 export function verbs(t:Target,hasKey:boolean):Action[]{
   const result:Action[]=["Examine"];
   if(t.key&&hasKey&&!t.open)result.push(t.locked?"Unlock":"Lock");

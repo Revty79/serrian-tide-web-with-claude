@@ -8,7 +8,7 @@ import {conditions,perspective,restriction,veiled} from "@/features/tabletop-env
 import {personal} from "@/features/tabletop-environment/model";
 import { activity } from "@/features/tabletop-interaction/projection";
 import {canSee,cells} from "@/features/tabletop-interaction/model";
-import {doors as runtimeDoors,defaultEntrance} from "@/features/tabletop-interaction/access";
+import {beside,doors as runtimeDoors,defaultEntrance} from "@/features/tabletop-interaction/access";
 import {castCostumes,costume,renderPose} from "./costume";
 import {db} from "@/db";
 import {and,eq,gt} from "drizzle-orm";
@@ -47,7 +47,7 @@ async function read(tx:Tx,user:string,login:string,input:Scope,image?:ImageReque
   // people. Suppress their old exploration markers, including private actors.
   const explore=()=>who&&fighting.size?{...runtime,targets:runtime.targets.filter(t=>
     !fighting.has(t.person?.npc??t.saved??0))}:runtime;
-  if(!state)return {kind:"mapless" as const,battle:await viewBattle(tx,battleScope,viewer,undefined,fighting),activity:await activity(tx,c,explore(),who)};
+  if(!state)return {kind:"mapless" as const,battle:await viewBattle(tx,battleScope,viewer,undefined,fighting),activity:await activity(tx,c,explore(),who,undefined,party.filter(m=>m.id!==viewer))};
   const positions=state.data.locations;
   const pos=id?positions[id]:undefined;
   ensure(!pos||member?.owner===pos.owner);
@@ -157,7 +157,7 @@ async function read(tx:Tx,user:string,login:string,input:Scope,image?:ImageReque
       const settings=personal(stateOfMap,m);
       return settings?[[m.id,settings] as const]:[];
     }))},party:party.filter(m=>positions[m.id]?.owner===m.owner&&positions[m.id].map===map).map(({id,name})=>({id,name}))},
-    activity:await activity(tx,c,readable,who,{source,pin,area,current,pos})};
+    activity:await activity(tx,c,readable,who,{source,pin,area,current,pos},pos?visible.filter(m=>m.id!==viewer&&beside(pos,positions[m.id],area)):[])};
 }
 export type TableView=Exclude<Awaited<ReturnType<typeof read>>,{kind:"image"|"pose"}>;
 

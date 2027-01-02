@@ -3,6 +3,7 @@ import {Hazards} from "@/features/tabletop-environment/hazard-controls";
 import {MapLibrary,WorldMapPanel,type MapLaunch} from "@/features/tabletop-map/prepare";
 import { LiveControls } from "@/features/tabletop-multiplayer/panel";
 import { SpellCalculator } from "@/features/tabletop-spells/calculator";
+import { RestAndRewards } from "@/features/tabletop-session/respite-panel";
 import { CastReadySpell } from "@/features/tabletop-spells/cast";
 
 import Link from "next/link";
@@ -542,7 +543,7 @@ export function TabletopWorkspace({
     {initialLocationData && <SessionLocationPreparation data={initialLocationData} canOperate={initialData.canOperate}/>}
   </div>;
   const shops = <div className="ct-glass ct-pad">
-    <h3>Shops &amp; Loot</h3><p>Manage placements and visits. Planning rewards does not change inventory.</p><Staging {...host} rewards/>
+    <h3>Shops &amp; Loot</h3><p>Manage placements and visits. Planning rewards does not change inventory. Rest &amp; rewards hands them out.</p><Staging {...host} rewards/>
     {scene && initialLocationData ? <SceneLocationWorkspace data={initialLocationData} visits={initialShopVisitData} canOperate={initialData.canOperate}/> : <p>Choose a Scene for shop placements.</p>}
   </div>;
   const encounters = encounterLibrary ?? <p>Plan a Scene first. Each Encounter belongs to a Scene.</p>;
@@ -648,6 +649,8 @@ export function TabletopWorkspace({
     body:<SourceUseQueue requests={initialSourceUses} role="god"/>});
   if (initialData.canOperate) tools.push({id:"spell-calculator",label:"Spell calculator",onDemand:true,body:<SpellCalculator people={direction.present}
     cast={(ready,caster,after)=><CastReadySpell ready={ready} characterId={caster} after={after}/>}/>});
+  if (initialData.canOperate && scene?.status==="active" && session.status==="active") tools.push({id:"respite",label:"Rest & rewards",onDemand:true,
+    body:<RestAndRewards key={scene.id} {...host}/>});
   if (initialSessionCloseout) tools.push({id:"closeout",label:"Session Closeout",count:initialSessionCloseout.blockers.length,
     body:<SessionCloseout canOperate={initialData.canOperate} data={initialSessionCloseout} onOpenScenes={() => select("scenes")} onOpenRolls={openRollWorkspace} onOpenCalledChecks={openCalledChecks}/>});
   return <PlayTable role="god" fight={fight} scope={scope} maps={direction.maps} party={direction.present} account={account} title="Run Active" context={context} live={live} notice={notices} actions={links}

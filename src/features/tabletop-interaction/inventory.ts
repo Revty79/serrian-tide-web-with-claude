@@ -9,8 +9,8 @@ import {handleInventoryInTransaction} from "@/features/items/inventory-custody-s
 import {beginContainerMutation} from "@/features/items/inventory-containment-service";
 import {assertExactInventoryAvailable,assertLooseStackAvailable} from "@/features/items/inventory-access-service";
 import {assertCreatureVesselsUnboundInTransaction} from "@/features/creatures/creature-vessel-guards";
-import {lockEquipmentStateCharacterInTransaction,validateEquipmentOwnershipMutationInTransaction,
-  reconcileEquipmentAfterOwnershipMutationInTransaction} from "@/features/items/equipment-state-service";
+import {lockEquipmentStateCharacterInTransaction,validateEquipmentOwnershipMutationInTransaction,readCharacterEquipmentStateInTransaction,
+  setInstanceEquipmentStateInTransaction,setStackEquipmentStateInTransaction,reconcileEquipmentAfterOwnershipMutationInTransaction} from "@/features/items/equipment-state-service";
 import {publishCharacterStateInvalidationInTransaction} from "@/features/tabletop-operations/tabletop-live-events";
 import {assertHandling,fighters,inFight} from "@/features/tabletop-battle/authority";
 import {ensure,one,rows,type Tx,type Context} from "@/features/tabletop-session/authority";
@@ -42,6 +42,48 @@ export async function pack(tx:Tx,character:number){
     and not exists(select 1 from inventory_instance_location where instance_id=a.id)
     ) q where quantity>0 order by label,item,instance`);
   return {version:profile.version,choices};
+}
+export type Carried=Choice&{
+  /** Loaded, or with things in it: it can be dropped, and only they can pick it up. */
+  own?:boolean};
+/** What someone can let go of: what lies loose in their pack, and what they have in hand. From a body also what it wears. */
+export async function carries(tx:Tx,id:number,worn=false):Promise<Carried[]>{
+  const {choices}=await pack(tx,id),{instances,stacks}=await readCharacterEquipmentStateInTransaction(tx,id);
+  // An attached magazine goes with its gun.
+  const copies=await rows<{id:number;own:boolean}>(tx,sql`select id,${kept} as own from campaign_character_item_instance a where character_id=${id} and retired_at is null and (${worn} or equipment_state<>'worn')
+    and not exists(select 1 from inventory_instance_custody where instance_id=a.id) and not exists(select 1 from inventory_instance_location where instance_id=a.id)
+    and not exists(select 1 from firearm_magazine_attachment where magazine_instance_id=a.id)`);
+  const result:Carried[]=[...choices];
+  for(const {id:instance,own} of copies){
+    const i=instances.find(i=>i.instanceId===instance);
+    if(i&&!result.some(r=>r.instance===instance))result.push({item:i.itemId,instance,label:i.itemName+(i.state==="inactive"?"":i.state==="worn"?" · worn":" · in hand"),quantity:1,...own?{own}:{}});
+  }
+  for(const s of stacks){
+    const ready=s.equippedQuantity+s.wieldedQuantity+(worn?s.wornQuantity:0),loose=result.find(r=>r.item===s.itemId&&r.instance===null);
+    if(!ready)continue;
+    if(loose)loose.quantity+=ready;
+    else result.push({item:s.itemId,instance:null,label:s.itemName+(s.equippedQuantity+s.wieldedQuantity?" · in hand":" · worn"),quantity:ready});
+  }
+  return result;
+}
+/** What is in hand, or worn by a body, is let go of first. Returns it with the version of the inventory it then belongs to. */
+export async function free(tx:Tx,id:number,{item,instance,amount}:Omit<NonNullable<Intent["cargo"]>,"inventory">,worn=false){
+  const loose=(await pack(tx,id)).choices.find(i=>i.item===item&&i.instance===instance)?.quantity??0;
+  if(loose<amount){
+    const {stacks,instances}=await readCharacterEquipmentStateInTransaction(tx,id);
+    ensure((await carries(tx,id,worn)).some(i=>i.item===item&&i.instance===instance&&i.quantity>=amount),"They no longer have that at hand.");
+    if(instance){
+      if(instances.find(i=>i.instanceId===instance)!.state!=="inactive")await setInstanceEquipmentStateInTransaction(tx,{characterId:id,instanceId:instance,state:"inactive"});
+    }else{
+      const stack=stacks.find(s=>s.itemId===item)!;
+      let missing=amount-loose;
+      for(const [state,quantity] of [["wielded",stack.wieldedQuantity],["equipped",stack.equippedQuantity],["worn",worn?stack.wornQuantity:0]] as const){
+        const n=Math.min(missing,quantity);missing-=n;
+        if(n)await setStackEquipmentStateInTransaction(tx,{characterId:id,itemId:item,state,quantity:quantity-n});
+      }
+    }
+  }
+  return {item,instance,amount,inventory:(await pack(tx,id)).version};
 }
 const note=(lot:string)=>"Scene deposit "+lot;
 /** Returns what was put there, in words. */

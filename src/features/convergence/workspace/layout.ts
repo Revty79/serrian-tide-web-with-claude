@@ -17,7 +17,7 @@ export function clamp(n:number, min:number, max:number) {
 }
 
 /** What doesn't fit in an ordinary window opens larger. */
-const sizes:Record<string,[width:number,height:number]> = {rolls:[900,420],"spell-calculator":[620,620]};
+const sizes:Record<string,[width:number,height:number]> = {rolls:[900,420],"spell-calculator":[620,620],respite:[620,680]};
 export function initialPlacement(index:number, id=""): Placement {
   const [width,height] = sizes[id] ?? [540,475];
   return { x:24+index%5*36, y:18+index%5*36, width, height,
