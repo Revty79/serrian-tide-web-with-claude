@@ -90,6 +90,7 @@ Judgement:
 - A punch or a kick reaches the next square. Without a map nobody asks.
 - Claws, fangs and the like block with the Skill and the cost of their own attack.
 - A hurt arm or leg still works until it has nothing left.
+- When a fight ends while an attacker still pays for a good Block, that blow is simply over. Nobody is asked whether to go on with it.
 
 Code: `unarmedGovernance` in `src/features/tabletop-operations/defense-intervention.ts`, `defense-intervention-service.ts`, and `src/features/tabletop-battle/hands.ts`.
 

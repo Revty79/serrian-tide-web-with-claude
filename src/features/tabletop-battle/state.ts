@@ -101,6 +101,8 @@ export type Work={id:number;actor:number;source:string;label:string;reason?:stri
   around?:{percent:number;reason:string};
   /** What happens once the Initiative for it is spent. */
   deed?:Deed;
+  /** A Block or Parry stopped it. Only the Initiative that cost the attacker is left to spend. */
+  blocked?:true;
   /** A delayed Spell: cast and being paid for, waiting for its moment, or going off. */
   stage?:"storing"|"waiting"|"released";until?:Delay};
 export type Battle={
@@ -276,6 +278,12 @@ export function finish(b:Battle){
   b.ended=true;
   for(const a of b.actors){
     const span=b.engine.pendingActions.find(p=>p.actorCharacterId===a.id&&["active","interrupted"].includes(p.status));
+    // Nobody has to decide about a blow that was stopped already.
+    if(span&&b.work.some(w=>w.id===span.id&&w.blocked)){
+      b.engine=clock.completePendingInitiativeActionManually(b.engine,span.id);
+      if(a.frozen)delete a.frozen.action;
+      continue;
+    }
     if(!span||a.frozen)continue;
     if(span.status==="active")b.engine=clock.interruptPendingInitiativeAction(b.engine,span.id);
     a.disposition=span.id;

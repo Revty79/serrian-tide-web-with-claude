@@ -321,6 +321,7 @@ export async function resolve(tx:Tx,c:Context,b:Battle,order:Extract<Order,{op:"
       if(known<saved.length)logs.push({summary:told(saved.length),actors:[w.actor],private:true});
     }
     b.engine=await loadInitiativeEngineInTransaction(tx,b.encounter);
+    for(const w of due)if(!w.portion&&b.engine.pendingActions.some(p=>p.id===w.id&&p.status==="active"))w.blocked=true;
     if(!unresolved(b).some(w=>w.defense?.length)){
       // Calculate every same-point result before applying any injury. The
       // first casualty cannot invalidate a second independent commitment.

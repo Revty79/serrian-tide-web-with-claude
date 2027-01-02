@@ -43,6 +43,23 @@ test("Someone without a weapon blocks with a bare hand or a leg, for what a punc
   assert.ok(await hurt(id) >= 3); assert.deepEqual([await spent(id), await spent(beast)], [2, 3]);
 });
 
+test("When the fight ends right after a good Block, nobody has to decide about the blow it stopped", async () => {
+  const id = await character("Ann", "ann", { CON: 60 }), beast = await kicked(id);
+  await order(await strike(beast, id)); dice.push(60, 90);
+  // Time passes until Ann has answered and the kick is over, and no further.
+  const { ordinary } = await import("@/features/tabletop-battle/state"), { prepareResponses, windows } = await import("@/features/tabletop-battle/response");
+  for (let i = 0, over = false; i < 20 && !over; i++) {
+    const b = await battle(), window = (await seen((tx, c, b) => windows(tx, b, c)))[0], idle = ordinary(b)[0];
+    if (window) await order({ op: "respond", actor: id, opportunity: window.id, choice: (await seen((tx, c, b) => prepareResponses(tx, c, b, window))).choices.find(c => c.label.startsWith("Block · leg"))!.key }, { id, user: "ann" });
+    else if (b.engine.pendingActions.at(-1)?.status === "completed") { await order({ op: "resolve" }); over = true; }
+    else if (idle) await order({ op: "choose", actor: idle, pick: { source: "hold" } }, idle === id ? { id, user: "ann" } : undefined); else await order({ op: "step" });
+  }
+  dice.length = 0; const left = (await battle()).engine.pendingActions.at(-1)!; assert.deepEqual([left.status, left.remainingInitiativeCost], ["active", 3]);
+  await order({ op: "finish", reason: "The horse runs off" }); assert.ok((await battle()).actors.every(a => a.disposition === undefined));
+  await order({ op: "resolve" }); assert.ok((await battle()).work.every(w => w.settled)); assert.equal(await hurt(id), 0);
+  await order({ op: "reconcile", reason: "On they go" });
+});
+
 test("Nobody stops a shot with a bare hand", async () => {
   const id = await character("Ann", "ann", { CON: 60 }), beast = await kicked(id);
   await rows(`update campaign_session_encounter_participant set creature_snapshot_json=jsonb_set(creature_snapshot_json,'{attacks,0,authoring}',
