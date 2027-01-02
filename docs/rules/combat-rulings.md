@@ -37,7 +37,7 @@ Confirmed by the owner in September 2026. They win over the two older contracts 
 
 - "If a weapon is loaded it is ready to fire." Drawing, preparing, firing-mode timing and recovery still take their time.
 - Aiming adds 2 to the target for each Initiative spent.
-- A normal hit uses the ammunition's damage, without the Dexterity modifier or extra successes. A single-shot called shot adds the Dexterity modifier plus additional successes, once.
+- A single shot adds its extra successes to the ammunition's damage, with a bow, a crossbow or a gun ([ruling of January 1](durability-2027-01-01.md#extra-successes)). A called shot adds the Dexterity modifier too. A burst adds neither to its bullets: each success is another bullet that hits.
 - Single loading costs per round. Rounds already in stay in if it's interrupted.
 - A swapped magazine is usable when the swap is complete. A removed magazine keeps its rounds.
 - Filling a loose magazine in combat has its own cost per round, set on the magazine.

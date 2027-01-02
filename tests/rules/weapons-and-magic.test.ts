@@ -84,8 +84,8 @@ test("aiming makes the shot 2 easier for each Initiative spent", () => {
 const bulletDamage = (calledShot: boolean, deliveryKind: "single" | "burst" | "sustained") => calculateFirearmBulletDamage({ authoredBulletDamage: 8, calledShot,
   deliveryKind, dexDamageModifier: 3, additionalSuccesses: 2, armor: 0, soak: 0, protectionSupported: true }).netDamage;
 
-test("a normal gun hit does the ammunition's damage only", () => {
-  assert.equal(bulletDamage(false, "single"), 8);
+test("a normal single shot adds its extra successes, and each bullet of a burst does the ammunition's damage", () => {
+  assert.equal(bulletDamage(false, "single"), 10); // 8 + 2
   assert.equal(bulletDamage(false, "burst"), 8);
   assert.equal(bulletDamage(false, "sustained"), 8);
 });

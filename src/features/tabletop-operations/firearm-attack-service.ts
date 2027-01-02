@@ -1942,7 +1942,7 @@ async function fireFirearmAttackInternal(
       hpPoolKey: hitLocation?.poolKey ?? "",
       authoredDamage: damage.authoredBulletDamage,
       dexDamageModifier: damage.calledShotDexModifier,
-      additionalSuccessDamage: damage.calledShotAdditionalSuccessDamage,
+      additionalSuccessDamage: damage.additionalSuccessDamage,
       grossDamage: damage.grossDamage,
       armor: damage.armor,
       soak: damage.soak,
@@ -1962,7 +1962,7 @@ async function fireFirearmAttackInternal(
     const saved = own.some(({ reactionId }) => ruled.some(({ reaction, success }) => reaction === reactionId && success));
     const taken = allocateFirearmBullets({ delivery: preview.delivery, resolution: roll.mechanicalSnapshot!.resolution, calledShot: false, defenses: own.filter(({ applicable }) => applicable !== null) });
     const damage = calculateFirearmBulletDamage({ authoredBulletDamage: preview.authoredDamage.numeric, calledShot: false, deliveryKind: preview.delivery.kind, dexDamageModifier: 0,
-      additionalSuccesses: 0, activeDamageModifier: preview.damageModifiers?.activeModifier ?? 0, armor: 0, soak: 0, protectionSupported: true });
+      additionalSuccesses: roll.mechanicalSnapshot!.resolution.additionalSuccesses, activeDamageModifier: preview.damageModifiers?.activeModifier ?? 0, armor: 0, soak: 0, protectionSupported: true });
     return { participantId, hits: taken.initialBulletHits > 0, location: location && { result: location.result, name: location.name, poolKey: location.poolKey },
       defended: saved || taken.survivingBulletHits === 0, grossDamage: damage.grossDamage,
       rulingReasons: location?.poolKey ? [] : ["Their body has no exact part for this Hit Location."] };
@@ -2011,7 +2011,7 @@ async function fireFirearmAttackInternal(
     hitLocation: hitLocation === null ? null : { result: hitLocation.result, name: hitLocation.name, poolKey: hitLocation.poolKey },
     authoredDamage: preview.authoredDamage,
     calledShotDexModifierApplied: attack.calledShotDeclared && (preview.delivery.kind === "single" || allocation.survivingBulletHits > 0) ? preview.dexDamageModifier : 0,
-    additionalSuccessesApplied: attack.calledShotDeclared && preview.delivery.kind === "single" ? roll.mechanicalSnapshot.resolution.additionalSuccesses : 0,
+    additionalSuccessesApplied: preview.delivery.kind === "single" ? roll.mechanicalSnapshot.resolution.additionalSuccesses : 0,
     protection: protection.snapshot,
     bullets: damageRows,
     overflowDamage: allocation.overflowDamage,

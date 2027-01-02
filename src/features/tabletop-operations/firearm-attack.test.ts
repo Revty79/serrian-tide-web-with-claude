@@ -93,12 +93,12 @@ test("delivery uses only authored cadence and blocks insufficient ammunition", (
   assert.equal(planFirearmDelivery({ deliveryCadence: "sustained-per-initiative", roundsPerCadence: 5, firingDurationInitiative: 2, loadedRounds: 10, targetCount: 2 }).requiresGodRuling, true);
 });
 
-test("ordinary single shots consume one level as one hit and add neither success nor DEX damage", () => {
+test("ordinary single shots are one hit, which adds the extra successes and no DEX damage", () => {
   const resolution = resolvePercentileCheck({ resultTotal: 99, originalTarget: 50 });
   const allocation = allocateFirearmBullets({ delivery: single, resolution, calledShot: false, defenses: [] });
   assert.deepEqual({ hits: allocation.initialBulletHits, survives: allocation.survivingBulletHits, overflow: allocation.overflowDamage }, { hits: 1, survives: 1, overflow: 0 });
   const damage = calculateFirearmBulletDamage({ authoredBulletDamage: 8, calledShot: false, deliveryKind: "single", dexDamageModifier: 4, additionalSuccesses: resolution.additionalSuccesses, armor: 0, soak: 0, protectionSupported: true });
-  assert.equal(damage.grossDamage, 8);
+  assert.deepEqual([resolution.additionalSuccesses, damage.grossDamage], [4, 12]);
   const miss = allocateFirearmBullets({ delivery: single, resolution: resolvePercentileCheck({ resultTotal: 20, originalTarget: 50 }), calledShot: false, defenses: [] });
   assert.deepEqual({ roundsFired: miss.roundsFired, hits: miss.initialBulletHits }, { roundsFired: 1, hits: 0 });
 });
@@ -107,7 +107,7 @@ test("single-shot Called Shot adds DEX and additional successes exactly once", (
   const resolution = resolvePercentileCheck({ resultTotal: 85, originalTarget: 55 });
   assert.equal(resolution.additionalSuccesses, 3);
   const damage = calculateFirearmBulletDamage({ authoredBulletDamage: 8, calledShot: true, deliveryKind: "single", dexDamageModifier: 2, additionalSuccesses: resolution.additionalSuccesses, armor: 3, soak: 1, protectionSupported: true });
-  assert.deepEqual({ gross: damage.grossDamage, dex: damage.calledShotDexModifier, extra: damage.calledShotAdditionalSuccessDamage, net: damage.netDamage }, { gross: 13, dex: 2, extra: 3, net: 9 });
+  assert.deepEqual({ gross: damage.grossDamage, dex: damage.calledShotDexModifier, extra: damage.additionalSuccessDamage, net: damage.netDamage }, { gross: 13, dex: 2, extra: 3, net: 9 });
 });
 
 test("bullet damage combines signed active and eligible DEX modifiers before clamping", () => {
@@ -186,7 +186,7 @@ test("ordinary automatic fire has no overflow damage while Called automatic fire
   assert.equal(allocateFirearmBullets({ delivery: automatic, resolution, calledShot: false, defenses: [] }).overflowDamage, 0);
   assert.equal(allocateFirearmBullets({ delivery: automatic, resolution, calledShot: true, defenses: [] }).overflowDamage, 2);
   const damage = calculateFirearmBulletDamage({ authoredBulletDamage: 8, calledShot: true, deliveryKind: "sustained", dexDamageModifier: 4, additionalSuccesses: 2, armor: 2, soak: 1, protectionSupported: true });
-  assert.deepEqual({ gross: damage.grossDamage, dexPerBullet: damage.calledShotDexModifier, successDamagePerBullet: damage.calledShotAdditionalSuccessDamage, ruling: damage.requiresGodRuling }, { gross: 8, dexPerBullet: 0, successDamagePerBullet: 0, ruling: false });
+  assert.deepEqual({ gross: damage.grossDamage, dexPerBullet: damage.calledShotDexModifier, successDamagePerBullet: damage.additionalSuccessDamage, ruling: damage.requiresGodRuling }, { gross: 8, dexPerBullet: 0, successDamagePerBullet: 0, ruling: false });
 });
 
 test("armor and soak process a bullet independently and net damage never becomes negative", () => {

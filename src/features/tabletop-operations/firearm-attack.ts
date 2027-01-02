@@ -66,7 +66,7 @@ export type FirearmDefenseAllocationInput = Readonly<{
 export type FirearmBulletDamage = Readonly<{
   authoredBulletDamage: number | null;
   calledShotDexModifier: number;
-  calledShotAdditionalSuccessDamage: number;
+  additionalSuccessDamage: number;
   grossDamage: number | null;
   armor: number | null;
   soak: number | null;
@@ -294,7 +294,8 @@ export function calculateFirearmBulletDamage(input: {
   const dex = input.calledShot && input.deliveryKind === "single"
     ? input.dexDamageModifier
     : 0;
-  const additional = input.calledShot && input.deliveryKind === "single"
+  // Every single shot gains them (owner's ruling, January 1, 2027). In a burst each success is another bullet.
+  const additional = input.deliveryKind === "single"
     ? whole(input.additionalSuccesses, "Additional successes", true)
     : 0;
   if (!Number.isFinite(dex)) throw new Error("DEX damage modifier must be finite.");
@@ -312,7 +313,7 @@ export function calculateFirearmBulletDamage(input: {
   return {
     authoredBulletDamage: base,
     calledShotDexModifier: dex,
-    calledShotAdditionalSuccessDamage: additional,
+    additionalSuccessDamage: additional,
     grossDamage,
     armor,
     soak,
