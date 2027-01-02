@@ -90,6 +90,7 @@ body:has(.ct-frame) :is(.ct-website,aside[aria-label="Page guidance"]){display:n
 .ct-board[data-inspector=true]{grid-template-columns:minmax(0,1fr) clamp(14rem,24vw,21rem)}
 .ct-board>.ct-inspect {height:100%}
 .ct-materials {padding:clamp(1rem,5vw,5rem);display:grid;gap:1.1rem}
+.ct-frame .ct-fallen {padding:.5rem .9rem;border-left:3px solid var(--st-danger);line-height:1.5}
 .ct-strip {flex:1;min-width:0}
 .ct-strip button,.ct-bar>button {flex:none;white-space:nowrap}
 .ct-frame .ct-strip button {background:transparent;border-color:transparent}
