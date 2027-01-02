@@ -85,7 +85,7 @@ export function MigrationCenter({ backups, live, check, initial }: { check: Tran
           Make a backup of the original database on the computer where it runs, then add the file here:
           <code style={{ display: "block", marginTop: ".4rem", overflowWrap: "anywhere" }}>pg_dump -h localhost -U postgres -d serrian_tide_dev -Fc -f serrian_tide_dev.dump</code>
         </Notice>}
-        <KeepSaid>{(backups.length > 0 || live) && <div role="radiogroup" aria-label="Source">
+        <KeepSaid>{(backups.length > 0 || live) && <div role="radiogroup" aria-label="Source" className={styles.stack}>
           {live && <label className={styles.check}><input type="radio" name="source" checked={source === "live"} disabled={running} onChange={() => setSource("live")} /><span>{live}<small>Live connection, reading only</small></span></label>}
           {backups.map(file => <div key={file.name} role="group" aria-label={file.name} className={`${styles.row} ${styles.between}`}>
             <label className={styles.check}><input type="radio" name="source" checked={source === file.name} disabled={running} onChange={() => setSource(file.name)} /><span>{file.name}<small>{bytes(file.bytes)}, {file.modified}</small></span></label>
