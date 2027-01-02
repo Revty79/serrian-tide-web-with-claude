@@ -37,6 +37,7 @@ export const FORGOTTEN: Readonly<Record<string, string>> = {
   "admin_event.actor_id": "Administrative history",
   "admin_event.target_id": "Administrative history",
   "allowance.granted_by": "Extra room",
+  "campaign_character_item_wear.set_by_user_id": "Durability a G.O.D. set",
   "entitlement.granted_by": "Purchases they can open",
   "ledger_entry.created_by": "Creator earnings",
   "member_restriction.created_by": "Community pauses",

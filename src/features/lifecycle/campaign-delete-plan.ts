@@ -135,6 +135,7 @@ export const CAMPAIGN_GRAPH_DELETE_STEPS = [
   { tableName: "campaign_session_player_ruling_request", scope: "campaign" },
   { tableName: "campaign_session_encounter_firearm_attack", scope: "campaign" },
   { tableName: "campaign_character_firearm_state", scope: "campaign" },
+  { tableName: "campaign_character_item_wear", scope: "character" },
   { tableName: "campaign_character_item_instance", scope: "character" },
   { tableName: "campaign_session_encounter_effect_plan", scope: "campaign" },
   { tableName: "campaign_session_encounter_action_declaration", scope: "campaign" },
@@ -182,4 +183,5 @@ export const CAMPAIGN_GRAPH_SELF_REFERENCE_BREAKS = [
   { tableName: "campaign_session_high_low_request", columnName: "parent_request_id", scope: "campaign" },
   { tableName: "campaign_session_roll_amendment", columnName: "previous_amendment_id", scope: "campaign" },
   { tableName: "campaign_character_item_instance", columnName: "provenance_source_instance_id", scope: "character" },
+  { tableName: "campaign_character_item_instance", columnName: "loaded_in", scope: "character" },
 ] as const;
