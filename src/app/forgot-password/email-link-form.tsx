@@ -35,7 +35,7 @@ export function EmailLinkForm() {
       <input id="reset-email" name="email" type="email" autoComplete="email" maxLength={254} required disabled={pending} value={email} onChange={(event) => setEmail(event.target.value)} />
     </div>
     {/* The same words whether or not the address has an account. */}
-    {sent ? <p role="status" className={styles.pass}>If an account uses this address, a link is on its way. It works once, for an hour. Look among your junk mail too.</p> : null}
+    {sent ? <p role="status" className={styles.pass}>If an account uses this address, a link is on its way. It works once, for an hour. Check your junk mail too.</p> : null}
     {error ? <p role="alert" className={styles.error}>{error}</p> : null}
     <button type="submit" className={styles.submit} disabled={pending}>{pending ? "Asking..." : "Email me a link"}</button>
   </CredentialForm></div>;
