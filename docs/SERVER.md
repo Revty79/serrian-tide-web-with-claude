@@ -50,6 +50,25 @@ Keep the old container and its database for a few weeks. After that they can be 
 - **Making the copy by hand.** In pgAdmin, right-click the old database, choose **Backup**, format **Custom**, and a file name that ends in `.dump`. Add it in the Migration Center with **Add a backup file**.
 - **Large files through Cloudflare.** Its free plan refuses uploads over 100 MB. The Shop accepts files up to 200 MB, so larger ones only work from the home network or with another plan.
 
+## Email for lost passwords
+
+Members can get a link by email when they forget their password. The site sends it through [Resend](https://resend.com). Without these settings it sends none and doesn't offer it. Saved recovery codes always work.
+
+1. In Resend, verify your domain, then make an API key that may only send.
+2. Add two lines to the `.env` file next to the script. Keep the quotation marks around the sender:
+
+   ```
+   RESEND_API_KEY=re_your_key
+   SERRIAN_EMAIL_FROM="Serrian Tide <noreply@your-domain.com>"
+   ```
+
+3. Run `./serrian restart`. The site is away for a moment and comes back with the new settings.
+4. In **Admin → System → Website**, choose **Send me a test email**. If something is wrong, it says what.
+
+The key stays in `.env`. Never share that file or put the key anywhere else.
+
+**Someone who can't get into their email:** open them in **Admin → User Management** and choose **Help them choose a new password**. You get a link to give them yourself. It works once, for an hour. Be sure that it is really them, because whoever has the link gets into the account. The activity history keeps who made it and why. Only the Website Owner can do this for administrators and staff, and nobody can for the Website Owner.
+
 ## A backup every night
 
 Run `crontab -e` and add this line, with your own folder:
@@ -76,7 +95,7 @@ SERRIAN_OLD_SITE=other-name SERRIAN_LIVE_PORT=8080 ./serrian install
 
 | | |
 |---|---|
-| `.env` | Settings and passwords, made by `install` |
+| `.env` | Settings and passwords, made by `install`. After you change one, run `./serrian restart` |
 | `.local/import` | Copies of the old site's database |
 | `.local/backups` | Backups |
 | `storage` | Uploaded artwork and Shop files |

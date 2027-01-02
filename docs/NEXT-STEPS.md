@@ -7,7 +7,7 @@ Decisions only the owner can make:
 1. **Payment company.** Until one is chosen, nothing can be sold for real money.
 2. **Prices, commission, refunds.** Plan prices and rules match the owner's document in the visual project. Commission and the refund window are empty. The owner's goal is that creators keep about 90% or more. See [COMMERCIAL-SYSTEMS.md](COMMERCIAL-SYSTEMS.md).
 3. **When Campaign and World limits start.** One switch: Admin → Shop → Rules → Enforce membership limits.
-4. **A lost password.** Add email, or a staff tool that gives someone a new recovery code.
+4. **The key for email.** Lost passwords come back by email once the key from Resend is on the server. [How](SERVER.md#email-for-lost-passwords).
 5. **Rules.** Whether the owner's sheet decides the mana and levels of Spells, the [details that the 50 rulings leave open](rules/owner-rulings-status-2026-12-31.md#gaps-the-rulings-leave-open), and [what the newest rulings leave open](rules/owner-rulings-2027-01-01.md#still-open).
 6. **Terms, privacy policy, tax.** These need professional advice.
 

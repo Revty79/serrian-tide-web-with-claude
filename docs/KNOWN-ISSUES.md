@@ -6,7 +6,6 @@
 - **Spells that lost their numbers.** The first import from the owner's Spell sheet couldn't read some amounts and used 1 instead. Admin → System corrects them with one button for each kind: amounts, allies and enemies, growing with the caster, bonuses and penalties. Nine Spells name no amount in their text, so the owner looks those up. Most of the 371 Spells still cost different mana than on the sheet, which waits for the owner. The main site has the same records.
 - **Rules questions.** Mana and levels of Spells are open in the [rules check](rules/rules-check-2026-12-31.md). The 50 rulings leave some details open too, such as what Poison Resistance does. [The list](rules/owner-rulings-status-2026-12-31.md#gaps-the-rulings-leave-open) says what the game does until the owner decides.
 - **Armor needs its layers.** Two pieces of armor add up only when each one names its layer. None of the owner's armor Items does yet, so the G.O.D. is asked. An administrator sets it on the Item, under Armor.
-- **A lost password.** The site sends no email. People get back in with recovery codes they saved in their Profile. Someone who lost both can't be helped from Admin yet. Decide before launch whether to add email or a staff tool.
 
 ## Found in the original site
 

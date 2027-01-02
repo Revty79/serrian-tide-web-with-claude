@@ -14,7 +14,7 @@
 | Feature | Where | Tables | Status | Notes |
 |---|---|---|---|---|
 | Register, sign in, sign out | `src/app/login`, `register`, `src/lib/auth.ts` | auth | Verified | Passwords from the original keep working |
-| Password recovery with saved codes | `src/app/forgot-password`, `src/features/authorization` | password-recovery | Working | No email. See [known issues](KNOWN-ISSUES.md) |
+| Password recovery with saved codes | `src/app/forgot-password`, `src/features/authorization` | password-recovery | Working | Also by email, and with a link from an administrator. See the [server guide](SERVER.md#email-for-lost-passwords) |
 | Choose a path | `src/app/access` | authorization | Verified | Visual's illustrated cards |
 | Build and complete a Character | `src/app/realms`, `src/features/characters` | realm | Verified | Same calculations and limits. New: **Roll 1d10** for Fate Points, once |
 | Random and guided Characters | `.../random/guided` | realm | Working | |
