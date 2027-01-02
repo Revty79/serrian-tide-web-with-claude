@@ -598,6 +598,10 @@ export const campaignCharacterItemInstance = pgTable(
     loadedAmmunitionUnitCostCredits: doublePrecision("loaded_ammunition_unit_cost_credits").default(0).notNull(),
     equipmentState: text("equipment_state").default("inactive").notNull(),
     unitCostCredits: doublePrecision("unit_cost_credits").notNull(),
+    /** What this piece has lost of its Item's Durability. */
+    durabilityLost: integer("durability_lost").default(0).notNull(),
+    /** The bow, crossbow or magazine that holds this worn arrow or bolt. It is retired while it is loaded. */
+    loadedIn: integer("loaded_in").references((): AnyPgColumn => campaignCharacterItemInstance.id, { onDelete: "set null" }),
     provenanceSourceInstanceId: integer("provenance_source_instance_id").references(
       (): AnyPgColumn => campaignCharacterItemInstance.id,
       { onDelete: "set null" },
@@ -631,6 +635,9 @@ export const campaignCharacterItemInstance = pgTable(
       "campaign_character_item_instance_charges_valid",
       sql`${table.currentCharges} >= 0`,
     ),
+    check("campaign_character_item_instance_durability_valid", sql`${table.durabilityLost} >= 0`),
+    check("campaign_character_item_instance_loaded_valid", sql`${table.loadedIn} IS NULL OR ${table.retiredAt} IS NOT NULL`),
+    index("campaign_character_item_instance_loaded_idx").on(table.loadedIn),
     check(
       "campaign_character_item_instance_equipment_state_valid",
       sql`${table.equipmentState} IN ('inactive','equipped','worn','wielded')`,
@@ -647,6 +654,28 @@ export const campaignCharacterItemInstance = pgTable(
       "campaign_character_item_instance_retirement_reason_length_valid",
       sql`length(${table.retirementReason}) <= 1000`,
     ),
+  ],
+);
+
+/** Every change to the Durability of a piece: what a fight took, and what the G.O.D. set. The same blow counts once. */
+export const campaignCharacterItemWear = pgTable(
+  "campaign_character_item_wear",
+  {
+    id: serial("id").primaryKey(),
+    itemInstanceId: integer("item_instance_id").notNull().references(() => campaignCharacterItemInstance.id, { onDelete: "cascade" }),
+    characterId: integer("character_id").notNull().references(() => campaignCharacter.id, { onDelete: "cascade" }),
+    encounterId: integer("encounter_id"),
+    cause: text("cause").notNull(),
+    reason: text("reason").default("").notNull(),
+    lostBefore: integer("lost_before").notNull(),
+    lostAfter: integer("lost_after").notNull(),
+    setByUserId: text("set_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    unique("campaign_character_item_wear_once").on(table.itemInstanceId, table.cause),
+    index("campaign_character_item_wear_character_idx").on(table.characterId, table.id),
+    check("campaign_character_item_wear_valid", sql`${table.lostBefore} >= 0 AND ${table.lostAfter} >= 0`),
   ],
 );
 

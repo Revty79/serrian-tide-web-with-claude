@@ -83,6 +83,9 @@ export const campaign = pgTable(
     fatePointShare: text("fate_point_share", { enum: ["full", "half"] }),
     fatePointRounding: text("fate_point_rounding", { enum: ["up", "down"] }),
 
+    /** Whether weapons and armor wear out in fights. */
+    gearWears: boolean("gear_wears").default(true).notNull(),
+
     legacyDerivedAbilityCompatibilityResolved: boolean(
       "legacy_derived_ability_compatibility_resolved",
     )
